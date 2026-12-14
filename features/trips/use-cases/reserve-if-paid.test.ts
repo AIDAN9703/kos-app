@@ -163,6 +163,12 @@ describe("reserveIfPaid and confirmIfReady", () => {
     expect(await reserveIfPaid(h.ctx, { tripId: "trip1", via: "payment" })).toBe("confirmed");
     expect(trip.stage).toBe("CONFIRMED");
     expect(moves()).toEqual(["RESERVED", "CONFIRMED"]);
+    // Reserving is the sale: booked_at is stamped with the move.
+    expect(m.updateTrip).toHaveBeenCalledWith(h.ctx.tx, "trip1", {
+      hiddenUntilPaid: false,
+      bookedAt: NOW,
+      stage: "RESERVED",
+    });
     expect(m.updateTrip).toHaveBeenLastCalledWith(h.ctx.tx, "trip1", {
       confirmedAt: NOW,
       confirmedByUserId: null, // Stripe: no user

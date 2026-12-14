@@ -1,12 +1,22 @@
-import type { LocalDate } from "@/shared/domain/local-time";
-import type { PayoutMethod, RegionId, TripStage } from "@/shared/domain/values";
+import type { LocalDate, LocalMonth } from "@/shared/domain/local-time";
+import type { PeriodPick } from "@/shared/domain/period";
+import type {
+  BookingSource,
+  CompanyCategory,
+  CompanyEntryKind,
+  PayoutMethod,
+  RegionId,
+  TripCostKind,
+} from "@/shared/domain/values";
+import type { CashFigures, CompanyFigures } from "@/shared/money";
+import type { SailTotals } from "./queries/finance.reads";
 
 /**
  * Money's view models (PORTALS 9.9), client-safe: To collect, To pay,
- * Commissions (the commissions feature's own tab) and Report.
+ * Commissions (the commissions feature's own tab) and Financials.
  */
 
-export const MONEY_TABS = ["collect", "pay", "commissions", "report"] as const;
+export const MONEY_TABS = ["collect", "pay", "commissions", "financials"] as const;
 export type MoneyTab = (typeof MONEY_TABS)[number];
 
 // ── To collect ──────────────────────────────────────────────────────────────
@@ -39,6 +49,11 @@ export interface ToCollect {
   groups: CollectGroup[];
   totalCents: number;
   trips: number;
+}
+
+/** To collect for the screen, with how many trips' figures are being worked out again (not in it yet). */
+export interface ToCollectVM extends ToCollect {
+  behind: number;
 }
 
 // ── To pay ──────────────────────────────────────────────────────────────────
@@ -180,47 +195,133 @@ export interface ToPayVM extends ToPay {
   canRefund: boolean;
 }
 
-// ── Report ──────────────────────────────────────────────────────────────────
+// ── Financials ──────────────────────────────────────────────────────────────
 
-/** One column of the month's lines (PORTALS 9.9 Report), from tripEconomics. */
-export interface ReportFigures {
-  trips: number;
-  /** What guests pay: the trip total, or what was kept on a cancelled trip. */
-  guestPaysCents: number;
-  /** Owner pay (KOS fleet pays none). */
-  ownerShareCents: number;
-  /** Captains, add-on vendors and trip costs. */
-  costsCents: number;
-  taxCents: number;
+/** One column of the statement: its trips' sums, with their trip costs by kind. */
+export interface StatementColumn extends SailTotals {
+  tripCostByKind: Record<TripCostKind, number>;
+}
+
+/** A trip in the month's list. */
+export interface StatementTripVM {
+  tripId: string;
+  tripRef: string;
+  guestName: string;
+  sailsOn: LocalDate | null;
+  /** Boats still on the trip first. */
+  boats: string;
+  fleet: boolean;
+  cancelled: boolean;
   kosKeepsCents: number;
-  commissionCents: number;
-  /** Some commission is still an estimate (not locked yet). */
-  commissionEstimated: boolean;
-  stripeFeesCents: number;
   kosNetCents: number;
 }
 
-/** One trip's line in the Report and the CSV. */
-export interface ReportTripRow extends ReportFigures {
-  tripId: string;
-  tripRef: string;
-  sailsOn: LocalDate;
-  stage: TripStage;
-  guestName: string;
-  boats: string;
-  /** Every boat on the trip is KOS's own. */
-  fleet: boolean;
-  regionId: RegionId | null;
-  regionName: string | null;
+/** A month of the year, or a year of all time. */
+export interface BreakdownRowVM {
+  period: PeriodPick;
+  trips: number;
+  guestPaysCents: number;
+  /** Guest pays less KOS net (expensesCents in domain/financials), as the dashboard's. */
+  expensesCents: number;
+  kosKeepsCents: number;
+  kosNetCents: number;
 }
 
-export interface MoneyReport {
-  /** "YYYY-MM" */
-  month: string;
-  total: ReportFigures;
-  owners: ReportFigures;
-  fleet: ReportFigures;
-  /** By region, only when more than one region is active. */
-  regions: { regionId: RegionId; name: string; figures: ReportFigures }[];
-  trips: ReportTripRow[];
+/** A source's part of the period's bookings. */
+export interface SourceShare {
+  source: BookingSource;
+  count: number;
+  grossCents: number;
+  /** count / total, 0 to 1. */
+  share: number;
+  /** grossCents / totalGrossCents, 0 to 1 (0 when nothing has a gross yet). */
+  grossShare: number;
+}
+
+/** Bookings by source (sourceShares): Financials' and the dashboard's. */
+export interface SourceShares {
+  total: number;
+  totalGrossCents: number;
+  /** The sources with bookings, most first (then the most gross, then the list's order). */
+  rows: SourceShare[];
+}
+
+/** Other income or overhead as the entries panel lists it: once on a day, or every month. */
+export type CompanyEntryVM = {
+  id: string;
+  kind: CompanyEntryKind;
+  category: CompanyCategory;
+  label: string;
+  cents: number;
+  /** Who entered it; null once their login is gone. */
+  addedBy: string | null;
+} & (
+  | { every: "once"; on: LocalDate }
+  /** Counts from its first month up to (not including) `until`. */
+  | { every: "month"; from: LocalMonth; until: LocalMonth | null }
+);
+
+/**
+ * Money > Financials for a period: the trips sailing in it as one statement,
+ * the company's take, money in, bookings, commissions, and what's held right
+ * now. Cents stay whole numbers; the view formats them.
+ */
+export interface FinancialsVM {
+  period: PeriodPick;
+  regionId: RegionId | null;
+  /** Only when more than one region is active. */
+  regions: { id: RegionId; name: string }[];
+  /** Trips whose figures are being worked out again (figuresBehind): in no total yet, or as they were. */
+  behind: number;
+  /** Owners' boats and the KOS fleet only when the period has both. */
+  statement: {
+    all: StatementColumn;
+    owners: StatementColumn | null;
+    fleet: StatementColumn | null;
+  };
+  /** Null without company:view, or with a region picked. Entries only for a month. */
+  company: (CompanyFigures & { canManage: boolean; entries: CompanyEntryVM[] | null }) | null;
+  breakdown:
+    | { grain: "trip"; trips: StatementTripVM[] }
+    | { grain: "month" | "year"; rows: BreakdownRowVM[] };
+  cash: CashFigures;
+  /** Booked in the period, by source, most first. */
+  sources: SourceShares;
+  brokers: BrokerRowVM[];
+  /** Null for all time. */
+  boats: { boatId: string; name: string; trips: number; kosKeepsCents: number }[] | null;
+  /** Not the period's: as it stands now, every region's. Null with a region picked. */
+  now: HeldNowVM | null;
+}
+
+/** A broker's commission: earned on the trips sailing in the period, and paid in it. */
+export interface BrokerRowVM {
+  brokerId: string;
+  name: string;
+  earnedCents: number;
+  /** Some of what they earned is still an estimate. */
+  estimated: boolean;
+  paidCents: number;
+}
+
+/** Guest money as it stands now, every region's (Financials' Right now, the dashboard's cash). */
+export interface HeldNowVM {
+  guestsOweCents: number;
+  /** Guest money KOS holds for trips still to sail. */
+  heldCents: number;
+  /** Of that, what already went to their owners. */
+  sentToOwnersCents: number;
+  /** Held, with the no-boat trips' money, less what went to owners: what should be on hand. */
+  onHandCents: number;
+  noBoatTrips: number;
+  noBoatCents: number;
+  /** Most owed now first. */
+  owners: { ownerAccountId: string; name: string; owedNowCents: number; toSailCents: number }[];
+}
+
+/** KOS fleet's face, "Kept by KOS": this month's statement for fleet boats. */
+export interface KeptByKos {
+  month: LocalMonth;
+  trips: number;
+  kosKeepsCents: number;
 }

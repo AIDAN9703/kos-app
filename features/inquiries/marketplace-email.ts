@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
+import { BOOKING_SOURCE_LABELS } from "@/features/trips/trip-presentation";
 import { isRelayAddress, normalizeEmail } from "@/shared/domain/contact";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { blankToNull } from "@/shared/lib/utils/general-utils";
@@ -12,7 +12,7 @@ import { blankToNull } from "@/shared/lib/utils/general-utils";
 
 /** A Boatsetter or GetMyBoat lead, read from its notification email. */
 export interface ParsedMarketplaceLead {
-  channel: "BOATSETTER" | "GETMYBOAT";
+  source: "BOATSETTER" | "GETMYBOAT";
   name: string | null;
   email: string | null;
   phone: string | null;
@@ -24,20 +24,20 @@ export interface ParsedMarketplaceLead {
   threadUrl: string | null;
 }
 
-type MarketplaceChannel = ParsedMarketplaceLead["channel"];
+type MarketplaceSource = ParsedMarketplaceLead["source"];
 
 /** Sender domains (and their subdomains) whose emails are leads. Anything else is ignored. */
-const MARKETPLACE_SENDER_DOMAINS: Record<string, MarketplaceChannel> = {
+const MARKETPLACE_SENDER_DOMAINS: Record<string, MarketplaceSource> = {
   "boatsetter.com": "BOATSETTER",
   "getmyboat.com": "GETMYBOAT",
 };
 
 /** The marketplace that sent this email, from its From address; null for anyone else. */
-export function marketplaceChannelOf(from: string): MarketplaceChannel | null {
+export function marketplaceSourceOf(from: string): MarketplaceSource | null {
   const address = from.match(/<([^>]+)>/)?.[1] ?? from;
   const domain = address.trim().toLowerCase().split("@")[1] ?? "";
-  for (const [known, channel] of Object.entries(MARKETPLACE_SENDER_DOMAINS)) {
-    if (domain === known || domain.endsWith(`.${known}`)) return channel;
+  for (const [known, source] of Object.entries(MARKETPLACE_SENDER_DOMAINS)) {
+    if (domain === known || domain.endsWith(`.${known}`)) return source;
   }
   return null;
 }
@@ -188,7 +188,7 @@ const extractedSchema = z.object({
  * needs-review lead.
  */
 async function llmExtract(
-  channel: MarketplaceChannel,
+  source: MarketplaceSource,
   subject: string,
   text: string
 ): Promise<Extracted | null> {
@@ -210,7 +210,7 @@ async function llmExtract(
           {
             role: "user",
             content:
-              `This is a ${CHANNEL_LABELS[channel]} boat-charter inquiry notification email. ` +
+              `This is a ${BOOKING_SOURCE_LABELS[source]} boat-charter inquiry notification email. ` +
               `Extract the lead fields. Use null for anything not present.\n\n` +
               `Subject: ${subject}\n\n${text.slice(0, 8000)}`,
           },
@@ -250,11 +250,11 @@ function cleanDate(value: string | null): LocalDate | null {
 }
 
 /** The extraction as a lead: a relay address is kept apart from a real email (never matched on). */
-function toLead(channel: MarketplaceChannel, e: Extracted): ParsedMarketplaceLead {
+function toLead(source: MarketplaceSource, e: Extracted): ParsedMarketplaceLead {
   const email = normalizeEmail(e.email);
   const relay = email !== null && isRelayAddress(email);
   return {
-    channel,
+    source,
     name: blankToNull(e.name),
     email: relay ? null : email,
     relayEmail: relay ? email : null,
@@ -281,14 +281,14 @@ export async function parseMarketplaceEmail(e: {
   lead: ParsedMarketplaceLead | null;
   method: "PARSED" | "FALLBACK_LLM" | "FAILED" | "IGNORED";
 }> {
-  const channel = marketplaceChannelOf(e.from);
-  if (!channel) return { lead: null, method: "IGNORED" };
+  const source = marketplaceSourceOf(e.from);
+  if (!source) return { lead: null, method: "IGNORED" };
   const subject = e.subject ?? "";
   const text = emailBodyText(e);
 
   const parsed = templateParse(subject, text);
-  if (isUsable(parsed)) return { lead: toLead(channel, parsed), method: "PARSED" };
-  const llm = await llmExtract(channel, subject, text);
-  if (llm && isUsable(llm)) return { lead: toLead(channel, llm), method: "FALLBACK_LLM" };
-  return { lead: toLead(channel, parsed), method: "FAILED" };
+  if (isUsable(parsed)) return { lead: toLead(source, parsed), method: "PARSED" };
+  const llm = await llmExtract(source, subject, text);
+  if (llm && isUsable(llm)) return { lead: toLead(source, llm), method: "FALLBACK_LLM" };
+  return { lead: toLead(source, parsed), method: "FAILED" };
 }

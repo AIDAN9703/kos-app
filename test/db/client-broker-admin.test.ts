@@ -98,7 +98,7 @@ async function tripFor(by: StaffActor, customerId: string, days: number): Promis
     {
       customer: { customerId },
       boats: [{ boatId: boat.boatId, ...tripWindow(days), guestCount: 6 }],
-      channel: "PHONE",
+      source: "PHONE",
     },
     by
   );
@@ -243,7 +243,7 @@ describe("The composer and the guest box", () => {
     // A lead the broker logged: the team's composer still names them.
     const lead = await runUseCase(
       submitInquiry,
-      { customerId: client.customerId, channel: "PHONE" },
+      { customerId: client.customerId, source: "PHONE" },
       broker.actor
     );
     signIn(admin, ["admin"]);
@@ -265,7 +265,7 @@ describe("A lead still with a broker the guest has left", () => {
       (
         await runUseCase(
           submitInquiry,
-          { customerId: client.customerId, channel: "PHONE" },
+          { customerId: client.customerId, source: "PHONE" },
           a.actor
         )
       ).inquiryId;
@@ -310,7 +310,7 @@ describe("The admin lists and the assign picker", () => {
     const leadId = (
       await runUseCase(
         submitInquiry,
-        { customerId: client.customerId, channel: "PHONE" },
+        { customerId: client.customerId, source: "PHONE" },
         broker.actor
       )
     ).inquiryId;

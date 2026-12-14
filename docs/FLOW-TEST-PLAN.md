@@ -31,7 +31,7 @@ plan covers bookings only and points there when it helps.
       first run also completes or closes every trial trip whose date has passed.
 
 For each step, note: the page, what you did, what you expected, what happened, and
-whether it's broken, wrong or taste (TRIAL-GUIDE section 9).
+whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
 
 ---
 
@@ -108,7 +108,7 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 9).
 
 **B3. A lead you type in**
 - [ ] **+ → New trip or lead**, a guest and no boat → **Save lead** (try the Phone
-      channel).
+      source).
 
 ### C. Staff build the trip
 
@@ -136,8 +136,8 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 9).
 - [ ] On a Quoted trip, the ⋯ menu → reserve without payment, with a reason. The trip is
       **Reserved** with nothing paid.
 
-**C5. A Boatsetter or GetMyBoat booking**
-- [ ] New trip with the channel set to Boatsetter (or GetMyBoat): no service fee, and
+**C5. A Boatsetter, GetMyBoat or Bach booking**
+- [ ] New trip with the source set to Boatsetter (or GetMyBoat, or Bach): no service fee, and
       Assigned to stays with the team. Save, then record the platform's payout as the
       payment → **Reserved**. No receipt goes to the guest.
 

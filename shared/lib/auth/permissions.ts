@@ -48,13 +48,15 @@ export const statement = {
   marketing: ["send"], // marketing contacts and email campaigns
   settings: ["view", "edit"], // business rules, regions, automations, the mailing address
   team: ["manage"], // who holds admin, super admin or broker, and changes to those logins
+  company: ["view", "manage"], // money not tied to a trip (other income, overhead) and the company take: see it, enter it
 } as const;
 
 export const ac = createAccessControl(statement);
 
 /**
  * An admin's statements: everything but money going out (refunds, owner
- * payouts, broker rates and their pay), changing settings, and the team.
+ * payouts, broker rates and their pay), changing settings, the team, and the
+ * company's own income and overhead.
  */
 const adminStatements = {
   ...adminAc.statements,
@@ -74,7 +76,8 @@ const adminStatements = {
 export const roles = {
   admin: ac.newRole(adminStatements),
   // The founders: everything an admin does, plus refunds, owner payouts,
-  // broker rates and their pay, changing settings, and the team.
+  // broker rates and their pay, changing settings, the team, and the
+  // company's own income and overhead.
   superadmin: ac.newRole({
     ...adminStatements,
     payment: [...statement.payment],
@@ -82,6 +85,7 @@ export const roles = {
     commission: [...statement.commission],
     settings: [...statement.settings],
     team: [...statement.team],
+    company: [...statement.company],
   }),
   // An outside broker, in the broker portal (/brokers): quotes for their own
   // clients. Adds a lead or a trip, prices it from the rate card plus add-ons,

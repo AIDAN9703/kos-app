@@ -19,7 +19,7 @@ import {
 } from "./schedule";
 import type { Cents, TripMoneyFacts } from "./types";
 
-/** Every money figure for one trip, worked out from its facts (never stored). */
+/** Every money figure for one trip, worked out from its facts. trip_figures keeps moneyStanding's part for reports. */
 export interface TripMoney {
   totalCents: Cents;
   feeCents: Cents;
@@ -38,42 +38,32 @@ export interface TripMoney {
   options: { option: CheckoutOption; amountCents: Cents }[];
 }
 
+/** tripMoney's fields that don't depend on the day: what may be stored. */
+export type MoneyStanding = Omit<TripMoney, "requiredToReserveCents" | "overdue" | "options">;
+
 /**
- * The trip's money on a given region-local day. A LOST or CANCELLED trip owes
- * nothing and is owed nothing back: what happens to its money is a staff
- * decision, so its balance and refund due are 0.
- *
- * Nothing is offered while a payment is clearing. A second checkout would ask
- * for the same money twice, and on a Quoted trip it would turn the clearing
- * payment's busy row back into an expiring checkout hold.
+ * The trip's money whatever the day. A LOST or CANCELLED trip owes nothing
+ * and is owed nothing back: what happens to its money is a staff decision,
+ * so its balance and refund due are 0.
  */
-export function tripMoney(f: TripMoneyFacts, today: LocalDate): TripMoney {
+export function moneyStanding(f: TripMoneyFacts): MoneyStanding {
   const closed = f.stage === "LOST" || f.stage === "CANCELLED";
   const total = tripTotalCents(f.lines);
   const received = receivedCents(f);
   const refunded = refundedCents(f.refunds);
   const paid = paidCents(f);
-  const clearing = clearingCents(f.payments);
   const deposit = depositCents(total, f.schedule.depositBps);
-  const dueDate = balanceDueDate(f.schedule);
-  const balance = closed ? 0 : Math.max(0, total - paid);
   return {
     totalCents: total,
     feeCents: sumCents(f.lines.filter((l) => l.kind === "SERVICE_FEE").map((l) => l.amountCents)),
     receivedCents: received,
     refundedCents: refunded,
     paidCents: paid,
-    clearingCents: clearing,
-    balanceCents: balance,
+    clearingCents: clearingCents(f.payments),
+    balanceCents: closed ? 0 : Math.max(0, total - paid),
     refundDueCents: closed ? 0 : Math.max(0, paid - total),
     depositCents: deposit,
-    dueDate,
-    requiredToReserveCents: requiredToReserveCents({
-      totalCents: total,
-      depositBps: f.schedule.depositBps,
-      dueDate,
-      today,
-    }),
+    dueDate: balanceDueDate(f.schedule),
     status: paymentStatus({
       totalCents: total,
       paidCents: paid,
@@ -81,21 +71,43 @@ export function tripMoney(f: TripMoneyFacts, today: LocalDate): TripMoney {
       refundedCents: refunded,
       depositCents: deposit,
     }),
+    disputed: hasOpenDispute(f.disputes),
+  };
+}
+
+/**
+ * The trip's money on a given region-local day: its standing, plus what that
+ * day decides.
+ *
+ * Nothing is offered while a payment is clearing. A second checkout would ask
+ * for the same money twice, and on a Quoted trip it would turn the clearing
+ * payment's busy row back into an expiring checkout hold.
+ */
+export function tripMoney(f: TripMoneyFacts, today: LocalDate): TripMoney {
+  const standing = moneyStanding(f);
+  const { totalCents, paidCents, dueDate } = standing;
+  return {
+    ...standing,
+    requiredToReserveCents: requiredToReserveCents({
+      totalCents,
+      depositBps: f.schedule.depositBps,
+      dueDate,
+      today,
+    }),
     overdue: isOverdue({
       dueDate,
       today,
-      balanceCents: balance,
+      balanceCents: standing.balanceCents,
       payLater: f.schedule.payLater,
       stage: f.stage,
     }),
-    disputed: hasOpenDispute(f.disputes),
     options:
-      clearing > 0
+      standing.clearingCents > 0
         ? []
         : checkoutOptions({
             stage: f.stage,
-            totalCents: total,
-            paidCents: paid,
+            totalCents,
+            paidCents,
             depositBps: f.schedule.depositBps,
             dueDate,
             today,

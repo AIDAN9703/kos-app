@@ -20,7 +20,7 @@ import {
   leadInput,
   saveTripInput,
 } from "@/features/trips/components/composer/composer-state";
-import type { Channel } from "@/shared/domain/values";
+import type { BookingSource } from "@/shared/domain/values";
 import { systemActor, type StaffActor } from "@/shared/lib/auth/actor";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
@@ -88,11 +88,11 @@ async function leadRow(inquiryId: string) {
 }
 
 /** A website form from these contact details. */
-function websiteLead(contact: { email?: string; phone?: string }, channel: Channel = "WEBSITE") {
+function websiteLead(contact: { email?: string; phone?: string }, source: BookingSource = "WEBSITE") {
   const input: SubmitInquiryInput = {
     contact: { name: "Website Guest", ...contact, source: "inquiry" },
-    channel,
-    websiteForm: channel === "WEBSITE" ? "CONTACT" : null,
+    source,
+    websiteForm: source === "WEBSITE" ? "CONTACT" : null,
   };
   return runUseCase(submitInquiry, input, systemActor("public form"));
 }
@@ -101,7 +101,7 @@ function websiteLead(contact: { email?: string; phone?: string }, channel: Chann
 async function teamTrip(
   by: StaffActor,
   customerId: string,
-  o: { days?: number; channel?: Channel; staffUserId?: string } = {}
+  o: { days?: number; source?: BookingSource; staffUserId?: string } = {}
 ) {
   const boat = await makeBoat();
   const made = await runUseCase(
@@ -109,7 +109,7 @@ async function teamTrip(
     {
       customer: { customerId },
       boats: [{ boatId: boat.boatId, ...tripWindow(o.days ?? 30), guestCount: 6 }],
-      channel: o.channel ?? "PHONE",
+      source: o.source ?? "PHONE",
       staffUserId: o.staffUserId,
     },
     by
@@ -190,7 +190,7 @@ describe("A broker's client's new trips and leads", () => {
       {
         inboundEmailId: email.id,
         lead: {
-          channel: "BOATSETTER",
+          source: "BOATSETTER",
           name: client.name,
           email: client.email,
           phone: null,
@@ -225,12 +225,12 @@ describe("A broker's client's new trips and leads", () => {
     );
     const lead = await runUseCase(
       submitInquiry,
-      { customerId: client.customerId, channel: "INSTAGRAM" },
+      { customerId: client.customerId, source: "INSTAGRAM" },
       admin.actor
     );
     expect((await leadRow(lead.inquiryId)).staffUserId).toBe(broker.userId);
     // A Boatsetter trip the team logs is theirs.
-    const boatsetter = await teamTrip(admin.actor, client.customerId, { channel: "BOATSETTER" });
+    const boatsetter = await teamTrip(admin.actor, client.customerId, { source: "BOATSETTER" });
     expect((await tripRow(boatsetter))?.staffUserId).toBe(admin.userId);
 
     await expect(
@@ -269,7 +269,7 @@ describe("A broker's client's new trips and leads", () => {
           {
             customer: { name: "New Guest", email: `${unique("new")}@guests.test`, source: "staff" },
             boats: [{ boatId: boat.boatId, ...tripWindow(32), guestCount: 6 }],
-            channel: "PHONE",
+            source: "PHONE",
           },
           who.actor
         )
@@ -289,7 +289,7 @@ describe("A broker's client's new trips and leads", () => {
         inquiryId: lead.inquiryId,
         trip: {
           boats: [{ boatId: boat.boatId, ...tripWindow(33), guestCount: 6 }],
-          channel: "WEBSITE",
+          source: "WEBSITE",
         },
       },
       admin.actor
@@ -338,7 +338,7 @@ describe("The team's composer, Assigned to left alone", () => {
     const client = await makeClient(broker.brokerId);
     const lead = await runUseCase(
       submitInquiry,
-      { customerId: client.customerId, channel: "PHONE" },
+      { customerId: client.customerId, source: "PHONE" },
       broker.actor
     );
     expect((await leadRow(lead.inquiryId)).staffUserId).toBe(broker.userId);

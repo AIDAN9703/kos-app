@@ -18,7 +18,8 @@
  *    that isn't what the fixtures must produce (SCHEMA §11).
  * 7. Runs the runner again for the rest (0088 drops the legacy tables steps 5 and 6 read),
  *    and checks that the journal's last migration was recorded.
- * 8. Deletes the branch unless --keep.
+ * 8. Fills every trip's stored figures with trip-figures.ts, then runs it with --check.
+ * 9. Deletes the branch unless --keep.
  *
  * It exits non-zero on any failure, and with --overlap when the rebuild did not RAISE on
  * the overlap. `--report` runs the report on a session that can't write, against the
@@ -206,22 +207,30 @@ async function checkFixtureOutcomes(connectionString: string) {
 }
 
 /**
- * The runner on the branch, through the tag given or to the end. Its output is echoed once
- * it ends; the result says how it ended.
+ * One of the scripts here, run on the branch. Its output is echoed once it ends; the result
+ * says how it ended.
  */
-function runMigrations(
+function runScript(
   connectionString: string,
-  through?: string
+  script: string,
+  args: string[] = []
 ): { ok: boolean; output: string } {
-  const args = ["tsx", "database/scripts/migrate.ts", "--url-env", URL_ENV];
-  if (through !== undefined) args.push("--through", through);
-  const result = spawnSync("npx", args, {
+  const result = spawnSync("npx", ["tsx", `${SCRIPTS}/${script}`, "--url-env", URL_ENV, ...args], {
     env: { ...process.env, [URL_ENV]: connectionString },
     encoding: "utf8",
   });
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
   process.stdout.write(output);
   return { ok: result.status === 0, output };
+}
+
+/** The runner on the branch, through the tag given or to the end. */
+function runMigrations(connectionString: string, through?: string) {
+  return runScript(
+    connectionString,
+    "migrate.ts",
+    through === undefined ? [] : ["--through", through]
+  );
 }
 
 type Section = { title: string; sql: string };
@@ -319,6 +328,14 @@ async function rehearse(options: {
         if (!runMigrations(connectionString).ok)
           throw new Error("The migrations after the rebuild failed.");
         await assertApplied(connectionString, last.idx);
+
+        // The one place the fill meets migrated money (split refunds, disputes, legacy
+        // payouts) before prod.
+        console.log("\nTrip figures:");
+        if (!runScript(connectionString, "trip-figures.ts").ok)
+          throw new Error("Filling the trip figures failed.");
+        if (!runScript(connectionString, "trip-figures.ts", ["--check"]).ok)
+          throw new Error("The trip figures aren't current after the fill.");
       }
     }
     failed = false;

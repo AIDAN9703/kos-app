@@ -1,6 +1,6 @@
 /**
  * How far a Needs you row's moment is from now, in the assistant's answers.
- * Pure and client-safe. (Today's Needs you has its own words, in
+ * Pure and client-safe. (the bell's Needs you has its own words, in
  * features/reports/domain/needs-you.ts.)
  */
 

@@ -3,41 +3,15 @@ import {
   balanceNotice,
   inLocalMonth,
   insuranceWindow,
-  monthOf,
   monthSearchRange,
   notConfirmedStill,
-  previousMonth,
   statementMonth,
   thankYouStill,
   tripDetailsStill,
-  tripSpan,
 } from "./windows";
 
 const NY = "America/New_York";
 const at = (iso: string) => new Date(iso);
-
-describe("tripSpan", () => {
-  const boat = (s: string, e: string, removed = false) => ({
-    startsAt: at(s),
-    endsAt: at(e),
-    removedAt: removed ? at("2026-10-01T00:00:00Z") : null,
-  });
-
-  it("spans the boats still on the trip", () => {
-    expect(
-      tripSpan([
-        boat("2026-10-24T14:00:00Z", "2026-10-24T18:00:00Z"),
-        boat("2026-10-23T14:00:00Z", "2026-10-23T18:00:00Z", true),
-        boat("2026-10-25T14:00:00Z", "2026-10-25T20:00:00Z"),
-      ])
-    ).toEqual({ firstStartAt: at("2026-10-24T14:00:00Z"), lastEndAt: at("2026-10-25T20:00:00Z") });
-  });
-
-  it("is null with no boat left", () => {
-    expect(tripSpan([])).toBeNull();
-    expect(tripSpan([boat("2026-10-24T14:00:00Z", "2026-10-24T18:00:00Z", true)])).toBeNull();
-  });
-});
 
 describe("notConfirmedStill", () => {
   const start = at("2026-10-23T14:00:00Z");
@@ -191,9 +165,6 @@ describe("statement months", () => {
   });
 
   it("finds rows by the region-local month", () => {
-    expect(monthOf("2026-10-31")).toBe("2026-10");
-    expect(previousMonth("2026-01")).toBe("2025-12");
-    expect(previousMonth("2026-10")).toBe("2026-09");
     expect(monthSearchRange("2026-10")).toEqual({
       from: at("2026-09-30T00:00:00Z"),
       to: at("2026-11-02T00:00:00Z"),

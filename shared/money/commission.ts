@@ -106,11 +106,6 @@ export function commissionPayable(
   return c.state === "OWED" && c.payableOn !== null && c.payableOn <= day;
 }
 
-/** "2026-11-08" → "2026-11": the payroll month a team broker's commission is paid in. */
-export function payrollMonthOf(day: LocalDate): string {
-  return day.slice(0, 7);
-}
-
 /** A broker's commissions, added up: estimates, owed (locked), payable by `today`, paid this year. */
 export interface CommissionTotals {
   estimateCents: Cents;

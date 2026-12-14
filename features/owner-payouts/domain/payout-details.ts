@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { PAYOUT_METHOD_LABELS, payoutMethodWords } from "@/shared/money";
 
 /**
  * An owner's payout details: where their Zelle goes and how they're paid.
@@ -24,18 +25,6 @@ export interface PayoutDetailChange {
   now: string;
 }
 
-/** As a line's value: "Direct deposit". */
-const METHOD_LABELS: Record<PayoutDetailsMethod, string> = {
-  STRIPE: "Direct deposit",
-  ZELLE: "Zelle",
-};
-
-/** Inside a sentence: "paid by direct deposit". */
-const METHOD_WORDS: Record<PayoutDetailsMethod, string> = {
-  STRIPE: "direct deposit",
-  ZELLE: "Zelle",
-};
-
 const NONE = "None";
 
 const contactChanged = (before: PayoutDetails, after: PayoutDetails) =>
@@ -57,8 +46,8 @@ export function payoutDetailChanges(
   if (before.payoutMethod !== after.payoutMethod) {
     changes.push({
       label: "Paid by",
-      was: before.payoutMethod ? METHOD_LABELS[before.payoutMethod] : NONE,
-      now: after.payoutMethod ? METHOD_LABELS[after.payoutMethod] : NONE,
+      was: before.payoutMethod ? PAYOUT_METHOD_LABELS[before.payoutMethod] : NONE,
+      now: after.payoutMethod ? PAYOUT_METHOD_LABELS[after.payoutMethod] : NONE,
     });
   }
   return changes;
@@ -93,8 +82,8 @@ export function payoutDetailsSummary(before: PayoutDetails, after: PayoutDetails
     );
   }
   if (before.payoutMethod !== after.payoutMethod) {
-    const was = before.payoutMethod ? METHOD_WORDS[before.payoutMethod] : null;
-    const now = after.payoutMethod ? METHOD_WORDS[after.payoutMethod] : null;
+    const was = before.payoutMethod ? payoutMethodWords(before.payoutMethod) : null;
+    const now = after.payoutMethod ? payoutMethodWords(after.payoutMethod) : null;
     clauses.push(
       now
         ? `now paid by ${now}${was ? ` (was ${was})` : ""}`

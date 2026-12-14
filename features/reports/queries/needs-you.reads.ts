@@ -31,7 +31,11 @@ import {
   unsettledLines,
   type PayoutAccount,
 } from "@/features/owner-payouts/queries/payouts.reads";
-import { ownerDateTakenAtSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
+import {
+  firstStartSql,
+  ownerDateTakenAtSql,
+  tripTimezoneSql,
+} from "@/features/trips/queries/trip-sql";
 import { tripsInScope } from "@/features/trips/queries/trips.reads";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { RULES, type Policy } from "@/shared/domain/policy";
@@ -58,7 +62,7 @@ import {
 import { flaggedTrips, insuranceExpiring } from "./dashboard.reads";
 
 /**
- * The facts behind Needs you (PORTALS 9.1), for Today and the bell. Each
+ * The facts behind Needs you (PORTALS 9.1), for the bell. Each
  * read finds one kind of job; domain/needs-you.ts turns them into rows.
  * Nothing here checks access: the door passes the scope, and says whether
  * the viewer sees the company's money and the system's health.
@@ -192,8 +196,7 @@ async function requestsToAnswer(q: Queryable, scope: StaffScope): Promise<Reques
       boatName: sql<string | null>`(select b.name from trip_boat tb join boat b on b.id = tb.boat_id
         where tb.trip_id = "trip"."id" and tb.removed_at is null
         order by tb.sort_order, tb.starts_at limit 1)`,
-      startsAt: sql`(select min(tb.starts_at) from trip_boat tb
-        where tb.trip_id = "trip"."id" and tb.removed_at is null)`.mapWith(tripBoats.startsAt),
+      startsAt: firstStartSql,
       staffUserId: trips.staffUserId,
       staffName: staff.name,
       staffEmail: staff.email,

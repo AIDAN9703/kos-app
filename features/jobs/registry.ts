@@ -5,6 +5,10 @@ import { alertRepliesDueFlow } from "@/features/inquiries/use-cases/alert-replie
 import { closeStaleLeads } from "@/features/inquiries/use-cases/close-stale-leads";
 import { syncCustomersToResendFlow } from "@/features/marketing/resend-sync.flow";
 import { retryFailedMessagesFlow } from "@/features/messaging/send";
+import {
+  auditTripFiguresFlow,
+  catchUpTripFiguresFlow,
+} from "@/features/money/use-cases/refresh-trip-figures.flow";
 import { runDailyPayoutsFlow } from "@/features/owner-payouts/use-cases/run-daily-payouts.flow";
 import { expireStaleCheckoutsFlow } from "@/features/payments/use-cases/expire-stale-checkouts.flow";
 import { reconcileStripeFlow } from "@/features/payments/use-cases/reconcile-stripe.flow";
@@ -61,6 +65,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("expire-checkouts", expireStaleCheckoutsFlow),
     transactionStep("complete-trips", completeEndedTrips),
     transactionStep("lose-expired", loseExpiredTrips),
+    flowStep("trip-figures", catchUpTripFiguresFlow),
     flowStep("reply-alerts", alertRepliesDueFlow),
     flowStep("not-confirmed-alerts", notConfirmedAlerts),
     flowStep("owner-asks", ownerAskJobs),
@@ -79,6 +84,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("captain-tomorrow", captainTomorrowNotices),
     transactionStep("close-stale-leads", closeStaleLeads),
     transactionStep("clear-old-sessions", clearOldSessions),
+    flowStep("trip-figures-audit", auditTripFiguresFlow),
   ],
   /** Hourly: the iCal import, then flagImportClashes (both inside the flow). */
   "calendar-sync": [flowStep("calendar-sync", syncAllExternalCalendarsFlow)],

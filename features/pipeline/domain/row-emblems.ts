@@ -208,14 +208,15 @@ export function ownerEmblem(
 /** A trip row's emblems, left to right: payment, captain, the owner's answer. */
 export function tripEmblems(i: {
   stage: TripStage;
-  money: EmblemMoney;
+  /** Null while the trip's money isn't worked out yet: no payment emblem. */
+  money: EmblemMoney | null;
   /** The boats still on the trip. */
   boats: readonly EmblemBoat[];
   now: Date;
   notConfirmedAlertHours: number;
 }): RowEmblem[] {
   return [
-    paymentEmblem(i.stage, i.money),
+    i.money && paymentEmblem(i.stage, i.money),
     captainEmblem(i.stage, i.boats, i.now),
     ownerEmblem(i.stage, i.boats, i.now, i.notConfirmedAlertHours),
   ].filter((e): e is RowEmblem => e !== null);

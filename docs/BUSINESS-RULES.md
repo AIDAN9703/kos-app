@@ -165,16 +165,19 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **5.1** **An inquiry is a question, not a booking.** Inquiries include:
   - the website's forms: the home page, the term charters page and a question on a boat's page
   - phone calls, Instagram, WhatsApp and email
-  - marketplace leads (Boatsetter, GetMyBoat)
+  - marketplace leads (Boatsetter, GetMyBoat, Bach)
 
-  No account is needed. Staff reply. If it leads to a booking, staff start a trip from
+  Each inquiry and trip records its **source**, where the business came from, on Luke's
+  list: Direct, Referral, Broker, Website, Google, Phone, Instagram, Boatsetter,
+  GetMyBoat, Bach, Other. A guest who texted, emailed, wrote on WhatsApp or walked in
+  came direct. No account is needed. Staff reply. If it leads to a booking, staff start a trip from
   the inquiry, and the inquiry is marked Converted, so conversion can be reported.
   Otherwise it's Closed, with a reason.
 - **5.2** Each inquiry and trip is **assigned to** one person: an admin, or the guest's
   own broker, and nobody else.
   - A broker's client's new trip or lead goes to that broker, from any source: the
     broker, the website, or the team logging a call or a message. It stays KOS's when
-    it comes from Boatsetter or GetMyBoat, when the website matched the guest by phone
+    it comes from Boatsetter, GetMyBoat or Bach, when the website matched the guest by phone
     alone, or while the broker can't take work.
   - Admins take unassigned ones and move KOS's among themselves. A broker's trip stays
     theirs while the team records payments, confirms it and assigns the captain.
@@ -182,8 +185,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
     admin does it.
 - **5.3** The site promises a reply within 24 hours. Staff are alerted before that time
   runs out.
-- **5.4** A booking a guest makes on Boatsetter or GetMyBoat for one of KOS's listings
-  becomes a KOS trip, marked with that channel, so KOS can assign a captain and pay the
+- **5.4** A booking a guest makes on Boatsetter, GetMyBoat or Bach for one of KOS's
+  listings becomes a KOS trip, marked with that source, so KOS can assign a captain and pay the
   owner. The platform's payout to KOS is recorded as the payment, and the guest doesn't
   need a KOS account ❓.
 
@@ -432,8 +435,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **13.5** **A broker prices from the rate card** (2026-11-03). A charter, cleaning or
   add-on at its listed price or above; an amount the trip already has may stay. A length
   the boat has no rate for is the team's to price, and a trip a broker moves is priced
-  from the rate for its new length. A marketplace channel (Boatsetter, GetMyBoat) has no
-  service fee, so only the team logs one, unless the lead came in by it.
+  from the rate for its new length. A marketplace source (Boatsetter, GetMyBoat, Bach) has
+  no service fee, so only the team logs one, unless the lead came in by it.
 
 ## 14. Messages
 

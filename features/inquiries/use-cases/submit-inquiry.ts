@@ -13,13 +13,13 @@ import { sendMessage } from "@/features/messaging/send";
 import { assigneeForNew } from "@/features/pipeline/use-cases/assignee";
 import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
 import { MARKETPLACE_REFUSED } from "@/features/trips/domain/pricing";
-import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
+import { BOOKING_SOURCE_LABELS } from "@/features/trips/trip-presentation";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { RULES } from "@/shared/domain/policy";
 import {
   isMarketplace,
-  type Channel,
+  type BookingSource,
   type PreferredTimeOfDay,
   type RegionId,
   type WebsiteForm,
@@ -38,7 +38,7 @@ export interface SubmitInquiryInput {
   contact?: FindOrCreateCustomerInput;
   /** …or a person staff picked (Save lead). */
   customerId?: string | null;
-  channel: Channel;
+  source: BookingSource;
   websiteForm?: WebsiteForm | null;
   message?: string | null;
   boatId?: string | null;
@@ -84,8 +84,8 @@ function newInquiryAlert(
   by: { madeBy: string | null; broker: string | null }
 ): TeamAlert {
   const source = input.websiteForm
-    ? `${CHANNEL_LABELS[i.channel]} (${input.websiteForm.toLowerCase().replaceAll("_", " ")} form)`
-    : CHANNEL_LABELS[i.channel];
+    ? `${BOOKING_SOURCE_LABELS[i.source]} (${input.websiteForm.toLowerCase().replaceAll("_", " ")} form)`
+    : BOOKING_SOURCE_LABELS[i.source];
   return {
     kind: "new_inquiry",
     subject: `New lead: ${i.customerName}`,
@@ -111,7 +111,7 @@ function newInquiryAlert(
  * A new inquiry (rule 5.1), from any actor: a public form (SYSTEM), a
  * marketplace email (SYSTEM), or staff logging a call or a DM (STAFF, needs
  * inquiry:create, inquiry:assign to give it to someone else, and the team's
- * trip:discount for a marketplace's channel, as createTrip). Who it's
+ * trip:discount for a marketplace's source, as createTrip). Who it's
  * assigned to is assigneeForNew's: a broker's client's lead goes to that
  * broker, any other staff-logged one to its logger or the admin they give it
  * to, and a form's or an email's stays Unassigned. A broker picks or matches
@@ -135,7 +135,7 @@ export const submitInquiry: UseCase<
         "Only an admin can give an inquiry to someone else."
       );
     }
-    if (isMarketplace(input.channel)) {
+    if (isMarketplace(input.source)) {
       requireActorCan(ctx.actor, { trip: ["discount"] }, MARKETPLACE_REFUSED);
     }
   } else if (input.staffUserId) {
@@ -175,7 +175,7 @@ export const submitInquiry: UseCase<
   // The assignee gets the team alert and the inquiry.
   const assignee = await assigneeForNew(ctx, {
     customerId,
-    channel: input.channel,
+    source: input.source,
     requested: input.staffUserId,
     matchedBy,
   });
@@ -183,7 +183,7 @@ export const submitInquiry: UseCase<
   const alreadyReplied = input.alreadyReplied === true;
   const { id: inquiryId } = await inquiryWrites.insertInquiry(ctx.tx, {
     customerId,
-    channel: input.channel,
+    source: input.source,
     websiteForm: input.websiteForm ?? null,
     status: alreadyReplied ? "REPLIED" : "NEW",
     message: blankToNull(input.message),
@@ -221,11 +221,11 @@ export const submitInquiry: UseCase<
     inquiryId,
     customerId,
     type: EVENT_TYPES.INQUIRY_RECEIVED,
-    summary: `Inquiry received: ${CHANNEL_LABELS[input.channel]}`,
+    summary: `Inquiry received: ${BOOKING_SOURCE_LABELS[input.source]}`,
     content: inquiry.message,
-    channel: input.channel,
+    channel: input.source,
     data: {
-      channel: input.channel,
+      source: input.source,
       websiteForm: input.websiteForm ?? null,
       staffUserId,
       alreadyReplied,
@@ -234,7 +234,7 @@ export const submitInquiry: UseCase<
     },
   });
 
-  if (inquiry.customerEmail && !alreadyReplied && !isMarketplace(input.channel)) {
+  if (inquiry.customerEmail && !alreadyReplied && !isMarketplace(input.source)) {
     const to = { address: inquiry.customerEmail, name: inquiry.customerName };
     const data = {
       name: inquiry.customerName,

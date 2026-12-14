@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, date, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { preferredTimeOfDayEnum } from "@/database/schema/enums";
-import { CHANNELS, INQUIRY_CLOSE_REASONS, INQUIRY_STATUSES, WEBSITE_FORMS } from "@/shared/domain/values";
+import { BOOKING_SOURCES, INQUIRY_CLOSE_REASONS, INQUIRY_STATUSES, WEBSITE_FORMS } from "@/shared/domain/values";
 import { cents, createdAt, oneOf, pk, ts, updatedAt } from "../columns";
 import { boats } from "./boats.table";
 import { customers } from "./customers.table";
@@ -12,7 +12,7 @@ import { users } from "./users.table";
 export const inquiries = pgTable("inquiry", {
   id: pk(),
   customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "restrict" }),
-  channel: text("channel", { enum: CHANNELS }).notNull(),
+  source: text("source", { enum: BOOKING_SOURCES }).notNull(),
   websiteForm: text("website_form", { enum: WEBSITE_FORMS }),
   status: text("status", { enum: INQUIRY_STATUSES }).notNull().default("NEW"),
   message: text("message"),
@@ -40,7 +40,7 @@ export const inquiries = pgTable("inquiry", {
   index("inquiry_status_created_idx").on(t.status, t.createdAt),
   index("inquiry_staff_idx").on(t.staffUserId),
   index("inquiry_customer_idx").on(t.customerId),
-  check("inquiry_channel_valid", oneOf(t.channel, CHANNELS)),
+  check("inquiry_source_valid", oneOf(t.source, BOOKING_SOURCES)),
   check("inquiry_website_form_valid", oneOf(t.websiteForm, WEBSITE_FORMS)),
   check("inquiry_status_valid", oneOf(t.status, INQUIRY_STATUSES)),
   check("inquiry_close_reason_valid", oneOf(t.closeReason, INQUIRY_CLOSE_REASONS)),

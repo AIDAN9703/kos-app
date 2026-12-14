@@ -28,7 +28,7 @@ import type {
 
 /**
  * Money's lists (PORTALS 9.9), worked out from the reads that exist today:
- * what guests still owe (reports' outstandingBalances) and where each owner's
+ * what guests still owe (finance.reads' balancesOwed) and where each owner's
  * pay stands (owner-payouts' payout lines and failed payouts). Pure: the door
  * loads the facts, this sorts them into the screen's groups by urgency.
  */
@@ -40,7 +40,7 @@ const sum = (cents: number[]) => cents.reduce((total, c) => total + c, 0);
 
 // ── To collect ──────────────────────────────────────────────────────────────
 
-/** A booked trip that still owes money (reports' outstandingBalances). */
+/** A booked trip that still owes money (finance.reads' balancesOwed). */
 export interface BalanceFact {
   tripId: string;
   tripRef: string;

@@ -1,5 +1,13 @@
 import { formatInTimeZone } from "date-fns-tz";
-import { addDays, diffDays, localDate, type LocalDate } from "@/shared/domain/local-time";
+import {
+  addDays,
+  diffDays,
+  localDate,
+  monthDays,
+  monthOf,
+  shiftMonth,
+  type LocalDate,
+} from "@/shared/domain/local-time";
 import type { BusyKind } from "@/shared/domain/values";
 import { BLOCK_WORDS } from "./free-boats";
 import { compactTimeLabel } from "./slot";
@@ -24,21 +32,15 @@ export const GRID_RANGE_LABELS: Record<GridRange, string> = {
 
 /** The days on screen: from `from` for 14 or 7 days, or the whole month `from` is in. */
 export function gridDays(from: LocalDate, range: GridRange): LocalDate[] {
-  const first = range === "month" ? `${from.slice(0, 7)}-01` : from;
-  const count = range === "month" ? diffDays(shiftMonth(first, 1), first) : range === "week" ? 7 : 14;
+  const month = monthDays(monthOf(from));
+  const first = range === "month" ? month.first : from;
+  const count = range === "month" ? diffDays(month.next, first) : range === "week" ? 7 : 14;
   return Array.from({ length: count }, (_, i) => addDays(first, i));
-}
-
-/** The first of the month `by` months on from a month's first day. */
-function shiftMonth(first: LocalDate, by: number): LocalDate {
-  const [y, m] = first.split("-").map(Number);
-  const index = y * 12 + (m - 1) + by;
-  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`;
 }
 
 /** Where the arrows go: a range back or on (a month at a time on Month). */
 export function shiftGrid(from: LocalDate, range: GridRange, by: -1 | 1): LocalDate {
-  if (range === "month") return shiftMonth(`${from.slice(0, 7)}-01`, by);
+  if (range === "month") return monthDays(shiftMonth(monthOf(from), by)).first;
   return addDays(from, by * (range === "week" ? 7 : 14));
 }
 

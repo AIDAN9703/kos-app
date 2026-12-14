@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { boatCategoryEnum } from "@/database/schema/enums";
 import { RATE_UNITS } from "@/shared/domain/values";
+import { monthSchema } from "@/shared/lib/validation/common";
 import { REPORT_PROBLEM_MAX } from "./owner-charter-page";
 import { OWNER_BLOCK_KINDS } from "./owner-presentation";
 
@@ -87,7 +88,7 @@ export const setMyNetRatesSchema = z.object({
 });
 
 /** Earnings' "Download a monthly statement": a month, "2026-10". */
-export const statementMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Pick a month.");
+export const statementMonthSchema = monthSchema;
 
 /** "Problem with this charter? Tell KOS": what's wrong, in the owner's words. */
 const problemMessage = z

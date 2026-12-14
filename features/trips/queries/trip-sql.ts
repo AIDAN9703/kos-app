@@ -2,9 +2,9 @@ import { sql, type SQL } from "drizzle-orm";
 import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
- * SQL pieces the trip reads share. A trip's money is summed in TypeScript
- * (loadTripMoneyFacts and shared/money), never here: these only find rows and
- * zones.
+ * SQL pieces the trip reads share. They only find rows, zones and dates: a
+ * trip's money is worked out by shared/money, and reports add up what
+ * trip_figures stored of it.
  */
 
 /*
@@ -40,12 +40,34 @@ export const boatTimezoneSql: SQL<string> = sql<string>`coalesce(
   (select r.timezone from region r where r.id = "boat"."region_id"),
   ${DEFAULT_TIMEZONE})`;
 
+/** Staff put the balance off (pay later): isOverdue's payLater. Use it in a query that reads `trip`. */
+export const payLaterSql: SQL<boolean> = sql<boolean>`("trip"."pay_later_set_at" is not null)`;
+
+/*
+ * A trip's dates, as shared/domain/trip-dates works them out (tripSpan and
+ * sailsAt): the schedule's two, then the reports' one.
+ */
+
+const asDate = (v: string | null) => (v === null ? null : new Date(v));
+
 /** The first start among the boats still on the trip (null when none are). Selects from `trip`. */
 export const firstStartSql: SQL<Date | null> = sql<Date | null>`(
   select min(tb.starts_at) from trip_boat tb
-   where tb.trip_id = "trip"."id" and tb.removed_at is null)`.mapWith((v: string | null) =>
-  v === null ? null : new Date(v)
-);
+   where tb.trip_id = "trip"."id" and tb.removed_at is null)`.mapWith(asDate);
+
+/** The last end among the boats still on the trip (null when none are). Selects from `trip`. */
+export const lastEndSql: SQL<Date | null> = sql<Date | null>`(
+  select max(tb.ends_at) from trip_boat tb
+   where tb.trip_id = "trip"."id" and tb.removed_at is null)`.mapWith(asDate);
+
+/**
+ * When a report says the trip sails: the first start of the boats still on
+ * it, else of any boat. Null only with no trip_boat row. Selects from `trip`.
+ */
+export const sailsAtSql: SQL<Date | null> = sql<Date | null>`(
+  select coalesce(min(tb.starts_at) filter (where tb.removed_at is null), min(tb.starts_at))
+    from trip_boat tb
+   where tb.trip_id = "trip"."id")`.mapWith(asDate);
 
 /**
  * isStaffDraft (domain/stages.ts) in SQL: a trip staff saved and haven't sent,

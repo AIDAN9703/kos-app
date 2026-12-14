@@ -51,7 +51,7 @@ function data(over: Partial<ComposerVM> = {}): ComposerVM {
   return {
     inquiry: null,
     customer: null,
-    prefill: { boat: null, startsAt: null, endsAt: null, guestCount: null, occasion: null, channel: "PHONE" },
+    prefill: { boat: null, startsAt: null, endsAt: null, guestCount: null, occasion: null, source: "PHONE" },
     addOns: [],
     viewer: {
       userId: "u1",
@@ -74,7 +74,7 @@ const lead: NonNullable<ComposerVM["inquiry"]> = {
   customerName: "Priya Shah",
   customerEmail: "priya@example.com",
   customerPhone: null,
-  channel: "EMAIL",
+  source: "DIRECT",
   message: "A birthday on the sandbar",
   boatName: null,
   preferredDate: "2026-11-21",
@@ -107,7 +107,7 @@ describe("initialDraft", () => {
           endsAt: new Date(END),
           guestCount: 8,
           occasion: "Birthday",
-          channel: "EMAIL",
+          source: "DIRECT",
         },
       })
     );
@@ -115,7 +115,7 @@ describe("initialDraft", () => {
     expect(d.slot).toEqual({ date: "2026-11-07", startMinute: 600, length: 4, guests: "8", regionId: null });
     expect(d.boats).toHaveLength(1);
     expect(d.boats[0].boat).toMatchObject({ id: BOAT, name: "Kismet", ownerName: null, approval: null });
-    expect(d.channel).toBe("EMAIL");
+    expect(d.source).toBe("DIRECT");
     expect(d.occasion).toBe("Birthday");
   });
 
@@ -142,7 +142,7 @@ describe("withSlotParams", () => {
       endsAt: new Date("2026-11-21T19:00:00Z"),
       guestCount: null,
       occasion: null,
-      channel: "PHONE",
+      source: "PHONE",
     },
   });
 
@@ -277,7 +277,7 @@ describe("leads and the guest", () => {
     });
     expect(leadInput(d)).toEqual({
       customer: { name: "Priya Shah", email: "priya@example.com", phone: null, source: "staff" },
-      channel: "PHONE",
+      source: "PHONE",
       preferredDate: "2026-11-07",
       durationHours: 4,
       durationDays: null,
@@ -314,8 +314,8 @@ describe("leads and the guest", () => {
     const coast = { userId: "u-broker", name: "Coast Charters", rateBps: 2000 };
     const client = { kind: "known" as const, id: "c1", name: "M", email: null, phone: null, broker: coast };
     const kos = { ...client, broker: null };
-    // KOS's guest, a new guest (their broker isn't known here), a marketplace's channel: the viewer.
-    for (const d of [draft({ customer: kos }), draft(), draft({ customer: client, channel: "BOATSETTER" })]) {
+    // KOS's guest, a new guest (their broker isn't known here), a marketplace source: the viewer.
+    for (const d of [draft({ customer: kos }), draft(), draft({ customer: client, source: "BOATSETTER" })]) {
       expect(assignDefaultLabel(data(), d)).toBe("Me");
       expect(defaultAssignee(data(), d)).toEqual({ userId: "u1", name: "Me", broker: false });
     }
@@ -349,7 +349,7 @@ describe("leads and the guest", () => {
     expect(tripBroker(data(), draft({ customer: client, staffUserId: coast.userId }))).toEqual(coast);
     // A super admin gives it to an admin; a marketplace's is KOS's; KOS's guest has no broker.
     expect(tripBroker(data(), draft({ customer: client, staffUserId: "u-ann" }))).toBeNull();
-    expect(tripBroker(data(), draft({ customer: client, channel: "GETMYBOAT" }))).toBeNull();
+    expect(tripBroker(data(), draft({ customer: client, source: "GETMYBOAT" }))).toBeNull();
     expect(tripBroker(data(), draft({ customer: { ...client, broker: null } }))).toBeNull();
     expect(tripBroker(data({ inquiry: { ...lead, assignee: { userId: "u-ann", name: "Ann" } } }), draft({ customer: client }))).toBeNull();
   });

@@ -2,7 +2,7 @@ import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql } from 
 import type { Queryable } from "@/database/client";
 import { boats, ownerAccounts, ownerPayouts, regions, tripBoats, trips, users } from "@/database/schema";
 import { boatTimezoneSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
-import type { OwnerDeclineReason, TripStage } from "@/shared/domain/values";
+import { MONEY_STAGES, type OwnerDeclineReason, type TripStage } from "@/shared/domain/values";
 
 /**
  * What the jobs read that no other module's queries cover: boats whose
@@ -78,9 +78,6 @@ export interface StatementTripBoatRow {
   ownerPayCents: number | null;
 }
 
-/** Stages whose boats can owe an owner pay (a closed-without-money trip never does). */
-const STATEMENT_STAGES: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"];
-
 /**
  * Trip boats starting in [from, to) for every owner but the house account.
  * The caller narrows them to the region-local month, and reads where each
@@ -108,7 +105,7 @@ export async function statementTripBoats(
       and(
         eq(ownerAccounts.isHouse, false),
         eq(trips.hiddenUntilPaid, false),
-        inArray(trips.stage, STATEMENT_STAGES),
+        inArray(trips.stage, MONEY_STAGES),
         gte(tripBoats.startsAt, range.from),
         lt(tripBoats.startsAt, range.to)
       )

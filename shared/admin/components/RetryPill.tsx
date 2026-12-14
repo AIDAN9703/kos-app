@@ -3,7 +3,7 @@ import Link from "next/link";
 
 /**
  * "Couldn't load this · Retry": how a block that didn't load says so, the
- * same everywhere (Today's blocks, the bell, Money's tabs, a whole page that
+ * same everywhere (the Dashboard's blocks, the bell, Money's tabs, a whole page that
  * failed in the admin or broker portal). `onRetry` reads
  * again in place; `href` goes back to the page. `children` names what didn't
  * load ("Couldn't load what guests owe").

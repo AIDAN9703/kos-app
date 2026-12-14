@@ -5,10 +5,11 @@ import { confirmationGaps, type ConfirmationGap } from "@/features/trips/domain/
 import { getTripBoats } from "@/features/trips/queries/trip-boats.reads";
 import { getTripEmailData } from "@/features/trips/queries/trip-views.reads";
 import { getTrip, tripsNeedingWork } from "@/features/trips/queries/trips.reads";
+import { tripSpan } from "@/shared/domain/trip-dates";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import type { JobResult } from "../job.types";
 import { forEachItem, JobTally, uniqueWork } from "./tally";
-import { notConfirmedStill, tripSpan } from "./windows";
+import { notConfirmedStill } from "./windows";
 
 /** "Needs the owner's OK and a captain". */
 function missingLabel(missing: ConfirmationGap["missing"]): string {

@@ -4,6 +4,7 @@ import {
   boatExternalCalendarEvents,
   boatExternalCalendars,
   busyTimes,
+  tripFigures,
   trips,
 } from "@/database/schema";
 import { createTrip } from "@/features/trips/use-cases/create-trip";
@@ -14,7 +15,16 @@ import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { AccessDenied } from "@/shared/lib/errors";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
-import { makeBoat, makeBroker, makeOwner, makeStaff, sessionOf, tripWindow, unique } from "./setup";
+import {
+  makeBoat,
+  makeBroker,
+  makeOwner,
+  makeStaff,
+  refigure,
+  sessionOf,
+  tripWindow,
+  unique,
+} from "./setup";
 
 /**
  * The broker portal (PORTALS 5.1): what a broker can and can't see.
@@ -70,7 +80,7 @@ async function tripBy(
     {
       customer: { name: guest, email: `${unique("customer")}@guests.test`, source: "staff" },
       boats: [{ boatId, ...tripWindow(days), guestCount: 6 }],
-      channel: "PHONE",
+      source: "PHONE",
       send: { email: false, sms: false },
     },
     actor
@@ -296,6 +306,20 @@ describe("What a broker can't reach", () => {
     await expect(getCommissionsBoard({})).rejects.toBeInstanceOf(AccessDenied);
     await expect(getCommissionsOwedCents()).rejects.toBeInstanceOf(AccessDenied);
     await expect(getOwnerPayouts(ownerAccountId)).rejects.toBeInstanceOf(AccessDenied);
+  });
+});
+
+describe("A trip whose money isn't worked out yet", () => {
+  it("keeps its captain on Trips, with Total and Paid empty", async () => {
+    const w = await fleetWeek();
+    await runUseCase(reserveWithoutPayment, { tripId: w.mine.tripId, reason: "Pays on the day" }, w.admin.actor);
+    await inTransaction((tx) => tx.delete(tripFigures).where(eq(tripFigures.tripId, w.mine.tripId)));
+    session.user = sessionOf(w.outsider.userId, ["broker"]);
+    const [row] = (await getPipeline({ search: w.mine.guest }, "broker")).rows;
+    expect(row).toMatchObject({ id: w.mine.tripId, totalCents: null, paid: null });
+    // No payment emblem without the money; the missing captain still shows.
+    expect(row.emblems.map((e) => e.kind)).toEqual(["captain"]);
+    await refigure(w.mine.tripId);
   });
 });
 

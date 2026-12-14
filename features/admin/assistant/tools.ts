@@ -15,28 +15,31 @@ import {
   needsYouGroup,
 } from "@/features/reports/domain/needs-you";
 import { getNeedsYou } from "@/features/reports/needs-you.data";
-import { getFleetLeaders, getMonthlyTrend } from "@/features/reports/reports.data";
-import { getNextSevenDays } from "@/features/reports/today.data";
+import {
+  getFleetLeaders,
+  getTrailingMonths,
+  getUpcomingTrips,
+} from "@/features/reports/dashboard.data";
 import { getTripPage } from "@/features/trips/trip.data";
 import {
   ATTENTION_FLAG_LABELS,
-  CHANNEL_LABELS,
+  BOOKING_SOURCE_LABELS,
   formatBoatWhen,
   LINE_KIND_LABELS,
-  PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
   STAGE_LABELS,
 } from "@/features/trips/trip-presentation";
 import { parseTripRef } from "@/shared/domain/trip-ref";
 import { INQUIRY_STATUSES, REGION_IDS } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
+import { PAYMENT_METHOD_LABELS } from "@/shared/money/method-words";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * The assistant's toolbox: the admin's own doors, thinly wrapped. Every tool
  * runs the same access-checked reads the screens use (the Trips list with
- * its lanes and Next column, the trip page, the leads, Today's Next 7 days
- * and Needs you, the reports); the model never touches the database and
+ * its lanes and Next column, the trip page, the leads, the dashboard's
+ * figures and Upcoming trips, Needs you); the model never touches the database and
  * never writes. Outputs are pre-formatted (money as dollars, times in each
  * trip's own zone) so the model reports numbers instead of working them out.
  */
@@ -145,7 +148,7 @@ export const assistantTools = {
         stage: STAGE_LABELS[t.stage],
         nextStep: t.next.kind === "none" ? null : t.next.label,
         needsAttention: t.attention.map((f) => ATTENTION_FLAG_LABELS[f]),
-        channel: CHANNEL_LABELS[t.channel],
+        source: BOOKING_SOURCE_LABELS[t.source],
         customer: { name: t.customer.name, email: t.customer.email, phone: t.customer.phone, hasAccount: t.customer.hasAccount },
         assignedTo: t.staff?.name ?? null,
         region: t.regionId,
@@ -226,7 +229,7 @@ export const assistantTools = {
           email: i.customerEmail,
           phone: i.customerPhone,
           status: i.status,
-          channel: CHANNEL_LABELS[i.channel],
+          source: BOOKING_SOURCE_LABELS[i.source],
           boat: i.boatName,
           region: i.regionId,
           preferredDate: i.preferredDate,
@@ -246,49 +249,52 @@ export const assistantTools = {
 
   monthly_summary: tool({
     description:
-      "Booked value, KOS keeps and booked trips per sail month for the trailing N months (current month last), all regions together or one region. Use for any 'how did we do' or money-over-time question.",
+      "GMV, expenses, revenue and booked trips per sail month for the trailing N months (current month last), all regions together or one region, as the dashboard's chart shows them. Use for any 'how did we do' or money-over-time question.",
     inputSchema: z.object({
       months: z.number().int().min(1).max(24).default(6),
       region: z.enum(REGION_IDS).optional(),
     }),
     execute: async ({ months, region }) => {
-      const rows = await getMonthlyTrend({ months, regionId: region ?? null });
-      const byMonth = new Map<string, { booked: number; kosKeeps: number; trips: number }>();
-      for (const r of rows) {
-        const m = byMonth.get(r.month) ?? { booked: 0, kosKeeps: 0, trips: 0 };
-        m.booked += r.bookedCents;
-        m.kosKeeps += r.kosKeepsCents;
-        m.trips += r.trips;
-        byMonth.set(r.month, m);
-      }
-      const list = [...byMonth.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+      const list = await getTrailingMonths({ months, regionId: region ?? null });
       const totals = list.reduce(
-        (a, [, m]) => ({ booked: a.booked + m.booked, kosKeeps: a.kosKeeps + m.kosKeeps, trips: a.trips + m.trips }),
-        { booked: 0, kosKeeps: 0, trips: 0 }
+        (a, m) => ({
+          gmv: a.gmv + m.gmvCents,
+          expenses: a.expenses + m.expensesCents,
+          revenue: a.revenue + m.revenueCents,
+          trips: a.trips + m.trips,
+        }),
+        { gmv: 0, expenses: 0, revenue: 0, trips: 0 }
       );
       return {
         region: region ?? "all",
-        months: list.map(([month, m]) => ({
-          month,
-          booked: money(m.booked),
-          kosKeeps: money(m.kosKeeps),
+        months: list.map((m) => ({
+          month: m.key,
+          gmv: money(m.gmvCents),
+          expenses: money(m.expensesCents),
+          revenue: money(m.revenueCents),
           trips: m.trips,
         })),
-        totals: { booked: money(totals.booked), kosKeeps: money(totals.kosKeeps), trips: totals.trips },
+        totals: {
+          gmv: money(totals.gmv),
+          expenses: money(totals.expenses),
+          revenue: money(totals.revenue),
+          trips: totals.trips,
+        },
         note:
-          "Booked = the price of Reserved, Confirmed and Completed trips, by the month the trip sails. KOS keeps = what the guest pays, less owner pay, captain, add-on and trip costs, and tax; a cancelled trip counts what the guest paid and wasn't refunded, less its costs, and is never booked.",
+          "By the month each trip sails. GMV = what guests pay for Reserved, Confirmed and Completed trips, plus what cancelled trips kept. Revenue = KOS net: what KOS keeps after owner pay, captains, add-on and trip costs and tax, less broker commission and card fees. Expenses = GMV less revenue (tax, owner pay, captains, add-ons, trip costs, commissions and card fees). Trips = booked trips only; a cancelled trip is never counted.",
       };
     },
   }),
 
   upcoming_departures: tool({
     description:
-      "Today's Next 7 days: every booked boat leaving today through the sixth day after, by day, with its readiness (the owner's OK, the captain, the money). For later dates, use search_trips with lane booked and time upcoming.",
-    inputSchema: z.object({}),
-    execute: async () => {
-      const { days, nextDeparture } = await getNextSevenDays();
+      "Upcoming trips: every booked boat leaving from today over the next N days (7 by default, up to 60; the dashboard shows 30), by day, with its readiness (the owner's OK, the captain, the money). For later dates, use search_trips with lane booked and time upcoming.",
+    inputSchema: z.object({ days: z.number().int().min(1).max(60).default(7) }),
+    execute: async ({ days: span }) => {
+      const { days, nextDeparture, trips } = await getUpcomingTrips({ days: span });
       return {
         nextDeparture,
+        trips,
         days: days.map((d) => ({
           day: d.label,
           boats: d.rows.map((r) => ({
@@ -308,7 +314,7 @@ export const assistantTools = {
 
   action_queue: tool({
     description:
-      "Needs you, as Today and the bell show it: one row per job (replies due, owners to answer, captains to assign, money to collect or refund, failed sends and jobs), soonest first, grouped Now, Today and This week, with who it's assigned to.",
+      "Needs you, as the bell shows it: one row per job (replies due, owners to answer, captains to assign, money to collect or refund, failed sends and jobs), soonest first, grouped Now, Today and This week, with who it's assigned to.",
     inputSchema: z.object({}),
     execute: async () => {
       const { rows, generatedAt, waitingOnOwners } = await getNeedsYou();

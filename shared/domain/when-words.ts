@@ -21,6 +21,27 @@ export function localDayWords(day: string, now: Date): string {
   return dayWords(new Date(Date.UTC(y, m - 1, d, 12)), "UTC", now);
 }
 
+/**
+ * A calendar day as "Sat, Oct 31", never with the year: for a run of days
+ * from today (the dashboard's upcoming strip and list), which name them alike.
+ */
+export function shortDayWords(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  if (!y || !m || !d) return day;
+  return formatInTimeZone(new Date(Date.UTC(y, m - 1, d, 12)), "UTC", "EEE, MMM d");
+}
+
+/** "2026-10" → "October 2026". */
+export function monthWords(month: string): string {
+  return `${monthName(month)} ${month.slice(0, 4)}`;
+}
+
+/** "2026-10" → "October". No zone can shift it. */
+export function monthName(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return formatInTimeZone(new Date(Date.UTC(y, m - 1, 1)), "UTC", "MMMM");
+}
+
 /** "9:00 AM". */
 export function timeWords(at: Date, timeZone: string): string {
   return formatInTimeZone(at, timeZone, "h:mm a");

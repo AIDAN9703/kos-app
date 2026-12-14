@@ -12,19 +12,19 @@ import {
   ownerAccountMembers,
   ownerAccounts,
   tripBoats,
-  tripLines,
+  tripFigures,
   trips,
   users,
 } from "@/database/schema";
 import {
   BOOKED_STAGES,
   OPEN_STAGES,
+  type BookingSource,
   type InquiryStatus,
   type OwnerDeclineReason,
   type TripStage,
 } from "@/shared/domain/values";
-import { tripTotalCents } from "@/shared/money";
-import { likePattern, ownerDateTakenAtSql } from "@/features/trips/queries/trip-sql";
+import { firstStartSql, likePattern, ownerDateTakenAtSql } from "@/features/trips/queries/trip-sql";
 import type {
   PeopleFilter,
   PeoplePill,
@@ -286,15 +286,12 @@ export async function guestNumbers(
   if (customerIds.length === 0) return out;
   const tripRows = await q
     .select({
-      id: trips.id,
       customerId: trips.customerId,
-      stage: trips.stage,
-      firstStart: sql<Date | null>`(select min(tb.starts_at) from trip_boat tb
-        where tb.trip_id = "trip"."id" and tb.removed_at is null)`.mapWith(
-        (v: string | Date | null) => (v === null ? null : new Date(v))
-      ),
+      totalCents: tripFigures.totalCents,
+      firstStart: firstStartSql,
     })
     .from(trips)
+    .leftJoin(tripFigures, eq(tripFigures.tripId, trips.id))
     .where(
       and(
         inArray(trips.customerId, customerIds),
@@ -302,24 +299,11 @@ export async function guestNumbers(
         inArray(trips.stage, [...BOOKED_STAGES])
       )
     );
-  const lines =
-    tripRows.length === 0
-      ? []
-      : await q
-          .select({ tripId: tripLines.tripId, amountCents: tripLines.amountCents })
-          .from(tripLines)
-          .where(
-            inArray(
-              tripLines.tripId,
-              tripRows.map((t) => t.id)
-            )
-          );
-  const linesBy = new Map<string, { amountCents: number }[]>();
-  for (const l of lines) linesBy.set(l.tripId, [...(linesBy.get(l.tripId) ?? []), l]);
   for (const t of tripRows) {
     const n = out.get(t.customerId) ?? { trips: 0, bookedCents: 0, lastTripAt: null };
     n.trips += 1;
-    n.bookedCents += tripTotalCents(linesBy.get(t.id) ?? []);
+    // As trip_figures keeps it: a trip with no row yet adds nothing.
+    n.bookedCents += t.totalCents ?? 0;
     if (t.firstStart && t.firstStart.getTime() <= now.getTime()) {
       if (!n.lastTripAt || t.firstStart > n.lastTripAt) n.lastTripAt = t.firstStart;
     }
@@ -557,7 +541,7 @@ export async function findPersonIds(q: Queryable, id: string): Promise<PersonIdL
 export interface PersonLead {
   id: string;
   status: InquiryStatus;
-  channel: string;
+  source: BookingSource;
   message: string | null;
   preferredDate: string | null;
   boatName: string | null;
@@ -574,7 +558,7 @@ export async function listCustomerLeads(
     .select({
       id: inquiries.id,
       status: inquiries.status,
-      channel: inquiries.channel,
+      source: inquiries.source,
       message: inquiries.message,
       preferredDate: inquiries.preferredDate,
       boatName: boats.name,

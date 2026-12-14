@@ -33,13 +33,14 @@ import {
   type LocalDate,
 } from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
+import { tripSpan } from "@/shared/domain/trip-dates";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import {
-  CHANNELS,
+  BOOKING_SOURCES,
   isMarketplace,
   OPEN_STAGES,
+  type BookingSource,
   type CancelReason,
-  type Channel,
   type LostReason,
   type RateUnit,
   type TripStage,
@@ -257,10 +258,7 @@ function buildTripPage(
   );
   const holdList = [...holds.values()];
   const ownerPayMissing = active.some((b) => !b.ownerIsHouse && b.ownerPayCents === null);
-  const firstStartAt = active.reduce<Date | null>(
-    (min, b) => (min === null || b.startsAt.getTime() < min.getTime() ? b.startsAt : min),
-    null
-  );
+  const firstStartAt = tripSpan(active)?.firstStartAt ?? null;
   const holdExpiresAt = data.hold?.expiresAt ?? null;
   const attention = attentionFlags({
     stage: trip.stage,
@@ -409,7 +407,7 @@ function buildTripPage(
     tripRef: formatTripRef(trip.number),
     stage: trip.stage,
     bookedVia: trip.bookedVia,
-    channel: trip.channel,
+    source: trip.source,
     next,
     attention,
     customer: {
@@ -770,7 +768,7 @@ export async function getComposerData(
   let inquiryBoatId: string | null = null;
   let guestCount: number | null = null;
   let occasion: string | null = null;
-  let channel: Channel = "PHONE";
+  let source: BookingSource = "PHONE";
   let date: LocalDate | null = input.date ?? null;
 
   if (input.inquiryId) {
@@ -787,7 +785,7 @@ export async function getComposerData(
       customerName: row.customerName,
       customerEmail: row.customerEmail,
       customerPhone: row.customerPhone,
-      channel: row.channel,
+      source: row.source,
       message: row.message,
       boatName: row.boatName,
       preferredDate: row.preferredDate,
@@ -812,7 +810,7 @@ export async function getComposerData(
     inquiryBoatId = row.boatId;
     guestCount = row.guestCount;
     occasion = row.occasion;
-    channel = row.channel;
+    source = row.source;
     date = date ?? row.preferredDate;
   } else if (input.customerId) {
     const row = await getCustomer(db, input.customerId);
@@ -846,7 +844,7 @@ export async function getComposerData(
       endsAt: startsAt ? new Date(startsAt.getTime() + DEFAULT_LENGTH_MS) : null,
       guestCount,
       occasion,
-      channel,
+      source,
     },
     addOns: pickers.addOns,
     viewer,
@@ -860,7 +858,7 @@ export async function getComposerData(
 
 const cents = z.number().int("Whole cents only.").min(0, "0 or more.").max(100_000_000_000);
 const previewSchema = z.object({
-  channel: z.enum(CHANNELS).default("PHONE"),
+  source: z.enum(BOOKING_SOURCES).default("PHONE"),
   boats: z
     .array(
       z.object({
@@ -926,7 +924,7 @@ export async function previewPrice(
     warnings.push({ code: "NO_BOAT", message: "That boat doesn't exist.", hard: true });
   }
   const tripRegionId = known.find((f) => f.regionId !== null)?.regionId ?? null;
-  const serviceFeeBps = isMarketplace(input.channel)
+  const serviceFeeBps = isMarketplace(input.source)
     ? RULES.marketplaceServiceFeeBps
     : policy.serviceFeeBps;
 

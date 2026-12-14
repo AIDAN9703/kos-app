@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pastDaySchema } from "@/shared/lib/validation/common";
 
 /** Mark paid (Money > Commissions): one broker's commissions, the day, and a reference. */
 export const markCommissionsPaidSchema = z.object({
@@ -8,11 +9,7 @@ export const markCommissionsPaidSchema = z.object({
     .min(1, "There's nothing to pay.")
     .max(500, "That's too many at once."),
   /** A calendar day; not one still to come. */
-  paidOn: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date")
-    .refine((v) => !Number.isNaN(new Date(`${v}T12:00:00Z`).getTime()), "Pick the date")
-    .refine((v) => new Date(`${v}T12:00:00Z`).getTime() < Date.now() + 864e5, "That day hasn't happened yet"),
+  paidOn: pastDaySchema,
   reference: z
     .string()
     .trim()

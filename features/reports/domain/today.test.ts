@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  departureDays,
-  moneyLine,
-  moneyLines,
-  nextDepartureLabel,
-  readinessChips,
-  signedCents,
-  type DepartureFacts,
-  type MoneyMoveFacts,
-} from "./today";
+import { departureDays, nextDepartureLabel, readinessChips, type DepartureFacts } from "./today";
 
 const NY = "America/New_York";
 const CHI = "America/Chicago";
@@ -93,6 +84,13 @@ describe("readinessChips", () => {
       missing: false,
     });
   });
+
+  it("money not worked out yet never reads as paid", () => {
+    expect(readinessChips(departure({ balanceCents: null }), NOW)[2]).toEqual({
+      label: "Not calculated yet",
+      missing: false,
+    });
+  });
 });
 
 describe("departureDays", () => {
@@ -117,8 +115,8 @@ describe("departureDays", () => {
     expect(
       days.map((d) => [d.date, d.label, d.rows.map((r) => `${r.time} ${r.boatName}`)])
     ).toEqual([
-      ["2026-11-06", "Fri Nov 6", ["6:00 PM Bluefin"]],
-      ["2026-11-07", "Sat Nov 7", ["10:00 AM Kismet", "4:30 PM Bellini"]],
+      ["2026-11-06", "Fri, Nov 6", ["6:00 PM Bluefin"]],
+      ["2026-11-07", "Sat, Nov 7", ["10:00 AM Kismet", "4:30 PM Bellini"]],
     ]);
     expect(days[0].rows[0]).toMatchObject({
       guests: "6 guests",
@@ -148,107 +146,5 @@ describe("departureDays", () => {
       nextDepartureLabel([departure({ startsAt: new Date("2026-11-05T14:00:00Z") })], NOW)
     ).toBeNull();
     expect(departureDays([], NOW, DAYS)).toEqual([]);
-  });
-});
-
-describe("Recent money", () => {
-  const base = {
-    at: new Date("2026-11-05T15:00:00Z"),
-    timezone: NY,
-    tripId: "t1",
-    tripRef: "KOS-1053",
-  };
-
-  it("signs money in and out with a true minus", () => {
-    expect(signedCents(214000)).toBe("+$2,140.00");
-    expect(signedCents(-32000)).toBe("−$320.00");
-  });
-
-  it("says what each move was", () => {
-    expect(
-      moneyLine({
-        ...base,
-        kind: "payment",
-        id: "p1",
-        amountCents: 214000,
-        option: "DEPOSIT",
-        method: "CARD",
-      })
-    ).toEqual({
-      id: "payment:p1",
-      date: "Nov 5",
-      label: "Deposit",
-      detail: "KOS-1053 · card",
-      amount: "+$2,140.00",
-      incoming: true,
-      tripId: "t1",
-    });
-    expect(
-      moneyLine({
-        ...base,
-        kind: "payment",
-        id: "p2",
-        amountCents: 398000,
-        option: null,
-        method: "ZELLE",
-      })
-    ).toMatchObject({ label: "Payment", detail: "KOS-1053 · Zelle" });
-    expect(
-      moneyLine({
-        ...base,
-        kind: "refund",
-        id: "r1",
-        amountCents: 32000,
-        correction: false,
-        reason: "GOODWILL",
-      })
-    ).toMatchObject({
-      label: "Refund",
-      detail: "KOS-1053 · goodwill",
-      amount: "−$320.00",
-      incoming: false,
-    });
-    expect(
-      moneyLine({
-        ...base,
-        kind: "payout",
-        id: "o1",
-        amountCents: 295000,
-        method: "STRIPE",
-        ownerName: "Palm Key Yachts",
-        isVoid: false,
-      })
-    ).toMatchObject({
-      label: "Direct deposit",
-      detail: "Palm Key Yachts · KOS-1053",
-      amount: "−$2,950.00",
-    });
-    expect(
-      moneyLine({
-        ...base,
-        kind: "payout",
-        id: "o2",
-        amountCents: -160000,
-        method: "ZELLE",
-        ownerName: "Marco Ruiz",
-        isVoid: true,
-      })
-    ).toMatchObject({ label: "Payout voided", amount: "+$1,600.00", incoming: true });
-  });
-
-  it("lists the newest first, up to the limit", () => {
-    const moves: MoneyMoveFacts[] = [1, 3, 2].map((day) => ({
-      ...base,
-      kind: "payment",
-      id: `p${day}`,
-      at: new Date(`2026-11-0${day}T15:00:00Z`),
-      amountCents: 100,
-      option: "FULL",
-      method: "CARD",
-    }));
-    expect(moneyLines(moves, 2).map((l) => [l.id, l.date])).toEqual([
-      ["payment:p3", "Nov 3"],
-      ["payment:p2", "Nov 2"],
-    ]);
   });
 });

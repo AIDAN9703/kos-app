@@ -2,7 +2,7 @@ import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { moveTripBoatBusy } from "@/features/availability/use-cases/move-trip-boat-busy";
 import { logEvent } from "@/features/history/log";
 import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
-import { lockTrip } from "@/features/trips/queries/trips.writes";
+import { lockTrip, markFiguresStaleForBoat } from "@/features/trips/queries/trips.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { REGION_IDS } from "@/shared/domain/values";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
@@ -109,6 +109,8 @@ function definedOnly(patch: BoatBookingPatch): BoatBookingPatch {
  * - A live boat needs a region (the boat_live_requires_region CHECK).
  * - A boat can't move into a switched-off region, or go live in one
  *   (assertRegionTakesNew). One already there keeps its other settings.
+ * - A new region moves the time zone of the boat's trips that have no region
+ *   of their own, so their stored figures are marked behind (markFiguresStaleForBoat).
  * - Turning on a listing an owner made approves it in the same step: there
  *   is no review queue (rule 3.4), and the CHECK needs it approved to be live.
  * - A new markup moves every guest price that follows the owner's net (3.2).
@@ -124,6 +126,7 @@ export const updateBoatBookingSettings: UseCase<
 > = async (ctx, input) => {
   requireActorCan(ctx.actor, { boat: ["edit"] });
   await lockTripsToRepad(ctx, input.boatId, input.patch.turnaroundMinutes);
+  if (input.patch.regionId !== undefined) await markFiguresStaleForBoat(ctx.tx, input.boatId);
   const boat = await lockBoat(ctx.tx, input.boatId);
   checkPatch(boat, input.patch);
   const movingIn = input.patch.regionId != null && input.patch.regionId !== boat.regionId;

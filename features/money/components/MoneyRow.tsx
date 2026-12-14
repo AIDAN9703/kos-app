@@ -110,7 +110,7 @@ export function RowLink({ href, children }: { href: string; children: ReactNode 
   );
 }
 
-/** The round arrows that step a month back or on (the Report, the payroll list). */
+/** The round arrows that step a period back or on (Financials, the payroll list). */
 export function MonthStep({
   href,
   label,
@@ -197,7 +197,35 @@ export function MoneyRow({
 }
 
 /**
- * A tab that didn't load: Today's "Couldn't load this · Retry" pill, naming
+ * A panel's figures as hairline rows of a label and its amount, the total in
+ * bold (Financials' side panels, the company's take). It sits last in a
+ * `flush` GlassPanel.
+ */
+export function FigureRows({
+  rows,
+}: {
+  rows: { label: ReactNode; value: ReactNode; strong?: boolean }[];
+}) {
+  return (
+    <dl className="divide-y divide-glass-border border-t border-glass-border">
+      {rows.map((row, i) => (
+        <div
+          key={i}
+          className={cn(
+            "flex items-baseline justify-between gap-3 px-5 py-2.5 text-sm",
+            row.strong && "font-semibold"
+          )}
+        >
+          <dt className={row.strong ? "text-foreground" : "text-muted-foreground"}>{row.label}</dt>
+          <dd className="text-right tabular-nums text-foreground">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * A tab that didn't load: the Dashboard's "Couldn't load this · Retry" pill, naming
  * what didn't load ("Couldn't load what guests owe"). Empty tabs use
  * EmptyState.
  */
@@ -210,5 +238,81 @@ export function MoneyNote({ children, retryHref }: { children: ReactNode; retryH
         <p className="text-sm text-muted-foreground">{children}</p>
       )}
     </GlassPanel>
+  );
+}
+
+/**
+ * One muted line over totals while trips' figures are being worked out again
+ * (figuresBehind, normally 0): they're in no total yet, or as they last stood.
+ */
+export function FiguresBehind({ trips }: { trips: number }) {
+  if (trips === 0) return null;
+  return (
+    <p className="text-[13px] text-muted-foreground">
+      {trips === 1
+        ? "1 trip is being recalculated; these totals leave it as it was."
+        : `${trips} trips are being recalculated; these totals leave them as they were.`}
+    </p>
+  );
+}
+
+/**
+ * Two amounts beside a name that opens its page, under their column names. A
+ * long name ends in an ellipsis; its chip stays whole.
+ */
+const PAIR_COLUMNS = "grid-cols-[minmax(0,1fr)_6rem_6rem]";
+
+export function PairRows({
+  heads,
+  rows,
+  money = formatCents,
+}: {
+  heads: [string, string, string];
+  rows: { key: string; name: string; href: string; chip?: ReactNode; a: number; b: number }[];
+  /** How the amounts read: to the cent unless a glance view says otherwise. */
+  money?: (cents: number) => string;
+}) {
+  return (
+    <div className="border-t border-glass-border">
+      <div
+        aria-hidden
+        className={cn(
+          "grid gap-x-3 px-5 py-2.5 text-[13px] font-medium text-muted-foreground",
+          PAIR_COLUMNS
+        )}
+      >
+        {heads.map((h, i) => (
+          <span key={h} className={i > 0 ? "text-right" : undefined}>
+            {h}
+          </span>
+        ))}
+      </div>
+      <ul className="divide-y divide-glass-border border-t border-glass-border">
+        {rows.map((r) => (
+          <li
+            key={r.key}
+            className={cn(
+              "grid items-center gap-x-3 px-5 py-2.5 text-sm tabular-nums",
+              PAIR_COLUMNS
+            )}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Link href={r.href} className="min-w-0 truncate hover:underline">
+                {r.name}
+              </Link>
+              {r.chip ? <span className="shrink-0">{r.chip}</span> : null}
+            </span>
+            <span className="text-right text-foreground">
+              <span className="sr-only">{heads[1]} </span>
+              {money(r.a)}
+            </span>
+            <span className="text-right text-foreground">
+              <span className="sr-only">{heads[2]} </span>
+              {money(r.b)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { NudgeDialog } from "@/features/admin/dashboard/needs-you-dialogs";
+import { NudgeDialog } from "@/features/admin/needs-you/needs-you-dialogs";
 import { firstName } from "@/features/reports/domain/needs-you";
 import type { NextVerb } from "@/features/pipeline/domain/next-move";
 import { Button } from "@/shared/components/ui/button";

@@ -119,14 +119,14 @@ export async function createGuestTrip(
   const policy = await getPolicy(ctx.tx);
   const assignee = await assigneeForNew(ctx, {
     customerId: customer.id,
-    channel: "WEBSITE",
+    source: "WEBSITE",
     matchedBy: "USER",
   });
   const trip = await insertTrip(ctx.tx, {
     customerId: customer.id,
     stage: o.stage,
     bookedVia: o.bookedVia,
-    channel: "WEBSITE",
+    source: "WEBSITE",
     regionId,
     staffUserId: assignee?.userId ?? null,
     serviceFeeBps: policy.serviceFeeBps,

@@ -252,7 +252,7 @@ describe("leads (PORTALS 10.1 rows 2 and 5)", () => {
       submitInquiry,
       {
         contact: { name: "Quiet Guest", email: `${unique("lead")}@guests.test`, source: "staff" },
-        channel: "PHONE",
+        source: "PHONE",
         preferredDate: o.preferredDate ?? null,
         dateFlexible: o.dateFlexible,
       },
@@ -327,7 +327,7 @@ describe("leads (PORTALS 10.1 rows 2 and 5)", () => {
       return row.id;
     };
     const parsed = (guestEmail: string | null) => ({
-      channel: "BOATSETTER" as const,
+      source: "BOATSETTER" as const,
       name: "Returning Guest",
       email: guestEmail,
       phone: null,

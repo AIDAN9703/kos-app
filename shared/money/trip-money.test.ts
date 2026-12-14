@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { payNowOf, tripMoney } from "./trip-money";
+import { moneyStanding, payNowOf, tripMoney } from "./trip-money";
 import type { DisputeFact, LineFact, PaymentFact, RefundFact, TripMoneyFacts } from "./types";
 
 const line = (
@@ -225,6 +225,23 @@ describe("tripMoney", () => {
       requiredToReserveCents: 0,
       options: [],
     });
+  });
+
+  it("is the trip's standing on any day, plus what the day decides", () => {
+    const reserved = facts({
+      stage: "RESERVED",
+      payments: [payment("p1", 103_990)],
+      refunds: [refund({ id: "r1", paymentId: "p1", amountCents: 3_990 })],
+      disputes: [dispute({})],
+    });
+    const standing = moneyStanding(reserved);
+    expect(standing).not.toHaveProperty("overdue");
+    for (const day of ["2024-01-01", "2026-07-14", "2031-12-31"]) {
+      const { requiredToReserveCents: _r, overdue: _o, options: _p, ...rest } = tripMoney(reserved, day);
+      expect(rest).toEqual(standing);
+    }
+    expect(tripMoney(reserved, "2024-01-01").overdue).toBe(false);
+    expect(tripMoney(reserved, "2031-12-31").overdue).toBe(true);
   });
 });
 

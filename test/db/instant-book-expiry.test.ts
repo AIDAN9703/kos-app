@@ -4,14 +4,11 @@ import { db } from "@/database/client";
 import { customers, events, tripBoats, tripLines, trips } from "@/database/schema";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { statementTripBoats } from "@/features/jobs/queries/jobs.reads";
+import { balancesOwed, sailTotals } from "@/features/money/queries/finance.reads";
 import { expireStaleCheckoutsFlow } from "@/features/payments/use-cases/expire-stale-checkouts.flow";
 import { handleStripeEventFlow } from "@/features/payments/use-cases/handle-stripe-event.flow";
 import { startInstantBookFlow } from "@/features/payments/use-cases/start-instant-book.flow";
-import {
-  deskNumbers,
-  flaggedTrips,
-  outstandingBalances,
-} from "@/features/reports/queries/dashboard.reads";
+import { flaggedTrips } from "@/features/reports/queries/dashboard.reads";
 import {
   getBoardRows,
   listCalendar,
@@ -94,9 +91,12 @@ describe("Instant Book expiry", () => {
       addOns: [],
       terms: TICKED,
     };
-    // The desk's figures before the trip exists, read at the instant every read below uses.
+    // Miami's figures before the trip exists (every sail day, what guests owe), read at the
+    // instant every read below uses.
     const now = new Date();
-    const deskBefore = await deskNumbers(db, now, "miami");
+    const miamiFigures = () =>
+      Promise.all([sailTotals(db, { regionId: "miami" }), balancesOwed(db, { regionId: "miami" })]);
+    const figuresBefore = await miamiFigures();
 
     const started = await startInstantBookFlow({ ...booking, option: "FULL" }, first.actor);
     const trip = await tripRow(started.tripId);
@@ -169,14 +169,14 @@ describe("Instant Book expiry", () => {
     // The database keeps a hidden trip Quoted (trip_hidden_instant_book), so
     // the reads of booked trips can't show it either way; they're checked all the same.
     const refused = await inTransaction((tx) =>
-      tx.update(trips).set({ stage: "RESERVED" }).where(eq(trips.id, started.tripId))
+      tx.update(trips).set({ stage: "RESERVED", bookedAt: now }).where(eq(trips.id, started.tripId))
     ).then(
       () => null,
       (error: unknown) => error
     );
     expect(constraintOf(refused)).toBe("trip_hidden_instant_book");
-    expect((await outstandingBalances(db, now)).map((b) => b.tripId)).not.toContain(started.tripId);
-    expect(await deskNumbers(db, now, "miami")).toEqual(deskBefore);
+    expect((await balancesOwed(db, {})).map((b) => b.tripId)).not.toContain(started.tripId);
+    expect(await miamiFigures()).toEqual(figuresBefore);
     expect(await listOwnerTripBoats(db, [ownerAccountId], { role: "OWNER" })).toEqual([]);
     const statement = await statementTripBoats(db, {
       from: new Date(window.startsAt.getTime() - DAY_MS),

@@ -14,7 +14,7 @@ import { markTripLost } from "@/features/trips/use-cases/mark-trip-lost";
 import { assignTrip } from "@/features/trips/use-cases/assign-trip";
 import { reserveWithoutPayment } from "@/features/trips/use-cases/reserve-without-payment";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { addDays } from "@/shared/domain/local-time";
+import { addDays, monthOf } from "@/shared/domain/local-time";
 import type { StaffActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, RuleError } from "@/shared/lib/errors";
@@ -22,7 +22,6 @@ import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 import {
   commissionAmountCents,
   commissionBases,
-  payrollMonthOf,
   tripEconomics,
   type CommissionBases,
 } from "@/shared/money";
@@ -297,7 +296,7 @@ describe("Commission locking", () => {
       {
         customer: { customerId: client.customerId },
         boats: [{ boatId: boat.boatId, ...tripWindow(40), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
       },
       other.actor
     );
@@ -455,7 +454,7 @@ describe("Commission payouts", () => {
     );
     const [row] = await commissionRows(trip.tripId);
     expect(row).toMatchObject({ status: "OWED", lockedAt: at, payableOn: payoutDay(endsAt, NY) });
-    const month = payrollMonthOf(row.payableOn!);
+    const month = monthOf(row.payableOn!);
 
     session.user = sessionOf(staff.userId, ["admin"]);
     const board = await getCommissionsBoard({ month });

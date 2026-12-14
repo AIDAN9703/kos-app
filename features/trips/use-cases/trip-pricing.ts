@@ -23,7 +23,7 @@ import { actorUserId, cancelCheckouts } from "./trip-helpers";
 
 /**
  * Pricing, shared by priceTrip, the guest flows, and the edits that change
- * lines (a boat swapped or dropped, a channel change). Every set of lines
+ * lines (a boat swapped or dropped, a source change). Every set of lines
  * goes through draftLines, so the one service fee is always rebuilt from the
  * fee base.
  */

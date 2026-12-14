@@ -5,7 +5,7 @@ import { moveTripBoatBusy } from "@/features/availability/use-cases/move-trip-bo
 import { busyWindow } from "@/features/availability/domain/busy-window";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { RULES } from "@/shared/domain/policy";
-import { isMarketplace, type Channel, type RegionId } from "@/shared/domain/values";
+import { isMarketplace, type BookingSource, type RegionId } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import {
   assertNoHardViolations,
@@ -23,7 +23,7 @@ import { lockTripBoats, updateTripBoat } from "../queries/trip-boats.writes";
 import { getLines } from "../queries/trip-lines.reads";
 import { getTripTimezone } from "../queries/trips.reads";
 import { lockTrip, updateTrip } from "../queries/trips.writes";
-import { CHANNEL_LABELS, formatBoatWhen } from "../trip-presentation";
+import { BOOKING_SOURCE_LABELS, formatBoatWhen } from "../trip-presentation";
 import type { TripBoatRow, TripRow } from "../trip.types";
 import { captainViolations, lockCaptains } from "./captain-checks";
 import { retryReserve } from "./retry-reserve";
@@ -80,7 +80,7 @@ const text = (v: string | null | undefined) => (v === undefined ? undefined : v?
  * On a trip that holds its dates, a new time that's taken is refused before
  * anything is written, then the busy row moves with it (moveTripBoatBusy). A boat whose time moved needs its owner's OK again.
  * A broker's moved boat is priced from its rate for the new length (repriceMoved).
- * Moving into or out of a marketplace channel changes the service fee
+ * Moving into or out of a marketplace source changes the service fee
  * (marketplace trips carry none), so the lines are redrafted; only the team
  * (trip:discount) moves a trip into one. A paid trip whose dates were taken
  * may reserve once it moves to free ones.
@@ -92,7 +92,7 @@ export const updateTripDetails: UseCase<
     occasion?: string | null;
     guestNotes?: string | null;
     staffNotes?: string | null;
-    channel?: Channel;
+    source?: BookingSource;
     acknowledgeWarnings?: boolean;
   },
   { backToReserved: boolean }
@@ -100,11 +100,11 @@ export const updateTripDetails: UseCase<
   requireStaff(ctx, { trip: ["draft"] });
   const trip: TripRow = await lockTrip(ctx.tx, input.tripId);
   assertMayChangeTrip(ctx, trip);
-  if (input.channel !== undefined && input.channel !== trip.channel && isMarketplace(input.channel)) {
+  if (input.source !== undefined && input.source !== trip.source && isMarketplace(input.source)) {
     requireActorCan(ctx.actor, { trip: ["discount"] }, MARKETPLACE_REFUSED);
   }
   const changes = input.boats ?? [];
-  if (changes.length > 0 || input.channel !== undefined) assertOpenTrip(trip);
+  if (changes.length > 0 || input.source !== undefined) assertOpenTrip(trip);
   else assertVisible(trip);
   const locked = await lockTripBoats(ctx.tx, trip.id);
 
@@ -257,12 +257,12 @@ export const updateTripDetails: UseCase<
   if (occasion !== undefined && occasion !== trip.occasion) tripPatch.occasion = occasion;
   if (guestNotes !== undefined && guestNotes !== trip.guestNotes) tripPatch.guestNotes = guestNotes;
   if (staffNotes !== undefined && staffNotes !== trip.staffNotes) tripPatch.staffNotes = staffNotes;
-  const channelChanged = input.channel !== undefined && input.channel !== trip.channel;
+  const sourceChanged = input.source !== undefined && input.source !== trip.source;
   let feeChanged = false;
-  if (channelChanged) {
-    tripPatch.channel = input.channel;
-    if (isMarketplace(input.channel!) !== isMarketplace(trip.channel)) {
-      tripPatch.serviceFeeBps = isMarketplace(input.channel!)
+  if (sourceChanged) {
+    tripPatch.source = input.source;
+    if (isMarketplace(input.source!) !== isMarketplace(trip.source)) {
+      tripPatch.serviceFeeBps = isMarketplace(input.source!)
         ? RULES.marketplaceServiceFeeBps
         : (await getPolicy(ctx.tx)).serviceFeeBps;
       feeChanged = tripPatch.serviceFeeBps !== trip.serviceFeeBps;
@@ -275,8 +275,8 @@ export const updateTripDetails: UseCase<
     );
     await tripEvent(ctx, trip.id, {
       type: EVENT_TYPES.DETAILS_CHANGED,
-      summary: channelChanged
-        ? `Channel: ${CHANNEL_LABELS[trip.channel]} → ${CHANNEL_LABELS[input.channel!]}`
+      summary: sourceChanged
+        ? `Source: ${BOOKING_SOURCE_LABELS[trip.source]} → ${BOOKING_SOURCE_LABELS[input.source!]}`
         : "Trip details changed",
       before,
       after: tripPatch,
@@ -293,7 +293,7 @@ export const updateTripDetails: UseCase<
       );
       await writePricedLines(ctx, trip, draftLines(redraft), {
         was: lines,
-        data: { why: "service fee changed with the channel" },
+        data: { why: "service fee changed with the source" },
       });
     }
   }

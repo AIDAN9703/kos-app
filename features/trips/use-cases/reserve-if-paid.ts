@@ -111,7 +111,7 @@ export const reserveIfPaid: UseCase<
 
   await moveStage(ctx, trip, "RESERVED", {
     receivedCents: money.receivedCents,
-    patch: { hiddenUntilPaid: false },
+    patch: { hiddenUntilPaid: false, bookedAt: ctx.now },
     summary: `Reserved: ${VIA_LABELS[input.via]}`,
     // A captain on another trip at the same time is flagged, never refused: the money stands.
     content:

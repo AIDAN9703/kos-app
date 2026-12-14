@@ -12,7 +12,7 @@ export default function AdminNotFound() {
         className="w-full max-w-md"
         action={
           <Button asChild variant="glass" size="pill">
-            <Link href="/admin">Back to Today</Link>
+            <Link href="/admin">Back to Dashboard</Link>
           </Button>
         }
       >

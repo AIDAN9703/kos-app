@@ -6,6 +6,7 @@ import {
 } from "nuqs/server";
 import { GRID_RANGES } from "@/features/availability/domain/fleet-calendar";
 import { BOAT_SIZES } from "@/features/availability/fleet.types";
+import { isMonth } from "@/shared/domain/local-time";
 import { REGION_IDS } from "@/shared/domain/values";
 
 /**
@@ -41,7 +42,7 @@ export function calendarHref(params: Record<string, string | string[] | undefine
   const query = new URLSearchParams();
   const month = first(params.month);
   const region = first(params.region);
-  if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+  if (isMonth(month)) {
     query.set("from", `${month}-01`);
     query.set("range", "month");
   }

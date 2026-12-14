@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET /api/admin/notifications?portal=broker
- * Needs you, for the top bar's bell and Today (PORTALS 9.1): every row the
+ * Needs you, for the top bar's bell (PORTALS 3.3): every row the
  * signed-in staff member may see. An admin sees everything; a broker only
  * the rows assigned to them. `portal=broker` (the broker portal's bell)
  * shows an admin what a broker sees; anything else is the admin portal.

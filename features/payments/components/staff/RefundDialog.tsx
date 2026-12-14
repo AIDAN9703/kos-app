@@ -8,7 +8,7 @@ import {
   centsToInput,
   inputToCents,
 } from "@/features/trips/components/trip-page/fields";
-import { PAYMENT_METHOD_LABELS, REFUND_REASON_LABELS } from "@/features/trips/trip-presentation";
+import { REFUND_REASON_LABELS } from "@/features/trips/trip-presentation";
 import type { TripPageVM } from "@/features/trips/trip-page.types";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
@@ -24,6 +24,7 @@ import { Field } from "@/shared/components/ui/field";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { REFUND_REASONS, type RefundReason } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
+import { paymentMethodWords } from "@/shared/money/method-words";
 import { viaStripe } from "@/shared/money/refund-split";
 import { refundPaymentAction } from "../../staff-payments.actions";
 import { ReasonChips } from "./ReasonChips";
@@ -101,8 +102,7 @@ export function RefundDialog({
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>
-              Refund from the{" "}
-              {payment.method ? PAYMENT_METHOD_LABELS[payment.method].toLowerCase() : ""} payment of{" "}
+              Refund from the {payment.method ? paymentMethodWords(payment.method) : ""} payment of{" "}
               {formatCents(payment.amountCents)}
             </DialogTitle>
             <DialogDescription>

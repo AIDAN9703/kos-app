@@ -334,7 +334,7 @@ async function world(o: { alerts: boolean }) {
     const made = await tripDoor.createTrip({
       customer: { customerId },
       boats: [{ boatId, ...tripWindow(days), guestCount: 6 }],
-      channel: "PHONE",
+      source: "PHONE",
       send: { email: true, sms: false },
     });
     return {
@@ -346,7 +346,7 @@ async function world(o: { alerts: boolean }) {
   const lead = async (customerId: string, portal: "admin" | "broker"): Promise<Lead> => {
     const message = `Sunset cruise ${unique("ask")}`;
     const saved = await leadDoor.saveLead(
-      { customer: { customerId }, channel: "INSTAGRAM", message },
+      { customer: { customerId }, source: "INSTAGRAM", message },
       portal
     );
     return { inquiryId: saved.inquiryId, message };
@@ -358,7 +358,7 @@ async function world(o: { alerts: boolean }) {
       submitInquiry,
       {
         contact: { name: "Website Guest", email, source: "inquiry" },
-        channel: "WEBSITE",
+        source: "WEBSITE",
         websiteForm: "CONTACT",
         message,
       },
@@ -602,10 +602,10 @@ async function expectContactsRefused(them: Party, boatDay: number, boatId: strin
         "New trip": await createTripAction({
           customer: { name: "Someone", ...contact, source: "staff" },
           boats: [{ boatId, ...tripWindow(boatDay), guestCount: 6 }],
-          channel: "PHONE",
+          source: "PHONE",
         }),
         "Save lead": await saveLeadAction(
-          { customer: { name: "Someone", ...contact, source: "staff" }, channel: "PHONE" },
+          { customer: { name: "Someone", ...contact, source: "staff" }, source: "PHONE" },
           "broker"
         ),
         "Add client": await addClientAction({ name: "Someone", ...contact }),
@@ -858,7 +858,7 @@ describe("Broker A's portal", () => {
             () =>
               leadDoor.convertInquiry({
                 inquiryId,
-                trip: { boats: [{ boatId, ...tripWindow(61), guestCount: 2 }], channel: "PHONE" },
+                trip: { boats: [{ boatId, ...tripWindow(61), guestCount: 2 }], source: "PHONE" },
               }),
           ],
         ]),
@@ -1076,7 +1076,7 @@ describe("A's client moved to B by a super admin", () => {
     await expect(
       leadDoor.convertInquiry({
         inquiryId: kept,
-        trip: { boats: [{ boatId, ...tripWindow(70), guestCount: 2 }], channel: "PHONE" },
+        trip: { boats: [{ boatId, ...tripWindow(70), guestCount: 2 }], source: "PHONE" },
       })
     ).rejects.toThrow(NOT_YOUR_CLIENT);
     expect(await tripOfLead(kept)).toBeNull();

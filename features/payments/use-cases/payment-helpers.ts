@@ -1,27 +1,15 @@
 import { formatInTimeZone } from "date-fns-tz";
 import type { PaymentTripContext } from "@/features/payments/queries/payments.reads";
 import type { CheckoutOption, PaymentMethod } from "@/shared/domain/values";
-import { formatCents } from "@/shared/money";
+import { formatCents, paymentMethodWords } from "@/shared/money";
 
 /**
  * Small wording and link helpers the payment use cases and flows share.
  * Internal: not in the use-case barrel.
  */
 
-const METHOD_WORDS: Record<PaymentMethod, string> = {
-  CARD: "card",
-  BANK_DEBIT: "bank debit",
-  BNPL: "pay over time",
-  ZELLE: "Zelle",
-  CASH: "cash",
-  CHECK: "check",
-  WIRE: "wire",
-  MARKETPLACE: "marketplace payout",
-  OTHER: "other",
-};
-
 export function methodWords(method: PaymentMethod | null): string {
-  return method ? METHOD_WORDS[method] : "card";
+  return method ? paymentMethodWords(method) : "card";
 }
 
 /** 5000 → "50", 3333 → "33.33". */

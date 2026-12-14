@@ -29,7 +29,7 @@ interface ReleaseTarget {
 
 /**
  * Release (B37): the one dialog that lets an owner's direct deposit go out
- * (Money's To release, Today's Needs you, the owner face). The daily run
+ * (Money's To release, the owner face). The daily run
  * sends it the next morning. A super admin's (payout:manage); the server
  * checks the trip is over, nothing holds it and their bank is approved.
  */

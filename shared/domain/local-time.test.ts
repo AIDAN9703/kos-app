@@ -3,8 +3,14 @@ import {
   addDays,
   atLocalMinutes,
   diffDays,
+  isMonth,
   localDate,
+  localMonth,
+  middayUtc,
   minutesAfterLocalMidnight,
+  monthDays,
+  monthOf,
+  monthsEndingWith,
   shiftMonth,
   startOfLocalDay,
 } from "./local-time";
@@ -61,6 +67,53 @@ describe("shiftMonth", () => {
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
     expect(shiftMonth("2026-10", 0)).toBe("2026-10");
+  });
+});
+
+describe("months", () => {
+  it("reads a date's month", () => {
+    expect(monthOf("2026-10-31")).toBe("2026-10");
+    expect(monthOf("2026-11-01")).toBe("2026-11");
+  });
+
+  it("reads a moment's month in its own zone", () => {
+    const at = new Date("2026-10-31T23:30:00Z");
+    expect(localMonth(at, NY)).toBe("2026-10");
+    expect(localMonth(at, ATH)).toBe("2026-11");
+  });
+
+  it("lists the months ending with one, across a year", () => {
+    expect(monthsEndingWith("2026-02", 4)).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
+    expect(monthsEndingWith("2026-02", 1)).toEqual(["2026-02"]);
+  });
+
+  it("gives a month's first day and the next month's", () => {
+    expect(monthDays("2026-11")).toEqual({ first: "2026-11-01", next: "2026-12-01" });
+    expect(monthDays("2026-12")).toEqual({ first: "2026-12-01", next: "2027-01-01" });
+    expect(monthDays("2026-01")).toEqual({ first: "2026-01-01", next: "2026-02-01" });
+  });
+
+  it("starts a month at local midnight", () => {
+    expect(startOfLocalDay(monthDays("2026-03").first, NY).toISOString()).toBe(
+      "2026-03-01T05:00:00.000Z"
+    );
+    expect(startOfLocalDay(monthDays("2026-07").first, NY).toISOString()).toBe(
+      "2026-07-01T04:00:00.000Z"
+    );
+  });
+
+  it("knows a month from anything else", () => {
+    expect(isMonth("2026-10")).toBe(true);
+    expect(isMonth("2026-13")).toBe(false);
+    expect(isMonth("2026-00")).toBe(false);
+    expect(isMonth("October")).toBe(false);
+    expect(isMonth(["2026-10"])).toBe(false);
+    expect(isMonth(undefined)).toBe(false);
+  });
+
+  it("keeps a picked day at midday UTC", () => {
+    expect(middayUtc("2026-11-08").toISOString()).toBe("2026-11-08T12:00:00.000Z");
+    expect(Number.isNaN(middayUtc("soon").getTime())).toBe(true);
   });
 });
 

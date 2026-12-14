@@ -22,20 +22,22 @@ import {
   inquiries,
   legacyQuoteLinks,
   tripBoats,
+  tripFigures,
   trips,
   users,
 } from "@/database/schema";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
+import { figuresAreBehind } from "@/features/money/queries/trip-figures.reads";
 import { addDays, localDate, minutesAfterLocalMidnight } from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
 import { parseTripRef } from "@/shared/domain/trip-ref";
-import type { BookedVia, TripStage } from "@/shared/domain/values";
+import { BOOKED_STAGES, type BookedVia, type TripStage } from "@/shared/domain/values";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { reminderDates, tripMoney } from "@/shared/money";
 import type { TripListFilters, TripRow } from "../trip.types";
 import { loadTripMoneyFacts } from "./trip-money.reads";
-import { firstStartSql, likePattern, tripTimezoneSql } from "./trip-sql";
+import { firstStartSql, lastEndSql, likePattern, tripTimezoneSql } from "./trip-sql";
 import { getBoardRows } from "./trip-views.reads";
 
 const HOUR_MS = 3_600_000;
@@ -295,21 +297,23 @@ type WorkKind =
   | "balance"
   | "requests_awaiting_reply";
 
-/** The visible trips in these stages, with their zone and first and last active times. */
-async function candidates(q: Queryable, stages: TripStage[], extra?: SQL) {
+/**
+ * The visible trips in these stages, with their zone and first and last active times. In id
+ * order: the batch jobs lock them as they come, and two batches must take them the same way.
+ * trip_figures is joined only for `extra` to narrow by; the job decides on the facts (R1).
+ */
+async function candidates(q: Queryable, stages: readonly TripStage[], extra?: SQL) {
   return q
     .select({
       id: trips.id,
       timezone: tripTimezoneSql,
       firstStart: firstStartSql,
-      lastEnd: sql<Date | null>`(
-        select max(tb.ends_at) from trip_boat tb
-         where tb.trip_id = "trip"."id" and tb.removed_at is null)`.mapWith((v: string | null) =>
-        v === null ? null : new Date(v)
-      ),
+      lastEnd: lastEndSql,
     })
     .from(trips)
-    .where(and(inArray(trips.stage, stages), eq(trips.hiddenUntilPaid, false), extra));
+    .leftJoin(tripFigures, eq(tripFigures.tripId, trips.id))
+    .where(and(inArray(trips.stage, stages), eq(trips.hiddenUntilPaid, false), extra))
+    .orderBy(asc(trips.id));
 }
 
 const localMinutes = (now: Date, timezone: string) => minutesAfterLocalMidnight(now, timezone);
@@ -409,10 +413,11 @@ export async function tripsNeedingWork(
         .map((r) => ({ tripId: r.id, dueKey: `thank_you:${r.id}` }));
     }
     case "balance": {
+      // A stored balance only narrows the trips to load; a trip whose row is behind is loaded too.
       const rows = await candidates(
         q,
-        ["RESERVED", "CONFIRMED", "COMPLETED"],
-        isNull(trips.payLaterSetAt)
+        BOOKED_STAGES,
+        and(isNull(trips.payLaterSetAt), or(gt(tripFigures.balanceCents, 0), figuresAreBehind))
       );
       const facts = await loadTripMoneyFacts(
         q,

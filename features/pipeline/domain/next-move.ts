@@ -220,7 +220,7 @@ function ownerPayStep(f: TripNextFacts, o: NextOptions): Next | null {
 }
 
 /** The boat's owner job (ownerJob) on this trip. */
-function jobOf(f: TripNextFacts, b: TripBoatNextFacts, o: Pick<NextOptions, "now" | "notConfirmedAlertHours">): OwnerJob {
+function jobOf(f: Pick<TripNextFacts, "stage">, b: TripBoatNextFacts, o: Pick<NextOptions, "now" | "notConfirmedAlertHours">): OwnerJob {
   return ownerJob({ ...b, stage: f.stage }, o.now, o.notConfirmedAlertHours);
 }
 
@@ -375,7 +375,7 @@ export function nextFor(f: LeadNextFacts | TripNextFacts, o: NextOptions): Next 
  * Whether the row is waiting on this party (the Waiting-on filter):
  * - Us: every gold verb, and a broker's wait on an admin
  * - Owner: the owner's countdown, and a trip still without an owner's OK
- *   whose time ran out (Answer for {owner}), so it matches Today's "Waiting
+ *   whose time ran out (Answer for {owner}), so it matches Needs you's "Waiting
  *   on owners"
  * - Guest: the guest's countdown
  */
@@ -391,9 +391,9 @@ export function waitsOn(next: Next, party: WaitingOn): boolean {
  * A trip with an owner's boat still waiting on the owner's answer (awaitsOwner:
  * asked, overdue, or never asked), whatever its Next says (money trouble or
  * owner pay may come first). The Waiting-on Owner filter reads this, so it
- * lists one row per trip that Today's "Waiting on owners" counts.
+ * lists one row per trip that Needs you's "Waiting on owners" counts.
  */
-export function awaitsOwnerOk(f: TripNextFacts, o: Pick<NextOptions, "now" | "notConfirmedAlertHours">): boolean {
+export function awaitsOwnerOk(f: Pick<TripNextFacts, "stage" | "boats">, o: Pick<NextOptions, "now" | "notConfirmedAlertHours">): boolean {
   return f.boats.some((b) => awaitsOwner(jobOf(f, b, o), b.ownerIsHouse));
 }
 

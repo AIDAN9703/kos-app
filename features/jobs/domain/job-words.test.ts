@@ -9,6 +9,8 @@ describe("job words", () => {
     expect(jobSchedule("tick")).toBe("Every 15 minutes");
     expect(stepLabel("not-confirmed-alerts")).toBe("Not-confirmed alerts");
     expect(stepLabel("owner-payouts")).toBe("Release owner pay");
+    expect(stepLabel("trip-figures")).toBe("Trip figures: catch up");
+    expect(stepLabel("trip-figures-audit")).toBe("Trip figures: check");
   });
 
   it("reads a job or step it doesn't know from its key", () => {

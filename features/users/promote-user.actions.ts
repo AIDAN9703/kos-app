@@ -60,7 +60,7 @@ export async function promoteUserToCrewAction(
  * ⋯ Stop being a captain / Stop being crew. The message names the trips they
  * came off ("No longer a captain. Taken off KOS-1006: it needs a new
  * captain."); `trips` are those refs. Trips changed: every admin page is
- * refreshed (the trips, Today's Needs you); otherwise the People pages.
+ * refreshed (the trips, Needs you); otherwise the People pages.
  */
 export async function endJobAction(
   userId: string,

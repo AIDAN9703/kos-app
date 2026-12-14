@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import {
   pgTable,
   uuid,
-  bigint,
   boolean,
   integer,
   timestamp,
@@ -28,7 +27,7 @@ export const boatAddOns = pgTable(
       .notNull()
       .references(() => addOns.id, { onDelete: "cascade" }),
     /** Per-boat price override (USD cents). Null = use catalog default. */
-    priceCents: bigint("price_cents", { mode: "number" }),
+    priceCents: cents("price_cents"),
     /** Per-boat cost to KOS (USD cents). Null = use the catalog's default cost. */
     costCents: cents("cost_cents"),
     /** When true, offered free/included — shown as "Included", never charged. */
@@ -44,6 +43,7 @@ export const boatAddOns = pgTable(
   },
   (table) => [
     unique("boat_add_on_unique_idx").on(table.boatId, table.addOnId),
+    check("boat_add_on_price", sql`coalesce(${table.priceCents}, 0) >= 0`),
     check("boat_add_on_cost", sql`coalesce(${table.costCents}, 0) >= 0`),
   ]
 );

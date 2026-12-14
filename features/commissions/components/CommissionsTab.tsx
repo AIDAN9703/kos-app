@@ -11,6 +11,7 @@ import {
 } from "@/features/money/components/MoneyRow";
 import { EmptyLine, EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassColumns, GlassPanel } from "@/shared/admin/components/glass";
+import { monthName, monthWords } from "@/shared/domain/when-words";
 import { AccessDenied } from "@/shared/lib/errors";
 import { formatBps, formatCents } from "@/shared/money";
 import { getBrokerRates, getCommissionsBoard } from "../commissions.data";
@@ -20,7 +21,6 @@ import type {
   CommissionsBoardVM,
   PayrollRow,
 } from "../commissions.types";
-import { monthName, monthWords } from "../domain/commission-words";
 import { payrollReference } from "../domain/pay";
 import { BrokerRatesPanel } from "./BrokerRatesPanel";
 import { CommissionLineRow } from "./CommissionLineRow";

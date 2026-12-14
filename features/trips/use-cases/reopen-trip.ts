@@ -24,7 +24,13 @@ export const reopenTrip: UseCase<{ tripId: string }, void> = async (ctx, input) 
   const { money } = await moneyNow(ctx, trip.id);
   await moveStage(ctx, trip, "REQUESTED", {
     receivedCents: money.receivedCents,
-    patch: { lostReason: null, closedAt: null, closedByUserId: null, closeNote: null },
+    patch: {
+      lostReason: null,
+      closedAt: null,
+      closedByUserId: null,
+      closeNote: null,
+      bookedAt: null,
+    },
     summary: withOk.length > 0 ? "Reopened: record the owner's OK again" : "Reopened",
     data:
       withOk.length > 0

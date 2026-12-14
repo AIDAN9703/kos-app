@@ -9,7 +9,6 @@ import {
   centsToInput,
   inputToCents,
 } from "@/features/trips/components/trip-page/fields";
-import { PAYMENT_METHOD_LABELS } from "@/features/trips/trip-presentation";
 import type { TripPageVM } from "@/features/trips/trip-page.types";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -38,6 +37,7 @@ import {
   type ManualPaymentMethod,
 } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
+import { PAYMENT_METHOD_LABELS } from "@/shared/money/method-words";
 import { recordManualPaymentAction } from "../../staff-payments.actions";
 
 /** Where a reference number lives for each method. */
@@ -72,7 +72,7 @@ export function RecordPaymentDialog({
   const m = trip.money;
   const [key] = useState(() => crypto.randomUUID());
   const [method, setMethod] = useState<ManualPaymentMethod>(
-    isMarketplace(trip.channel) ? "MARKETPLACE" : "ZELLE"
+    isMarketplace(trip.source) ? "MARKETPLACE" : "ZELLE"
   );
   const [amount, setAmount] = useState("");
   const [day, setDay] = useState(() => formatInTimeZone(new Date(), trip.timezone, "yyyy-MM-dd"));

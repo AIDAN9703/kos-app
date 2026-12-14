@@ -3,10 +3,7 @@ import { CalendarClock, Landmark } from "lucide-react";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
 import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { Button } from "@/shared/components/ui/button";
-import {
-  PAYOUT_METHOD_LABELS,
-  zelleLabel,
-} from "@/features/owner-accounts/owner-accounts.constants";
+import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
 import { MarkSentButton } from "@/features/owner-payouts/components/MarkSentButton";
 import { ReleasePayButton } from "@/features/owner-payouts/components/ReleasePayButton";
 import type {
@@ -24,6 +21,7 @@ import { dayLabel, MoneyChip, MoneyGroup, MoneyRow, RowLink } from "./MoneyRow";
 import { UseSuggestedPayButton } from "./UseSuggestedPayButton";
 import { plural } from "@/shared/lib/utils/plural";
 import { formatCents } from "@/shared/money/cents";
+import { payoutMethodWords } from "@/shared/money/method-words";
 
 const GROUPS: Record<PayGroupKey, { title: string; tone: "warn" | "ok" | "info" | "bad" }> = {
   ZELLE: { title: "Send by Zelle", tone: "warn" },
@@ -288,7 +286,7 @@ function StripeShort({ row }: { row: StripeShortRow }) {
 }
 
 function Problem({ row }: { row: ProblemRow }) {
-  const method = PAYOUT_METHOD_LABELS[row.method].toLowerCase();
+  const method = payoutMethodWords(row.method);
   return (
     <MoneyRow
       href={ownerHref(row.ownerAccountId)}

@@ -16,7 +16,6 @@ import {
   timeLeft,
   waitingForSuperAdmin,
   waitingOnOwners,
-  zelleToSend,
   type NeedsYouFacts,
   type NeedsYouOptions,
   type NeedsYouRow,
@@ -145,21 +144,11 @@ describe("groupNeedsYou", () => {
     ]);
   });
 
-  it("cuts each group at perGroup and keeps the rest as more", () => {
+  it("keeps every row, soonest (most overdue) first", () => {
     const rows = Array.from({ length: 8 }, (_, i) => lead(`l${i}`, -(i + 1) * H));
-    const [now] = groupNeedsYou(rows, NOW, 5);
-    expect(now.rows).toHaveLength(5);
-    expect(now.more).toHaveLength(3);
-    // Soonest (most overdue) first.
+    const [now] = groupNeedsYou(rows, NOW);
+    expect(now.rows).toHaveLength(8);
     expect(now.rows[0].id).toBe("LEAD_REPLY:l7");
-  });
-
-  it("keeps only the groups asked for (the bell's Now and Today)", () => {
-    const rows = [lead("a", -H), lead("b", 2 * H), lead("c", 3 * D)];
-    expect(groupNeedsYou(rows, NOW, 5, ["now", "today"]).map((g) => g.group)).toEqual([
-      "now",
-      "today",
-    ]);
   });
 });
 
@@ -716,15 +705,10 @@ describe("buildNeedsYouRows: money and system", () => {
     expect(rows.map((r) => r.id)).toEqual(["OWNER_OK:tb1", "ZELLE_DUE:tb3"]);
   });
 
-  it("counts the hero's Waiting on owners and Zelle to send", () => {
+  it("counts the trips waiting on owners", () => {
     const fleet = { accountId: "house", name: "KOS fleet", isHouse: true, phone: null };
     const gaps = [gap(), gap({ tripBoatId: "tb5", owner: fleet, startsAt: at(H) })];
-    const rows = buildNeedsYouRows(
-      facts({ zelle: [zelle, { ...zelle, tripBoatId: "tb4", amountCents: 50000 }], gaps }),
-      OPTS
-    );
     expect(waitingOnOwners(gaps, OPTS)).toBe(1);
-    expect(zelleToSend(rows)).toEqual({ cents: 235000, trips: 1 });
     // Two owner boats on one trip: one trip waiting, as Trips lists it.
     const two = [gap(), gap({ tripBoatId: "tb6" })];
     expect(

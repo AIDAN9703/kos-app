@@ -1,6 +1,7 @@
-import { and, asc, eq, gte, inArray, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { brokers, commissions, trips, users } from "@/database/schema";
+import { brokers, commissions, tripFigures, trips, users } from "@/database/schema";
+import { sailing, type SailScope } from "@/features/money/queries/finance.reads";
 import { firstStartSql, tripTimezoneSql, uniqueIds } from "@/features/trips/queries/trip-sql";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type {
@@ -95,6 +96,13 @@ export interface CommissionLineRow {
   paidAt: Date | null;
   paidVia: CommissionPaidVia | null;
   reference: string | null;
+  /** What the trip's stored figures say; null until they're worked out. */
+  figures: {
+    grossCents: number;
+    taxCents: number;
+    kosKeepsCents: number;
+    lastEndAt: Date | null;
+  } | null;
 }
 
 const firstBoatNameSql: SQL<string | null> = sql<string | null>`(
@@ -103,13 +111,15 @@ const firstBoatNameSql: SQL<string | null> = sql<string | null>`(
    order by tb.starts_at, tb.id limit 1)`;
 
 /**
- * The commissions still owed, and those paid since `paidSince`, by broker
- * then payable day; cancelled ones never. With `brokerId`, one broker's.
- * Amounts are the stored ones: commissionDue works out what each comes to.
+ * Commissions by broker then payable day; cancelled ones never. With
+ * `paidSince`, those still owed and those paid since; with `sail`, those on
+ * the trips sailing in that scope; with `brokerId`, one broker's. Amounts are
+ * the stored ones: commissionDue works out what each comes to, from the
+ * trip's figures.
  */
 export async function listCommissionLines(
   q: Queryable,
-  o: { brokerId?: string; paidSince: Date }
+  o: { brokerId?: string; paidSince?: Date; sail?: SailScope }
 ): Promise<CommissionLineRow[]> {
   if (o.brokerId !== undefined && !isUuid(o.brokerId)) return [];
   return q
@@ -135,14 +145,26 @@ export async function listCommissionLines(
       paidAt: commissions.paidAt,
       paidVia: commissions.paidVia,
       reference: commissions.reference,
+      // grossCents first: drizzle reads the object as null when its first column is.
+      figures: {
+        grossCents: tripFigures.grossCents,
+        taxCents: tripFigures.taxCents,
+        kosKeepsCents: tripFigures.kosKeepsCents,
+        lastEndAt: tripFigures.lastEndAt,
+      },
     })
     .from(commissions)
     .innerJoin(trips, eq(trips.id, commissions.tripId))
     .innerJoin(brokers, eq(brokers.id, commissions.brokerId))
+    .leftJoin(tripFigures, eq(tripFigures.tripId, commissions.tripId))
     .where(
       and(
         ne(commissions.status, "CANCELLED"),
-        or(eq(commissions.status, "OWED"), gte(commissions.paidAt, o.paidSince)),
+        o.paidSince
+          ? or(eq(commissions.status, "OWED"), gte(commissions.paidAt, o.paidSince))
+          : undefined,
+        // Trips with figures only, as sailTotals counts: all time has no sail day to drop the rest.
+        o.sail ? and(isNotNull(tripFigures.tripId), sailing(o.sail)) : undefined,
         o.brokerId !== undefined ? eq(commissions.brokerId, o.brokerId) : undefined
       )
     )

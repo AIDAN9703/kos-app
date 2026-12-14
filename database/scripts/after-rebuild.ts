@@ -16,6 +16,9 @@
  *    took (a charge recorded twice, or a party row missing) is listed.
  * 3. PENDING payments are listed with their Checkout session's status. The expire-checkouts
  *    sweeper resolves them; nothing is changed here.
+ * 4. Every trip's stored figures are marked behind (trip.figures_stale_at), even when a step
+ *    above failed: steps 1 and 2 change money with raw SQL. `npm run db:figures` then works
+ *    them out again.
  *
  * Safe to re-run: it only fills gaps and copies Stripe's current facts. Test keys never reach
  * the prod database and live keys never reach another one. Only hosts are printed.
@@ -330,7 +333,8 @@ async function main() {
     await backfillPayments(db, stripe);
     await listPending(db, stripe);
   } finally {
-    await db.end();
+    // Step 4, also after a failure: steps 1 and 2 commit a statement at a time.
+    await db.query("UPDATE trip SET figures_stale_at = now()").finally(() => db.end());
   }
 }
 

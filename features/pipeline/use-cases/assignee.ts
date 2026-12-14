@@ -1,6 +1,6 @@
 import { getClientBroker } from "@/features/customers/queries/customers.reads";
 import type { CustomerMatch } from "@/features/customers/use-cases/find-or-create-customer";
-import { isMarketplace, type Channel } from "@/shared/domain/values";
+import { isMarketplace, type BookingSource } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
@@ -24,15 +24,15 @@ const NOT_ASSIGNABLE = "Pick an admin, or the guest's own broker.";
 
 /**
  * The broker a new trip or lead for this guest goes to: the client's broker
- * (getClientBroker), but not on a marketplace's channel (those are KOS's),
+ * (getClientBroker), but not on a marketplace's source (those are KOS's),
  * and on a public path only for a guest matched by their login or email: a
  * phone alone could be a stranger's.
  */
 async function brokerForNew(
   ctx: Ctx,
-  i: { customerId: string; channel: Channel; matchedBy?: CustomerMatch | null }
+  i: { customerId: string; source: BookingSource; matchedBy?: CustomerMatch | null }
 ) {
-  if (isMarketplace(i.channel)) return null;
+  if (isMarketplace(i.source)) return null;
   if (ctx.actor.kind !== "STAFF" && i.matchedBy !== "USER" && i.matchedBy !== "EMAIL") return null;
   return getClientBroker(ctx.tx, i.customerId);
 }
@@ -81,7 +81,7 @@ export async function assigneeForNew(
   ctx: Ctx,
   i: {
     customerId: string;
-    channel: Channel;
+    source: BookingSource;
     /** Staff's pick; null or left out: the default. */
     requested?: string | null;
     /** How a public path found the guest (findOrCreateCustomer). */

@@ -1,11 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getMoneyReportCsv } from "@/features/money/money.data";
+import { getFinancialsCsv } from "@/features/money/money.data";
 import { UserFacingError } from "@/shared/lib/errors";
 
-/** Money > Report's Export CSV (?month=YYYY-MM): the month's trips for the accountant. Admins only. */
+/** Money > Financials' Export CSV (?period=2026-11|2026|all, ?region=): the period's trips for the accountant. Admins only. */
 export async function GET(request: NextRequest) {
   try {
-    const { fileName, csv } = await getMoneyReportCsv(request.nextUrl.searchParams.get("month"));
+    const params = request.nextUrl.searchParams;
+    const { fileName, csv } = await getFinancialsCsv({
+      period: params.get("period"),
+      region: params.get("region"),
+    });
     return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",

@@ -6,7 +6,10 @@ import { createdAt, oneOf } from "../columns";
 export const regions = pgTable("region", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
-  timezone: text("timezone").notNull(),                       // IANA
+  // IANA. A trip's figures are cut in it (due_on, sails_on) and nothing in the app changes it: a
+  // writer that does must stamp trip.figures_stale_at on the trips that take their zone from it,
+  // in the same transaction.
+  timezone: text("timezone").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   sortOrder: smallint("sort_order").notNull().default(0),
   createdAt: createdAt(),

@@ -3,11 +3,11 @@ import { ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/o
 import { dayLabel, firstName } from "@/features/reports/domain/needs-you";
 import type { BoardRow } from "@/features/trips/board.types";
 import { mayChangeTrip } from "@/features/trips/domain/staff-scope";
-import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
+import { BOOKING_SOURCE_LABELS } from "@/features/trips/trip-presentation";
 import type { TripStage } from "@/shared/domain/values";
 import { mailableEmail } from "@/shared/lib/utils/people-display";
 import type { TripMoney } from "@/shared/money";
-import type { Next, NextVerb, TripNextFacts } from "./domain/next-move";
+import type { Next, NextVerb, TripBoatNextFacts, TripNextFacts } from "./domain/next-move";
 import type { RowEmblem } from "./domain/row-emblems";
 import {
   BOOKED_VIA_LABELS,
@@ -43,14 +43,16 @@ export function pathsFor(portal: "admin" | "broker"): RowPaths {
 /** The Next rule's facts for a trip, from its board row, its money and its boats. */
 export function tripNextFacts(
   board: BoardRow,
-  money: TripMoney,
+  money: Pick<
+    TripMoney,
+    "totalCents" | "balanceCents" | "refundDueCents" | "clearingCents" | "dueDate"
+  >,
   extras: TripNextExtras,
   /** attentionFlagsFor(the viewer): a broker never sees owner pay. */
   allowedFlags: readonly string[],
   /** Admins: owners by name; brokers read "the owner" (5.1). */
   seesOwners = true
 ): TripNextFacts {
-  const active = extras.boats.filter((b) => b.removedAt === null);
   const owner = (b: { ownerName: string; ownerIsHouse: boolean }) =>
     ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners);
   // Whose pay waits on a decision: dropped boats count. Named only when it's one owner.
@@ -71,11 +73,23 @@ export function tripNextFacts(
     dueDate: money.dueDate,
     holdExpiresAt: board.holdExpiresAt,
     flags: board.attention.filter((f) => allowedFlags.includes(f)),
-    boats: active.map((b) => ({
+    boats: nextBoats(extras, seesOwners),
+    decisionOwner: owners.length === 1 ? owners[0] : null,
+  };
+}
+
+/**
+ * The boats still on the trip, as the Next rule and the emblems read them. No money in
+ * them: a trip whose money isn't worked out yet still has its captain and its owner's answer.
+ */
+export function nextBoats(extras: TripNextExtras, seesOwners = true): TripBoatNextFacts[] {
+  return extras.boats
+    .filter((b) => b.removedAt === null)
+    .map((b) => ({
       tripBoatId: b.tripBoatId,
       boatName: b.boatName,
       startsAt: b.startsAt,
-      ownerName: owner(b),
+      ownerName: ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners),
       ownerIsHouse: b.ownerIsHouse,
       ownerOk: b.ownerOk,
       hasCaptain: b.hasCaptain,
@@ -85,9 +99,7 @@ export function tripNextFacts(
       declinedAt: b.declinedAt,
       declineReason: b.declineReason,
       dateTakenAt: b.dateTakenAt,
-    })),
-    decisionOwner: owners.length === 1 ? owners[0] : null,
-  };
+    }));
 }
 
 /**
@@ -256,7 +268,7 @@ export function leadRow(l: InquiryRow, next: Next, p: RowPaths, now: Date): Pipe
     phone: l.customerPhone,
     wants: ask.when,
     wantsDetail: ask.detail,
-    channel: CHANNEL_LABELS[l.channel],
+    source: BOOKING_SOURCE_LABELS[l.source],
     receivedDay: received.day,
     receivedTime: received.time,
     next:
@@ -280,7 +292,8 @@ const CLOSED_WORDS: Partial<Record<BoardRow["stage"], string>> = {
 export function tripRow(
   t: {
     board: BoardRow;
-    money: TripMoney;
+    /** Null while the trip's money isn't worked out yet: Total, Paid and KOS keeps stay empty. */
+    money: Pick<TripMoney, "totalCents" | "paidCents" | "status" | "overdue"> | null;
     extras: Pick<TripNextExtras, "bookedVia" | "guest">;
     /** Payment, captain, the owner's answer (tripEmblems); none when left out. */
     emblems?: RowEmblem[];
@@ -302,10 +315,10 @@ export function tripRow(
   const href = `${p.tripsBase}/${board.tripId}`;
   const first = board.boats[0] ?? null;
   const more = board.boats.length - 1;
-  const priced = t.money.totalCents > 0 || t.money.paidCents > 0;
+  const { money } = t;
   // A closed trip's Next says how it closed; with nothing paid, Paid and KOS keeps have nothing to say.
   const closed = CLOSED_WORDS[board.stage];
-  const nothingPaid = closed !== undefined && t.money.paidCents === 0;
+  const nothingPaid = closed !== undefined && money?.paidCents === 0;
   return {
     key: `trip:${board.tripId}`,
     kind: "trip",
@@ -343,9 +356,9 @@ export function tripRow(
               },
             },
           }),
-    totalCents: priced ? t.money.totalCents : null,
+    totalCents: money && (money.totalCents > 0 || money.paidCents > 0) ? money.totalCents : null,
     budget: false,
-    paid: tripPaidState(board.stage, t.money),
+    paid: money && tripPaidState(board.stage, money),
     kosKeepsCents: nothingPaid ? null : kosKeepsCents,
     assigned: board.staffUserId
       ? { userId: board.staffUserId, name: board.staffName?.trim() || "Staff", broker: false }

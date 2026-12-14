@@ -12,6 +12,7 @@
     "db:migrate:prod": "tsx database/scripts/migrate.ts prod",
     "db:schema-check": "tsx database/scripts/schema-sync.ts check && tsx database/scripts/schema-sync.ts drift",
     "db:rehearse": "tsx database/scripts/rehearse-rebuild.ts",
+    "db:figures": "tsx database/scripts/trip-figures.ts",
     "db:studio": "drizzle-kit studio",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

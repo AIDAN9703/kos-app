@@ -4,11 +4,11 @@ import { getCommissionsOwedCents } from "@/features/commissions/commissions.data
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { SegmentedNav } from "@/shared/admin/filters";
 import { AccessDenied } from "@/shared/lib/errors";
-import { getMoneyReport, getMoneyToCollect, getMoneyToPay } from "../money.data";
+import { getFinancials, getMoneyToCollect, getMoneyToPay } from "../money.data";
 import type { MoneyTab } from "../money.types";
-import { moneyTabHref } from "./money-search-params";
+import { moneyTabHref } from "./money-href";
+import { FinancialsTab } from "./FinancialsTab";
 import { MoneyNote } from "./MoneyRow";
-import { ReportTab } from "./ReportTab";
 import { ToCollectList } from "./ToCollectList";
 import { ToPayList } from "./ToPayList";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
@@ -35,17 +35,30 @@ const withTotal = (label: string, cents: number | null) =>
   cents ? `${label} · ${formatCentsAsWholeDollars(cents)}` : label;
 
 /**
- * Money (PORTALS 9.9): To collect, To pay, Commissions and Report, as pill
- * tabs that carry their totals. The lists are glass panels of rows, each
- * only when it has rows, most urgent first. Only the open tab's list is
- * built in full; To pay asks Stripe for the balance only when it's open.
+ * Money (PORTALS 9.9): To collect, To pay, Commissions and Financials, as
+ * pill tabs (the first three carry their totals). The lists are glass panels
+ * of rows, each only when it has rows, most urgent first. Only the open
+ * tab's list is built in full; To pay asks Stripe for the balance only when
+ * it's open, and Financials loads only on its own tab.
  */
-export async function MoneyScreen({ tab, month }: { tab: MoneyTab; month: string | null }) {
-  const [collect, pay, commissions, report] = await Promise.all([
+export async function MoneyScreen({
+  tab,
+  month,
+  period,
+  region,
+}: {
+  tab: MoneyTab;
+  month: string | null;
+  period: string | null;
+  region: string | null;
+}) {
+  const [collect, pay, commissions, financials] = await Promise.all([
     load(getMoneyToCollect(), "To collect"),
     load(getMoneyToPay({ checkStripe: tab === "pay" }), "To pay"),
     load(getCommissionsOwedCents(), "commissions owed"),
-    tab === "report" ? load(getMoneyReport(month), "the report") : Promise.resolve(null),
+    tab === "financials"
+      ? load(getFinancials({ period, region }), "the financials")
+      : Promise.resolve(null),
   ]);
 
   return (
@@ -73,7 +86,7 @@ export async function MoneyScreen({ tab, month }: { tab: MoneyTab; month: string
                 href: moneyTabHref("commissions"),
                 label: withTotal("Commissions", commissions.ok ? commissions.data : null),
               },
-              { href: moneyTabHref("report"), label: "Report" },
+              { href: moneyTabHref("financials"), label: "Financials" },
             ]}
             // On a phone the pills share the column's width (fill) and scroll in their track
             // when the totals are long. The header's actions row is only as wide as what's in
@@ -102,10 +115,12 @@ export async function MoneyScreen({ tab, month }: { tab: MoneyTab; month: string
           )
         ) : tab === "commissions" ? (
           <CommissionsTab searchParams={{ month: month ?? undefined }} />
-        ) : report?.ok ? (
-          <ReportTab report={report.data} />
+        ) : financials?.ok ? (
+          <FinancialsTab data={financials.data} />
         ) : (
-          <MoneyNote retryHref={moneyTabHref("report")}>Couldn&apos;t load the report</MoneyNote>
+          <MoneyNote retryHref={moneyTabHref("financials")}>
+            Couldn&apos;t load the financials
+          </MoneyNote>
         )}
       </div>
     </GlassPage>

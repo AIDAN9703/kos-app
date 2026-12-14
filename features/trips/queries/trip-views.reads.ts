@@ -38,11 +38,14 @@ import { listTimeline, type TimelineItem } from "@/features/history/queries/even
 import type { OwnerTripRow } from "@/features/owner-dashboard/owner.types";
 import type { DisputeRow, PaymentRow, RefundRow } from "@/features/payments/payment.types";
 import { localDate } from "@/shared/domain/local-time";
+import { tripSpan } from "@/shared/domain/trip-dates";
 import type { Policy } from "@/shared/domain/policy";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import {
   BLOCK_KINDS,
+  BOOKED_STAGES,
   HOLD_KINDS,
+  MONEY_STAGES,
   type BusyKind,
   type RegionId,
   type TripStage,
@@ -305,10 +308,7 @@ export async function getBoardRows(
       active.map((b) => b.id),
       busy
     );
-    const firstStartAt = active.reduce<Date | null>(
-      (min, b) => (min === null || b.startsAt.getTime() < min.getTime() ? b.startsAt : min),
-      null
-    );
+    const firstStartAt = tripSpan(active)?.firstStartAt ?? null;
     // House boats pay no owner, so they never wait on an owner pay decision.
     const holdFacts = all
       .filter((b) => !b.ownerIsHouse)
@@ -525,7 +525,6 @@ function calendarBoatFilter(f: {
 
 // Requested: only while the owner's ask holds the date (PORTALS 7.5); a request with no hold isn't on it.
 const CALENDAR_TRIP_STAGES: TripStage[] = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED", "COMPLETED"];
-const BOOKED: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED"];
 
 /**
  * Trips, holds, blocks and imported events in the range, by start. Booked
@@ -621,7 +620,7 @@ export async function listCalendar(
   const items: CalendarItem[] = [];
   const nowMs = Date.now();
   for (const r of tripRows) {
-    const booked = BOOKED.includes(r.stage);
+    const booked = BOOKED_STAGES.includes(r.stage);
     const liveHold =
       r.busyKind !== null && (r.busyExpiresAt === null || r.busyExpiresAt.getTime() > nowMs);
     if (!booked && !liveHold) continue;
@@ -803,8 +802,6 @@ export async function getGuestTripData(
   };
 }
 
-/** The stages an owner sees as charters: booked, and cancelled. */
-export const OWNER_STAGES: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"];
 /** Not booked yet: an owner sees these once asked or answered (PORTALS 4.1, Requests). */
 const ASK_STAGES: TripStage[] = ["REQUESTED", "QUOTED"];
 
@@ -854,7 +851,7 @@ export async function listOwnerTripBoats(
         isNull(tripBoats.removedAt),
         eq(trips.hiddenUntilPaid, false),
         or(
-          inArray(trips.stage, OWNER_STAGES),
+          inArray(trips.stage, MONEY_STAGES),
           and(
             inArray(trips.stage, ASK_STAGES),
             or(isNotNull(tripBoats.ownerAskedAt), isNotNull(tripBoats.ownerAnsweredVia))

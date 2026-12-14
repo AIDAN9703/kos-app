@@ -1,5 +1,6 @@
 import { payoutDay } from "@/features/owner-payouts/domain/payout-date";
 import type { LocalDate } from "@/shared/domain/local-time";
+import { tripSpan, type BoatTimes } from "@/shared/domain/trip-dates";
 import type { MoneyCardBroker } from "@/shared/money/money-card";
 import type { Bps, CommissionFact } from "@/shared/money/types";
 
@@ -24,12 +25,11 @@ interface CommissionBroker {
 
 /** The day after the trip's last boat ends, where the trip is; null with no boat on it. */
 export function commissionPayableOn(
-  boats: readonly { endsAt: Date; removedAt: Date | null }[],
+  boats: readonly BoatTimes[],
   timezone: string
 ): LocalDate | null {
-  const ends = boats.filter((b) => b.removedAt === null).map((b) => b.endsAt.getTime());
-  if (ends.length === 0) return null;
-  return payoutDay(new Date(Math.max(...ends)), timezone);
+  const span = tripSpan(boats);
+  return span ? payoutDay(span.lastEndAt, timezone) : null;
 }
 
 /**
@@ -44,7 +44,7 @@ export function brokerCommission(i: {
   commissions?: readonly CommissionFact[];
   /** Brokers' names by id, for a commission that isn't the assignee's. */
   names?: ReadonlyMap<string, string>;
-  boats: readonly { endsAt: Date; removedAt: Date | null }[];
+  boats: readonly BoatTimes[];
   timezone: string;
 }): MoneyCardBroker | null {
   const live = i.commissions?.filter((c) => c.status !== "CANCELLED") ?? [];

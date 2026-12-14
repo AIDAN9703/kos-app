@@ -4,12 +4,12 @@ import {
   BOOKED_STAGES,
   type CheckoutOption,
   type CommissionBasis,
-  type PaymentMethod,
   type PayoutMethod,
 } from "@/shared/domain/values";
 import { formatBps, formatCents, percentOf, sumCents } from "./cents";
 import { rateWords } from "./commission";
 import { lowMargin } from "./margin";
+import { paymentMethodWords, payoutMethodWords } from "./method-words";
 import { GUEST_LINE_LABELS } from "./receipt";
 import { tripEconomics, type TripEconomics } from "./revenue";
 import { tripMoney, type TripMoney } from "./trip-money";
@@ -152,24 +152,6 @@ export interface MoneyCard {
   lowMargin: boolean;
 }
 
-const METHOD_WORDS: Record<PaymentMethod, string> = {
-  CARD: "card",
-  BANK_DEBIT: "bank debit",
-  BNPL: "pay over time",
-  ZELLE: "Zelle",
-  CASH: "cash",
-  CHECK: "check",
-  WIRE: "wire",
-  MARKETPLACE: "marketplace payout",
-  OTHER: "other",
-};
-
-const PAYOUT_WORDS: Record<PayoutMethod, string> = {
-  STRIPE: "direct deposit",
-  ZELLE: "Zelle",
-  OUTSIDE_APP: "paid outside the app",
-};
-
 type PaymentName = "Deposit" | "Balance" | "Payment";
 type Named = { payment: MoneyCardFacts["payments"][number]; name: PaymentName; shownCents: Cents };
 type Boat = MoneyCardFacts["boats"][number];
@@ -271,7 +253,7 @@ function guestSection(
 
   const methodOf = (paymentId: string): string | null => {
     const method = f.payments.find((p) => p.id === paymentId)?.method;
-    return method ? METHOD_WORDS[method] : null;
+    return method ? paymentMethodWords(method) : null;
   };
   const dated: { at: number; line: MoneyCardLine }[] = [];
   for (const n of named) {
@@ -421,7 +403,7 @@ function ownerLine(b: Boat, manyBoats: boolean, today: LocalDate): MoneyCardLine
     });
   }
   // "Zelle due Sun, Nov 8" names the method itself.
-  const how = method && !when?.startsWith("Zelle") ? PAYOUT_WORDS[method] : null;
+  const how = method && !when?.startsWith("Zelle") ? payoutMethodWords(method) : null;
   return line({
     ...base,
     amountCents: outgoing(b.ownerPayCents),
@@ -458,7 +440,7 @@ function feesDetail(named: readonly Named[]): string | null {
   const charged = named.filter((n) => (n.payment.stripeFeeCents ?? 0) > 0);
   if (charged.length === 0) return null;
   const methods = [...new Set(charged.map((n) => n.payment.method))];
-  const method = methods.length === 1 && methods[0] ? `${METHOD_WORDS[methods[0]]} ` : "";
+  const method = methods.length === 1 && methods[0] ? `${paymentMethodWords(methods[0])} ` : "";
   return charged.length === 1
     ? `On the ${method}${charged[0].name.toLowerCase()}`
     : `On ${charged.length} ${method}payments`;

@@ -23,12 +23,12 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
-import type { Channel } from "@/shared/domain/values";
+import type { BookingSource } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { lengthWords } from "../../domain/money-card-facts";
 import { priceTripAction, updateTripDetailsAction } from "../../trip.actions";
-import { CHANNEL_LABELS, channelChoices } from "../../trip-presentation";
+import { BOOKING_SOURCE_LABELS, sourceChoices } from "../../trip-presentation";
 import type { CrewOption, TripPageVM } from "../../trip-page.types";
 import { dayWords, timeWords } from "@/shared/domain/when-words";
 import { AddBoatDialog, DropBoatDialog, SwapBoatDialog } from "./BoatDialogs";
@@ -430,26 +430,26 @@ function AboutRows({ trip, editable }: { trip: TripPageVM; editable: boolean }) 
           )}
           onSave={(d) => save({ occasion: d })}
         />
-        <EditRow<Channel>
+        <EditRow<BookingSource>
           label="Came in by"
           readOnly={!editable}
-          value={CHANNEL_LABELS[trip.channel]}
-          initial={trip.channel}
+          value={BOOKING_SOURCE_LABELS[trip.source]}
+          initial={trip.source}
           edit={(d, set) => (
-            <Select value={d} onValueChange={(v) => set(v as Channel)}>
+            <Select value={d} onValueChange={(v) => set(v as BookingSource)}>
               <SelectTrigger aria-label="Came in by" className="sm:max-w-60">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {channelChoices(trip.viewer.canDiscount, trip.channel).map((c) => (
+                {sourceChoices(trip.viewer.canDiscount, trip.source).map((c) => (
                   <SelectItem key={c} value={c}>
-                    {CHANNEL_LABELS[c]}
+                    {BOOKING_SOURCE_LABELS[c]}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           )}
-          onSave={(d) => save({ channel: d })}
+          onSave={(d) => save({ source: d })}
         />
       </div>
       <div className="min-w-0">

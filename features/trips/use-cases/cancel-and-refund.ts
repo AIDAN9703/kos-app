@@ -4,11 +4,16 @@ import type { CancelReason } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { RuleError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { formatCents, paidCents, sumCents, tripTotalCents } from "@/shared/money";
+import {
+  formatCents,
+  paidCents,
+  PAYMENT_METHOD_LABELS,
+  sumCents,
+  tripTotalCents,
+} from "@/shared/money";
 import { planRefund, refundablePayments } from "@/shared/money/refund-split";
 import { getTripBoats } from "../queries/trip-boats.reads";
 import { lockTrip } from "../queries/trips.writes";
-import { PAYMENT_METHOD_LABELS } from "../trip-presentation";
 import { cancelTrip } from "./cancel-trip";
 import { setOwnerPay } from "./set-owner-pay";
 import { assertVisible, moneyNow, requireStaff } from "./trip-helpers";

@@ -5,7 +5,6 @@ import {
   text,
   boolean,
   integer,
-  bigint,
   timestamp,
   index,
   check,
@@ -25,7 +24,7 @@ export const addOns = pgTable(
     description: text("description"),
     category: addOnCategoryEnum("category").default("OTHER").notNull(),
     /** Suggested price (USD cents). Per-boat price can override this. */
-    defaultPriceCents: bigint("default_price_cents", { mode: "number" }),
+    defaultPriceCents: cents("default_price_cents"),
     /** What it usually costs KOS (USD cents), copied onto the trip line. */
     defaultCostCents: cents("default_cost_cents"),
     /** Who KOS buys it from. */
@@ -42,6 +41,7 @@ export const addOns = pgTable(
   },
   (table) => [
     index("add_on_active_idx").on(table.isActive),
+    check("add_on_default_price", sql`coalesce(${table.defaultPriceCents}, 0) >= 0`),
     check("add_on_default_cost", sql`coalesce(${table.defaultCostCents}, 0) >= 0`),
   ]
 );

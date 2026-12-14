@@ -5,7 +5,7 @@ import type { JobResult } from "@/features/jobs/job.types";
 import { JobTally } from "@/features/jobs/jobs/tally";
 import { alertTeam } from "@/features/messaging/alerts";
 import { getTrip, tripsNeedingWork } from "@/features/trips/queries/trips.reads";
-import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
+import { BOOKING_SOURCE_LABELS } from "@/features/trips/trip-presentation";
 import { RULES } from "@/shared/domain/policy";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { listInquiriesAwaitingReply } from "../queries/inquiries.reads";
@@ -50,7 +50,7 @@ export async function alertRepliesDueFlow(now: Date): Promise<JobResult> {
           { label: "Guest", value: i.customerName },
           { label: "Came in", value: hoursAgo(i.createdAt, now) },
           { label: "Reply due", value: dueIn(i.replyDueAt, now) },
-          { label: "Channel", value: CHANNEL_LABELS[i.channel] },
+          { label: "Source", value: BOOKING_SOURCE_LABELS[i.source] },
           { label: "Assigned", value: i.staffName ?? "Unassigned" },
         ],
         inquiryId: i.id,

@@ -6,7 +6,7 @@ import type { NeedsYouFacts } from "./domain/needs-you";
 import { BROKER_TYPES } from "./domain/needs-you";
 
 /**
- * The Needs you door (GET /api/admin/notifications, Today): what a broker
+ * The Needs you door (GET /api/admin/notifications, the bell): what a broker
  * gets back. The API is open to brokers (proxy.ts), so the door, not the
  * page, decides: only the rows about their own trips and leads they can act
  * on, no owner's name or phone. Owner pay to send waits for a super admin,

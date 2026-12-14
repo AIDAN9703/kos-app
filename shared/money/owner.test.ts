@@ -5,6 +5,7 @@ import {
   payoutHold,
   payoutPosition,
   payoutReleasable,
+  sentToOwnersCents,
   type PayoutHoldFacts,
 } from "./owner";
 import type { PayoutFact } from "./types";
@@ -101,6 +102,31 @@ describe("payoutPosition", () => {
       unpaidCents: 0,
       uncoveredCents: 0,
     });
+  });
+});
+
+describe("sentToOwnersCents", () => {
+  it("counts PAID and HELD rows of any owner, net of reversals", () => {
+    const rows = [
+      row({ id: "a", amountCents: 30_000, status: "PAID", ownerAccountId: "owner-before" }),
+      row({ id: "b", amountCents: 20_000, status: "HELD", reversedCents: 5_000 }),
+      row({ id: "c", amountCents: 10_000, status: "PENDING" }),
+      row({ id: "d", amountCents: 5_000, status: "FAILED" }),
+      row({ id: "e", amountCents: 7_000, status: "REVERSED", reversedCents: 7_000 }),
+    ];
+    expect(sentToOwnersCents(rows)).toBe(45_000);
+  });
+
+  it("nets a voided Zelle payout to 0", () => {
+    const rows = [
+      row({ id: "z", amountCents: 25_000, status: "PAID", method: "ZELLE" }),
+      row({ id: "v", amountCents: -25_000, status: "PAID", method: "ZELLE" }),
+    ];
+    expect(sentToOwnersCents(rows)).toBe(0);
+  });
+
+  it("is 0 with nothing", () => {
+    expect(sentToOwnersCents([])).toBe(0);
   });
 });
 

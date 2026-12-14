@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
-import { PAYMENT_METHOD_LABELS } from "@/features/trips/trip-presentation";
 import type { TripPageVM } from "@/features/trips/trip-page.types";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -17,6 +16,7 @@ import {
 import { Field } from "@/shared/components/ui/field";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { formatCents } from "@/shared/money/cents";
+import { PAYMENT_METHOD_LABELS } from "@/shared/money/method-words";
 import { correctPaymentAction } from "../../staff-payments.actions";
 
 type Payment = TripPageVM["payments"][number];

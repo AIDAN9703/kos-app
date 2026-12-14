@@ -17,6 +17,7 @@ import {
   makeStaff,
   paidCommissionToday,
   payInFull,
+  refigure,
   sessionOf,
   tripRow,
   unique,
@@ -269,6 +270,7 @@ describe("Broker rates", () => {
         status: "OWED",
       })
     );
+    await refigure(trip.tripId);
     expect((await getBrokerRates()).brokers.find((b) => b.brokerId === quiet.id)).toMatchObject({
       href: `/admin/people/${quiet.id}`,
       notEarning: "no-login",

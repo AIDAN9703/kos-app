@@ -1,10 +1,10 @@
 import { useCallback, useSyncExternalStore } from "react";
-import type { NeedsYouScope } from "@/features/reports/today.types";
+import type { NeedsYouScope } from "@/features/reports/needs-you.types";
 
 /**
  * Mine or Everyone on Needs you, remembered per viewer in this browser (a
- * convenience: it can come back empty, and then it's Everyone). Today's pill
- * sets it; the bell follows it, in this tab and others.
+ * convenience: it can come back empty, and then it's Everyone). The bell's pill
+ * sets it, in this tab and others.
  */
 
 const CHANGED = "kos:needs-you-scope";

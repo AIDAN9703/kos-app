@@ -73,7 +73,7 @@ describe("listPeople", () => {
         return c.id;
       };
       const lead = async (customerId: string) => {
-        await tx.insert(inquiries).values({ customerId, channel: "PHONE" });
+        await tx.insert(inquiries).values({ customerId, source: "PHONE" });
       };
 
       const [owner] = await tx

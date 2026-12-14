@@ -5,8 +5,8 @@ import { moneySearchParamsCache } from "@/features/money/components/money-search
 
 export const metadata: Metadata = { title: "Money · Admin" };
 
-/** Money: To collect, To pay, Commissions and Report (?tab=collect|pay|commissions|report, ?month=YYYY-MM). */
+/** Money: To collect, To pay, Commissions and Financials (?tab=collect|pay|commissions|financials, ?month=YYYY-MM, ?period=, ?region=). */
 export default async function MoneyPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const { tab, month } = await moneySearchParamsCache.parse(searchParams);
-  return <MoneyScreen tab={tab} month={month} />;
+  const { tab, month, period, region } = await moneySearchParamsCache.parse(searchParams);
+  return <MoneyScreen tab={tab} month={month} period={period} region={region} />;
 }

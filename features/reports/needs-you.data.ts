@@ -13,13 +13,12 @@ import {
   waitingOnOwners,
 } from "./domain/needs-you";
 import { needsYouFacts } from "./queries/needs-you.reads";
-import type { NeedsYouVM } from "./today.types";
+import type { NeedsYouVM } from "./needs-you.types";
 import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
- * Needs you (PORTALS 9.1, 3.3): the one list behind Today's block, the hero's
- * Waiting on owners and Zelle to send, and the bell (GET
- * /api/admin/notifications). Any staff member may ask (trip:view):
+ * Needs you (PORTALS 9.1, 3.3): the one list behind the bell (GET
+ * /api/admin/notifications) and the assistant's action queue. Any staff member may ask (trip:view):
  * - An admin sees every row, including owner pay to send, failed payouts,
  *   insurance and what failed (messages, Stripe events, job runs), and, where
  *   the schedule runs the jobs (cronsRunHere), a job that didn't run.
@@ -31,8 +30,8 @@ import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
  *   rows waiting for one, with no button (waitingForSuperAdmin).
  * The portal is a lens, as on the trip page (portalCan): the broker portal's
  * bell gives an admin who is also a broker the broker's list, with links that
- * stay under /brokers. Today and the admin's bell read the admin portal.
- * Read once per request, so the hero and the block share it.
+ * stay under /brokers. The admin's bell reads the admin portal. Read once
+ * per request.
  */
 export const getNeedsYou = cache(async (portal: StaffPortal = "admin"): Promise<NeedsYouVM> => {
   const user = await assertCan({ trip: ["view"] });

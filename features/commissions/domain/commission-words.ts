@@ -23,19 +23,3 @@ export function owedWords(totals: { owedCents: number; estimateCents: number }):
 export function dayWords(day: LocalDate): string {
   return format(parse(day, "yyyy-MM-dd", new Date()), "EEE MMM d");
 }
-
-/** "2026-10" → "October". */
-export function monthName(month: string): string {
-  return format(parse(month, "yyyy-MM", new Date()), "MMMM");
-}
-
-/** "2026-10" → "October 2026". */
-export function monthWords(month: string): string {
-  return format(parse(month, "yyyy-MM", new Date()), "MMMM yyyy");
-}
-
-/** A "YYYY-MM" from a link, or null. */
-export function parseMonth(raw: unknown): string | null {
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : null;
-}

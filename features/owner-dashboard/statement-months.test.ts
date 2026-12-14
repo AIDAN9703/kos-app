@@ -3,7 +3,6 @@ import {
   monthIsOver,
   STATEMENT_MONTHS_BACK,
   statementFileName,
-  statementMonthLabel,
   statementMonthOptions,
 } from "./statement-months";
 
@@ -67,8 +66,7 @@ describe("monthIsOver", () => {
 });
 
 describe("the file", () => {
-  it("names the month in words and in the file name", () => {
-    expect(statementMonthLabel("2026-10")).toBe("October 2026");
+  it("names the month in the file name", () => {
     expect(statementFileName("2026-10")).toBe("kos-yachts-statement-2026-10.html");
   });
 });

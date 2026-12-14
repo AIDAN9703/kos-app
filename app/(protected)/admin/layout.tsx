@@ -10,7 +10,7 @@ import { CommandBarProvider } from "@/shared/admin/components/command-bar/Comman
 import { CircleLink, ControlsDivider } from "@/shared/admin/components/top-nav/controls";
 import { SearchButton } from "@/shared/admin/components/top-nav/SearchButton";
 import { QuickActions } from "@/shared/admin/components/top-nav/QuickActions";
-import { NotificationsBell } from "@/features/admin/dashboard/NotificationsBell";
+import { NotificationsBell } from "@/features/admin/needs-you/NotificationsBell";
 import {
   ADMIN_MESSAGES_HREF,
   ADMIN_SETTINGS_HREF,

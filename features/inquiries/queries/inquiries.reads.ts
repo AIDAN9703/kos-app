@@ -32,7 +32,7 @@ const staff = alias(users, "inquiry_staff");
 const rowColumns = {
   id: inquiries.id,
   status: inquiries.status,
-  channel: inquiries.channel,
+  source: inquiries.source,
   websiteForm: inquiries.websiteForm,
   customerId: inquiries.customerId,
   customerName: customers.name,
@@ -134,7 +134,7 @@ export function leadListConditions(f: Omit<InquiryFilters, "page" | "pageSize">,
   if (f.staff === "me") where.push(eq(inquiries.staffUserId, scope.userId));
   else if (f.staff === "unassigned") where.push(isNull(inquiries.staffUserId));
   else if (f.staff) where.push(isUuid(f.staff) ? eq(inquiries.staffUserId, f.staff) : sql`false`);
-  if (f.channel) where.push(eq(inquiries.channel, f.channel));
+  if (f.source) where.push(eq(inquiries.source, f.source));
   const text = f.text?.trim();
   if (text) {
     const pattern = likeContains(text);

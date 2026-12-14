@@ -58,15 +58,19 @@ function formatCentsAsCurrency(
   }).format(dollars);
 }
 
+const compactDollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumSignificantDigits: 3,
+});
+
 /**
- * Compact money for dense surfaces (stat tiles, chips, chart labels):
- * $9,800 → "$9,800", $16,030 → "$16K", $1,650,000 → "$1.65M".
+ * Compact money, to three figures, for chart axes and huge totals:
+ * $500 → "$500", $12,500 → "$12.5K", $1,650,000 → "$1.65M".
  */
 export function formatCentsCompact(cents: number): string {
-  const dollars = cents / 100;
-  if (dollars >= 1_000_000) return `$${(dollars / 1_000_000).toFixed(2).replace(/\.?0+$/, "")}M`;
-  if (dollars >= 10_000) return `$${(dollars / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
-  return formatCentsAsWholeDollars(cents);
+  return compactDollars.format(cents / 100);
 }
 
 /**

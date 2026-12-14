@@ -3,6 +3,9 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 /** A calendar date, "YYYY-MM-DD", in a region's time zone. */
 export type LocalDate = string;
 
+/** A calendar month, "YYYY-MM". */
+export type LocalMonth = string;
+
 /** The team's own clock (Miami), where the desk is, never the server's. */
 export const TEAM_TIMEZONE = "America/New_York";
 
@@ -14,6 +17,7 @@ export const DEFAULT_TIMEZONE = TEAM_TIMEZONE;
 
 const DAY_MS = 86_400_000;
 const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const LOCAL_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const knownZones = new Set<string>();
 
 /** Midnight UTC of the date, as epoch ms. Throws on anything that isn't a real date. */
@@ -76,6 +80,36 @@ export function shiftMonth(month: string, by: number): string {
   const [y, m] = month.split("-").map(Number);
   const index = y * 12 + (m - 1) + by;
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+/** "2026-10-31" → "2026-10". */
+export function monthOf(d: LocalDate): LocalMonth {
+  return d.slice(0, 7);
+}
+
+/** The month at this moment in the zone. */
+export function localMonth(at: Date, timezone: string): LocalMonth {
+  return monthOf(localDate(at, timezone));
+}
+
+/** The `count` months ending with `last`, oldest first. */
+export function monthsEndingWith(last: LocalMonth, count: number): LocalMonth[] {
+  return Array.from({ length: count }, (_, i) => shiftMonth(last, i + 1 - count));
+}
+
+/** "2026-11" → its first day and the next month's: the half-open range ["2026-11-01", "2026-12-01"). */
+export function monthDays(month: LocalMonth): { first: LocalDate; next: LocalDate } {
+  return { first: `${month}-01`, next: `${shiftMonth(month, 1)}-01` };
+}
+
+/** True for "YYYY-MM" with a real month. */
+export function isMonth(value: unknown): value is LocalMonth {
+  return typeof value === "string" && LOCAL_MONTH.test(value);
+}
+
+/** A day staff picked ("paid on"), stored as midday UTC: the same calendar day in every region. */
+export function middayUtc(day: LocalDate): Date {
+  return new Date(`${day}T12:00:00Z`);
 }
 
 /** a − b, in calendar days. */

@@ -154,7 +154,7 @@ async function brokersTrip(boatId: string, o: { days?: number; send?: boolean } 
   const made = await tripDoor.createTrip({
     customer: guest,
     boats: [{ boatId, ...tripWindow(o.days ?? 30), guestCount: 6 }],
-    channel: "PHONE",
+    source: "PHONE",
     send: o.send ? { email: true, sms: false } : null,
   });
   const [tripBoat] = await tripBoatsOf(made.tripId);
@@ -192,7 +192,7 @@ describe("A broker's quote", () => {
     const made = await tripDoor.createTrip({
       customer: guest,
       boats,
-      channel: "PHONE",
+      source: "PHONE",
       price: { addOns: [addOn] },
       send: { email: true, sms: false },
     });
@@ -328,7 +328,7 @@ describe("A broker's quote", () => {
 
     // Their own lead, for a new client: saved, answered, then built into a trip.
     const guest = newGuest();
-    const own = await saveLead({ customer: guest, channel: "PHONE" }, "broker");
+    const own = await saveLead({ customer: guest, source: "PHONE" }, "broker");
     const [lead] = await db.select().from(inquiries).where(eq(inquiries.id, own.inquiryId));
     expect(lead.staffUserId).toBe(broker.userId);
     const [client] = await db.select().from(customers).where(eq(customers.id, lead.customerId));
@@ -341,7 +341,7 @@ describe("A broker's quote", () => {
       inquiryId: own.inquiryId,
       trip: {
         boats: [{ boatId: boat.boatId, ...tripWindow(40), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
       },
     });
     expect(await tripRow(ownTrip.tripId)).toMatchObject({
@@ -354,7 +354,7 @@ describe("A broker's quote", () => {
       submitInquiry,
       {
         contact: { name: guest.name, email: guest.email, source: "inquiry" },
-        channel: "BOATSETTER",
+        source: "BOATSETTER",
       },
       systemActor("marketplace email")
     );
@@ -377,12 +377,12 @@ describe("A broker's quote", () => {
       inquiryId: given.inquiryId,
       trip: {
         boats: [{ boatId: boat.boatId, ...tripWindow(41), guestCount: 6 }],
-        channel: "BOATSETTER",
+        source: "BOATSETTER",
       },
     });
     expect(await tripRow(givenTrip.tripId)).toMatchObject({
       staffUserId: broker.userId,
-      channel: "BOATSETTER",
+      source: "BOATSETTER",
     });
   });
 
@@ -394,7 +394,7 @@ describe("A broker's quote", () => {
     const again = await tripDoor.createTrip({
       customer: { customerId },
       boats: [{ boatId: boat.boatId, ...tripWindow(43), guestCount: 6 }],
-      channel: "PHONE",
+      source: "PHONE",
     });
     expect((await tripRow(again.tripId))?.customerId).toBe(customerId);
 
@@ -475,13 +475,13 @@ describe("A broker's quote", () => {
       tripDoor.createTrip({
         customer: newGuest(),
         boats: five,
-        channel: "PHONE",
+        source: "PHONE",
         price: { boats: [{ boatIndex: 0, charterUnitCents: 1_000_000 }], addOns: [] },
       })
     ).rejects.toThrow(NO_RATE);
   });
 
-  it("leaves a marketplace channel, which has no service fee, to the team: its trips and leads", async () => {
+  it("leaves a marketplace source, which has no service fee, to the team: its trips and leads", async () => {
     const boat = await makeBoat();
     const broker = await signedInBroker();
     const marketplace = "Only the KOS team can log a marketplace trip.";
@@ -489,23 +489,23 @@ describe("A broker's quote", () => {
       tripDoor.createTrip({
         customer: newGuest(),
         boats: [{ boatId: boat.boatId, ...tripWindow(46), guestCount: 6 }],
-        channel: "BOATSETTER",
+        source: "BOATSETTER",
       })
     ).rejects.toThrow(marketplace);
     // Nor a lead on one, even for their own client: it could become a trip without the fee.
     const client = await makeClient(broker.brokerId);
     await expect(
-      saveLead({ customer: { customerId: client.customerId }, channel: "BOATSETTER" }, "broker")
+      saveLead({ customer: { customerId: client.customerId }, source: "BOATSETTER" }, "broker")
     ).rejects.toThrow(marketplace);
     expect(
       await db.select().from(inquiries).where(eq(inquiries.customerId, client.customerId))
     ).toEqual([]);
     const { tripId } = await brokersTrip(boat.boatId, { days: 47 });
     const before = await linesOf(tripId);
-    await expect(tripDoor.updateTripDetails({ tripId, channel: "GETMYBOAT" })).rejects.toThrow(
+    await expect(tripDoor.updateTripDetails({ tripId, source: "GETMYBOAT" })).rejects.toThrow(
       marketplace
     );
-    expect((await tripRow(tripId))?.channel).toBe("PHONE");
+    expect((await tripRow(tripId))?.source).toBe("PHONE");
     expect(await linesOf(tripId)).toEqual(before);
   });
 
@@ -518,7 +518,7 @@ describe("A broker's quote", () => {
       {
         customer: newGuest(),
         boats: [{ boatId: boat.boatId, ...window, guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
         send: { email: false, sms: false },
       },
       admin.actor
@@ -606,7 +606,7 @@ describe("The broker's scope", () => {
       {
         customer: newGuest(),
         boats: [{ boatId: boat.boatId, ...tripWindow(31), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
       },
       admin.actor
     );
@@ -615,7 +615,7 @@ describe("The broker's scope", () => {
     );
     const lead = await runUseCase(
       submitInquiry,
-      { contact: { ...newGuest(), source: "inquiry" }, channel: "WEBSITE", websiteForm: "CONTACT" },
+      { contact: { ...newGuest(), source: "inquiry" }, source: "WEBSITE", websiteForm: "CONTACT" },
       systemActor("public form")
     );
     await signedInBroker();
@@ -650,7 +650,7 @@ describe("The guest box", () => {
       {
         customer: kosGuest,
         boats: [{ boatId: boat.boatId, ...tripWindow(33), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
       },
       admin.actor
     );
@@ -668,7 +668,7 @@ describe("The guest box", () => {
       tripDoor.createTrip({
         customer: { customerId: theirs.customerId },
         boats: [{ boatId: boat.boatId, ...tripWindow(35), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
       })
     ).rejects.toThrow("That customer doesn't exist.");
   });
@@ -682,7 +682,7 @@ describe("The guest box", () => {
       {
         customer: kosGuest,
         boats: [{ boatId: boat.boatId, ...tripWindow(35), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
       },
       admin.actor
     );
@@ -695,7 +695,7 @@ describe("The guest box", () => {
       tripDoor.createTrip({
         customer: { name: "Someone", email: kosGuest.email, company: "Acme", source: "staff" },
         boats,
-        channel: "PHONE",
+        source: "PHONE",
       })
     ).rejects.toThrow(ALREADY_A_GUEST);
     // Their phone, with a new email: refused too.
@@ -708,14 +708,14 @@ describe("The guest box", () => {
             phone: kosGuest.phone,
             source: "staff",
           },
-          channel: "PHONE",
+          source: "PHONE",
         },
         "broker"
       )
     ).rejects.toThrow(ALREADY_A_GUEST);
     // Picked by id: as if it weren't there.
     await expect(
-      tripDoor.createTrip({ customer: { customerId: kosCustomerId }, boats, channel: "PHONE" })
+      tripDoor.createTrip({ customer: { customerId: kosCustomerId }, boats, source: "PHONE" })
     ).rejects.toThrow("That customer doesn't exist.");
     const composer = await tripDoor.getComposerData({ customerId: kosCustomerId }, "broker");
     expect(composer.customer).toBeNull();
@@ -727,7 +727,7 @@ describe("The guest box", () => {
       tripDoor.createTrip({
         customer: { name: "Someone", phone: theirs.phone, source: "staff" },
         boats,
-        channel: "PHONE",
+        source: "PHONE",
       })
     ).rejects.toThrow(ALREADY_A_GUEST);
 
@@ -749,7 +749,7 @@ describe("The guest box", () => {
     const again = await tripDoor.createTrip({
       customer: first.guest,
       boats: [{ boatId: boat.boatId, ...tripWindow(38), guestCount: 6 }],
-      channel: "PHONE",
+      source: "PHONE",
     });
     const customerId = (await tripRow(first.tripId))!.customerId;
     expect((await tripRow(again.tripId))?.customerId).toBe(customerId);
@@ -766,7 +766,7 @@ describe("The guest box", () => {
       {
         customer: { customerId },
         boats: [{ boatId: boat.boatId, ...tripWindow(39), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
       },
       admin.actor
     );
@@ -974,14 +974,14 @@ describe("Team alert emails", () => {
     });
     expect(await to(`team:broker_trip:${tripId}:`)).toEqual([ALERTS]);
 
-    const lead = await saveLead({ customer: newGuest(), channel: "PHONE" }, "broker");
+    const lead = await saveLead({ customer: newGuest(), source: "PHONE" }, "broker");
     expect(await to(`team:new_inquiry:${lead.inquiryId}:`)).toEqual([ALERTS]);
 
     // A lead an admin logs for their client is the broker's, and they hear about it.
     const admin = await makeStaff();
     session.user = sessionOf(admin.userId, ["admin"]);
     const customerId = (await tripRow(tripId))!.customerId;
-    const logged = await saveLead({ customer: { customerId }, channel: "INSTAGRAM" });
+    const logged = await saveLead({ customer: { customerId }, source: "INSTAGRAM" });
     const [given] = await db.select().from(inquiries).where(eq(inquiries.id, logged.inquiryId));
     expect(given.staffUserId).toBe(broker.userId);
     expect((await to(`team:new_inquiry:${logged.inquiryId}:`)).sort()).toEqual(
@@ -993,7 +993,7 @@ describe("Team alert emails", () => {
       {
         customer: newGuest(),
         boats: [{ boatId: boat.boatId, ...tripWindow(53), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
       },
       admin.actor
     );

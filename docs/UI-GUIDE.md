@@ -51,8 +51,8 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   inside a panel; 16px from a panel's title to its content.
 - **The top bar** is one layout for every portal; see Top bar below.
 - **Title row: `GlassHeader`** with `back="/admin/…"` on every page you click
-  into, never on top-level pages. Today opens with its hero instead, on
-  purpose: it's the dashboard, and a title would only repeat the nav. Title `text-2xl font-semibold` (24px), the
+  into, never on top-level pages. The Dashboard opens with its period row
+  instead (its h1 is sr-only), on purpose: a title would only repeat the nav. Title `text-2xl font-semibold` (24px), the
   one page-title size (`ListTitle` is the same). No eyebrow over the title.
 - **The tab title names only the page** ("Contact", "Sign in"), on the
   website too. The root layout's template adds " | KOS Yachts", and so do
@@ -271,8 +271,8 @@ instead of repeating classes:
   buttons.**
 - **In a panel row** (the trip page's owner line, an open EditRow):
   `size="pill-sm"` (h-9, 13px).
-- **One gold button per area: its next step.** In a work list (Today > Needs
-  you, Money > To pay, Commissions payroll) each row may have one gold
+- **One gold button per area: its next step.** In a work list (Money > To pay,
+  Commissions payroll, Trips' Next) each row may have one gold
   button, that row's next step.
 - **Destructive** actions live in a ⋯ menu or a confirm dialog, in red text,
   after a separator and last (Stop being a captain or crew, Deactivate, Delete
@@ -301,7 +301,7 @@ instead of repeating classes:
 ## States
 
 - A block or a page that didn't load shows `RetryPill`
-  (`shared/admin/components/RetryPill.tsx`): "<what> · Retry". Today's
+  (`shared/admin/components/RetryPill.tsx`): "<what> · Retry". The Dashboard's
   blocks, the bell, Money's tabs and the portals' error page all use it.
 - **Empty is one muted line in the panel the content would be in**
   (`shared/admin/components/EmptyState.tsx`, one import for both):

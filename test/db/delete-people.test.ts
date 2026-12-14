@@ -197,7 +197,7 @@ describe("Delete on a guest record", () => {
     await inTransaction((tx) =>
       tx.insert(inquiries).values({
         customerId: lead.customerId,
-        channel: "PHONE",
+        source: "PHONE",
         status: "CLOSED",
         closeReason: "NO_ANSWER",
         closedAt: new Date(),

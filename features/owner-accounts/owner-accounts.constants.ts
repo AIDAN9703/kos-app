@@ -1,6 +1,6 @@
 import { nextPayoutRun, payoutRunAt } from "@/features/owner-payouts/domain/payout-date";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
-import type { OwnerAccountKind, OwnerAccountRole, OwnerPayoutMethod } from "./owner-accounts.types";
+import type { OwnerAccountKind, OwnerAccountRole } from "./owner-accounts.types";
 
 export const OWNER_ROLE_LABELS: Record<OwnerAccountRole, { label: string; description: string }> = {
   OWNER: { label: "Owner", description: "Everything, including earnings and how they're paid." },
@@ -10,13 +10,6 @@ export const OWNER_ROLE_LABELS: Record<OwnerAccountRole, { label: string; descri
 export const OWNER_KIND_LABELS: Record<OwnerAccountKind, string> = {
   INDIVIDUAL: "Individual",
   BUSINESS: "Business",
-};
-
-/** Also labels payout history, where OUTSIDE_APP marks trips paid before the app tracked payouts. */
-export const PAYOUT_METHOD_LABELS: Record<OwnerPayoutMethod | "OUTSIDE_APP", string> = {
-  STRIPE: "Direct deposit",
-  ZELLE: "Zelle",
-  OUTSIDE_APP: "Paid outside the app",
 };
 
 /** A Zelle email as is, a Zelle phone as +1 (305) 555-0142. */

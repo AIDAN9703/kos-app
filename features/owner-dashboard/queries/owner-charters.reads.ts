@@ -2,8 +2,8 @@ import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { boats, customers, ownerPayouts, tripBoats, trips } from "@/database/schema";
 import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
-import { OWNER_STAGES } from "@/features/trips/queries/trip-views.reads";
 import { formatTripRef } from "@/shared/domain/trip-ref";
+import { MONEY_STAGES } from "@/shared/domain/values";
 import type { OwnerTripRow } from "../owner.types";
 
 /**
@@ -48,7 +48,7 @@ export async function droppedOwnerTripBoats(
         eq(tripBoats.ownerAccountId, ownerAccountId),
         isNotNull(tripBoats.removedAt),
         eq(trips.hiddenUntilPaid, false),
-        inArray(trips.stage, OWNER_STAGES),
+        inArray(trips.stage, MONEY_STAGES),
         or(
           isNotNull(tripBoats.ownerPayCents),
           sql`exists (select 1 from ${ownerPayouts} p where p.trip_boat_id = ${tripBoats.id})`

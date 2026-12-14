@@ -1,7 +1,8 @@
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { CommissionPaidVia } from "@/shared/domain/values";
+import { monthWords } from "@/shared/domain/when-words";
 import { formatCents, sumCents, type Cents, type CommissionDue } from "@/shared/money";
-import { dayWords, monthWords } from "./commission-words";
+import { dayWords } from "./commission-words";
 
 /**
  * Paying commissions (PORTALS 9.9, 10.1 row 35): outside brokers by Zelle,

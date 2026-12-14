@@ -1,5 +1,5 @@
 import type { AnswerForOwnerTarget } from "@/features/trips/components/AnswerForOwnerDialog";
-import type { NeedsYouAction } from "@/features/reports/today.types";
+import type { NeedsYouAction } from "@/features/reports/needs-you.types";
 import type { TripStage } from "@/shared/domain/values";
 import type { AssignedTo, StaffOption } from "./domain/assign-picker";
 import type { Lane } from "./domain/lanes";
@@ -92,7 +92,7 @@ export interface PipelineLeadRow {
   /** …over the group, the boat, the place and the budget; null when they said no more. */
   wantsDetail: string | null;
   /** Came in from: Website, Phone, Text, … */
-  channel: string;
+  source: string;
   /** Received, on the team's clock: "Mon, Nov 2" over "9:40 AM". */
   receivedDay: string;
   receivedTime: string;

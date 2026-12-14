@@ -5,7 +5,6 @@ import {
   awaitsDecision,
   directDepositStart,
   holdReason,
-  methodWords,
   requireOwnerMoneyAccess,
   takesTransfers,
   transferDescription,
@@ -123,10 +122,5 @@ describe("labels", () => {
   it("formats the trip day in the trip's time zone", () => {
     expect(tripDay(l)).toBe("Sea Ray 42, Sat, Jun 6");
     expect(transferDescription(l)).toBe("KOS-1042 · Sea Ray 42 · Jun 6, 2026");
-  });
-  it("names each payout method", () => {
-    expect(methodWords("STRIPE")).toBe("direct deposit");
-    expect(methodWords("ZELLE")).toBe("Zelle");
-    expect(methodWords("OUTSIDE_APP")).toBe("paid outside the app");
   });
 });

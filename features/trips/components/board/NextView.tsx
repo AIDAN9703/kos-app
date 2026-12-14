@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
-import { AssignCaptainDialog, NudgeDialog } from "@/features/admin/dashboard/needs-you-dialogs";
+import { AssignCaptainDialog, NudgeDialog } from "@/features/admin/needs-you/needs-you-dialogs";
 import type { Party } from "@/features/pipeline/domain/next-move";
 import type { NextCell } from "@/features/pipeline/pipeline.types";
 import { Button } from "@/shared/components/ui/button";

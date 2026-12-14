@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { commissionAmountCents } from "./commission";
-import { tripEconomics } from "./revenue";
+import { isFleetTrip, tripEconomics } from "./revenue";
 import type { BoatMoneyFact, LineFact, PaymentFact, TripMoneyFacts } from "./types";
 
 const line = (
@@ -223,6 +223,23 @@ describe("tripEconomics with the assigned broker's rate", () => {
       commissionCents: 24_958,
       commissionEstimated: true,
     });
+  });
+});
+
+describe("isFleetTrip", () => {
+  const house = boat({ tripBoatId: "tb2", ownerIsHouse: true });
+  const dropped = { removedAt: new Date("2026-07-01T12:00:00Z") };
+
+  it("is a KOS fleet trip only when every boat on it is KOS's", () => {
+    expect(isFleetTrip(facts({ boats: [house] }))).toBe(true);
+    expect(isFleetTrip(facts({ boats: [boat(), house] }))).toBe(false);
+    expect(isFleetTrip(facts({ boats: [] }))).toBe(false);
+  });
+
+  it("counts dropped boats only when none is left", () => {
+    expect(isFleetTrip(facts({ boats: [boat(dropped), house] }))).toBe(true);
+    expect(isFleetTrip(facts({ boats: [boat(dropped)] }))).toBe(false);
+    expect(isFleetTrip(facts({ boats: [{ ...house, ...dropped }] }))).toBe(true);
   });
 });
 

@@ -28,9 +28,9 @@ import { dayWords } from "@/shared/domain/when-words";
 
 /**
  * Needs you (PORTALS 9.1): every job that needs a person, as one row each,
- * for Today and the bell. The reads gather the facts; this module turns them
+ * for the bell. The reads gather the facts; this module turns them
  * into rows, sorts them into Now, Today and This week, and decides who sees
- * which (Mine or Everyone). Pure and client-safe: the page, the bell and the
+ * which (Mine or Everyone). Pure and client-safe: the bell, Trips' Next and the
  * door all ask it, so they can't disagree.
  *
  * To add a kind of row (wave 5's "Stripe balance short"): add its type to
@@ -104,7 +104,7 @@ export interface Assignee {
 
 /**
  * The row's one gold button. `open` goes to a page; the others open a dialog
- * on Today (the bell's rows just open the record). `wait` is no button: a
+ * (Trips' Next; the bell's rows just open the record). `wait` is no button: a
  * job only a super admin can do, said in words (waitingForSuperAdmin).
  */
 export type NeedsYouAction =
@@ -737,7 +737,7 @@ const BOOKED: readonly TripStage[] = ["RESERVED", "CONFIRMED"];
 
 /**
  * Whether a boat's missing owner OK is a job for staff now: the one rule
- * behind Needs you, the hero's Waiting on owners, Today's Next 7 days chips
+ * behind Needs you, Waiting on owners, the dashboard's Upcoming trips chips
  * and the owner face's Waiting on them.
  * - An owner's boat: from the quote on, until it starts.
  * - A KOS fleet boat: once the trip is booked, until it starts. Nobody can be
@@ -1109,36 +1109,21 @@ export function needsYouGroup(r: Pick<NeedsYouRow, "type" | "at">, now: Date): N
 export interface NeedsYouGroupView {
   group: NeedsYouGroup;
   label: string;
-  /** The first `perGroup` rows, soonest first. */
+  /** Soonest first. */
   rows: NeedsYouRow[];
-  /** Rows past the first `perGroup` ("+3 more"). */
-  more: NeedsYouRow[];
 }
 
-/** The groups that have rows, in order, each cut at `perGroup` (Infinity for all). */
-export function groupNeedsYou(
-  rows: readonly NeedsYouRow[],
-  now: Date,
-  perGroup = 5,
-  only: readonly NeedsYouGroup[] = GROUP_ORDER
-): NeedsYouGroupView[] {
+/** The groups that have rows, in order. */
+export function groupNeedsYou(rows: readonly NeedsYouRow[], now: Date): NeedsYouGroupView[] {
   const by = new Map<NeedsYouGroup, NeedsYouRow[]>();
   for (const r of [...rows].sort(byWhen)) {
     const g = needsYouGroup(r, now);
-    if (!only.includes(g)) continue;
     by.set(g, [...(by.get(g) ?? []), r]);
   }
   return GROUP_ORDER.flatMap((group) => {
     const list = by.get(group);
     if (!list || list.length === 0) return [];
-    return [
-      {
-        group,
-        label: NEEDS_YOU_GROUP_LABELS[group],
-        rows: list.slice(0, perGroup),
-        more: list.slice(perGroup),
-      },
-    ];
+    return [{ group, label: NEEDS_YOU_GROUP_LABELS[group], rows: list }];
   });
 }
 
@@ -1227,7 +1212,7 @@ export function bellBadge(
 }
 
 /**
- * The hero's "Waiting on owners" (PORTALS 7.10): trips with an owner's boat
+ * "Waiting on owners" (PORTALS 7.10): trips with an owner's boat
  * still waiting on the owner's answer (awaitsOwner: asked, overdue, or never
  * asked), one per trip, as Trips' Waiting on Owner lists them. From the facts,
  * since a running ask has no row.
@@ -1243,16 +1228,4 @@ export function waitingOnOwners(
       )
       .map((g) => g.tripId)
   ).size;
-}
-
-/** The hero's "Zelle to send": what the viewer has to send by hand, and on how many trips. */
-export function zelleToSend(rows: readonly NeedsYouRow[]): { cents: number; trips: number } {
-  let cents = 0;
-  const trips = new Set<string>();
-  for (const r of rows) {
-    if (r.action.do !== "mark-sent") continue;
-    cents += r.action.amountCents;
-    trips.add(r.tripId ?? r.id);
-  }
-  return { cents, trips: trips.size };
 }

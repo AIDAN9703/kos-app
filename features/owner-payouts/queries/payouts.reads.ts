@@ -30,7 +30,7 @@ import { normalizeEmail } from "@/shared/domain/contact";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { isPlaceholderEmail } from "@/shared/lib/utils/people-display";
-import type { PayoutMethod } from "@/shared/domain/values";
+import { MONEY_STAGES, type PayoutMethod } from "@/shared/domain/values";
 import { AccessDenied } from "@/shared/lib/errors";
 import {
   cancellationOwnerShareCents,
@@ -66,7 +66,7 @@ const hasLiveRows = sql`exists (select 1 from ${ownerPayouts} p
  * for it. A quote's owner pay (set from the rates at pricing) isn't owed yet.
  */
 const inPlay = sql`(
-  (${trips.stage} in ('RESERVED', 'CONFIRMED', 'COMPLETED', 'CANCELLED') and ${tripBoats.ownerPayCents} is not null)
+  (${inArray(trips.stage, MONEY_STAGES)} and ${tripBoats.ownerPayCents} is not null)
   or ${hasLiveRows})`;
 
 /**
@@ -496,14 +496,28 @@ export function owedNowCents(line: PayoutLine): number {
   return line.payable ? Math.max(0, line.position.unpaidCents) : 0;
 }
 
-/** Owed now per owner account (trip over, nothing holding it, not yet paid). */
-export async function owedNowByOwner(q: Queryable, now: Date): Promise<Map<string, number>> {
-  const owed = new Map<string, number>();
-  for (const line of await unsettledLines(q, { endedBy: now }, now)) {
-    const cents = owedNowCents(line);
-    if (cents > 0) owed.set(line.ownerAccountId, (owed.get(line.ownerAccountId) ?? 0) + cents);
+/**
+ * Per owner account, what isn't paid yet on lines nothing holds: owed now
+ * (the trip is over) and for trips still to sail. An owner with neither isn't
+ * in the map.
+ */
+export async function ownerBalances(
+  q: Queryable,
+  now: Date
+): Promise<Map<string, { owedNowCents: number; toSailCents: number }>> {
+  const balances = new Map<string, { owedNowCents: number; toSailCents: number }>();
+  for (const line of await unsettledLines(q, {}, now)) {
+    const unpaid = line.hold === null ? Math.max(0, line.position.unpaidCents) : 0;
+    if (unpaid === 0) continue;
+    const had = balances.get(line.ownerAccountId) ?? { owedNowCents: 0, toSailCents: 0 };
+    balances.set(
+      line.ownerAccountId,
+      line.payable
+        ? { ...had, owedNowCents: had.owedNowCents + unpaid }
+        : { ...had, toSailCents: had.toSailCents + unpaid }
+    );
   }
-  return owed;
+  return balances;
 }
 
 // ── Problems ────────────────────────────────────────────────────────────────

@@ -100,6 +100,10 @@ export const EVENT_TYPES = {
    */
   PERSON_DELETED: "person.deleted",
   SETTINGS_CHANGED: "settings.changed",
+  /** Other income or overhead (Money > Financials), on the super admin who entered it, ids in data. */
+  COMPANY_ENTRY_ADDED: "company.entry_added",
+  COMPANY_ENTRY_VOIDED: "company.entry_voided",
+  COMPANY_RECURRING_CHANGED: "company.recurring_changed",
 } as const;
 
 /**

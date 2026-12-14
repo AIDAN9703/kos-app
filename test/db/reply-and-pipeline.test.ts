@@ -39,7 +39,7 @@ async function websiteLead(tag: string): Promise<{ inquiryId: string; customerId
     submitInquiry,
     {
       contact: { name: `Priya ${tag}`, email, source: "inquiry" },
-      channel: "WEBSITE",
+      source: "WEBSITE",
       websiteForm: "CONTACT",
       message: "12 of us, a sandbar day?",
       preferredDate: localDate(new Date(Date.now() + 30 * 24 * HOUR_MS), "America/New_York"),

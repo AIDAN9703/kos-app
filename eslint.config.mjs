@@ -225,8 +225,12 @@ const eslintConfig = [
     ignores: ["features/**/*.actions.ts"],
     rules: ban([G.doors, G.actions, G.ui, G.legacy], msg.flows, noDbTransaction),
   },
-  // The runner itself is the one place that opens a transaction.
-  { files: ["shared/lib/use-case.ts"], rules: { "no-restricted-syntax": "off" } },
+  // The runner is the one place in the app that opens a transaction. The figures script opens
+  // its own too: tsx can't load the runner (server-only).
+  {
+    files: ["shared/lib/use-case.ts", "database/scripts/trip-figures.ts"],
+    rules: { "no-restricted-syntax": "off" },
+  },
   {
     files: INTEGRATIONS,
     // A kept service reaches the database, so integrations may not import one. The

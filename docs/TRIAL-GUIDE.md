@@ -74,12 +74,12 @@ the price editor. There's no page-wide Edit mode any more.
 
 | Page | Worth trying |
 |---|---|
-| **Today** | <ul><li>The hero's chips. KOS keeps opens Money > Report, Waiting on owners opens Trips.</li><li>Needs you, with Mine or Everyone, and each row's one button.</li><li>Next 7 days.</li></ul> |
+| **Dashboard** | <ul><li>The header row: Month, Year and All time, the arrows, and a region when more than one is on. Every block on the left follows it; the right side doesn't.</li><li>Performance, where bookings come from and broker commissions for the period.</li><li>Upcoming trips: hover or tab along the 30-day strip, then click a day with trips: the list scrolls to it and lights it.</li><li>Cash position and Owner payouts, as they stand now, with their links to Financials and To pay.</li></ul> |
 | **Trips** | <ul><li>The lanes and the Next column. Open the Reserved trip: its money card, the owner line, and the timeline, where automatic steps carry an Auto chip.</li><li>A broker's trip has a small Broker tag in Assigned (section 5 makes one).</li><li>Cancel and refund on a test trip with a Zelle part you don't tick as sent. It waits in Money > To pay.</li></ul> |
 | **Calendar** | <ul><li>Boats × days, with region, size and owner filters.</li><li>Find a free boat for a date, a start and a length.</li><li>Drag across a row to block dates.</li></ul> |
 | **Boats** | <ul><li>The list's filters (Live, region, owner, No rate).</li><li>A boat page: the calendar, rates with Fill nets, booking rules, To go live.</li><li>Change the owner with the Set owner sheet, and upload an insurance policy.</li></ul> |
 | **People** | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers, Staff, Mailing list. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner. Brokers lists the outside brokers who sign in.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>A broker's page: the Broker panel (rate, Zelle, owed, paid this year, clients) and a Clients tab on the right (section 6, step 15).</li><li>A guest's Broker row: "KOS", or "Client of …", with Move and Unlink in its ⋯ for a super admin (section 5).</li><li>The ⋯ on a person: Stop being a captain or crew, Deactivate and Delete, in red; Delete shows only for someone with nothing on them (section 6, steps 16 to 20).</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
-| **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, To release (Release), Released, Waiting on a decision (Use $X), Problems; the pill's total counts To release, and trips not over yet aren't listed.</li><li>Commissions: one panel per broker, and Broker rates on the right, read-only: each name opens the broker's page, where the rate is set (change the test broker's rate there, then look at their Activity). The payroll month holds only the team's older commissions. Report: the three statements, then Export CSV.</li></ul> |
+| **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, To release (Release), Released, Waiting on a decision (Use $X), Problems; the pill's total counts To release, and trips not over yet aren't listed.</li><li>Commissions: one panel per broker, and Broker rates on the right, read-only: each name opens the broker's page, where the rate is set (change the test broker's rate there, then look at their Activity). The payroll month holds only the team's older commissions.</li><li>Financials (section 8).</li></ul> |
 
 **The gear (Settings).** Business rules, Add-ons, Campaigns, Blog, Regions and
 Automations.
@@ -89,13 +89,13 @@ Automations.
   because the automatic jobs run only on the live site.
 
 **+** has New trip or lead, New boat, New owner and New person. New owner still opens
-the old sheet (section 8).
+the old sheet (section 9).
 
 **Search** (Cmd+K). Try a trip number, a guest's name, a boat, or an amount like
 `$1,250`. Its last row, Ask KOS, opens the assistant with your question typed in.
 
-**The bell** shows Needs you's Now and Today rows. Its badge is red when something is in
-Now.
+**The bell** is Needs you: Now, Today and This week, with Mine or Everyone. Its badge
+counts Now and Today, red when something is in Now.
 
 ---
 
@@ -152,12 +152,12 @@ private one, signed in as the test broker.
    **Clients** shows Deposit.
 6. **An admin logs a phone trip for the client.** Yours: **+** → **New trip or lead** →
    type `Trial` in the guest box: the result reads "Client of testbroker broker"; pick
-   it → Channel **Phone** → Assigned to reads "testbroker broker (their broker)" → a
+   it → Source **Phone** → Assigned to reads "testbroker broker (their broker)" → a
    date and a boat → **Save draft**. It's the broker's: it shows in their Trips. The
    price panel adds "Broker commission · testbroker broker · 10%".
    - As a super admin you can pick yourself in Assigned to instead. For a plain admin
      the field is read only: "Only a super admin can move a broker's trip."
-   - Pick Boatsetter or GetMyBoat as the channel and Assigned to reads "Me": marketplace
+   - Pick Boatsetter, GetMyBoat or Bach as the source and Assigned to reads "Me": marketplace
      trips stay KOS's.
 7. **A website lead from the client.** In any window, open the home page and scroll to
    its last section, "Ready for your next adventure?" (the contact page and its form are
@@ -228,7 +228,7 @@ Someone with several goes in that order. A page they were on the way to comes fi
 
 **1. Where each person lands.** In the private window, open
 `http://localhost:3000/sign-in` and sign in as each in turn:
-- **you** (a code, Google or your password): the admin's Today. You're an Owner of Test
+- **you** (a code, Google or your password): the admin's Dashboard. You're an Owner of Test
   Owner too, and the admin comes first.
 - **the test broker,** with **Password**: the broker portal's Trips. No password for
   it? **Forgot password?** with its address prints a reset link in the terminal.
@@ -241,10 +241,10 @@ Someone with several goes in that order. A page they were on the way to comes fi
   a code**. The code makes the account, and you land on its profile.
 
 **2. A page you were going to comes first.** In the private window, signed out, open
-`http://localhost:3000/admin/money`. Sign in as you: you land on Money, not Today.
+`http://localhost:3000/admin/money`. Sign in as you: you land on Money, not the Dashboard.
 
 **3. Signed in already.** In your own window, open `http://localhost:3000/sign-in`: it
-goes straight to Today. `http://localhost:3000/sign-in?callbackUrl=/admin/boats` goes
+goes straight to the Dashboard. `http://localhost:3000/sign-in?callbackUrl=/admin/boats` goes
 to Boats.
 
 **4. A door that isn't yours.** In the private window:
@@ -546,7 +546,35 @@ by messaging").
 
 ---
 
-## 8. Not built, or waiting on a decision
+## 8. Finance
+
+**What to try.** Money > Financials, as a super admin and as an admin:
+- Month, Year and All time, the arrows, and a region when more than one is on. The
+  statement's All trips, Owners' boats and KOS fleet, then By trip, By month or By year,
+  and Export CSV.
+- As a super admin: Company. Add an amount once and one every month, remove the one-off,
+  and change or end the monthly one from a month. An admin sees no Company panel.
+- Right now and Owed to owners. The Dashboard's Cash position and Owner payouts show the
+  same figures and link here.
+
+**Keeping the figures current.** Each trip's money is kept worked out in a table for the
+reports, and worked out again after every money change. On the live site a 15-minute job
+catches up anything missed and a daily one checks every trip. Neither runs here, so run
+these in Terminal in `~/kos-app-redesign`:
+1. After pulling code that changes how money is worked out: `npm run db:figures` works out
+   again every trip that is behind.
+2. `npm run db:figures -- --check` changes nothing. It ends "All current.", or names each
+   trip and figure that's off and ends "Not current."
+3. After changing money in the database by hand, step 1 isn't enough: a hand edit doesn't
+   mark the trip as behind. Run step 2; a trip it says "differed" had its money changed
+   outside the app's own steps, and `npm run db:figures -- --all` repairs it. Note what was
+   done to it.
+
+A page that adds trips up says when some are "being recalculated": step 1 clears it.
+
+---
+
+## 9. Not built, or waiting on a decision
 
 **Waiting on you** (BACKLOG, "Waiting on Aidan"):
 - whether the owner contact follows the main owner. Until then, the owner's Contact
@@ -583,6 +611,9 @@ by messaging").
   sign-up shows that step right away, with Later; profile's Verify opens it too.
   Changing your email is by code as well: your current address's code first when it's
   confirmed, then the new address's.)
+- Financials' questions for Luke (2026-11-18): what the month's headline is, whether the
+  company take includes KOS net, the sheet's sources and categories, and the rest. Each
+  is built on a default until then.
 
 **Not built yet:**
 - on To collect: Last reminder, Bank payments clearing, and Paid but the dates were
@@ -597,7 +628,7 @@ late-job warnings) run only on the live site. Real texts are off.
 
 ---
 
-## 9. How to write notes
+## 10. How to write notes
 
 For each thing you notice, write down:
 - [ ] **the page** (the address, or "Money > To pay")

@@ -295,7 +295,7 @@ describe("the team", () => {
           source: "staff",
         },
         boats: [{ boatId, ...tripWindow(30), guestCount: 4 }],
-        channel: "PHONE",
+        source: "PHONE",
       },
       admin.actor
     );
@@ -484,7 +484,7 @@ describe("the team", () => {
       {
         customer: { name: "Quiet Guest", email: `${unique("quiet")}@guests.test`, source: "staff" },
         boats: [{ boatId, ...tripWindow(31), guestCount: 2 }],
-        channel: "PHONE",
+        source: "PHONE",
       },
       admin.actor
     );

@@ -29,7 +29,7 @@ import type { Job } from "@/features/profiles/end-job.validation";
 import { upcomingJobsFrom } from "@/features/profiles/upcoming-jobs";
 import { findOrCreateCustomer } from "@/features/customers/use-cases";
 import { listTimeline } from "@/features/history/queries/events.reads";
-import { owedNowByOwner } from "@/features/owner-payouts/queries/payouts.reads";
+import { ownerBalances } from "@/features/owner-payouts/queries/payouts.reads";
 import { listUpcomingJobBoats } from "@/features/trips/queries/trip-boats.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
@@ -42,6 +42,8 @@ import {
   DEFAULT_TIMEZONE,
   diffDays,
   localDate,
+  monthDays,
+  monthOf,
   startOfLocalDay,
   teamToday,
 } from "@/shared/domain/local-time";
@@ -58,7 +60,6 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
 import { personInitials } from "@/shared/lib/utils/people-display";
 import {
   canonicalHref,
-  monthOf,
   resolveCanonicalPerson,
   rolesOfPerson,
   toPersonListRow,
@@ -177,9 +178,7 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
       now
     );
     // Owed now is money: only for who may see payouts.
-    const owed = can(me, { payout: ["view"] })
-      ? await owedNowByOwner(db, now)
-      : new Map<string, number>();
+    const balances = can(me, { payout: ["view"] }) ? await ownerBalances(db, now) : null;
     for (const r of items) {
       const n = numbers.get(r.id);
       if (!n) continue;
@@ -187,13 +186,13 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
         boats: n.boats,
         paidBy: r.keptByKos ? "NOT_SET" : paidBy(n),
         // KOS fleet isn't paid out, so it never owes itself anything.
-        owedNowCents: r.keptByKos ? 0 : (owed.get(r.id) ?? 0),
+        owedNowCents: r.keptByKos ? 0 : (balances?.get(r.id)?.owedNowCents ?? 0),
         invited: n.openInvites > 0,
         people: n.people,
       };
     }
   } else if (f.pill === "crew") {
-    const month = monthOf(today);
+    const month = monthDays(monthOf(today));
     const numbers = await crewNumbers(
       db,
       ids((r) => r.userId),

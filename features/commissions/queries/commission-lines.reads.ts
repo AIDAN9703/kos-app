@@ -1,13 +1,7 @@
 import type { Queryable } from "@/database/client";
-import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { DEFAULT_TIMEZONE, localDate } from "@/shared/domain/local-time";
 import { commissionTotals, type CommissionTotals } from "@/shared/money";
-import {
-  commissionLines,
-  earningsLines,
-  tripBases,
-  type CommissionLine,
-} from "../domain/commission-lines";
+import { commissionLines, earningsLines, type CommissionLine } from "../domain/commission-lines";
 import { listCommissionLines, type CommissionLineRow } from "./commissions.reads";
 
 /** Paid lines this far back cover "paid this year" in any time zone. */
@@ -17,8 +11,8 @@ const PAID_LOOKBACK_MS = 400 * 86_400_000;
  * The commission lines Money > Commissions, a broker's Earnings and the
  * Broker panel all show, one rule for all three: what's owed (never
  * cancelled) and what was paid lately, each unpaid line worked out from its
- * trip's money as of `now` (a Lost trip's drop out); paid lines are what
- * was paid. With `brokerId`, one broker's.
+ * trip's stored figures as of `now` (a Lost trip's drop out); paid lines are
+ * what was paid. With `brokerId`, one broker's.
  */
 export async function loadCommissionLines(
   q: Queryable,
@@ -29,11 +23,7 @@ export async function loadCommissionLines(
     ...o,
     paidSince: new Date(now.getTime() - PAID_LOOKBACK_MS),
   });
-  const facts = await loadTripMoneyFacts(
-    q,
-    rows.filter((r) => r.status === "OWED").map((r) => r.tripId)
-  );
-  return { rows, lines: commissionLines(rows, tripBases(facts), now) };
+  return { rows, lines: commissionLines(rows, now) };
 }
 
 /**

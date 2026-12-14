@@ -63,7 +63,7 @@ describe("a switched-off region", () => {
         submitInquiry,
         {
           contact: { name: "Region Guest", email: `${unique("lead")}@guests.test`, source: "staff" },
-          channel: "PHONE",
+          source: "PHONE",
           regionId,
           alreadyReplied: true,
         },
@@ -87,7 +87,7 @@ describe("a switched-off region", () => {
       {
         customer: { name: "Region Guest", email: `${unique("trip")}@guests.test`, source: "staff" },
         boats: [{ boatId: hiddenBoatId, ...tripWindow(30), guestCount: 4 }],
-        channel: "PHONE",
+        source: "PHONE",
         send: { email: false, sms: false },
         ownerOk: { via: "PHONE" },
       },

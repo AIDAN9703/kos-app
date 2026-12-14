@@ -30,12 +30,12 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { isMarketplace, type Channel, type StaffAnswerVia } from "@/shared/domain/values";
+import { isMarketplace, type BookingSource, type StaffAnswerVia } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn, nextKey } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 import { createTripAction, convertInquiryAction, previewPriceAction } from "../../trip.actions";
-import { CHANNEL_LABELS, channelChoices } from "../../trip-presentation";
+import { BOOKING_SOURCE_LABELS, sourceChoices } from "../../trip-presentation";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { TogglePill } from "../shared/TogglePill";
 import { DollarField } from "../trip-page/fields";
@@ -698,21 +698,24 @@ function ComposerForm({
               have it), takes a row of its own. */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
-              label="Channel"
-              htmlFor="composer-channel"
+              label="Source"
+              htmlFor="composer-source"
               hint={
-                isMarketplace(draft.channel) ? "Marketplace trips have no service fee." : undefined
+                isMarketplace(draft.source) ? "Marketplace trips have no service fee." : undefined
               }
             >
-              <Select value={draft.channel} onValueChange={(c) => set({ channel: c as Channel })}>
-                <SelectTrigger id="composer-channel">
+              <Select
+                value={draft.source}
+                onValueChange={(c) => set({ source: c as BookingSource })}
+              >
+                <SelectTrigger id="composer-source">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {/* A broker's: the lead's own channel, or one that isn't a marketplace. */}
-                  {channelChoices(v.canDiscount, data.prefill.channel).map((c) => (
+                  {/* A broker's: the lead's own source, or one that isn't a marketplace. */}
+                  {sourceChoices(v.canDiscount, data.prefill.source).map((c) => (
                     <SelectItem key={c} value={c}>
-                      {CHANNEL_LABELS[c]}
+                      {BOOKING_SOURCE_LABELS[c]}
                     </SelectItem>
                   ))}
                 </SelectContent>

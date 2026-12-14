@@ -43,7 +43,7 @@ export async function TripsListScreen({
       params.waiting ||
         params.staff ||
         params.region ||
-        params.channel ||
+        params.source ||
         params.boat ||
         params.owner ||
         params.time

@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   brokerCommissions,
   commissionLines,
+  earnedByBroker,
   earningsLines,
   owedCents,
   payrollMonth,
   type CommissionRowFacts,
-  type TripBases,
 } from "./commission-lines";
 
 const NY = "America/New_York";
@@ -35,12 +35,17 @@ const row = (r: Partial<CommissionRowFacts> = {}): CommissionRowFacts => ({
   paidAt: null,
   paidVia: null,
   reference: null,
+  figures: null,
   ...r,
 });
 
-/** Each trip's price (before tax) and its last boat's end; what KOS keeps never moves a new row. */
-const keeps = (entries: [string, number, Date?][]): TripBases =>
-  new Map(entries.map(([id, cents, end]) => [id, { bases: { kosKeepsCents: 1, tripPriceCents: cents }, boats: end ? [{ endsAt: end, removedAt: null }] : [] }]));
+/** A trip's stored figures: its price (before tax) and its last boat's end; what KOS keeps never moves a new row. */
+const figures = (priceCents: number, lastEndAt: Date | null = null): CommissionRowFacts["figures"] => ({
+  grossCents: priceCents + 700,
+  taxCents: 700,
+  kosKeepsCents: 1,
+  lastEndAt,
+});
 
 describe("commissionLines", () => {
   it("shows a locked commission as owed and payable, and an upcoming one as an estimate", () => {
@@ -56,12 +61,9 @@ describe("commissionLines", () => {
           lockedAt: null,
           payableOn: null,
           amountCents: 0,
+          figures: figures(50_000, new Date("2026-11-21T19:00:00Z")),
         }),
       ],
-      keeps([
-        ["t1042", 1],
-        ["t1050", 50_000, new Date("2026-11-21T19:00:00Z")],
-      ]),
       now
     );
     expect(lines).toEqual([
@@ -76,10 +78,35 @@ describe("commissionLines", () => {
         row({ stage: "LOST", lockedAt: null, payableOn: null }),
         row({ id: "c3", status: "PAID", paidAt: new Date("2026-11-09T12:00:00Z"), paidVia: "ZELLE" }),
       ],
-      keeps([]),
       now
     );
     expect(lines).toEqual([expect.objectContaining({ id: "c3", state: "PAID", paidOn: "2026-11-09", paidVia: "ZELLE", payable: false })]);
+  });
+  it("reads an estimate as stored until its trip's figures are worked out", () => {
+    const lines = commissionLines(
+      [row({ stage: "CONFIRMED", lockedAt: null, payableOn: null, amountCents: 4_200 })],
+      now
+    );
+    expect(lines).toEqual([expect.objectContaining({ state: "ESTIMATE", amountCents: 4_200, payableOn: null })]);
+  });
+});
+
+describe("earnedByBroker", () => {
+  it("adds up each broker's lines, saying when some of it is an estimate", () => {
+    const lines = commissionLines(
+      [
+        row(),
+        row({ id: "c2", stage: "CONFIRMED", lockedAt: null, payableOn: null, figures: figures(50_000) }),
+        row({ id: "z1", brokerId: "zed", status: "PAID", paidAt: new Date("2026-11-09T12:00:00Z"), paidVia: "ZELLE" }),
+      ],
+      now
+    );
+    expect(earnedByBroker(lines)).toEqual(
+      new Map([
+        ["coast", { earnedCents: 9_762 + 10_000, estimated: true }],
+        ["zed", { earnedCents: 9_762, estimated: false }],
+      ])
+    );
   });
 });
 
@@ -91,10 +118,10 @@ describe("brokerCommissions and payrollMonth", () => {
     row({ id: "c9", tripId: "t1001", tripNumber: 1001, status: "PAID", paidAt: new Date("2025-12-20T12:00:00Z"), paidVia: "ZELLE" }),
     ana({ id: "a1", tripId: "t1040", tripNumber: 1040, amountCents: 21_430, payableOn: "2026-10-30" }),
     ana({ id: "a2", tripId: "t1044", tripNumber: 1044, amountCents: 5_000, payableOn: "2026-11-08" }),
-    ana({ id: "a3", tripId: "t1047", tripNumber: 1047, amountCents: 6_000, payableOn: "2026-11-20", lockedAt: null, stage: "CONFIRMED" }),
+    ana({ id: "a3", tripId: "t1047", tripNumber: 1047, amountCents: 6_000, payableOn: "2026-11-20", lockedAt: null, stage: "CONFIRMED", figures: figures(60_000, new Date("2026-11-19T19:00:00Z")) }),
     row({ id: "z1", brokerId: "zed", brokerName: "Zed", tripId: "t1003", tripNumber: 1003, status: "PAID", paidAt: new Date("2025-06-01T12:00:00Z"), paidVia: "ZELLE" }),
   ];
-  const lines = commissionLines(rows, keeps([["t1047", 60_000, new Date("2026-11-19T19:00:00Z")]]), now);
+  const lines = commissionLines(rows, now);
   const brokers = brokerCommissions(rows, lines, today);
 
   it("groups by broker, payable first, with last year's paid lines and empty brokers left out", () => {
@@ -122,7 +149,7 @@ describe("brokerCommissions and payrollMonth", () => {
 
   it("shows a paid month as paid", () => {
     const paidRows = [ana({ id: "a1", status: "PAID", payableOn: "2026-10-30", paidAt: new Date("2026-11-01T12:00:00Z"), paidVia: "PAYROLL" })];
-    const paid = brokerCommissions(paidRows, commissionLines(paidRows, keeps([]), now), today);
+    const paid = brokerCommissions(paidRows, commissionLines(paidRows, now), today);
     expect(payrollMonth(paid, today, null)).toMatchObject({ month: "2026-11", rows: [] });
     expect(payrollMonth(paid, today, "2026-10").rows[0]).toMatchObject({ paidOn: "2026-11-01", payableIds: [] });
   });
@@ -142,7 +169,6 @@ describe("earningsLines", () => {
         row({ id: "o1", payableOn: "2026-11-08" }),
         row({ id: "old", status: "PAID", paidAt: new Date("2025-09-01T12:00:00Z"), paidVia: "ZELLE" }),
       ],
-      keeps([]),
       now
     );
     expect(earningsLines(lines, today).map((l) => l.id)).toEqual(["o1", "o2", "p2", "p1"]);

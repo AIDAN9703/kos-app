@@ -20,8 +20,8 @@ import {
   type SegmentedOption,
 } from "@/shared/admin/filters";
 import { ListTitle } from "@/shared/admin/components/glass";
-import { CHANNELS } from "@/shared/domain/values";
-import { CHANNEL_LABELS } from "../../trip-presentation";
+import { BOOKING_SOURCES } from "@/shared/domain/values";
+import { BOOKING_SOURCE_LABELS } from "../../trip-presentation";
 
 /** Whose, in /admin. A broker's list is only ever their own (PORTALS 5.1): no pills. */
 const SCOPES: SegmentedOption<"mine" | "unassigned" | null>[] = [
@@ -35,7 +35,7 @@ const TIME_LABELS = { upcoming: "Upcoming", past: "Past" } as const;
 /**
  * Trips' one toolbar row (PORTALS 9.2): the title and a round gold + (New
  * trip or lead), the search, the lane pills with their counts, whose
- * (admins), and Filters (waiting on, region, channel, boat, owner, assigned,
+ * (admins), and Filters (waiting on, region, source, boat, owner, assigned,
  * dates). The active filters sit under it as chips. On a phone: the title
  * and search, then the lanes beside Filters (they scroll sideways, fading at
  * the cut edge), then whose across the width.
@@ -89,7 +89,7 @@ export function TripsListToolbar({
       waiting: null,
       staff: null,
       region: null,
-      channel: null,
+      source: null,
       boat: null,
       owner: null,
       time: null,
@@ -107,8 +107,10 @@ export function TripsListToolbar({
     chip("region", `Region: ${regionNameIn(regions, filters.region)}`, () =>
       update({ region: null })
     );
-  if (filters.channel)
-    chip("channel", `Channel: ${CHANNEL_LABELS[filters.channel]}`, () => update({ channel: null }));
+  if (filters.source)
+    chip("source", `Source: ${BOOKING_SOURCE_LABELS[filters.source]}`, () =>
+      update({ source: null })
+    );
   if (filters.boat) chip("boat", `Boat: ${boatName(filters.boat)}`, () => update({ boat: null }));
   if (filters.owner)
     chip("owner", `Owner: ${ownerName(filters.owner)}`, () => update({ owner: null }));
@@ -171,14 +173,14 @@ export function TripsListToolbar({
                   renderLabel={(r) => regionNameIn(regions, r)}
                 />
               </FilterField>
-              <FilterField icon={Radio} label="Channel">
+              <FilterField icon={Radio} label="Source">
                 <FilterSelect
-                  value={filters.channel}
-                  onChange={(channel) => update({ channel })}
-                  options={CHANNELS}
-                  placeholder="Any channel"
-                  allLabel="Any channel"
-                  renderLabel={(c) => CHANNEL_LABELS[c]}
+                  value={filters.source}
+                  onChange={(source) => update({ source })}
+                  options={BOOKING_SOURCES}
+                  placeholder="Any source"
+                  allLabel="Any source"
+                  renderLabel={(c) => BOOKING_SOURCE_LABELS[c]}
                 />
               </FilterField>
               <FilterField icon={Sailboat} label="Boat">

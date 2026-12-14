@@ -87,10 +87,11 @@ database/
   migrations/               0084 to the latest + meta
   scripts/{migrate.ts, schema-sync.ts, rehearse-rebuild.ts, rebuild-fixtures.sql,
            rebuild-fixtures-overlap.sql, rebuild-fixtures-expect.sql, rebuild-report.sql,
-           after-rebuild.ts, cutover-stripe.ts, set-super-admin.ts, clear-trial-test-data.ts}
+           after-rebuild.ts, cutover-stripe.ts, set-super-admin.ts, clear-trial-test-data.ts,
+           trip-figures.ts}
 shared/
-  domain/                   values.ts, policy.ts, local-time.ts, when-words.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
-  money/                    types, cents, lines, rates, paid, schedule, refunds, owner, revenue, receipt, trip-money, margin, money-card (+ *.test.ts)
+  domain/                   values.ts, policy.ts, local-time.ts, when-words.ts, trip-dates.ts, period.ts, csv.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
+  money/                    types, cents, lines, rates, paid, cash, schedule, refunds, owner, revenue, commission, receipt, trip-money, figures, company, margin, money-card, method-words (+ *.test.ts)
   lib/use-case.ts           Ctx, UseCase, runUseCase, inTransaction, trySavepoint            (server)
   lib/realtime.ts           getRealtime: Neon Realtime's sealing server, or null (7.1)       (server)
   lib/errors.ts             + SlotTakenError, StageError, RuleError, ConflictError, pg helpers
@@ -150,6 +151,7 @@ features/<area>/
 | app-settings | `app_setting` |
 | settings | `region.is_active`, only through `features/settings/queries/regions.writes.ts` (Settings > Regions) |
 | commissions | `broker`, `commission` |
+| money | `trip_figures`, written only by `refreshTripFigures` (`features/money/queries/trip-figures.writes.ts`; section 2); `company_entry`, `company_recurring` |
 | profiles | `captain_profile`, `crew_profile`: the status Stop being a captain or crew sets inside its use case (`features/profiles/queries/profiles.writes.ts`, `setJobStatus`, since 2026-11-06). Make a captain, Make crew and Captain details still write through the kept services (`captain-profile.service.ts`, `crew-profile.service.ts`) with `db`: lint keeps kept services off `*.writes.ts`. |
 | shared/lib/auth (Better Auth) | `user`, `session`, `account`, `auth_verification`, `rate_limit`. One exception: the delete doors lock and delete a `user` row inside their transaction (`features/users/queries/logins.writes.ts`; its sessions and accounts cascade, as Better Auth's own delete leaves them) |
 
@@ -181,8 +183,9 @@ source; this section says what it does. See `eslint.config.mjs` for the full rul
   - Use cases and queries ban any `.transaction` member. A use case uses
     `trySavepoint`.
 
-  Block 6 turns the rule off for `shared/lib/use-case.ts`, the one file that opens a
-  transaction. Infrastructure, kept services, doors and flows may import the database
+  Block 6 turns the rule off for `shared/lib/use-case.ts`, the one file in the app that
+  opens a transaction, and for `database/scripts/trip-figures.ts`, which opens its own
+  (tsx can't load the runner: it imports `server-only`). Infrastructure, kept services, doors and flows may import the database
   client, so these rules are what stop them opening a transaction. Every other layer
   bans the client import. `test/db/**` imports the client too, and no layer block covers
   it (nor `database/scripts/**`), so block 1's `noDbTransaction` is what covers them.
@@ -220,7 +223,7 @@ const noDbTransaction = {
 | `messaging` | `features/messaging/*` and its use cases |
 | `components` | `features/**/components/*` |
 | `ui` | `components`, plus `react`, `react-dom`, `next` and `next/*` |
-| `legacy` | the deleted old model: `features/bookings/**`, `features/booking-groups/*`, the old payment, settlement, refund-allocation, stripe-event and payout services and doors, `features/availability/services/*`, `claim-guest-bookings.service`, `@/database/db`, `@/database/transaction`, `@/database/types`, `shared/lib/utils/{ops-revenue,payment-display,pricing-utils}`, `shared/lib/services/email.service` |
+| `legacy` | the deleted old model: `features/bookings/**`, `features/booking-groups/*`, the old payment, settlement, refund-allocation, stripe-event and payout services and doors, `features/availability/services/*`, `claim-guest-bookings.service`, `@/database/db`, `@/database/transaction`, `shared/lib/utils/{ops-revenue,payment-display,pricing-utils}`, `shared/lib/services/email.service` |
 
 **The blocks, in order** (a later match wins)
 
@@ -231,7 +234,7 @@ const noDbTransaction = {
 | 3 | Tests in `features/**` and `shared/**` | `client`, `legacy` | `client` |
 | 4 | UI: `app/**`, `features/**/*.tsx`, `*.actions.ts`, `actions/**`, `hooks/**`, `components/**`, `shared/components/**`, `shared/admin/**`, `proxy.ts` | `client`, `queries`, `useCases`, `runner`, `services`, `keptServices`, `legacy`. `@/database/schema` stays allowed: kept components read pg enum lists. | `ui` |
 | 5 | Infrastructure: `features/messaging/*.ts`, `shared/lib/use-case.ts`, `shared/lib/auth/{actor,auth}.ts`, `database/client.ts` (actions keep block 4) | `doors`, `actions`, `ui`, `legacy`, plus `noDbTransaction` | `flows` |
-| 6 | `shared/lib/use-case.ts` | The syntax rule is off: it is the one place that opens a transaction | — |
+| 6 | `shared/lib/use-case.ts`, `database/scripts/trip-figures.ts` | The syntax rule is off: the runner is the one place in the app that opens a transaction, and the figures script opens its own (section 2, rule 1) | — |
 | 7 | Integrations: `features/*/stripe/**`, `features/owner-payouts/stripe-connect.ts`, `features/marketing/resend-marketing.service.ts`, `shared/lib/services/**` | `keptServices` (a kept service reaches the database), `client`, `schema`, `queries`, `useCases`, `runner`, `doors`, `actions`, `ui`, `legacy`. `keptServices`' `**/*.service` also matches the integrations named `*.service` (`stripe`, `twilio`, `resend-marketing`), so they're let back in, before the other groups. | `integrations` |
 | 8 | Kept services: `features/**/*.service.ts`, `features/search/services/**` (integrations excluded) | `writes`, `useCases`, `doors`, `actions`, `services`, `messaging`, `components`, `legacy`, the `runUseCase` export, plus `noDbTransaction` | `services` |
 | 9 | Doors: every `features/**/*.data.ts` and `features/*/*-access.ts` | `schema`, `writes`, `services`, `components`, `legacy`, plus `noDbWrites`. A door may use React's `cache()` and `next/headers`. No door is let back in to an integration: one that needs Stripe, Twilio or ImageKit calls a flow. | `doors` |
@@ -250,7 +253,7 @@ wave 4. The final file:
   and the door block every `*.data.ts`
 - drops today's two core-rule blocks, and bans `legacy` in every file instead
 - gives every file `noDbTransaction`, so `test/db/**` and the scripts can't open a
-  transaction either
+  transaction either (all but `trip-figures.ts`, block 6)
 - adds the helper, test, integration and kept-service blocks
 - lets no door back in to an integration. The three doors that made one outside call
   each now call a flow: the billing portal (`openBillingPortalFlow`), the texted sign-in
@@ -268,6 +271,7 @@ wave 4. The final file:
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db, type Tx } from "@/database/client";
+import { refreshTripFigures } from "@/features/money/queries/trip-figures.writes";
 import type { Actor } from "@/shared/lib/auth/actor";
 
 export interface Ctx {
@@ -285,20 +289,40 @@ export async function runUseCase<I, O>(uc: UseCase<I, O>, input: I, actor: Actor
   const now = opts.now ?? new Date();
   const result = await db.transaction(async (tx) => {
     const out = await uc({ tx, actor, now, after: (e) => void effects.push(e) }, input);
-    await tx.execute(sql`select 1`); // a swallowed query error fails here, not as a silent ROLLBACK at COMMIT
-    return out;
+    // The guard: a swallowed query error fails here, not as a silent ROLLBACK at COMMIT. It also
+    // names the trips this transaction locked or made (lockTrip and the column default stamp
+    // figures_stale_at with the transaction's time); their figures are worked out after COMMIT.
+    const found = await tx.execute<{ id: string }>(sql`select id from trip where figures_stale_at = now()`);
+    return { out, marked: (found?.rows ?? []).map((r) => r.id) };
   });
+  await refreshAfterCommit(result.marked);
   for (const effect of effects) {
     try { await effect(); } catch (error) { console.error("[after-commit]", error); }
   }
-  return result;
+  return result.out;
 }
 
-/** A step that may fail without failing the event: a savepoint. Its ctx shares the effects queue. */
+/** Reports' copy of the money: its failure is logged and never undoes or fails the event. */
+async function refreshAfterCommit(tripIds: string[]): Promise<void> {
+  for (let i = 0; i < tripIds.length; i += 100) {
+    try { await inTransaction((tx) => refreshTripFigures(tx, tripIds.slice(i, i + 100))); }
+    catch (error) { console.error("[trip-figures]", error); }
+  }
+}
+
+/**
+ * A step that may fail without failing the event: a savepoint. It has its own effects queue,
+ * handed to the event's only when the step succeeds: a failure undoes its writes, so its
+ * effects go too.
+ */
 export async function trySavepoint<T>(ctx: Ctx, work: (sp: Ctx) => Promise<T>):
   Promise<{ ok: true; value: T } | { ok: false; error: unknown }> {
-  try { return { ok: true, value: await ctx.tx.transaction((sp) => work({ ...ctx, tx: sp })) }; }
+  const effects: Array<() => Promise<unknown>> = [];
+  let value: T;
+  try { value = await ctx.tx.transaction((sp) => work({ ...ctx, tx: sp, after: (e) => void effects.push(e) })); }
   catch (error) { return { ok: false, error }; }
+  for (const effect of effects) ctx.after(effect);
+  return { ok: true, value };
 }
 
 /** Infrastructure writes with no actor (message claims, job runs, Stripe event claims). */
@@ -352,7 +376,10 @@ they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
    `shared/lib/use-case.ts`, and lint bans the call everywhere else (1.5): every file gets
    `noDbTransaction` (`test/db/**` and `database/scripts/**` included), doors and flows
    `noDbWrites`, and use cases and queries may not touch `.transaction` at all. A kept
-   service may use `inTransaction`, but never `runUseCase`.
+   service may use `inTransaction`, but never `runUseCase`. One exception:
+   `database/scripts/trip-figures.ts` opens its own transactions, one per page of trips,
+   on its own pool, because tsx can't load the runner (`server-only`). It only calls
+   `refreshTripFigures`, as the runner's drain does.
 2. **Write queries take `tx: Tx`.** Drizzle's transaction type has `rollback()` and `Db`
    doesn't, so passing `db` to a write doesn't compile.
 3. **Never `Promise.all` on one `tx`.** One connection runs one query at a time.
@@ -393,6 +420,54 @@ they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
    through `runUseCase` (linking the customer) or `inTransaction` (the first sign-in,
    an infrastructure write with no actor).
 
+**The trip's figures (`trip_figures`, 2026-11-18)**
+
+Each trip's money as `shared/money` works it out (`figuresFor`: `moneyStanding`,
+`tripEconomics` with no broker rate, `keptCents`, the fleet flag, when it sails) is kept
+in `trip_figures`, one row per trip, so reports add trips up in SQL. It is a copy for
+reports; the facts stay the record.
+- **The stamp.** `lockTrip` sets `trip.figures_stale_at` to `now()` (the transaction's
+  start) unless this transaction already did, so the stamp commits or rolls back with
+  the money. A new trip is stamped by the column's default. A stamp made inside a failed
+  `trySavepoint` is undone with it. Writers of a money input that don't take `lockTrip`
+  stamp in the same transaction: `markFiguresStaleForBoat` (a boat's region changes; the trips with no
+  region of their own take their zone from it), called by `updateBoatBookingSettings`,
+  and `after-rebuild.ts`, which stamps every trip as its last statement.
+- **The refresh.** `runUseCase`'s guard reads the trips stamped `now()`, and after
+  COMMIT, before the effects, `refreshTripFigures` works them out again, 100 per
+  transaction. It locks them in id order (`FOR NO KEY UPDATE SKIP LOCKED`, never
+  waiting: a trip in use is refreshed by whoever holds it), writes only the rows that
+  are missing or differ, and clears the stamp. Its failure is logged and never fails the
+  event. `inTransaction` doesn't refresh: no app code calls `lockTrip` in one.
+- **Catching up.** A trip can be left behind: a refresh skipped because the holder rolled
+  back, the process dying after COMMIT, a trip that can't be worked out. The `tick` job's
+  `trip-figures` step refreshes every trip that is behind (stamped, no row, or a
+  `rules_version` older than `FIGURES_VERSION`), and `daily`'s `trip-figures-audit`
+  compares every trip under its lock and fails when an unmarked one differed (section 8).
+  Where no cron runs (the trial, a rehearsal, the cut-over), `npm run db:figures` does
+  the same (`--all` audits, `--check` audits and rolls back).
+- **When a rule changes.** A change to `shared/money` that alters a stored figure bumps
+  `FIGURES_VERSION`; every older row then counts as behind until it's refreshed. No
+  migration. `shared/money/figures.test.ts` checks a golden file against the version.
+- **R1: the row reports, it never decides.** Nothing that sends, pays, refunds, releases or
+  reminds reads `trip_figures`: those load the trip's facts under its lock. A candidate
+  filter built on it for such a path also takes the trips that are behind, so a stale row
+  can only add candidates (the balance reminders, `tripsNeedingWork("balance")`).
+- **Reads.** Sums inner-join `trip_figures`, and every finance door returns how many
+  trips are behind (`figuresBehind`), which the page prints. A per-trip list treats a
+  trip with no row as not worked out yet, never as $0 (the Dashboard's Performance says
+  how many trips are still being worked out). No read repairs a row.
+- **What holds it.** `shared/lib/money-writes.test.ts` scans the source: the nine money
+  tables are written only by the six write files, whose callers hold `lockTrip`;
+  `trip_figures` has one writer; only `*.reads.ts` files import it; and no use case, job
+  or flow imports a read of it (only the reads that never touch it, and
+  `tripsNeedingWork`). Every DB test file ends by checking that each trip it made is
+  unstamped and that a fresh refresh, rolled back, changes nothing (`test/db/setup.ts`).
+  A test that writes a money table directly calls `refigure(tripId)`.
+- **The gap.** A write that skips `lockTrip` and doesn't stamp (a hand edit in psql)
+  leaves a wrong row with no flag until the daily audit, or until `db:figures -- --check`
+  on the trial.
+
 ---
 
 ## 3. The money module (`shared/money`)
@@ -401,6 +476,8 @@ Pure and integer-only.
 - `assertCents` throws on anything that isn't a safe integer.
 - Rounding is half up, on integers.
 - Nothing reads the clock: `today` (a region-local `LocalDate`) is passed in.
+- Reports read a kept copy, `trip_figures` (section 2). `figuresFor` says what it holds,
+  and a change here that alters a stored figure bumps `FIGURES_VERSION`.
 
 Signatures are in 11.3. These are the rules:
 
@@ -408,7 +485,7 @@ Signatures are in 11.3. These are the rules:
 |---|---|
 | **Total** | Σ `trip_line.amount_cents`, refund credits included |
 | **Fee base** | Σ `CHARTER`, `CLEANING`, `ADD_ON`, `OTHER`, `DISCOUNT`, floored at 0 (Luke #4: after the discount). `TAX` and `REFUND_CREDIT` are outside it. |
-| **Service fee** | One `SERVICE_FEE` line = round(fee base × `trip.service_fee_bps` / 10000). It is rebuilt whenever priced lines change, and a refund credit never changes it. Marketplace trips (channel `BOATSETTER` or `GETMYBOAT`) are priced with 0 bps. |
+| **Service fee** | One `SERVICE_FEE` line = round(fee base × `trip.service_fee_bps` / 10000). It is rebuilt whenever priced lines change, and a refund credit never changes it. Marketplace trips (source `BOATSETTER`, `GETMYBOAT` or `BACH`) are priced with 0 bps. |
 | **Received** | Σ `SUCCEEDED` payments − Σ `SUCCEEDED` refunds of kind `CORRECTION`. A payment entered by mistake and corrected was never received. |
 | **Paid** | received − Σ `SUCCEEDED` refunds of kind `REFUND` − Σ `LOST` disputes. An open dispute still counts as paid (DATA-MODEL). Pending refunds don't count yet. |
 | **Clearing** | Σ `PROCESSING` payments. It isn't paid yet. |
@@ -819,7 +896,9 @@ off their upcoming trips, sets the profile `INACTIVE` and removes the role, so n
   added at 10%", both on their login), a broker record deactivated or reactivated
   (`broker.changed`, on the admin who did it, with `data.brokerId`), and Stop being a
   captain or crew (`user.roles_changed` "removed Captain", plus each trip's own captain
-  or crew line).
+  or crew line). Since 2026-11-18: other income and overhead added, removed or changed
+  (`company.entry_added`, `company.entry_voided`, `company.recurring_changed`), each on
+  the super admin who did it.
 - **Deletes** (`person.deleted`, since 2026-11-06). Deleting a guest record, a login or
   a broker record with no login writes one event on whoever did it (`subject_user_id`
   is the admin; `data` holds the kind, the ids and the name, never an email or phone).
@@ -1152,8 +1231,8 @@ doors would be the same `getThread`, `getInbox` and `sendMessage` on the guest's
 
 | `job` (vercel.json) | Schedule | Steps, in order |
 |---|---|---|
-| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li></ol> |
-| `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on day 1 of the month, last month's trips, owner pay and payouts per owner (11.6). Not the house account.</li></ol> |
+| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`trip-figures`: every trip whose `trip_figures` row is behind (stamped, missing, or from older rules) is worked out again, 100 per transaction. Not ok while a trip can't be worked out; `left` counts what is still behind (section 2)</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`owner-asks`: every open ask to an owner on a trip that hasn't started: the text held through quiet hours, the reminder from halfway through the window, and "no answer" with a team alert at the deadline (PORTALS 7.7)</li><li>`owner-declines`: an owner's no that nobody has acted on within 4 working hours goes to every admin, once per no (PORTALS 7.7.6)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li></ol> |
+| `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on day 1 of the month, last month's trips, owner pay and payouts per owner (11.6). Not the house account.</li><li>`captain-tomorrow`: the captain of each captained boat on a booked trip that starts tomorrow, local, gets the trip sheet, once per boat, captain and start</li><li>`close-stale-leads`: `NEW` and `REPLIED` leads with nothing on them for 21 days, or whose fixed date has passed, are closed as `NO_ANSWER`</li><li>`clear-old-sessions`: sessions that expired more than 30 days ago are deleted, at most 1,000 a run</li><li>`trip-figures-audit`: every trip's stored figures compared with its facts under its lock, 200 per transaction. A trip that wasn't stamped but had no row or one that differed is drift: it is repaired, named with its columns, and the step fails (section 2). Last, after `stripe-reconcile` has filled late Stripe fees</li></ol> |
 | `calendar-sync` | `0 * * * *` | iCal import, then `flagImportClashes` |
 | `marketing-sync` | `30 * * * *` | Push customer consent changes to Resend (`resend_synced_at IS NULL`). Nothing is added automatically. |
 | `owner-payouts` | `0 15 * * *` | `runDailyPayoutsFlow` (route `maxDuration = 300`) |
@@ -1181,6 +1260,7 @@ export const statement = {
   boat: ["view", "edit", "delete", "block"],
   blog: ["edit"], marketing: ["send"], settings: ["view", "edit"],
   team: ["manage"],   // who holds admin, super admin or broker, and changes to those logins
+  company: ["view", "manage"],   // money not tied to a trip (other income, overhead) and the company take
   // The old `booking` statement was removed in wave 4.
 } as const;
 roles.broker = ac.newRole({
@@ -1189,9 +1269,9 @@ roles.broker = ac.newRole({
 });
 roles.admin = ac.newRole({ ...adminAc.statements, /* every statement above except: */
   payment: ["record-manual", "correct"], payout: ["view"], commission: ["view-own", "view-all"],
-  settings: ["view"] /* and no team */ });
+  settings: ["view"] /* and no team or company */ });
 roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], payout: ["manage"],
-  commission: ["manage"], settings: ["edit"], team: ["manage"] });
+  commission: ["manage"], settings: ["edit"], team: ["manage"], company: ["view", "manage"] });
 ```
 
 **Admin and super admin (2026-11-02)**
@@ -1223,7 +1303,9 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
     else's staff or broker login: its email, phone and name, a password email,
     deactivating and deleting (`assertMayChangeLogin` in `features/users/user.data.ts`).
     Admins keep Better Auth's `user:set-role`, so they still make guests captains and
-    crew, and stop them (`endJob`).
+    crew, and stop them (`endJob`);
+  - sees and enters money not tied to a trip (`company:view`, `company:manage`): other
+    income, overhead and the company take. An admin has neither.
 - Nobody can take away their own super admin or deactivate their own login, so a super
   admin is always left. The first ones come from
   `database/scripts/set-super-admin.ts <email>` (`--remove` takes it away; it refuses the
@@ -1335,7 +1417,7 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
   a trip or lead: an admin, or the guest's own broker. `checkAssignee` in
   `features/pipeline/use-cases/assignee.ts` decides it on every path that sets it.
   - **New** (`assigneeForNew`): the client's broker while they take work, from any
-    source, except a marketplace channel (Boatsetter and GetMyBoat are KOS's) and, on a
+    source, except a marketplace (Boatsetter, GetMyBoat and Bach are KOS's) and, on a
     public path, a guest matched by phone alone (only a login or an email counts).
     Otherwise staff keep it or give it to an admin, and a form, an email or a website
     booking leaves it Unassigned. A lead's trip keeps the lead's assignee while they may
@@ -1475,7 +1557,7 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
 |---|---|
 | Cancelling a trip that received money. Closing with nothing received is `markTripLost` (`trip:mark-lost`). | `trip:cancel-paid` |
 | Any discount, or a charter, cleaning or catalog add-on typed under its listed price. A discount the team gave may stay while a broker reprices the rest, as long as its share doesn't grow; so may an add-on already on the trip, at its price. A charter for a length the boat has no rate for (`charterUnderRate`). A trip a broker moves is priced from the rate for its new length (`updateTripDetails`). | `trip:discount` |
-| A marketplace channel (Boatsetter, GetMyBoat: no service fee), unless the lead came in by it | `trip:discount` |
+| A marketplace source (Boatsetter, GetMyBoat, Bach: no service fee), unless the lead came in by it | `trip:discount` |
 | Changing a trip once it's booked | `trip:edit` (a broker's `trip:draft` stops at booking) |
 | Pay later | `trip:pay-later` |
 | Owner pay on a trip | `trip:owner-pay`. Brokers price from rates, which set owner pay from the rate's net. |
@@ -1914,7 +1996,8 @@ Brokers never see economics or owner pay. Views drop those fields without
 - **Queries translate Postgres errors.** 23P01 on `busy_time_no_overlap` →
   `SlotTakenError`. 23505 on a known constraint → `ConflictError`. `shared/lib/errors.ts`
   imports nothing from features.
-- **Server pages** `await` door reads, with `.catch(notFoundOn404)`. A 401 redirects to
+- **Server pages** `await` door reads. A record that isn't there is `notFound()`: the
+  page checks for null, or catches the door's 404 (`.catch(() => null)`). A 401 redirects to
   `/sign-in?callbackUrl=…`, the parameter the proxy already uses.
 - **Client components** call `"use server"` actions:
 
@@ -1985,15 +2068,61 @@ the ones doors call); `recordRoleChange` still imports `ensure-broker-for-user.t
 the phone sign-in, billing portal and upload flows in 11.17, and `billingPortalUrl`
 (11.9).
 
+**One home each (the finance clean-up, 2026-11-18).** Before the finance work, the rules
+several features had each written for themselves moved to one place, and the copies went:
+- **Months** (11.1): `monthOf`, `localMonth`, `monthsEndingWith`, `monthDays`, `isMonth`
+  and `middayUtc` in `shared/domain/local-time.ts`; `monthWords` and `monthName` in
+  `shared/domain/when-words.ts`; `monthSchema` and `pastDaySchema` in
+  `shared/lib/validation/common.ts`. `payrollMonthOf` (`shared/money/commission.ts`),
+  `parseMonth` (commissions) and the local `monthOf`s are gone.
+- **A trip's dates** (11.1, 11.7): `shared/domain/trip-dates.ts`, and the same rules in
+  SQL in `features/trips/queries/trip-sql.ts` (`firstStartSql`, `lastEndSql`,
+  `sailsAtSql`). `ReportTrip.firstStartAt` became `sailsAt`, the meaning it had (the
+  desk's `ReportTrip` went later, with the finance reads).
+- **Stage sets** (11.1): `MONEY_STAGES` replaced five local lists of the same four stages
+  (`SAIL_STAGES`, `EARNING_STAGES`, `STATEMENT_STAGES`, `OWNER_STAGES` and a SQL literal),
+  and the local copies of `BOOKED_STAGES` import the shared one.
+- **Report rules** (11.13): `report-figures.ts` has no SQL, so it moved from
+  `features/reports/queries/` to `features/reports/domain/`. The CSV cell helpers are
+  `shared/domain/csv.ts`. `byCollectUrgency` (`features/money/domain/money-groups.ts`)
+  went for its twin `byUrgency` at first; when the desk's `outstanding` went with the
+  finance reads, `byUrgency` went with it and To collect's `byCollectUrgency` came back.
+- **Signed money and method words** (11.3): `signedCents` in `shared/money/cents.ts` and
+  the labels and words in `shared/money/method-words.ts`. The tables in the money card,
+  Today's money rail, the trip and owner-account word files and the payment and payout
+  use cases went. Today's money rail now says "bank debit" and "marketplace payout" where
+  it said "bank" and "marketplace".
+
+**The finance work (2026-11-18).** Reports add trips up in SQL over `trip_figures`
+(section 2) instead of loading every trip's facts:
+- **Added:** `moneyStanding`, `figures.ts` (`FIGURES_VERSION`, `figuresFor`,
+  `differingFigures`), `cash.ts`, `company.ts` and `sentToOwnersCents` (11.3);
+  `shared/domain/period.ts` (11.1); `loadTripMoneyInputs`, `lockTripsForRefresh`,
+  `clearFiguresStale` and `markFiguresStaleForBoat` (11.7); the money feature's
+  `trip-figures`, `finance` and `company-entries` queries, the refresh flows, the company
+  use cases and the Financials doors (11.13); `earnedByBroker` (11.13) and `ownerBalances`
+  (11.10); `getBusinessFigures` (11.15; removed 2026-11-19 with the old Today page).
+- **Changed:** `lockTrip` stamps the trip (section 2); `fleetLeaders` takes a `SailScope`
+  and returns every boat; `deskNumbers` and `monthlyFigures` (both removed 2026-11-19), `departures`, To collect, admin
+  search's amounts, the Trips list's money, a person's trip totals and the commission
+  lines read `trip_figures`; `isFleetTrip` moved to `shared/money/revenue.ts`.
+- **Removed:** Money's Report tab and its doors (`getMoneyReport`, `getMoneyReportCsv`),
+  `features/money/domain/money-report.ts`, `reportMonthSchema`, `sailingIn`, `ReportTrip`
+  and `outstandingBalances` (the desk's reads), `sailFigures`, `outstanding` and
+  `byUrgency` (`report-figures.ts`), `tripBases` (commissions), `owedNowByOwner` (now
+  `ownerBalances`), and `tripsThatCanOwe` with its `OwingCursor` (admin search, risk 17).
+
 ### 11.1 Shared types (pure, client-safe)
 
 ```ts
 // shared/domain/values.ts — exact content in SCHEMA §2: the value lists as `as const` arrays, and a type per list
-// (TripStage, BookedVia, Channel, WebsiteForm, LostReason, CancelReason, InquiryStatus, InquiryCloseReason, LineKind,
+// (TripStage, BookedVia, BookingSource, WebsiteForm, LostReason, CancelReason, InquiryStatus, InquiryCloseReason, LineKind,
 //  TripCostKind, BusyKind, TripBusyKind, BlockKind, PaymentMethod, ManualPaymentMethod, PaymentState, PaymentStatus,
 //  CheckoutOption, RefundKind, RefundStatus, RefundReason, DisputeStatus, PayoutMethod, PayoutStatus, RateUnit,
-//  ActorKind, MessageChannel, MessageStatus, CommissionRole, CommissionStatus, RegionId), plus
+//  ActorKind, MessageChannel, MessageStatus, CommissionRole, CommissionStatus, CompanyEntryKind, RegionId), plus
+export const COMPANY_CATEGORIES: { INCOME: readonly [...]; EXPENSE: readonly [...] };   // what staff pick from; CompanyCategory is either kind's
 export const BOOKED_STAGES: readonly TripStage[];        // RESERVED, CONFIRMED, COMPLETED (rule 6.8)
+export const MONEY_STAGES: readonly TripStage[];         // booked, or CANCELLED for what was kept (15.3): what a report or statement counts
 export const OPEN_STAGES: readonly TripStage[];          // REQUESTED, QUOTED, RESERVED, CONFIRMED
 export const DATE_HOLDING_STAGES: readonly TripStage[];  // QUOTED, RESERVED, CONFIRMED
 
@@ -2013,13 +2142,48 @@ export const RULES: {                   // code constants, not settings
 };
 
 // shared/domain/local-time.ts
-export type LocalDate = string;
+export type LocalDate = string;                                               // "YYYY-MM-DD"
+export type LocalMonth = string;                                              // "YYYY-MM"
+export const TEAM_TIMEZONE: string;                                           // "America/New_York": the desk's clock
 export function localDate(at: Date, timezone: string): LocalDate;
 export function addDays(d: LocalDate, days: number): LocalDate;
 export function diffDays(a: LocalDate, b: LocalDate): number;                 // a − b
 export function startOfLocalDay(d: LocalDate, timezone: string): Date;
 export function atLocalMinutes(d: LocalDate, minutes: number, timezone: string): Date;
 export function minutesAfterLocalMidnight(at: Date, timezone: string): number;
+// Months, in one place (2026-11-18).
+export function monthOf(d: LocalDate): LocalMonth;                            // "2026-10-31" → "2026-10"
+export function localMonth(at: Date, timezone: string): LocalMonth;           // the month at this moment in the zone
+export function shiftMonth(month: string, by: number): string;                // "2026-12", 1 → "2027-01"
+export function monthsEndingWith(last: LocalMonth, count: number): LocalMonth[];   // oldest first
+export function monthDays(month: LocalMonth): { first: LocalDate; next: LocalDate };   // the half-open range of its days
+export function isMonth(value: unknown): value is LocalMonth;
+export function middayUtc(day: LocalDate): Date;                              // a day staff picked ("paid on"): the same day in every region
+
+// shared/domain/when-words.ts
+export function monthWords(month: string): string;                            // "2026-10" → "October 2026"
+export function monthName(month: string): string;                             // "2026-10" → "October"
+
+// shared/domain/trip-dates.ts — a trip's dates from its boats; two meanings, two names
+export interface BoatTimes { startsAt: Date; endsAt: Date; removedAt: Date | null }
+export function tripSpan(boats: readonly BoatTimes[]): { firstStartAt: Date; lastEndAt: Date } | null;
+  // the schedule's: boats still on the trip (due dates, alerts, lists, a commission's payable day); null when none is left
+export function countedBoats<T extends { removedAt: Date | null }>(boats: readonly T[]): readonly T[];
+  // the reports': boats still on the trip, else all of them, so a report never loses the money
+export function sailsAt(boats: readonly Pick<BoatTimes, "startsAt" | "removedAt">[]): Date | null;   // first start of countedBoats
+
+// shared/domain/csv.ts
+export function csvAmount(cents: number): string;                             // "1234.56", "-12.00"
+export function csvText(value: string): string;                               // quoted when needed, never read as a formula
+
+// shared/domain/period.ts — the span a finance figure covers, as the Financials link carries it
+export type PeriodPick = { kind: "month"; month: LocalMonth } | { kind: "year"; year: number } | { kind: "all" };
+export interface Period { from?: LocalDate; before?: LocalDate }               // half-open days; an end left out is unbounded
+export function parsePeriod(raw: string | null, today: LocalDate): PeriodPick;  // "2026-11", "2026", "all"; else this month
+export function periodParam(p: PeriodPick): string;                            // parsePeriod's way back
+export function periodRange(p: PeriodPick): Period;
+export function periodWords(p: PeriodPick): string;                            // "November 2026", "2026", "All time"
+export function shiftPeriod(p: PeriodPick, by: -1 | 1): PeriodPick | null;     // all time has none
 
 // shared/domain/contact.ts
 export const RELAY_ADDRESS_PATTERN: RegExp;   // same regex as the SQL in SCHEMA §8.3
@@ -2037,33 +2201,8 @@ export function formatTripRef(n: number): string;          // "KOS-1042"
 export function parseTripRef(text: string): number | null;
 
 // shared/domain/event-types.ts
-export const EVENT_TYPES: {
-  TRIP_CREATED: "trip.created"; STAGE_CHANGED: "trip.stage_changed"; DETAILS_CHANGED: "trip.details_changed";
-  RESCHEDULED: "trip.rescheduled"; BOAT_ADDED: "trip.boat_added"; BOAT_SWAPPED: "trip.boat_swapped";
-  BOAT_DROPPED: "trip.boat_dropped"; PRICED: "trip.priced"; QUOTE_SENT: "trip.quote_sent";
-  HOLD_EXTENDED: "trip.hold_extended"; HOLD_EXPIRED: "trip.hold_expired"; PAY_LATER_SET: "trip.pay_later_set";
-  SCHEDULE_CHANGED: "trip.schedule_changed"; OWNER_CONFIRMED: "trip.owner_confirmed";
-  CAPTAIN_ASSIGNED: "trip.captain_assigned"; CREW_CHANGED: "trip.crew_changed"; OWNER_PAY_SET: "trip.owner_pay_set";
-  COSTS_CHANGED: "trip.costs_changed"; CLAIMED: "trip.claimed"; ASSIGNED: "trip.assigned";
-  IMPORT_CLASH: "trip.import_clash"; SLOT_TAKEN: "trip.slot_taken";
-  MIGRATED: "trip.migrated"; NOTE_ADDED: "note.added"; CONTACT_LOGGED: "contact.logged";
-  CHECKOUT_STARTED: "payment.checkout_started"; PAYMENT_RECEIVED: "payment.received";
-  PAYMENT_CLEARING: "payment.clearing"; PAYMENT_FAILED: "payment.failed"; PAYMENT_RECORDED: "payment.recorded";
-  PAYMENT_CORRECTED: "payment.corrected"; PAYMENT_ON_CLOSED_TRIP: "payment.on_closed_trip";
-  REFUND_ISSUED: "refund.issued"; REFUND_SYNCED: "refund.synced"; REFUND_FAILED: "refund.failed";
-  REFUND_CREDIT_SET: "refund.credit_set"; DISPUTE_OPENED: "dispute.opened"; DISPUTE_UPDATED: "dispute.updated";
-  DISPUTE_CLOSED: "dispute.closed"; PAYOUT_SPLIT: "owner_payout.split"; PAYOUT_MADE_UP: "owner_payout.made_up";
-  PAYOUT_RELEASED: "owner_payout.released"; PAYOUT_REVERSED: "owner_payout.reversed";
-  PAYOUT_RECORDED: "owner_payout.recorded"; PAYOUT_VOIDED: "owner_payout.voided"; PAYOUT_FAILED: "owner_payout.failed";
-  INQUIRY_RECEIVED: "inquiry.received"; INQUIRY_CLAIMED: "inquiry.claimed"; INQUIRY_ASSIGNED: "inquiry.assigned";
-  INQUIRY_REPLIED: "inquiry.replied"; INQUIRY_CLOSED: "inquiry.closed"; INQUIRY_REOPENED: "inquiry.reopened";
-  INQUIRY_CONVERTED: "inquiry.converted"; CUSTOMER_LINKED: "customer.linked"; CUSTOMER_UPDATED: "customer.updated";
-  CUSTOMER_BROKER_SET: "customer.broker_set";   // a guest became a broker's client, moved, or became KOS's (before/after brokerId)
-  CUSTOMER_EMAIL_CLASH: "customer.email_clash"; CONSENT_CHANGED: "customer.consent_changed"; BOAT_RATES_CHANGED: "boat.rates_changed";
-  BOAT_OWNER_RATES_CHANGED: "boat.owner_rates_changed"; BOAT_SETTINGS_CHANGED: "boat.settings_changed";
-  BOAT_BLOCKED: "boat.blocked"; BOAT_UNBLOCKED: "boat.unblocked"; BOAT_OWNER_MOVED: "boat.owner_moved";
-  ROLES_CHANGED: "user.roles_changed"; SETTINGS_CHANGED: "settings.changed";
-};
+export const EVENT_TYPES: { /* NAME: "area.what_happened" */ };
+  // The file is the list. It isn't copied here: a copy went stale. event-types.test.ts pins the count (87) and that no value repeats.
 export type EventType =
   | (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES]
   | `booking.${string}`
@@ -2145,6 +2284,7 @@ export function mulRatio(cents: Cents, num: Cents, den: Cents): Cents;          
 export function sumCents(values: readonly Cents[]): Cents;
 export function splitProportionally(total: Cents, weights: readonly Cents[]): Cents[];   // largest remainder; sums to total
 export function formatCents(cents: Cents, opts?: { showZeroCents?: boolean }): string;
+export function signedCents(cents: Cents, opts?: { plus?: boolean }): string;   // a true minus: "−$320.00"; with plus, "+$2,140.00"
 
 // lines.ts
 export const FEE_BASE_KINDS: readonly LineKind[];                              // CHARTER, CLEANING, ADD_ON, OTHER, DISCOUNT
@@ -2173,6 +2313,12 @@ export function refundableCents(paymentId: string, f: Pick<TripMoneyFacts, "paym
 export function hasOpenDispute(d: readonly DisputeFact[]): boolean;
 export function paymentStatus(i: { totalCents: Cents; paidCents: Cents; receivedCents: Cents; refundedCents: Cents; depositCents: Cents }): PaymentStatus;
 
+// cash.ts — money in by the day it moved; the rows carry no rule, cashFigures applies paidCents' (rule 8.5)
+export type CashRow = { source: "PAYMENT"; state: PaymentState; kind: null; cents: Cents }
+  | { source: "REFUND"; state: RefundStatus; kind: RefundKind; cents: Cents } | { source: "DISPUTE"; state: DisputeStatus; kind: null; cents: Cents };
+export interface CashFigures { receivedCents: Cents; refundedCents: Cents; lostDisputeCents: Cents; netCents: Cents }
+export function cashFigures(rows: readonly CashRow[]): CashFigures;          // a trip's rows give netCents = paidCents
+
 // schedule.ts
 export function depositCents(totalCents: Cents, depositBps: Bps): Cents;
 export function balanceDueDate(s: ScheduleFacts): LocalDate | null;
@@ -2197,11 +2343,14 @@ export interface PayoutHoldFacts { stage: TripStage; tripClosedAt: Date | null; 
   boatEndsAt: Date; tripPaidCents: Cents; lastRefundAt: Date | null; hasOpenDispute: boolean }
 export function payoutHold(f: PayoutHoldFacts): PayoutHold | null;
 export function payoutReleasable(i: { boatEndsAt: Date; now: Date }): boolean;   // the trip is over; the automatic run's date is payoutDue (PORTALS 8.6)
+export function sentToOwnersCents(rows: readonly Pick<PayoutFact, "status" | "amountCents" | "reversedCents">[]): Cents;
+  // what has left KOS's Stripe balance for owners: Σ net of PAID and HELD rows, any owner (Financials' Right now)
 
 // revenue.ts
 export interface TripEconomics { grossCents: Cents; taxCents: Cents; ownerPayCents: Cents; captainCostCents: Cents; addOnCostCents: Cents;
   tripCostCents: Cents; kosKeepsCents: Cents; commissionCents: Cents; commissionEstimated: boolean; stripeFeesCents: Cents; kosNetCents: Cents }
 export function tripEconomics(f: TripMoneyFacts, o?: { brokerRateBps?: Bps | null }): TripEconomics;
+export function isFleetTrip(facts: TripMoneyFacts): boolean;                  // every counted boat (countedBoats) is KOS's own
 // commission.ts (B42, 0099): a commission is its frozen rate of its basis, the trip price (gross − tax) or, on rows before 0099, KOS keeps
 export const COMMISSION_BASIS_WORDS: Record<CommissionBasis, string>;       // "of the trip price", "of what KOS keeps": every rate's words
 export function rateWords(rateBps: Bps, basis?: CommissionBasis): string;   // "10% of the trip price"
@@ -2219,6 +2368,12 @@ export function moneyCard(i: { facts: MoneyCardFacts; today: LocalDate; timezone
   // broker: the outside broker the trip is assigned to (name, rate, payable day); null when it's KOS's
   // { guest: MoneyCardLine[]; whereItGoes: MoneyCardLine[] (admins; empty when LOST); forBroker: MoneyCardLine | null; lowMargin: boolean }
 
+// method-words.ts — the one table of each; no screen or event keeps its own
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string>;          // "Card", "Bank debit", "Marketplace payout"
+export const PAYOUT_METHOD_LABELS: Record<PayoutMethod, string>;            // "Direct deposit", "Zelle", "Paid outside the app"
+export function paymentMethodWords(method: PaymentMethod): string;          // inside a sentence: "bank debit", "Zelle"
+export function payoutMethodWords(method: PayoutMethod): string;            // "direct deposit", "Zelle"
+
 // receipt.ts
 export interface Receipt { paidTodayCents: Cents; paidTotalCents: Cents; leftCents: Cents; dueDate: LocalDate | null; status: PaymentStatus;
   lines: { label: string; amountCents: Cents }[] }
@@ -2229,7 +2384,25 @@ export interface TripMoney { totalCents: Cents; feeCents: Cents; receivedCents: 
   clearingCents: Cents; balanceCents: Cents; refundDueCents: Cents; depositCents: Cents; dueDate: LocalDate | null;
   requiredToReserveCents: Cents; status: PaymentStatus; overdue: boolean; disputed: boolean;
   options: { option: CheckoutOption; amountCents: Cents }[] }
-export function tripMoney(f: TripMoneyFacts, today: LocalDate): TripMoney;
+export type MoneyStanding = Omit<TripMoney, "requiredToReserveCents" | "overdue" | "options">;   // what doesn't depend on the day
+export function moneyStanding(f: TripMoneyFacts): MoneyStanding;
+export function tripMoney(f: TripMoneyFacts, today: LocalDate): TripMoney;   // { ...moneyStanding(f), plus what `today` decides }
+
+// figures.ts — what trip_figures keeps (section 2)
+export const FIGURES_VERSION: number;   // bump when a stored figure would come out differently for the same facts; figures.golden.json checks it
+export interface TripFigures extends MoneyStanding, TripEconomics { keptCents: Cents; isFleet: boolean;
+  firstStartAt: Date | null; lastEndAt: Date | null /* boats still on the trip */; sailsOn: LocalDate | null /* reports' day */; timezone: string }
+export function figuresFor(facts: TripMoneyFacts, timezone: string): TripFigures;   // no clock, no broker rate: no commission row counts none
+export function differingFigures(stored: TripFigures | null, fresh: TripFigures): (keyof TripFigures)[];   // null stored = every field
+
+// company.ts — money not tied to a trip, over a period (company_entry, company_recurring)
+export interface CompanyLine { kind: CompanyEntryKind; category: CompanyCategory; cents: Cents }
+export interface CompanyFigures { income: CompanyLine[]; incomeCents: Cents; overhead: CompanyLine[]; overheadCents: Cents; takeCents: Cents }
+export function monthsCounted(r: { startsOn: LocalDate; endsOn: LocalDate | null }, period: Period, thisMonth: LocalMonth): number;
+  // a monthly amount counts whole in each month from its first, the current one included, never one that hasn't begun
+export function companyFigures(i: { kosNetCents: Cents; entrySums: CompanyLine[];
+  recurring: (CompanyLine & { startsOn: LocalDate; endsOn: LocalDate | null })[]; period: Period; thisMonth: LocalMonth }): CompanyFigures;
+  // the take = KOS net from trips + other income − overhead
 ```
 
 Tests (Vitest) live next to each file. `owner.ts`, `schedule.ts` and `paid.ts` need 100%
@@ -2379,12 +2552,12 @@ export const setClientBroker: UseCase<{ customerId: string; brokerId: string | n
 
 ```ts
 // inquiry.types.ts
-export interface InquiryRow { id: string; status: InquiryStatus; channel: Channel; websiteForm: WebsiteForm | null; customerId: string;
+export interface InquiryRow { id: string; status: InquiryStatus; source: BookingSource; websiteForm: WebsiteForm | null; customerId: string;
   customerName: string; customerEmail: string | null; customerPhone: string | null; message: string | null; boatId: string | null;
   boatName: string | null; regionId: RegionId | null; preferredDate: LocalDate | null; guestCount: number | null; occasion: string | null;
   budgetCents: number | null; staffUserId: string | null; staffName: string | null; firstRepliedAt: Date | null; replyDueAt: Date;
   overdue: boolean; convertedTripId: string | null; closeReason: InquiryCloseReason | null; createdAt: Date }
-export interface InquiryFilters { status?: InquiryStatus[]; staff?: "me" | "unassigned" | string; channel?: Channel; text?: string; page: number; pageSize: number }
+export interface InquiryFilters { status?: InquiryStatus[]; staff?: "me" | "unassigned" | string; source?: BookingSource; text?: string; page: number; pageSize: number }
 export interface StaffScope { userId: string; viewAll: boolean }
 export interface InquiryPageVM extends InquiryRow { timeline: TimelineItem[]; canEdit: boolean; canBuild: boolean; canAssign: boolean;
   viewerId: string; portal: "admin" | "broker" }   // canBuild: open, editable, and a broker's guest still their client
@@ -2401,13 +2574,13 @@ export function claimInquiryRow(tx: Tx, id: string, userId: string): Promise<boo
 export function linkInboundEmail(tx: Tx, inboundEmailId: string, inquiryId: string): Promise<void>;
 
 // marketplace-email.ts (moved from features/bookings/services/inbound-lead.service.ts; may call the LLM)
-export interface ParsedMarketplaceLead { channel: "BOATSETTER" | "GETMYBOAT"; name: string | null; email: string | null; phone: string | null;
+export interface ParsedMarketplaceLead { source: "BOATSETTER" | "GETMYBOAT"; name: string | null; email: string | null; phone: string | null;
   relayEmail: string | null; preferredDate: LocalDate | null; guestCount: number | null; boatName: string | null; message: string | null; threadUrl: string | null }
 export function parseMarketplaceEmail(e: { from: string; subject: string | null; html: string | null; text: string | null }):
   Promise<{ lead: ParsedMarketplaceLead | null; method: "PARSED" | "FALLBACK_LLM" | "FAILED" | "IGNORED" }>;
 
 // use-cases
-export interface SubmitInquiryInput { contact: FindOrCreateCustomerInput; channel: Channel; websiteForm?: WebsiteForm | null; message?: string | null;
+export interface SubmitInquiryInput { contact: FindOrCreateCustomerInput; source: BookingSource; websiteForm?: WebsiteForm | null; message?: string | null;
   boatId?: string | null; regionId?: RegionId | null; preferredDate?: LocalDate | null; dateFlexible?: boolean;
   preferredTimeOfDay?: PreferredTimeOfDay | null; durationHours?: number | null; durationDays?: number | null; guestCount?: number | null;
   occasion?: string | null; destination?: string | null; budgetCents?: number | null; staffUserId?: string | null;
@@ -2432,6 +2605,13 @@ export function assertInquiryAccess(inquiryId: string, action: "view" | "edit" |
 ### 11.7 Trips (`features/trips`)
 
 ```ts
+// queries/trip-sql.ts — SQL pieces the trip reads share; each selects from `trip` (not aliased)
+export const tripTimezoneSql: SQL<string>;       // the trip's region's zone, else its first boat's region's, else New York
+export const firstStartSql: SQL<Date | null>;    // tripSpan's first start: boats still on the trip
+export const lastEndSql: SQL<Date | null>;       // tripSpan's last end
+export const sailsAtSql: SQL<Date | null>;       // sailsAt: those boats, else any boat; the reports' key
+  // test/db/trip-dates.test.ts holds the three to shared/domain/trip-dates
+
 // trip.types.ts
 export type TripRow = typeof trips.$inferSelect; export type TripBoatRow = typeof tripBoats.$inferSelect;
 export type TripLineRow = typeof tripLines.$inferSelect; export type TripCostRow = typeof tripCosts.$inferSelect;
@@ -2441,7 +2621,7 @@ export interface PriceTripInput { tripId: string;
   boats: { tripBoatId: string; charterUnitCents?: number; charterQuantity?: number; useRate?: boolean; cleaningCents?: number | null; ownerPayCents?: number | null }[];
   addOns: AddOnSelection[]; discountCents?: number; other?: { tripBoatId?: string | null; label: string; cents: number }[];
   notifyGuest?: boolean; acknowledgeWarnings?: boolean }
-export interface CreateTripInput { customer: CustomerRef; boats: TripBoatInput[]; channel: Channel; inquiryId?: string | null;
+export interface CreateTripInput { customer: CustomerRef; boats: TripBoatInput[]; source: BookingSource; inquiryId?: string | null;
   staffUserId?: string | null /* null: assigneeForNew's default */; occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null;
   price?: Omit<PriceTripInput, "tripId" | "boats"> & { boats?: { boatIndex: number; charterUnitCents?: number; useRate?: boolean; cleaningCents?: number | null; ownerPayCents?: number | null }[] };
   send?: { email: boolean; sms: boolean; holdHours?: number } | null; acknowledgeWarnings?: boolean }
@@ -2468,8 +2648,10 @@ export function getBoatRuleFacts(q: Queryable, boatIds: string[]): Promise<Map<s
 export function getCaptainFacts(q: Queryable, userId: string): Promise<{ status: string; licenseExpiry: Date | null; maxPassengers: number | null; defaultTripCostCents: number | null } | null>;
 // queries/trip-lines.reads.ts
 export function getLines(q: Queryable, tripId: string): Promise<TripLineRow[]>;
-// queries/trip-money.reads.ts — the one loader of money facts (payments, payouts and reports import it)
-export function loadTripMoneyFacts(q: Queryable, tripIds: string[]): Promise<Map<string, TripMoneyFacts>>;
+// queries/trip-money.reads.ts — the one loader of money facts (payments, payouts, the figures' refresh and a few reports import it)
+export function loadTripMoneyInputs(q: Queryable, tripIds: string[]): Promise<Map<string, { facts: TripMoneyFacts; timezone: string }>>;
+  // the facts and the trip's zone (tripTimezoneSql), which the stored figures need; trips that don't exist are left out
+export function loadTripMoneyFacts(q: Queryable, tripIds: string[]): Promise<Map<string, TripMoneyFacts>>;   // the facts of the above
 export function loadPayoutHoldFacts(q: Queryable, tripBoatIds: string[]): Promise<Map<string, PayoutHoldFacts>>;
 // queries/trip-views.reads.ts
 export function getBoardRows(q: Queryable, ids: string[], now: Date, policy: Policy): Promise<BoardRow[]>;
@@ -2482,7 +2664,11 @@ export function getTripEmailData(q: Queryable, tripId: string): Promise<TripEmai
 
 // queries/trips.writes.ts
 export function insertTrip(tx: Tx, row: typeof trips.$inferInsert): Promise<{ id: string; number: number }>;
-export function lockTrip(tx: Tx, id: string): Promise<TripRow>;                                    // FOR UPDATE; AccessDenied 404
+export function lockTrip(tx: Tx, id: string): Promise<TripRow>;                                    // FOR UPDATE; AccessDenied 404; stamps figures_stale_at (section 2)
+export function lockTripsForRefresh(tx: Tx, ids: string[]): Promise<{ id: string; stale: boolean }[]>;   // the refresh's: id order, FOR NO KEY UPDATE SKIP LOCKED; never stamps
+export function clearFiguresStale(tx: Tx, ids: string[]): Promise<void>;                            // the caller holds each row
+export function markFiguresStaleForBoat(tx: Tx, boatId: string): Promise<void>;
+  // the boat's region is changing: stamps its trips with no region of their own; waits for a locked one, so call it before locking the boat
 export function updateTrip(tx: Tx, id: string, patch: Partial<typeof trips.$inferInsert>): Promise<void>;
 export function deleteHiddenTrip(tx: Tx, id: string): Promise<boolean>;      // only hidden_until_paid with no SUCCEEDED/PROCESSING payment; deletes its PENDING/CANCELLED payments first
 export function recordTermsAccepted(tx: Tx, id: string, a: TermsAgreed & { at: Date; userId: string }): Promise<boolean>;   // TERMS_VERSION; only while terms_accepted_at is null (false after)
@@ -2507,7 +2693,7 @@ export const priceTrip: UseCase<PriceTripInput, { totalCents: number; balanceCen
   // lines via draftLines; owner pay from rates unless set by hand; discount rule; after: expire open checkouts;
   // booked trip with a higher balance and notifyGuest → guest.balance_changed (9.6)
 export const updateTripDetails: UseCase<{ tripId: string; boats?: { tripBoatId: string; startsAt?: Date; endsAt?: Date; guestCount?: number; pickupLocation?: string | null }[];
-  occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null; channel?: Channel; acknowledgeWarnings?: boolean }, { backToReserved: boolean }>;
+  occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null; source?: BookingSource; acknowledgeWarnings?: boolean }, { backToReserved: boolean }>;
 export const addTripBoat: UseCase<{ tripId: string; boat: TripBoatInput; acknowledgeWarnings?: boolean }, { tripBoatId: string }>;
 export const swapTripBoat: UseCase<{ tripBoatId: string; boatId: string; reprice: boolean; acknowledgeWarnings?: boolean }, void>;  // owner snapshot changes; after: reclaim
 export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>;                                    // 7.5: lines go, owner pay waits
@@ -2713,7 +2899,9 @@ export interface PayoutRun { released: number; releasedCents: number; madeUpCent
 export function payoutLines(q: Queryable, f: { ownerAccountIds?: string[]; tripBoatIds?: string[] }, now: Date): Promise<PayoutLine[]>;
 export function listPayoutHistory(q: Queryable, ownerAccountId: string, limit: number): Promise<PayoutRecord[]>;
 export function payoutFactsForTripBoat(q: Queryable, tripBoatId: string): Promise<PayoutFact[]>;
-export function owedNowByOwner(q: Queryable, now: Date): Promise<Map<string, number>>;
+export function ownerBalances(q: Queryable, now: Date): Promise<Map<string, { owedNowCents: number; toSailCents: number }>>;
+  // per owner account, what isn't paid on lines nothing holds: owed now (the trip is over) and for trips still to sail.
+  // People > Owners' Owed now and Financials' Owed to owners. It was owedNowByOwner (owed now only) until 2026-11-18
 // queries/payouts.writes.ts
 export function insertPendingTransferIfUncovered(tx: Tx, r: { ownerAccountId: string; tripBoatId: string; paymentId: string | null; amountCents: number }): Promise<{ id: string } | null>;  // caller holds the trip_boat lock
 export function markTransferHeld(tx: Tx, id: string, transferId: string): Promise<void>;
@@ -2839,11 +3027,80 @@ export function updatePolicyRow(tx: Tx, patch: Partial<Omit<Policy, "updatedAt">
 // features/app-settings/use-cases/update-policy.ts
 export const updatePolicy: UseCase<Partial<Omit<Policy, "updatedAt">>, Policy>;   // settings:edit; event settings.changed
 
-// features/reports/queries/dashboard.reads.ts (sail month, region-local; Booked = BOOKED_STAGES)
-export function deskNumbers(q: Queryable, now: Date, regionId?: RegionId): Promise<DeskNumbers>;
-export function monthlyFigures(q: Queryable, months: number, now: Date, regionId?: RegionId): Promise<{ month: string; regionId: RegionId | null; bookedCents: number; kosKeepsCents: number; trips: number }[]>;
-export function outstandingBalances(q: Queryable, now: Date): Promise<{ tripId: string; tripRef: string; customerName: string; balanceCents: number; dueDate: LocalDate | null; overdue: boolean }[]>;
-export function fleetLeaders(q: Queryable, now: Date, limit: number): Promise<{ boatId: string; boatName: string; trips: number; kosKeepsCents: number }[]>;
+// features/reports/domain/report-figures.ts (pure; under queries/ until 2026-11-18): boatFigures,
+//   cancellationSuggestions, suggestedPayWords (kosKeepsByBoat moved to money/domain/boat-keeps.ts on 2026-11-19)
+// features/reports/queries/dashboard.reads.ts (sums are finance.reads' over trip_figures)
+export function aheadTotals(q: Queryable, scope: SailScope, today: LocalDate): Promise<SailTotals | null>;   // the scope's trips still to sail (aheadPeriod); null once it's over
+export function flaggedTrips(q: Queryable, scope: StaffScope, now: Date, policy: Policy, economics: boolean): Promise<{ row: BoardRow; ownerPaySuggestion: string | null }[]>;
+export function insuranceExpiring(q: Queryable, now: Date): Promise<{ boatId: string; boatName: string; expiresAt: Date }[]>;
+
+// ── features/money: the finance reads and money not tied to a trip (2026-11-18) ──────
+// queries/trip-figures.writes.ts — the one writer of trip_figures; no server-only, so the script can load it (section 2)
+export interface RefreshResult { refreshed: string[]; changed: { tripId: string; columns: string[]; wasCurrent: boolean }[];
+  failed: string[]; skipped: number }   // wasCurrent: unmarked, so a missing or differing row is drift
+export function refreshTripFigures(tx: Tx, tripIds: string[]): Promise<RefreshResult>;
+  // locks (skipping any in use), loads, figuresFor, writes the rows missing or differing, clears the stamp; a row from a newer build is left
+export function refreshPages(q: Queryable, pages: (q: Queryable, o: { afterId?: string; limit: number }) => Promise<string[]>, limit: number,
+  inTx: (work: (tx: Tx) => Promise<RefreshResult>) => Promise<RefreshResult>): Promise<RefreshResult>;   // a page per transaction; each trip once a run
+export function refreshNotes(q: Queryable, changed: RefreshResult["changed"], failed: string[]): Promise<string[]>;   // "KOS-1042 differed: kos_net_cents"
+// queries/trip-figures.reads.ts — which rows can't be trusted yet; reads no figure
+export const figuresAreBehind: SQL;   // stamped, no row, or rules_version < FIGURES_VERSION (trip left-joined to trip_figures)
+export function behindTripIds(q: Queryable, o: { afterId?: string; limit: number }): Promise<string[]>;
+export function tripIdsAfter(q: Queryable, o: { afterId?: string; limit: number }): Promise<string[]>;   // every trip: the audit's pages
+export function figuresBehind(q: Queryable): Promise<number>;            // visible trips behind; every finance page prints it
+export function tripRefs(q: Queryable, ids: string[]): Promise<Map<string, string>>;
+// use-cases/refresh-trip-figures.flow.ts — the two job steps (section 8)
+export function catchUpTripFiguresFlow(): Promise<JobResult>;   // counts refreshed, changed, failed, left; not ok while one fails
+export function auditTripFiguresFlow(): Promise<JobResult>;     // counts checked, drifted, failed, skipped; not ok on drift or a failure
+// queries/finance.reads.ts — SQL picks trips and adds up what trip_figures stored; it never multiplies, rounds or decides.
+//   Sums inner-join trip_figures (a trip behind counts as last stored, one with no row not at all). Hidden trips are in nothing.
+export interface SailScope extends Period { regionId?: RegionId }      // trips sailing (sails_on) in the period
+export interface SailTotals { trips: number; cancelledTrips: number; bookedCents: Cents; keptCents: Cents; grossCents: Cents; taxCents: Cents;
+  ownerPayCents: Cents; captainCostCents: Cents; addOnCostCents: Cents; tripCostCents: Cents; kosKeepsCents: Cents; commissionCents: Cents;
+  commissionEstimated: boolean; stripeFeesCents: Cents; kosNetCents: Cents; paidCents: Cents; balanceCents: Cents }   // trips = booked; cancelled apart
+export function sailing(s: SailScope): SQL | undefined;                 // MONEY_STAGES, visible, a sail day (all time too), in the range and region
+export function sailTotals(q: Queryable, scope: SailScope): Promise<SailTotals>;
+export function sailTotalsBy<K extends "month" | "year" | "fleet">(q: Queryable, scope: SailScope, by: K): Promise<(SailTotals & { key: SailKeys[K] })[]>;
+export function sailTrips(q: Queryable, scope: SailScope): Promise<SailTripRow[]>;   // a row per trip, by sail day then number (the list and the CSV)
+export function tripCostsByKind(q: Queryable, scope: SailScope): Promise<{ isFleet: boolean; kind: TripCostKind; cents: Cents }[]>;
+export function balancesOwed(q: Queryable, o: { regionId?: RegionId }): Promise<BalanceRow[]>;   // booked trips with a balance: To collect, the desk
+export function bookingsBySource(q: Queryable, o: { from?: Date; before?: Date; regionId?: RegionId }): Promise<{ source: BookingSource; trips: number; grossCents: Cents }[]>;
+  // by trip.booked_at; left-joins trip_figures, so a trip with no row counts with no gross
+export function cashRows(q: Queryable, o: { from?: Date; before?: Date; regionId?: RegionId }): Promise<CashRow[]>;
+  // payments by the day received, refunds by the day sent (made, while pending), disputes by the day closed; for cashFigures
+export function unsailedMoney(q: Queryable, now: Date): Promise<UnsailedMoney>;
+  // booked trips not over (last_end_at > now): what KOS holds of their money, their payouts by status, and the no-boat trips apart
+export function commissionsPaidByBroker(q: Queryable, o: { from?: Date; before?: Date; regionId?: RegionId }): Promise<{ brokerId: string; cents: Cents }[]>;
+// queries/financials.reads.ts — the composite reads Financials and the dashboard share (2026-11-19), so the two agree:
+export function financialsScope(q: Queryable, params: PeriodParams, now: Date): Promise<FinancialsScope>;
+  // ?period (parsePeriod) and ?region (only one of several active): pick, range, regions, regionChoices, regionId, scope, instants
+export function heldNow(q: Queryable, now: Date): Promise<HeldNowVM>;   // every region's: guests owe, held, sent to owners, on hand, owners
+export function brokerCommissions(q: Queryable, s: Pick<FinancialsScope, "scope" | "instants">, now: Date): Promise<BrokerRowVM[]>;
+export function companyTotals(q: Queryable, range: Period, kosNetCents: Cents, thisMonth: LocalMonth): Promise<{ figures: CompanyFigures; recurring: CompanyRecurringListRow[] }>;
+export function fleetLeaders(q: Queryable, scope: SailScope): Promise<{ boatId: string; boatName: string; trips: number; kosKeepsCents: number }[]>;
+  // every boat sailing in the scope, most kept first; the split per boat (domain/boat-keeps.ts kosKeepsByBoat) comes from the facts: trip_figures keeps none
+// domain/financials.ts (pure): periodParams (a link's ?period and ?region as text), instantsOf (a period's instants, team zone), financialStatement, statementLines, statementTrips,
+//   expensesCents (Guest pays − KOS net: Financials' and the dashboard's one Expenses), slotKeys + slotTotals (a year's months or all time's
+//   years, zeros filled; the breakdown and the dashboard's bars), breakdownRows, sourceShares, companyEntryRows, brokerRows,
+//   onHandCents (held − sentToOwnersCents, no-boat trips' money included), financialsCsv, financialsFileName; domain/company-words.ts: COMPANY_KIND_WORDS, companyCategoryWords
+// queries/company-entries.reads.ts + .writes.ts
+export function companyEntrySums(q: Queryable, period: Period): Promise<CompanyLine[]>;   // by kind and category; a void nets its entry out
+export function listCompanyRecurrings(q: Queryable): Promise<CompanyRecurringListRow[]>;  // every one, ended too, with createdByName
+export function listCompanyEntries(q: Queryable, period: Period): Promise<CompanyEntryListRow[]>;   // newest first; a voided pair is left out
+export function getCompanyEntry(q: Queryable, id: string): Promise<CompanyEntryRow | null>;
+export function getCompanyRecurring(q: Queryable, id: string): Promise<CompanyRecurringRow | null>;
+export function insertCompanyEntry(tx: Tx, r: CompanyAmount & { amountCents: number; occurredOn: LocalDate }): Promise<{ id: string }>;
+export function insertCompanyEntryVoid(tx: Tx, r: { entryId: string; reason: string; createdByUserId: string }): Promise<{ id: string } | null>;
+  // the entry negated on its day; null when there's no such entry, it is a void, or it was voided already (the unique voids_entry_id)
+export function insertCompanyRecurring(tx: Tx, r: CompanyAmount & { monthlyCents: number; startsOn: LocalDate }): Promise<{ id: string }>;
+export function endCompanyRecurring(tx: Tx, id: string, endsOn: LocalDate): Promise<CompanyRecurringRow | null>;   // only an unended one, from its start on
+// use-cases (index.ts; company:manage, no trip lock; events on the acting staff member)
+export const addCompanyEntry: UseCase<{ kind: CompanyEntryKind; category: CompanyCategory; label: string; amountCents: number;
+  everyMonth: boolean; on: LocalDate }, { id: string }>;   // once on a day, or every month from its month; never ahead; company.entry_added
+export const voidCompanyEntry: UseCase<{ entryId: string; reason: string }, void>;   // a repeat is a no-op; company.entry_voided
+export const changeCompanyRecurring: UseCase<{ id: string; fromMonth: LocalMonth; monthlyCents: number | null }, void>;
+  // ends it from that month and, with an amount, starts the next there; a month before its start, or one already ended, is
+  // refused (the same end again is a repeat and does nothing); company.recurring_changed
 
 // features/boats/queries/boat-rates.reads.ts
 export function getRates(q: Queryable, boatId: string, o?: { includeInactive?: boolean }): Promise<(RateFact & { label: string | null; guestPriceSetByStaff: boolean; sortOrder: number })[]>;
@@ -2875,7 +3132,12 @@ export function lockBroker(tx: Tx, id: string): Promise<BrokerRecord>;          
 export function removeBroker(tx: Tx, id: string): Promise<void>;                // check brokerHistory under lockBroker first
 // features/commissions/queries/commission-lines.reads.ts (2026-11-06): the one owed and paid rule
 export function loadCommissionLines(q: Queryable, o: { brokerId?: string }, now: Date): Promise<{ rows: CommissionLineRow[]; lines: CommissionLine[] }>;
-  // Money > Commissions, the broker's Earnings and the Broker panel all read it (worked out again, not the stored snapshot)
+  // Money > Commissions, the broker's Earnings and the Broker panel all read it (worked out again from the trips' trip_figures,
+  // not the commission row's stored amount; an estimate on a trip with no row yet reads as stored)
+export function listCommissionLines(q: Queryable, o: { brokerId?: string; paidSince?: Date; sail?: SailScope }): Promise<CommissionLineRow[]>;
+  // commissions.reads.ts; with `sail`, those on the trips sailing in that scope (Financials)
+// domain/commission-lines.ts (pure)
+export function earnedByBroker(lines: readonly CommissionLine[]): Map<string, { earnedCents: Cents; estimated: boolean }>;   // Financials' Earned
 export function loadBrokerTotals(q: Queryable, o: { brokerId?: string }, now: Date): Promise<Map<string, CommissionTotals>>;
   // each broker's totals by that rule today (Earnings' lines): the Broker panel, People > Brokers' Owed and Paid this year,
   // and Broker rates' "owed" for a record with no login; owedOf(t) = locked + estimate
@@ -2938,7 +3200,7 @@ Each door has a matching `*.actions.ts`.
 | `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)`; since PORTALS wave 4: `getMyRequests()`, `getMyCharterView(tripBoatId)`, `answerMyRequest(raw)`, `getMyBoatMonth(boatId, month)`, `getMyOutlookBusy()`, `listMyCalendars(boatId)`, `connectMyCalendar(raw)`, `syncMyCalendar(id)`, `setMyCalendarEnabled(id, enabled)`, `removeMyCalendar(id)`, `setMyBoatApproval(raw)`, `updateMyBoatListing(boatId, raw)` |
 | `features/trips/owner-answer.data.ts` (PORTALS wave 4) | `getOwnerAnswerPage(token)`, `answerByLink(token, raw)`, `agreeToTextsByLink(token)`: the `/o/[token]` door, no session; a bad or old token is a 404 |
 | `features/auth/reset-link.data.ts` (2026-11-06) | `getResetLink(token)`: the `/reset-password` door, no session (the token is the key; no actions file, the browser finishes the link through Better Auth); a wrong, used or expired token, or a deactivated login's, is null |
-| `features/reports/reports.data.ts` (W3-5) | `getDeskNumbers(raw)`, `getMonthlyTrend(raw)`, `getFleetLeaders()`. Today and the bell read `needs-you.data.ts` and `today.data.ts` (11.18). |
+| `features/reports/dashboard.data.ts` (2026-11-19) | The dashboard's doors, each `cache()`d, the period ones taking Financials' `?period` and `?region` and reading `money/queries/financials.reads.ts`: `getDashboardPeriod(raw)` (the header row's period and regions), `getDashboardPerformance(raw)` (`PerformanceVM`: GMV, Expenses = GMV − KOS net, Revenue = KOS net, trips; the chart's `series`; the guests' payments split by trips still to sail; the company take only with `company:view` and every region), `getDashboardSources(raw)` (`sourceShares` over `bookingsBySource`), `getDashboardBrokers(raw)`, `getCashPosition()` (`heldNow`), `getUpcomingTrips(raw?)` (`{ days }`, 30 by default, 60 at most; trip:view-all), `getTrailingMonths(raw)` and `getFleetLeaders(raw?)` (the assistant's). Pure: `domain/dashboard.ts`; types: `dashboard.types.ts`. |
 | `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |
 | `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRatesEditor(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)` |
 | `features/app-settings/app-settings.data.ts` (W3-6, rewritten) | `getPolicyForAdmin()`, `updatePolicy(raw)` |
@@ -2957,7 +3219,7 @@ export interface BoardRow { tripId: string; tripRef: string; stage: TripStage; c
 export interface CalendarItem { kind: "TRIP" | "HOLD" | "BLOCK" | "IMPORTED"; id: string; tripId: string | null; tripRef: string | null; boatId: string;
   boatName: string; startsAt: Date; endsAt: Date; stage: TripStage | null; busyKind: BusyKind | null; label: string }
 // features/trips/trip-page.types.ts
-export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage; bookedVia: BookedVia; channel: Channel; nextStep: NextStep;
+export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage; bookedVia: BookedVia; source: BookingSource; nextStep: NextStep;
   attention: AttentionFlag[]; customer: { id: string; name: string; email: string | null; phone: string | null; hasAccount: boolean; smsConsent: boolean };
   staff: { userId: string; name: string } | null;
   regionId: RegionId | null; timezone: string; occasion: string | null; guestNotes: string | null; staffNotes: string | null;
@@ -3086,8 +3348,18 @@ export function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceExtras>;
 // domain/money-groups.ts (pure): groupToCollect, groupToPay, AUTO_HORIZON_DAYS
 // queries/money.reads.ts: ownerPayFacts, failedPayoutFacts
 // money.data.ts
-export function getMoneyToCollect(): Promise<ToCollect>;
+export function getMoneyToCollect(): Promise<ToCollectVM>;   // from balancesOwed; behind = figuresBehind (a trip behind isn't listed yet)
 export function getMoneyToPay(): Promise<ToPayVM>;   // ToPay plus canPayOwners (payout:manage), canRefund (payment:refund)
+// Financials, the fourth tab (2026-11-18; it replaced Report): trip:view-all and trip:view-economics
+export function getFinancials(raw: { period?: unknown; region?: unknown }): Promise<FinancialsVM>;
+  // the period's statement (all, owners' boats, KOS fleet), its breakdown (by trip, month or year), money in, bookings by
+  // source, commissions by broker, boats, and Right now; company (other income, overhead, the take) needs company:view and every region
+export function getFinancialsCsv(raw: { period?: unknown; region?: unknown }): Promise<{ fileName: string; csv: string }>;   // /admin/money/export
+export function getKeptByKosThisMonth(): Promise<KeptByKos>;   // KOS fleet's face: Financials' KOS fleet column, this month
+export function addCompanyEntry(raw: unknown): Promise<{ id: string }>;   // company:manage, as the next two
+export function voidCompanyEntry(raw: unknown): Promise<void>;
+export function changeCompanyRecurring(raw: unknown): Promise<void>;
+// money.actions.ts: addCompanyEntryAction, voidCompanyEntryAction, changeCompanyRecurringAction (revalidate /admin/money and /admin)
 
 // ── features/pipeline (wave 2): Trips, one list over leads and trips ─────────────────
 // domain/lanes.ts (pure)
@@ -3125,14 +3397,17 @@ export function getCaptainChoices(raw: unknown): Promise<CaptainChoicesVM>;     
 // use-cases/captain-notices.flow.ts: sendCaptainNotice, sendCaptainAssignedFlow (through sendMessage)
 
 // ── Other waves 1–4 files, in existing folders ──────────────────────────────────────
-// features/reports/needs-you.data.ts: getNeedsYou() (Today's Needs you and the bell, one source);
-//   domain/needs-you.ts (pure): buildNeedsYouRows, needsYouGroup, forBroker, bellBadge
-// features/reports/today.data.ts: getNextSevenDays(), getRecentMoney(); domain/today.ts (pure): readinessChips, departureDays
+// features/reports/needs-you.data.ts: getNeedsYou() (the bell and the assistant's action queue, one source);
+//   types: needs-you.types.ts; domain/needs-you.ts (pure): buildNeedsYouRows, needsYouGroup, forBroker, bellBadge;
+//   UI: features/admin/needs-you/ (NotificationsBell, the row parts, the dialogs Trips' Next opens)
+// features/reports/domain/today.ts (pure): readinessChips, departureDays (getUpcomingTrips, dashboard.data.ts);
+//   queries/today.reads.ts: departures, departureWindow
 // features/availability/free-boats.data.ts: findFreeBoats(raw) (Calendar's Find, the composer's Free boats)
 // features/boats/boat-page.data.ts: getBoatPageExtras(boatId, timezone); queries/boat-page.reads.ts: listBoatTripBoatsIn
 // features/admin/admin-search.data.ts: searchAdmin(query); queries/admin-search.reads.ts:
-export function tripsThatCanOwe(q: Queryable, limit: number, after?: OwingCursor): Promise<{ ids: string[]; next: OwingCursor | null }>;
-  // wave 5: every trip that can owe, a page at a time (risk 17)
+export function tripsOfAmount(q: Queryable, cents: number): Promise<TripAmountRow[]>;
+  // visible trips that can still owe whose balance, deposit or total (trip_figures) is the amount, newest change first.
+  // It replaced tripsThatCanOwe and its OwingCursor, which paged through every such trip's facts (risk 17), on 2026-11-18
 // features/trips/domain/attention.ts: ATTENTION_FLAGS, attentionFlagsFor(canSeeEconomics) (wave 5; it was board.searchParams.ts)
 // features/trips/domain/{owner-ask,owner-job,owner-link}.ts (wave 4, pure): planOwnerAsk, askSchedule, ownerAnswerState,
 //   ownerJob, ownerLineWords, ownerLinkToken; the use cases are in 11.7 (answer-owner.ts), the door in 11.15
@@ -3319,7 +3594,7 @@ is gone, and the gate and `test:db` are green.
 | **W3-2 Trip page and composer** | <ul><li>`app/(protected)/admin/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/brokers/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/admin/bookings/{[id],create}/page.tsx` (→ redirect via `resolveLegacyAdminLink`)</li><li>`app/(protected)/brokers/deals/[id]/page.tsx` (→ redirect)</li><li>`features/trips/{trip.data,trip.actions,trip-page.types}.ts`, `features/trips/components/{trip-page,composer}/**`</li><li>`features/payments/{staff-payments.data,staff-payments.actions}.ts`, `features/payments/components/staff/**`</li><li>`features/profiles/**`</li></ul> | The trip page: header and status line with the next step, boats with per-boat confirmation, captain, crew, owner pay with the cancellation suggestion, lines editor, money rail, payments, refunds, disputes, hold and timeline. The composer: create or convert, several boats, rates, add-ons, the discount cap (removed 2026-11-03: discounts are the team's) and warnings. Adapted copies of `view-booking/*` and `booking-forms/*` (booking-page design of 2026-09). |
 | **W3-3 Guest flows** | <ul><li>`app/(protected)/bookings/[boatId]/**`</li><li>`app/(root)/bookings/{payment-success,proposal/[token],draft/[token]}/page.tsx`</li><li>`app/(protected)/profile/**`</li><li>`app/(auth)/**`</li><li>`app/api/stripe/portal/route.ts`</li><li>`features/auth/**`</li><li>`features/listing/components/booking-form/**`</li><li>`features/trips/{my-trips.data,my-trips.actions,my-trips.types}.ts`, `features/trips/components/guest/**`, `features/trips/components/book/**` (moved from `features/bookings/components/*` booking-page and auth files)</li><li>`features/payments/{checkout.data,checkout.actions}.ts`, `features/payments/components/guest/**`</li><li>`features/inquiries/public-inquiry.{data,actions}.ts`</li><li>`features/profile/**`</li><li>`features/_marketing/landing/components/RequestToBook.tsx`, `app/home-preview/_components/PlanSentence.tsx`, `app/(root)/experiences/term-charters/RequestTermCharter.tsx`, `app/(root)/(misc)/contact/page.tsx`</li></ul> | <ul><li>The boat page price with the fee (4.1).</li><li>Instant Book and request to book.</li><li>Sign-in by emailed code (and the existing phone code).</li><li>`/profile/trips` and `/profile/trips/[id]`: Pay (deposit, full or balance), "gratuity not included", the `?paid=` return.</li><li>`/profile/bookings/**` redirects.</li><li>The legacy quote and draft links → trip (sign-in first).</li><li>The old success page → trip.</li><li>Public inquiry forms.</li><li>Notification preferences → customer marketing consent.</li></ul> |
 | **W3-4 Owners** | <ul><li>`app/(protected)/owner/**`</li><li>`app/(protected)/admin/owners/**`</li><li>`app/(listing)/**`</li><li>`features/owner-dashboard/**`</li><li>`features/owner-accounts/**` (except `use-cases/**`)</li><li>`features/owner-payouts/{owner-payouts.data,owner-payouts.actions}.ts`, `features/owner-payouts/components/**`</li><li>`features/owner-listing/**`</li></ul> | The owner portal: the guest's contact and the trip price on the owner's own charters (A2, since 2026-11-09), managers see no owner pay, payouts or earnings. Earnings and payouts, with void instead of delete. Block dates and net rates. Admin owner pages with change owner and correct owner. Owner listing: "List your boat" writes `boat_rate`, and turning a listing on means "set the margin and turn it on" in the boat form. |
-| **W3-5 Dashboard, calendar, assistant, users** | <ul><li>`app/(protected)/admin/{page.tsx,assistant/page.tsx}`</li><li>`app/(protected)/admin/users/**`</li><li>`app/api/admin/{notifications,calendar-events,search,assistant,users}/**`</li><li>`features/admin/**`</li><li>`features/reports/reports.data.ts`</li><li>`features/trips/calendar.data.ts`, `features/trips/components/calendar/**`</li><li>`features/users/**`</li></ul> | <ul><li>The desk dashboard: Booked = `BOOKED_STAGES`, region filter, Needs attention.</li><li>The admin calendar: trips, holds, blocks, imports, completed trips included.</li><li>Assistant tools: `search_trips`, `get_trip`, `search_inquiries`, `monthly_summary`, `upcoming_departures`, `action_queue`, `fleet_leaders`. Since PORTALS wave 5 `search_trips` reads the Trips list (`getPipeline`: lanes and Next), `upcoming_departures` Today's Next 7 days and `action_queue` Needs you. All stay read-only.</li><li>Admin search. The user page's trips.</li><li>`ensureBrokerForUser` when the broker role is granted.</li><li>`claimGuestBookingsForUser` calls → `linkCustomerToUser`.</li></ul> |
+| **W3-5 Dashboard, calendar, assistant, users** | <ul><li>`app/(protected)/admin/{page.tsx,assistant/page.tsx}`</li><li>`app/(protected)/admin/users/**`</li><li>`app/api/admin/{notifications,calendar-events,search,assistant,users}/**`</li><li>`features/admin/**`</li><li>`features/reports/dashboard.data.ts` (`reports.data.ts` until 2026-11-19)</li><li>`features/trips/calendar.data.ts`, `features/trips/components/calendar/**`</li><li>`features/users/**`</li></ul> | <ul><li>The desk dashboard: Booked = `BOOKED_STAGES`, region filter, Needs attention.</li><li>The admin calendar: trips, holds, blocks, imports, completed trips included.</li><li>Assistant tools: `search_trips`, `get_trip`, `search_inquiries`, `monthly_summary`, `upcoming_departures`, `action_queue`, `fleet_leaders`. Since PORTALS wave 5 `search_trips` reads the Trips list (`getPipeline`: lanes and Next), `upcoming_departures` the Dashboard's Upcoming trips (`getUpcomingTrips`, its own span, 7 by default) and `action_queue` Needs you (the bell's). All stay read-only.</li><li>Admin search. The user page's trips.</li><li>`ensureBrokerForUser` when the broker role is granted.</li><li>`claimGuestBookingsForUser` calls → `linkCustomerToUser`.</li></ul> |
 | **W3-6 Boats, rates, blocks, settings, search** | <ul><li>`app/(protected)/admin/boats/**` (delete `review/**`)</li><li>`app/(protected)/admin/settings/page.tsx`, `app/(protected)/admin/add-ons/page.tsx`</li><li>`app/api/admin/boats/**`, `app/api/boats/[id]/**`, `app/api/calendar/feed.ics/route.ts`</li><li>`app/(root)/boats/**`, `app/(root)/(misc)/server-sitemap-boats.xml/route.ts`</li><li>`features/boats/**` (except `queries/**`, `use-cases/**`)</li><li>`features/app-settings/**` (except `queries/**`, `use-cases/**`)</li><li>`features/availability/{availability.data.ts,actions/**,components/**}`</li><li>`features/search/**`, `features/listing/**` (except `components/booking-form/**`)</li><li>`features/add-ons/**`, `features/boat-catalog/**`</li></ul> | <ul><li>The boat form: region, markup, cleaning fee in cents, operating hours, advance notice, turnaround, insurance.</li><li>The rates editor (owner net and guest price).</li><li>Blocks UI.</li><li>Search and listing prices from `boat_rate` and `shared/money` (all-in "from").</li><li>Feed tokens with `feed_token_version`.</li><li>Add-on cost and vendor.</li><li>The settings screen with the policy numbers.</li><li>The review queue removed (3.4).</li></ul> |
 | **W3-7 Routes and webhooks** | <ul><li>`app/api/webhook/stripe/route.ts`</li><li>`app/api/stripe/verify/route.ts` (delete)</li><li>`app/api/cron/[job]/route.ts` (new); delete `app/api/cron/{calendar-sync,marketing-sync,owner-payouts}/route.ts`</li><li>`vercel.json`</li><li>`app/api/inbound-email/route.ts`</li><li>`app/api/webhook/twilio/route.ts` (new)</li><li>`features/payments/stripe-webhook.data.ts`, `features/inquiries/inbound-email.data.ts`, `features/customers/sms-webhook.data.ts`, `features/jobs/jobs.data.ts`</li><li>`proxy.ts` (public paths: `/bookings/proposal`, `/bookings/draft`, `/bookings/payment-success`; drop the old checkout exemptions that no longer exist)</li></ul> | Stripe → `receiveStripeWebhookFlow`. Cron → `runJob`. Marketplace email → `ingestMarketplaceEmailFlow`. Twilio → `recordSmsKeyword`. |
 | **W3-8 Email and text templates** | `features/messaging/templates/**` (except `index.ts` types) | Branded HTML for every template in section 7. The layout is copied from `email.service.ts`, with "Service fee" wording. |
@@ -3365,7 +3640,7 @@ Each row ends with the default the build uses.
 | 14 | A party payment where one boat's date is taken | All or nothing: the trip reserves every boat or none. Money is recorded and staff are alerted. |
 | 15 | Owner pay waits after a cancellation (9.3), so held money stays with the owner's Stripe longer | Needs you shows the decision with the suggested amount. |
 | 16 | A hidden Instant Book trip leaking into lists or reports | Every list goes through `listTripIds` or reports reads that filter it. A DB test checks this. |
-| 17 | Money is summed in TypeScript (`loadTripMoneyFacts`), so a list filtered by money (the Trips list's Next, search by amount) loads candidates | Fine at KOS volume. Search by amount pages through every trip that can owe, 500 at a time, newest change first, until it has its 5 hits (`tripsThatCanOwe`, keyset on `updated_at, id`). A SQL view can come later, tested against the same rules. |
+| 17 | Money was summed in TypeScript (`loadTripMoneyFacts`), so a list filtered by money (the Trips list's Next, search by amount) loaded candidates | **Closed 2026-11-18.** Each trip's figures are kept in `trip_figures` and reports, To collect, the Trips list's money and search by amount (`tripsOfAmount`) read them in SQL (section 2). The rules stay in `shared/money` only. What keeps the copy right is tested: `shared/lib/money-writes.test.ts` (money tables written only under `lockTrip`, one writer of `trip_figures`, nothing that acts reads it) and the invariant every DB test file ends with (`checkTripFigures` in `test/db/setup.ts`). The daily audit is the net on prod. |
 | 18 | Stripe Checkout's minimum expiry is 30 minutes | An abandoned Instant Book holds the slot for 35 minutes. |
 | 19 | Captain double-booking is checked by the app | Under an advisory lock, plus the report. A database constraint would need the stage on `trip_boat`. Later. |
 | 20 | drizzle-kit prompts in a non-interactive shell | The generate rules in SCHEMA §6. Fallback: re-baseline the snapshot. |

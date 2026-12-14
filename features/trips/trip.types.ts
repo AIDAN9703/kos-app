@@ -1,6 +1,6 @@
 import type { CustomerRef } from "@/features/customers/customer.types";
 import type { trips, tripBoats, tripCosts, tripLines } from "@/database/schema";
-import type { Channel, RegionId, StaffAnswerVia, TripStage } from "@/shared/domain/values";
+import type { BookingSource, RegionId, StaffAnswerVia, TripStage } from "@/shared/domain/values";
 import type { AttentionFlag } from "./domain/attention";
 
 export type TripRow = typeof trips.$inferSelect;
@@ -51,7 +51,7 @@ export interface PriceTripInput {
 export interface CreateTripInput {
   customer: CustomerRef;
   boats: TripBoatInput[];
-  channel: Channel;
+  source: BookingSource;
   inquiryId?: string | null;
   staffUserId?: string | null;
   occasion?: string | null;

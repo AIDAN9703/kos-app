@@ -23,7 +23,7 @@ import {
 import { Field } from "@/shared/components/ui/field";
 import { BOOKED_STAGES, MANUAL_PAYMENT_METHODS } from "@/shared/domain/values";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { formatCents } from "@/shared/money/cents";
+import { signedCents } from "@/shared/money/cents";
 import { LOW_MARGIN_WORDS } from "@/shared/money/margin";
 import type { MoneyCardLine } from "@/shared/money/money-card";
 import { extendQuoteHoldAction, sendBalanceLinkAction, sendQuoteAction } from "../../trip.actions";
@@ -48,11 +48,6 @@ import { useTripRunner } from "./TripRunner";
  * Refund, Correct and, for a card payment, Stripe. On a phone it starts
  * folded to its last line ("Balance due $1,669.04 · Sat Oct 31").
  */
-
-/** "−$1,669.04" with a true minus, as the card reads. */
-function signedCents(cents: number): string {
-  return cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents);
-}
 
 function MiniButton({
   label,

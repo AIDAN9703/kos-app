@@ -247,18 +247,6 @@ export function canonicalHref(p: { kind: PersonKind | CanonicalPerson["kind"]; i
   return p.kind === "owner" ? `/admin/people/owners/${p.id}` : `/admin/people/${p.id}`;
 }
 
-// ── Windows ─────────────────────────────────────────────────────────────────
-
-/** "2026-11-05" → the month's first day and the next month's: "2026-11-01", "2026-12-01". */
-export function monthOf(today: string): { first: string; next: string } {
-  const [y, m] = today.split("-").map(Number);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return {
-    first: `${y}-${pad(m)}-01`,
-    next: m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`,
-  };
-}
-
 // ── A guest's trip email ────────────────────────────────────────────────────
 
 /**

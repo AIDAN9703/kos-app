@@ -77,8 +77,8 @@ stateDiagram-v2
   Confirmed --> Cancelled
 ```
 
-Payment is a separate track. It isn't stored: it's worked out from the payments (see
-"Worked out, never stored").
+Payment is a separate track. It's worked out from the payments (see "Worked out in one
+place").
 
 ## Where the money goes
 
@@ -146,7 +146,7 @@ Today this lives in 3 places: `boat_blocking` (nothing writes to it),
 
 | Record | What it holds | Today |
 |---|---|---|
-| **inquiry** (new) | The customer, their message, and what they asked about (dates, guests, occasion, boats, budget). The channel, the assigned staff member, the status (New, Replied, Converted, Closed), the first reply time, the trip it became, and why it closed. | `booking` rows in the INQUIRY status. Marketplace emails stay in `inbound_email`, now pointing at the inquiry. |
+| **inquiry** (new) | The customer, their message, and what they asked about (dates, guests, occasion, boats, budget). The source, the assigned staff member, the status (New, Replied, Converted, Closed), the first reply time, the trip it became, and why it closed. | `booking` rows in the INQUIRY status. Marketplace emails stay in `inbound_email`, now pointing at the inquiry. |
 | **trip** (new) | See the list below | Spread over `booking`, `booking_group`, `booking_pricing` and `booking_ops` |
 | **trip boat** (new) | One boat on a trip: the boat, its owner at the time, the start and end (hours to weeks), the guest count, the captain and any extra crew, the owner's confirmation (who, when, a note), owner pay, captain cost, and whether it was dropped from the trip | Each `booking` row is one boat. Owner pay is an OWNER_PAYOUT expense line, and the captain is on the booking. |
 | **trip line** (new) | One price line: charter, cleaning, add-on, service fee, discount, refund credit (when a refund lowers the price), tax or other. Its label and amount, the boat it's for, the add-on, and KOS's cost and vendor (for add-ons). | Columns in `booking_pricing`, plus add-ons as JSON on the booking |
@@ -157,8 +157,9 @@ Today this lives in 3 places: `boat_blocking` (nothing writes to it),
 - a reference number, like KOS-1042
 - the customer who pays
 - the stage
-- how it was booked (Instant Book, a request, or staff) and the channel (website,
-  phone, Instagram, referral, Boatsetter…)
+- how it was booked (Instant Book, a request, or staff) and its source, where the
+  business came from (Luke's list: Direct, Referral, Broker, Website, Google, Phone,
+  Instagram, Boatsetter, GetMyBoat, Bach, Other)
 - the inquiry it came from
 - who brought the deal (a broker, or KOS itself) and the staff member working it
 - the region and currency
@@ -189,7 +190,7 @@ These stay as they are: the sign-in tables, boat makes and models, blog posts, m
 campaigns and rate limits. `review` stays for real reviews, and the fake "4.9 (183)"
 badge goes.
 
-## Worked out, never stored
+## Worked out in one place
 
 | Figure | How it's worked out |
 |---|---|
@@ -204,6 +205,12 @@ badge goes.
 
 Keeping one copy of each fact stops figures drifting apart. Today's copies, such as
 `booking_ops.paid_cents` and `sent_to_owner_cents`, are the kind that can drift.
+
+Each is worked out by one rule in the code (`shared/money`), and nowhere else.
+`trip_figures` is a kept copy of each trip's results, so reports can add trips up: the
+app works a trip's row out again after every change to its money, and on the live site
+a daily check compares every row with a fresh working-out. Nothing that takes or sends
+money reads the copy; it reads the payments themselves.
 
 Prices are copied onto a trip when it's priced: its lines and its owner pay. So a later
 change to a boat's rates or to the settings never changes a trip that's already priced.

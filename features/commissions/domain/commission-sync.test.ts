@@ -3,7 +3,11 @@ import { commissionSteps, type SyncFacts, type SyncRow } from "./commission-sync
 
 const NY = "America/New_York";
 const now = new Date("2026-11-07T21:00:00Z"); // Sat Nov 7, 4:00 PM EST
-const kismet = { endsAt: new Date("2026-11-07T19:00:00Z"), removedAt: null };
+const kismet = {
+  startsAt: new Date("2026-11-07T15:00:00Z"),
+  endsAt: new Date("2026-11-07T19:00:00Z"),
+  removedAt: null,
+};
 
 /** The trip's bases: what KOS keeps varies, the trip price stays $3,000. */
 const keeps = (kosKeepsCents: number) => ({ kosKeepsCents, tripPriceCents: 300_000 });

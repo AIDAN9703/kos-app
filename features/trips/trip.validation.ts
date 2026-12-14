@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
+  BOOKING_SOURCES,
   CANCEL_REASONS,
-  CHANNELS,
   CONTACT_METHODS,
   LOST_REASONS,
   OWNER_DECLINE_REASONS,
@@ -123,7 +123,7 @@ const ownerOkSchema = z
 export const createTripSchema = z.object({
   customer: customerRefSchema,
   boats: z.array(tripBoatInputSchema).min(1, "Pick a boat.").max(10),
-  channel: z.enum(CHANNELS),
+  source: z.enum(BOOKING_SOURCES),
   // No inquiryId: only convertInquiry links a trip to an inquiry (it checks
   // access to the inquiry and marks it Converted).
   staffUserId: id.nullish(),
@@ -163,7 +163,7 @@ export const updateTripDetailsSchema = z.object({
   occasion: note(200),
   guestNotes: note(5000),
   staffNotes: note(5000),
-  channel: z.enum(CHANNELS).optional(),
+  source: z.enum(BOOKING_SOURCES).optional(),
   acknowledgeWarnings: ack,
 });
 

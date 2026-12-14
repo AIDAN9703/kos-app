@@ -40,7 +40,7 @@ const TITLES: Record<LeadView, string> = {
 const COLS = {
   // Room for a usual email and the phone on one line.
   guest: "w-[30%]",
-  channel: "w-[8.5rem]",
+  source: "w-[8.5rem]",
   received: "w-[8.5rem]",
   next: "w-[14%]",
   assigned: "w-[9.5rem]",
@@ -161,7 +161,7 @@ export function LeadsTable({
               ) : null}
             </div>
             <p className="truncate text-xs text-muted-foreground">
-              {`${lead.channel} · ${lead.receivedDay}, ${lead.receivedTime}`}
+              {`${lead.source} · ${lead.receivedDay}, ${lead.receivedTime}`}
             </p>
             {lead.next.kind !== "none" ? (
               <div className="flex">
@@ -179,7 +179,7 @@ export function LeadsTable({
           <colgroup>
             <col className={COLS.guest} />
             <col />
-            <col className={COLS.channel} />
+            <col className={COLS.source} />
             <col className={COLS.received} />
             <col className={COLS.next} />
             {canAssign ? <col className={COLS.assigned} /> : null}
@@ -240,7 +240,7 @@ export function LeadsTable({
                   ) : null}
                 </td>
                 <td className={CELL}>
-                  <span className="block truncate text-foreground">{lead.channel}</span>
+                  <span className="block truncate text-foreground">{lead.source}</span>
                 </td>
                 <td className={CELL}>
                   <span className="block truncate text-foreground">{lead.receivedDay}</span>

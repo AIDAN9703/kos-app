@@ -30,6 +30,8 @@ const m = vi.hoisted(() => {
     insuranceReminders: flow("insurance"),
     monthlyStatements: flow("statements"),
     captainTomorrowNotices: flow("captainTomorrow"),
+    catchUpTripFiguresFlow: flow("tripFigures"),
+    auditTripFiguresFlow: flow("tripFiguresAudit"),
   };
 });
 
@@ -54,6 +56,10 @@ vi.mock("@/features/marketing/resend-sync.flow", () => ({
 }));
 vi.mock("@/features/messaging/send", () => ({
   retryFailedMessagesFlow: m.retryFailedMessagesFlow,
+}));
+vi.mock("@/features/money/use-cases/refresh-trip-figures.flow", () => ({
+  catchUpTripFiguresFlow: m.catchUpTripFiguresFlow,
+  auditTripFiguresFlow: m.auditTripFiguresFlow,
 }));
 vi.mock("@/features/owner-payouts/use-cases/run-daily-payouts.flow", () => ({
   runDailyPayoutsFlow: m.runDailyPayoutsFlow,
@@ -95,6 +101,7 @@ describe("JOBS", () => {
       "expire-checkouts",
       "complete-trips",
       "lose-expired",
+      "trip-figures",
       "reply-alerts",
       "not-confirmed-alerts",
       "owner-asks",
@@ -112,6 +119,7 @@ describe("JOBS", () => {
       "captain-tomorrow",
       "close-stale-leads",
       "clear-old-sessions",
+      "trip-figures-audit",
     ]);
     expect(names("calendar-sync")).toEqual(["calendar-sync"]);
     expect(names("marketing-sync")).toEqual(["marketing-sync"]);

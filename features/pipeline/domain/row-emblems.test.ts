@@ -244,6 +244,16 @@ describe("tripEmblems", () => {
       notConfirmedAlertHours: 48,
     }).map((e) => e.kind);
     expect(kinds).toEqual(["payment", "captain", "owner"]);
+    // Its money not worked out yet: the captain and the owner's answer still show.
+    expect(
+      tripEmblems({
+        stage: "CONFIRMED",
+        money: null,
+        boats: [boat()],
+        now,
+        notConfirmedAlertHours: 48,
+      }).map((e) => e.kind)
+    ).toEqual(["captain", "owner"]);
     expect(
       tripEmblems({
         stage: "REQUESTED",

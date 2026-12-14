@@ -1,16 +1,11 @@
 import { z } from "zod";
-
-/** A calendar day, not one still to come. */
-const pastDay = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date")
-  .refine((v) => !Number.isNaN(new Date(`${v}T12:00:00Z`).getTime()), "Pick the date")
-  .refine((v) => new Date(`${v}T12:00:00Z`).getTime() < Date.now() + 864e5, "That day hasn't happened yet");
+import { COMPANY_CATEGORIES } from "@/shared/domain/values";
+import { monthSchema, pastDaySchema } from "@/shared/lib/validation/common";
 
 /** Mark sent, for a guest's refund paid back by hand (Money > To pay). */
 export const markRefundSentSchema = z.object({
   refundId: z.string().uuid("That refund doesn't exist."),
-  sentOn: pastDay,
+  sentOn: pastDaySchema,
   reference: z
     .string()
     .trim()
@@ -20,9 +15,50 @@ export const markRefundSentSchema = z.object({
   notifyGuest: z.boolean(),
 });
 
-/** Money > Report's month, "YYYY-MM"; left out, the current month. */
-export const reportMonthSchema = z
-  .string()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Pick a month")
-  .nullish()
-  .transform((v) => v ?? null);
+const pickCategory = { errorMap: () => ({ message: "Pick a category." }) };
+
+/** A category of its kind's: the shape company_entry's CHECK holds. */
+const kindAndCategory = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("INCOME"),
+    category: z.enum(COMPANY_CATEGORIES.INCOME, pickCategory),
+  }),
+  z.object({
+    kind: z.literal("EXPENSE"),
+    category: z.enum(COMPANY_CATEGORIES.EXPENSE, pickCategory),
+  }),
+]);
+
+const amountCents = z
+  .number()
+  .int("Whole cents only.")
+  .positive("Above zero.")
+  .max(100_000_000_000);
+
+/** Other income or overhead: once on a day, or every month from that day's month. */
+export const addCompanyEntrySchema = z.intersection(
+  z.object({
+    label: z.string().trim().min(1, "Say what it is.").max(120, "Keep it under 120 characters"),
+    amountCents,
+    everyMonth: z.boolean(),
+    on: pastDaySchema,
+  }),
+  kindAndCategory
+);
+
+/** Remove a one-off entry: a void row, with why. */
+export const voidCompanyEntrySchema = z.object({
+  entryId: z.string().uuid("That entry doesn't exist."),
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Say why it's being removed.")
+    .max(200, "Keep it under 200 characters"),
+});
+
+/** A monthly amount from a month: a new amount, or null to end it. */
+export const changeCompanyRecurringSchema = z.object({
+  id: z.string().uuid("That monthly amount doesn't exist."),
+  fromMonth: monthSchema,
+  monthlyCents: amountCents.nullable(),
+});

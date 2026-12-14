@@ -2,12 +2,11 @@ import { logEvent } from "@/features/history/log";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError, InvalidFields, UserFacingError } from "@/shared/lib/errors";
-import { formatCents } from "@/shared/money";
+import { formatCents, payoutMethodWords } from "@/shared/money";
 import type { UseCase } from "@/shared/lib/use-case";
 import { findVoidOf, getPayoutRow } from "../queries/payouts.reads";
 import { insertVoidRow } from "../queries/payouts.writes";
 import { lockForPayout } from "./lock-for-payout";
-import { methodWords } from "./payout-rules";
 
 /**
  * Takes back a Zelle or paid-outside-the-app payout recorded by mistake, with
@@ -50,7 +49,7 @@ export const voidOwnerPayout: UseCase<
     tripBoatId: row.tripBoatId,
     ownerAccountId: row.ownerAccountId,
     type: EVENT_TYPES.PAYOUT_VOIDED,
-    summary: `Owner payout voided: ${formatCents(row.amountCents)} by ${methodWords(row.method)} (${reason})`,
+    summary: `Owner payout voided: ${formatCents(row.amountCents)} by ${payoutMethodWords(row.method)} (${reason})`,
     before: { payoutId: row.id, amountCents: row.amountCents },
     after: { voidRowId: voided.id, amountCents: -row.amountCents },
     data: {

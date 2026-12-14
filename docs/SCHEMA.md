@@ -60,6 +60,20 @@ export const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
   `<table>_<what>`). Index names are global to the schema, so legacy ones get the
   `legacy_` prefix (§7.1).
 
+**Words.** Each has one meaning and one home in the code. A screen or a report that needs
+one uses it, and never works out its own.
+
+| Word | Means | Home |
+|---|---|---|
+| **Booked** | The trip's stage is Reserved, Confirmed or Completed | `BOOKED_STAGES` (`shared/domain/values.ts`) |
+| **Booked on** | When the trip last became booked. Reopening clears it. | `trip.booked_at` |
+| **Booked value** | The trip total of a booked trip | `tripEconomics(...).grossCents` |
+| **Money stages** | Booked, or Cancelled for what was kept: the trips a report or a statement counts | `MONEY_STAGES` |
+| **First start, last end** | Over the boats still on the trip. The schedule's dates: due dates, alerts, lists. | `tripSpan` (`shared/domain/trip-dates.ts`); `firstStartSql`, `lastEndSql` |
+| **Sails** | The first start of the boats still on the trip, else of any boat. The date a report files a trip under. | `sailsAt`; `sailsAtSql` |
+| **Month** | "YYYY-MM". A trip's month is on its region's calendar; a cash moment's is on the team's. | `localMonth(at, timezone)`, with `TEAM_TIMEZONE` for cash (`shared/domain/local-time.ts`) |
+| **Paid on** | A day staff picked is stored at midday UTC, so it's the same day in every region. A Stripe payment keeps its real moment. | `middayUtc` |
+
 ---
 
 ## 2. Value lists
@@ -74,13 +88,20 @@ export const TRIP_STAGES = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED", "COM
 // Typed as ARCHITECTURE 11.1 declares them, so `BOOKED_STAGES.includes(stage)` takes any TripStage.
 export const OPEN_STAGES: readonly TripStage[] = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"];
 export const BOOKED_STAGES: readonly TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED"];             // rule 6.8
+// Stages that can carry money into a report or statement: booked, or cancelled for what was kept (15.3).
+export const MONEY_STAGES: readonly TripStage[] = [...BOOKED_STAGES, "CANCELLED"];
 export const DATE_HOLDING_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED"];
 export const PAYABLE_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED", "COMPLETED"]; // a guest can pay (4.1)
 export const BOOKED_VIA = ["INSTANT_BOOK", "REQUEST", "STAFF"] as const;
-export const CHANNELS = ["WEBSITE", "PHONE", "TEXT", "EMAIL", "INSTAGRAM", "WHATSAPP", "REFERRAL", "BROKER",
-  "BOATSETTER", "GETMYBOAT", "WALK_IN", "OTHER"] as const;
-const MARKETPLACE_CHANNELS = ["BOATSETTER", "GETMYBOAT"] as const;
-export const isMarketplace = (c: Channel): boolean => (MARKETPLACE_CHANNELS as readonly Channel[]).includes(c);
+// Where the business came from (Luke's list). Contact methods (text, email, walk-in) all count as DIRECT.
+// The order is also the sources chart's fixed order.
+export const BOOKING_SOURCES = ["DIRECT", "REFERRAL", "BROKER", "WEBSITE", "GOOGLE", "PHONE", "INSTAGRAM",
+  "BOATSETTER", "GETMYBOAT", "BACH", "OTHER"] as const;
+// The guest pays the platform, so KOS adds no service fee.
+const MARKETPLACE_SOURCES = ["BOATSETTER", "GETMYBOAT", "BACH"] as const;
+export const isMarketplace = (s: BookingSource): boolean => (MARKETPLACE_SOURCES as readonly BookingSource[]).includes(s);
+// The old channels 0107 folded into DIRECT. Events and links from before it still name them.
+export const FOLDED_CHANNELS = ["TEXT", "EMAIL", "WHATSAPP", "WALK_IN"] as const;
 export const WEBSITE_FORMS = ["HOME", "CONTACT", "TERM_CHARTER", "BOAT_PAGE"] as const;
 export const LOST_REASONS = ["PRICE", "WENT_ELSEWHERE", "DATE_NOT_AVAILABLE", "NO_ANSWER", "OTHER"] as const;   // rule 6.7
 export const CANCEL_REASONS = ["GUEST", "WEATHER", "BOAT", "KOS", "OTHER"] as const;                           // rule 6.7
@@ -106,6 +127,7 @@ export const STRIPE_PAYMENT_METHODS = ["CARD", "BANK_DEBIT", "BNPL"] as const;
 export const MANUAL_PAYMENT_METHODS = ["ZELLE", "CASH", "CHECK", "WIRE", "MARKETPLACE", "OTHER"] as const;
 export const PAYMENT_STATES = ["PENDING", "PROCESSING", "SUCCEEDED", "FAILED", "CANCELLED"] as const;
 export const CHECKOUT_OPTIONS = ["DEPOSIT", "FULL", "BALANCE"] as const;
+export const PAYMENT_STATUSES = ["UNPAID", "PARTLY_PAID", "DEPOSIT_PAID", "PAID", "OVERPAID", "PARTLY_REFUNDED", "REFUNDED"] as const;
 export const REFUND_KINDS = ["REFUND", "CORRECTION"] as const;
 export const REFUND_STATUSES = ["PENDING", "SUCCEEDED", "FAILED", "CANCELLED"] as const;
 export const REFUND_REASONS = ["CANCELLATION", "GOODWILL", "PRICE_CHANGE", "DUPLICATE", "MISTAKE", "OTHER"] as const;
@@ -119,16 +141,23 @@ export const MESSAGE_STATUSES = ["SENDING", "SENT", "SKIPPED", "FAILED"] as cons
 export const COMMISSION_ROLES = ["BROUGHT"] as const; // 0102 drops WORKED
 export const COMMISSION_STATUSES = ["OWED", "PAID", "CANCELLED"] as const;
 export const COMMISSION_PAID_VIAS = ["ZELLE", "PAYROLL"] as const;                         // commission.paid_via
+export const COMPANY_ENTRY_KINDS = ["INCOME", "EXPENSE"] as const;                     // company_entry.kind
+// What staff pick from. OTHER is in both, which is why kind is its own column.
+export const COMPANY_CATEGORIES = {
+  INCOME: ["YACHT_MANAGEMENT", "MERCHANDISE", "OTHER"],
+  EXPENSE: ["PAYROLL", "RENT", "SOFTWARE", "MARKETING", "INSURANCE", "PROFESSIONAL", "OTHER"],
+} as const;
 // The owner's answer (PORTALS 7, 12.1).
 export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO: an older yes, never written now
 export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                                // staff answering for the owner
 export const OWNER_DECLINE_REASONS = ["BOOKED_ELSEWHERE", "OWNER_USE", "MAINTENANCE", "PRICE", "OTHER"] as const;
 
-// One type per list, named in the singular: TripStage, Channel, LineKind, BusyKind, PaymentState, …
+// One type per list, named in the singular: TripStage, BookingSource, LineKind, BusyKind, PaymentState, …
 export type RegionId = (typeof REGION_IDS)[number];
 export type TripStage = (typeof TRIP_STAGES)[number];
 export type BookedVia = (typeof BOOKED_VIA)[number];
-export type Channel = (typeof CHANNELS)[number];
+export type BookingSource = (typeof BOOKING_SOURCES)[number];
+export type FoldedChannel = (typeof FOLDED_CHANNELS)[number];
 export type WebsiteForm = (typeof WEBSITE_FORMS)[number];
 export type LostReason = (typeof LOST_REASONS)[number];
 export type CancelReason = (typeof CANCEL_REASONS)[number];
@@ -145,7 +174,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type ManualPaymentMethod = (typeof MANUAL_PAYMENT_METHODS)[number];
 export type PaymentState = (typeof PAYMENT_STATES)[number];
 export type CheckoutOption = (typeof CHECKOUT_OPTIONS)[number];
-export type PaymentStatus = "UNPAID" | "PARTLY_PAID" | "DEPOSIT_PAID" | "PAID" | "OVERPAID" | "PARTLY_REFUNDED" | "REFUNDED"; // derived, never stored
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];   // worked out by paymentStatus; trip_figures keeps the last result
 export type RefundKind = (typeof REFUND_KINDS)[number];
 export type RefundStatus = (typeof REFUND_STATUSES)[number];
 export type RefundReason = (typeof REFUND_REASONS)[number];
@@ -158,6 +187,8 @@ export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
 export type CommissionPaidVia = (typeof COMMISSION_PAID_VIAS)[number];
+export type CompanyEntryKind = (typeof COMPANY_ENTRY_KINDS)[number];
+export type CompanyCategory = (typeof COMPANY_CATEGORIES)[CompanyEntryKind][number];
 export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
 export type StaffAnswerVia = (typeof STAFF_ANSWER_VIAS)[number];
 export type OwnerDeclineReason = (typeof OWNER_DECLINE_REASONS)[number];
@@ -174,7 +205,9 @@ imports left out. `users`, `boats`, `ownerAccounts` and `addOns` are the existin
 (`commission.locked_at`, `payable_on`, `paid_via`), 0094 dropped what nothing used, and
 0095 linked each guest to their broker (`customer.broker_id`) and took the broker off
 `trip` (§6), 0098 dropped `boat.owner_approval` (§6), and 0099 added the Release
-(`trip_boat.owner_pay_released_at`, `_by_user_id`) and `commission.basis` (§6). The chat tables (0097) are in §14. Regenerate this section from the files
+(`trip_boat.owner_pay_released_at`, `_by_user_id`) and `commission.basis` (§6), 0105 added
+`trip_figures` and `trip.figures_stale_at`, 0106 the two company tables, and 0107 renamed
+`trip.channel` and `inquiry.channel` to `source` (§6). The chat tables (0097) are in §14. Regenerate this section from the files
 when a table changes.
 
 ```ts
@@ -253,7 +286,7 @@ export const brokers = pgTable("broker", {
 export const inquiries = pgTable("inquiry", {
   id: pk(),
   customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "restrict" }),
-  channel: text("channel", { enum: CHANNELS }).notNull(),
+  source: text("source", { enum: BOOKING_SOURCES }).notNull(),   // "channel" until 0107
   websiteForm: text("website_form", { enum: WEBSITE_FORMS }),
   status: text("status", { enum: INQUIRY_STATUSES }).notNull().default("NEW"),
   message: text("message"),
@@ -281,7 +314,7 @@ export const inquiries = pgTable("inquiry", {
   index("inquiry_status_created_idx").on(t.status, t.createdAt),
   index("inquiry_staff_idx").on(t.staffUserId),
   index("inquiry_customer_idx").on(t.customerId),
-  check("inquiry_channel_valid", oneOf(t.channel, CHANNELS)),
+  check("inquiry_source_valid", oneOf(t.source, BOOKING_SOURCES)),
   check("inquiry_website_form_valid", oneOf(t.websiteForm, WEBSITE_FORMS)),
   check("inquiry_status_valid", oneOf(t.status, INQUIRY_STATUSES)),
   check("inquiry_close_reason_valid", oneOf(t.closeReason, INQUIRY_CLOSE_REASONS)),
@@ -298,7 +331,7 @@ export const trips = pgTable("trip", {
   customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "restrict" }),
   stage: text("stage", { enum: TRIP_STAGES }).notNull().default("REQUESTED"),
   bookedVia: text("booked_via", { enum: BOOKED_VIA }).notNull(),
-  channel: text("channel", { enum: CHANNELS }).notNull().default("OTHER"),
+  source: text("source", { enum: BOOKING_SOURCES }).notNull(),   // no default (0103): every writer names it; "channel" until 0107
   inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }).unique(),
   regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),   // set by the app for every new trip (7.2)
   staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),        // assigned to: an admin, or the guest's own broker
@@ -314,6 +347,7 @@ export const trips = pgTable("trip", {
   guestNotes: text("guest_notes"),
   staffNotes: text("staff_notes"),
   noShow: boolean("no_show").notNull().default(false),
+  bookedAt: ts("booked_at"),   // when it last became Reserved from a request or a quote (the sale); cleared on reopen
   confirmedAt: ts("confirmed_at"),
   confirmedByUserId: uuid("confirmed_by_user_id").references(() => users.id, { onDelete: "set null" }),
   completedAt: ts("completed_at"),
@@ -329,6 +363,10 @@ export const trips = pgTable("trip", {
   termsAcceptedIp: text("terms_accepted_ip"),
   termsAcceptedUserAgent: text("terms_accepted_user_agent"),
   createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  // Not null: trip_figures is behind this trip. lockTrip stamps it (whatever follows may change the
+  // money) and the default stamps a new trip; refreshTripFigures clears it under the trip lock. A
+  // writer that changes a money input without lockTrip must set it in the same statement or script.
+  figuresStaleAt: ts("figures_stale_at").defaultNow(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [
@@ -337,16 +375,20 @@ export const trips = pgTable("trip", {
   index("trip_staff_idx").on(t.staffUserId),
   index("trip_region_idx").on(t.regionId),
   index("trip_created_idx").on(t.createdAt),
+  index("trip_booked_idx").on(t.bookedAt),
   index("trip_hidden_idx").on(t.createdAt).where(sql`${t.hiddenUntilPaid}`),
+  index("trip_figures_stale_idx").on(t.figuresStaleAt).where(sql`${t.figuresStaleAt} IS NOT NULL`),
   check("trip_stage_valid", oneOf(t.stage, TRIP_STAGES)),
   check("trip_booked_via_valid", oneOf(t.bookedVia, BOOKED_VIA)),
-  check("trip_channel_valid", oneOf(t.channel, CHANNELS)),
+  check("trip_source_valid", oneOf(t.source, BOOKING_SOURCES)),
   check("trip_lost_reason_valid", oneOf(t.lostReason, LOST_REASONS)),
   check("trip_cancel_reason_valid", oneOf(t.cancelReason, CANCEL_REASONS)),
   check("trip_lost_reason", sql`(${t.stage} = 'LOST') = (${t.lostReason} IS NOT NULL)`),
   check("trip_cancel_reason", sql`(${t.stage} = 'CANCELLED') = (${t.cancelReason} IS NOT NULL)`),
   check("trip_closed_at", sql`(${t.stage} IN ('LOST','CANCELLED')) = (${t.closedAt} IS NOT NULL)`),
   check("trip_completed_at", sql`(${t.stage} = 'COMPLETED') = (${t.completedAt} IS NOT NULL)`),
+  check("trip_booked_at", sql`${t.stage} NOT IN ('RESERVED','CONFIRMED','COMPLETED') OR ${t.bookedAt} IS NOT NULL`),
+  check("trip_not_booked_yet", sql`${t.stage} NOT IN ('REQUESTED','QUOTED') OR ${t.bookedAt} IS NULL`),
   check("trip_confirmed_at", sql`${t.stage} <> 'CONFIRMED' OR ${t.confirmedAt} IS NOT NULL`),
   check("trip_no_show", sql`NOT ${t.noShow} OR ${t.stage} = 'COMPLETED'`),
   check("trip_hidden_instant_book", sql`NOT ${t.hiddenUntilPaid} OR (${t.bookedVia} = 'INSTANT_BOOK' AND ${t.stage} = 'QUOTED')`),
@@ -477,6 +519,60 @@ export const tripCosts = pgTable("trip_cost", {
   check("trip_cost_kind_valid", oneOf(t.kind, TRIP_COST_KINDS)),
   check("trip_cost_amount", sql`${t.amountCents} >= 0`),
 ]);
+
+// tripFigures.table.ts
+/**
+ * A trip's money as shared/money works it out, kept so reports and lists can add trips up in
+ * SQL: the day-free fields of tripMoney, tripEconomics with no broker rate, and when it sails.
+ * Written only by refreshTripFigures (features/money/queries/trip-figures.writes.ts). A row is
+ * current when trip.figures_stale_at is null and rules_version is FIGURES_VERSION. Nothing that
+ * moves money reads it: payments, payouts and commissions load the trip's facts under its lock.
+ */
+export const tripFigures = pgTable(
+  "trip_figures",
+  {
+    tripId: uuid("trip_id").primaryKey().references(() => trips.id, { onDelete: "cascade" }),
+    rulesVersion: integer("rules_version").notNull(),          // FIGURES_VERSION when it was worked out
+    computedAt: ts("computed_at").defaultNow().notNull(),      // when these figures last changed
+    // when it sails
+    timezone: text("timezone").notNull(),                      // the zone due_on and sails_on were cut in
+    firstStartAt: ts("first_start_at"),                        // boats still on the trip; null when none is
+    lastEndAt: ts("last_end_at"),                              // the same boats
+    sailsOn: date("sails_on", { mode: "string" }),             // reports' day: those boats, else any boat; null with no boat row
+    // moneyStanding(facts): the guest's side
+    totalCents: cents("total_cents").notNull(),
+    feeCents: cents("fee_cents").notNull(),                    // the SERVICE_FEE lines; 0 once the fee goes
+    receivedCents: cents("received_cents").notNull(),
+    refundedCents: cents("refunded_cents").notNull(),
+    paidCents: cents("paid_cents").notNull(),
+    keptCents: cents("kept_cents").notNull(),                  // paid less refunds on their way (keptCents)
+    clearingCents: cents("clearing_cents").notNull(),
+    balanceCents: cents("balance_cents").notNull(),
+    refundDueCents: cents("refund_due_cents").notNull(),
+    depositCents: cents("deposit_cents").notNull(),
+    dueDate: date("due_on", { mode: "string" }),
+    status: text("payment_status", { enum: PAYMENT_STATUSES }).notNull(),
+    disputed: boolean("disputed").notNull(),
+    // tripEconomics(facts): KOS's side
+    grossCents: cents("gross_cents").notNull(),                // the total; what was kept when Cancelled; 0 when Lost
+    taxCents: cents("tax_cents").notNull(),
+    ownerPayCents: cents("owner_pay_cents").notNull(),
+    captainCostCents: cents("captain_cost_cents").notNull(),
+    addOnCostCents: cents("add_on_cost_cents").notNull(),
+    tripCostCents: cents("trip_cost_cents").notNull(),
+    kosKeepsCents: cents("kos_keeps_cents").notNull(),
+    commissionCents: cents("commission_cents").notNull(),      // recorded rows only, never a rate estimate
+    commissionEstimated: boolean("commission_estimated").notNull(),
+    stripeFeesCents: cents("stripe_fees_cents").notNull(),
+    kosNetCents: cents("kos_net_cents").notNull(),
+    isFleet: boolean("is_fleet").notNull(),                    // every counted boat is KOS's own
+  },
+  (t) => [
+    index("trip_figures_sails_on_idx").on(t.sailsOn),
+    index("trip_figures_owing_idx").on(t.tripId).where(sql`${t.balanceCents} > 0`),
+    check("trip_figures_payment_status_valid", oneOf(t.status, PAYMENT_STATUSES)),
+  ]
+);
 
 // payments.table.ts
 /**
@@ -649,6 +745,65 @@ export const commissions = pgTable("commission", {
   check("commission_paid", sql`(${t.status} = 'PAID') = (${t.paidAt} IS NOT NULL)`),
   check("commission_paid_locked", sql`${t.status} <> 'PAID' OR ${t.lockedAt} IS NOT NULL`),
   check("commission_via_paid", sql`${t.paidVia} IS NULL OR ${t.status} = 'PAID'`),
+]);
+
+// companyEntries.table.ts
+/** CHECK: the category is one of its kind's. Shared with company_recurring. */
+export const companyCategoryFits = (kind: AnyPgColumn, category: AnyPgColumn): SQL =>
+  sql`(${kind} = 'INCOME' AND ${oneOf(category, COMPANY_CATEGORIES.INCOME)})
+    OR (${kind} = 'EXPENSE' AND ${oneOf(category, COMPANY_CATEGORIES.EXPENSE)})`;
+
+/**
+ * Money not tied to a trip, one row per dated amount: other income (a management fee,
+ * merchandise) or overhead (rent, software). Never edited or deleted: a mistake is voided by a
+ * new negative row on the same day that points at it, so a sum needs no filter. Not a ledger:
+ * the books are QuickBooks (rule 15.5).
+ */
+export const companyEntries = pgTable("company_entry", {
+  id: pk(),
+  kind: text("kind", { enum: COMPANY_ENTRY_KINDS }).notNull(),
+  category: text("category").$type<CompanyCategory>().notNull(),
+  label: text("label").notNull(),                              // what it was: "Dock office rent"
+  amountCents: cents("amount_cents").notNull(),                // negative only on a void row
+  occurredOn: date("occurred_on", { mode: "string" }).notNull(), // the day it counts on (team calendar)
+  voidsEntryId: uuid("voids_entry_id").references((): AnyPgColumn => companyEntries.id, { onDelete: "restrict" }).unique(),
+  voidReason: text("void_reason"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [
+  index("company_entry_occurred_idx").on(t.occurredOn),
+  check("company_entry_kind_valid", oneOf(t.kind, COMPANY_ENTRY_KINDS)),
+  check("company_entry_category_valid", companyCategoryFits(t.kind, t.category)),
+  check("company_entry_label", sql`length(btrim(${t.label})) BETWEEN 1 AND 120`),
+  check("company_entry_amount_sign", sql`(${t.voidsEntryId} IS NULL AND ${t.amountCents} > 0 AND ${t.voidReason} IS NULL)
+    OR (${t.voidsEntryId} IS NOT NULL AND ${t.amountCents} < 0 AND ${t.voidReason} IS NOT NULL)`),
+]);
+
+// companyRecurrings.table.ts
+/**
+ * An amount that repeats every month: a retainer coming in, or fixed overhead going out. It
+ * counts once in each month from starts_on up to (not including) ends_on, and never in a month
+ * that hasn't begun. Nothing is posted: reports multiply. The amount is never changed; a new
+ * amount ends this row and starts another.
+ */
+export const companyRecurrings = pgTable("company_recurring", {
+  id: pk(),
+  kind: text("kind", { enum: COMPANY_ENTRY_KINDS }).notNull(),
+  category: text("category").$type<CompanyCategory>().notNull(),
+  label: text("label").notNull(),
+  monthlyCents: cents("monthly_cents").notNull(),
+  startsOn: date("starts_on", { mode: "string" }).notNull(),   // the 1st of its first month
+  endsOn: date("ends_on", { mode: "string" }),                 // the 1st of the first month it no longer counts; = starts_on when it was added by mistake
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),                                      // moves once, when it ends
+}, (t) => [
+  check("company_recurring_kind_valid", oneOf(t.kind, COMPANY_ENTRY_KINDS)),
+  check("company_recurring_category_valid", companyCategoryFits(t.kind, t.category)),
+  check("company_recurring_label", sql`length(btrim(${t.label})) BETWEEN 1 AND 120`),
+  check("company_recurring_amount", sql`${t.monthlyCents} > 0`),
+  check("company_recurring_months", sql`extract(day from ${t.startsOn}) = 1
+    AND (${t.endsOn} IS NULL OR (extract(day from ${t.endsOn}) = 1 AND ${t.endsOn} >= ${t.startsOn}))`),
 ]);
 
 // busyTimes.table.ts
@@ -828,12 +983,12 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 
 ## 5. Existing tables
 
-| Table | Verdict | Change (TS and 0085, unless marked 0087, 0088, 0089, 0094, 0096, 0098, 0100 or 0102) |
+| Table | Verdict | Change (TS and 0085, unless marked 0087, 0088, 0089, 0094, 0096, 0098, 0100, 0102 or 0104) |
 |---|---|---|
-| `boat` | kept, changed | <ul><li>**Adds:**<ul><li>`region_id text` FK `region` restrict, null</li><li>`cleaning_fee_cents bigint` (CHECK ≥ 0)</li><li>`operating_start_minute smallint`, `operating_end_minute smallint`: minutes after local midnight, both null = no limit. CHECK `boat_operating_hours`: both null, or `0 ≤ start < end ≤ 1440`.</li><li>`advance_notice_hours integer` (CHECK ≥ 0)</li><li>`feed_token_version integer NOT NULL DEFAULT 1`</li></ul></li><li>**In 0087, after the backfill:** `markup_percent` becomes `NOT NULL DEFAULT 15` (the 0..50 CHECK is kept), and CHECK `boat_live_requires_region`: `NOT active OR region_id IS NOT NULL`.</li><li>**Dropped in 0088:** `deposit_amount`, `cleaning_fee`, `currency`, `timezone`, `advance_booking_days`.</li><li>**In 0089:** `location` becomes `geometry(Point,4326)`, the type the TS has (§6).</li><li>**Dropped in 0094:** `showers`, `range`, `available_destinations`, `special_instructions`, `minimum_charter_days`, `crew_required`, `crew_included` (empty, or true on every boat: every boat comes with its captain and crew).</li><li>**Dropped in 0098:** `owner_approval` (0091's Ask or Pre-approved) with its checks: every booking asks the owner.</li><li>**Dropped in 0100:** `average_rating`, `total_reviews` (never set; the site shows Google reviews).</li><li>`capacity` is the legal passenger limit (3.5). `listing_status` and its CHECK stay. Only the review queue screen goes.</li></ul> |
+| `boat` | kept, changed | <ul><li>**Adds:**<ul><li>`region_id text` FK `region` restrict, null</li><li>`cleaning_fee_cents bigint` (CHECK ≥ 0)</li><li>`operating_start_minute smallint`, `operating_end_minute smallint`: minutes after local midnight, both null = no limit. CHECK `boat_operating_hours`: both null, or `0 ≤ start < end ≤ 1440`.</li><li>`advance_notice_hours integer` (CHECK ≥ 0)</li><li>`feed_token_version integer NOT NULL DEFAULT 1`</li></ul></li><li>**In 0087, after the backfill:** `markup_percent` becomes `NOT NULL DEFAULT 15` (the 0..50 CHECK is kept), and CHECK `boat_live_requires_region`: `NOT active OR region_id IS NOT NULL`.</li><li>**Dropped in 0088:** `deposit_amount`, `cleaning_fee`, `currency`, `timezone`, `advance_booking_days`.</li><li>**In 0089:** `location` becomes `geometry(Point,4326)`, the type the TS has (§6).</li><li>**Dropped in 0094:** `showers`, `range`, `available_destinations`, `special_instructions`, `minimum_charter_days`, `crew_required`, `crew_included` (empty, or true on every boat: every boat comes with its captain and crew).</li><li>**Dropped in 0098:** `owner_approval` (0091's Ask or Pre-approved) with its checks: every booking asks the owner.</li><li>**Dropped in 0100:** `average_rating`, `total_reviews` (never set; the site shows Google reviews).</li><li>**In 0104:** `featured` becomes `NOT NULL` (an empty one is set to false first), and `boat_markup_range` is `markup_percent BETWEEN 0 AND 50` without its `IS NULL OR` (the column is NOT NULL since 0087).</li><li>`capacity` is the legal passenger limit (3.5). `listing_status` and its CHECK stay. Only the review queue screen goes.</li></ul> |
 | `app_setting` | kept, grows | <ul><li>**Adds (integers, NOT NULL, with defaults and range CHECKs):**<ul><li>`deposit_bps` 5000 (0..10000)</li><li>`balance_due_days` 7 (0..60)</li><li>`quote_hold_hours` 48 (1..336)</li><li>`balance_reminder_days` 3 (0..30)</li><li>`not_confirmed_alert_hours` 48 (1..336)</li><li>`broker_max_discount_bps` 1000 (0..10000); dropped with its CHECK in 0094 (brokers may not discount since 2026-11-03)</li><li>`price_rounding_cents` 500 (1..10000)</li></ul></li><li>CHECK `app_setting_service_fee_range` (0..2000) on the existing `service_fee_bps`.</li><li>0086 inserts row 1 if it's missing, and sets `service_fee_fixed_cents = 0`. 0088 drops that column.</li></ul> |
-| `add_on` | kept, changed | Adds `default_cost_cents bigint` (≥ 0) and `vendor text`. |
-| `boat_add_on` | kept, changed | Adds `cost_cents bigint` (≥ 0). 0102 drops `boat_add_on_boat_idx` (the unique key on `boat_id, add_on_id` covers it). |
+| `add_on` | kept, changed | Adds `default_cost_cents bigint` (≥ 0) and `vendor text`. 0104 adds CHECK `add_on_default_price`: `default_price_cents` ≥ 0, as the cost has. |
+| `boat_add_on` | kept, changed | Adds `cost_cents bigint` (≥ 0). 0102 drops `boat_add_on_boat_idx` (the unique key on `boat_id, add_on_id` covers it). 0104 adds CHECK `boat_add_on_price`: `price_cents` ≥ 0, as the cost has. |
 | `captain_profile` | kept, changed | Adds `default_trip_cost_cents bigint` (≥ 0). 0100 drops the wish-list fields nothing reads or writes: `emergency_contact_name`, `emergency_contact_phone`, `city`, `state`, `zip` (with `captain_profile_location_idx`), `license_image_url`, `certifications`, `specialties`, `languages`, `bio`, `preferred_boat_types`, `availability`, `agreement_signed`, `agreement_signed_at` and `total_trips_completed` (always 0; the captain's page counts real trips). 0102 drops `captain_profile_license_expiry_idx` (the expiry is only read, never searched on). |
 | `review` | dropped in 0100 | Added `trip_id uuid` FK `trip` set null, with `review_trip_idx`; 0088 dropped `booking_id`. No rows and no code: the site shows Google reviews. |
 | `inbound_email` | kept, changed | Adds `inquiry_id uuid` FK `inquiry` set null, with `inbound_email_inquiry_idx`. 0088 drops `deal_id`. 0094 drops `received_at` (always the same as `created_at`). 0102 drops `inbound_email_parse_status_idx` (nothing filters on it). |
@@ -874,6 +1029,11 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0100_unused_schema.sql` | generated, a data guard added by hand | the clean-up after the people and roles plan (2026-11-10) | (none) | Schema nothing reads or writes (SCHEMA-REVIEW section 5, "Your call"; Aidan's "get rid of ... any schema", 2026-11-09): the `review` table (without CASCADE), `boat.average_rating` and `total_reviews`, `user.terms_accepted_at` and `privacy_policy_accepted_at`, and the captain profile's wish-list fields with `captain_profile_location_idx` (§5). Its first statement refuses the whole run when any of them holds data (a review, a rating, a terms date, a captain detail), so a database with real data keeps it until someone decides. On the trial all of them were empty. Applied to the trial (`redesign`) 2026-11-10. |
 | `0101_terms_accepted.sql` | generated | terms acceptance (2026-11-10) | (none) | Agreeing to the terms is recorded per trip (SCHEMA-REVIEW 4.9, BUSINESS-RULES 8.7): `trip.terms_accepted_at` (timestamptz), `terms_version` (text: `TERMS_VERSION` in `shared/domain/terms.ts`, the terms page's effective date, `2025-05-22` today), `terms_accepted_by_user_id` (FK `user` set null), `terms_accepted_ip` and `terms_accepted_user_agent` (text, null when the request didn't carry them), with CHECK `trip_terms_pair` (a time has a version, and the other way round). Written once per trip by `recordTermsAccepted`, never overwritten. No backfill: no tick was ever kept, so existing trips stay empty and their guest is asked at the next payment. On a branch of the trial: `db:schema-check` no diff. Applied to the trial (`redesign`) 2026-11-10. |
 | `0102_unused_values.sql` | generated, a data guard added by hand | clean-up (2026-11-10) | (none) | Values and indexes nothing uses (SCHEMA-REVIEW 4.6 and section 5): `user.status` with `status_idx` and the `UserStatus` enum; the campaign status `CANCELLED` and the owner payout method `OUTSIDE_APP` (both pg enums rebuilt without them); the commission role `WORKED` (`commission_role_valid` becomes `BROUGHT` only); the indexes `boat_rate_boat_idx`, `boat_add_on_boat_idx` and `boat_model_make_idx` (each a unique key's leading column), and `stripe_event_type_idx`, `inbound_email_parse_status_idx` and `captain_profile_license_expiry_idx` (no query filters or sorts on them). The first statement refuses the run if any row holds a value that goes (prod's one INACTIVE login, for one). |
+| `0103_trip_booked_at.sql` | generated, a backfill added by hand | finance clean-up (2026-11-17) | (none) | When a trip was booked: `trip.booked_at` (timestamptz, null), the moment it last became Reserved from a request or a quote. `reserveIfPaid` writes it and reopening clears it; until now it was only in the `trip.stage_changed` event's JSON. With `trip_booked_idx` and two CHECKs: `trip_booked_at` (a Reserved, Confirmed or Completed trip has one) and `trip_not_booked_yet` (a Requested or Quoted trip has none; Lost and Cancelled may hold either). The backfill sits between the column and the CHECKs. A booked trip takes, in order: its last move into Reserved from an open stage after its last reopen, the old app's first `legacy.status_changed` to `BOOKED`, its first succeeded payment, its pay-later time, its `created_at`. A lost or cancelled trip takes only the first two and may stay empty. Also drops `trip.channel`'s default `'OTHER'`: every writer names the channel. |
+| `0104_small_constraints.sql` | generated, a data guard and a backfill added by hand | finance clean-up (2026-11-17) | (none) | Three small things the schema's own rules already say (SCHEMA-REVIEW section 5): `boat.featured` becomes `NOT NULL` (an empty one is set to false first); `boat_markup_range` loses its `IS NULL OR` on a NOT NULL column; `add_on_default_price` and `boat_add_on_price` hold the two add-on prices at ≥ 0, as their cost columns are. The first statement refuses the run if an add-on price is below zero. |
+| `0105_trip_figures.sql` | generated | finance (2026-11-17) | (none) | A trip's money, kept: `trip_figures`, one row per trip (`trip_id` is its key, FK `trip` cascade) holding what `shared/money` works out for it, so reports can add trips up in SQL: when it sails, the guest's side, KOS's side, and `rules_version`. One CHECK, `trip_figures_payment_status_valid`; indexes `trip_figures_sails_on_idx` and `trip_figures_owing_idx` (rows with a balance). `trip.figures_stale_at` (timestamptz, default `now()`, null when the row is current) with the partial index `trip_figures_stale_idx`. The table starts empty and the default stamps every existing trip, so all of them are behind until the refresh fills it. |
+| `0106_company_entries.sql` | generated | finance (2026-11-17) | (none) | Money not tied to a trip: `company_entry` (other income and overhead as dated rows; a mistake is voided by a negative row pointing at it through the unique `voids_entry_id`, never edited) with `company_entry_occurred_idx`, and `company_recurring` (an amount that repeats every month from `starts_on` up to, not including, `ends_on`, both the 1st of a month; nothing posts it). Each has the kind list, the category-fits-its-kind CHECK and a 1 to 120 character label. Both start empty. |
+| `0107_booking_source.sql` | generated, two remaps added by hand | dashboard (2026-11-19) | (none) | Where the business came from, on Luke's list: `trip.channel` and `inquiry.channel` become `source` (`BOOKING_SOURCES`: `DIRECT`, `REFERRAL`, `BROKER`, `WEBSITE`, `GOOGLE`, `PHONE`, `INSTAGRAM`, `BOATSETTER`, `GETMYBOAT`, `BACH`, `OTHER`), their CHECKs `trip_source_valid` and `inquiry_source_valid`. The contact methods `TEXT`, `EMAIL`, `WHATSAPP` and `WALK_IN` become `DIRECT`. A trip 0087 filed under `WEBSITE` or `OTHER` takes its old sheet's `sourceOverride` back from its `trip.migrated` event (the first non-blank one in member order) when it names Direct, Broker, GMB (GetMyBoat), Google or Bach. Marketplaces (no service fee): Boatsetter, GetMyBoat and Bach. `event.channel` and `message.channel` are unrelated and unchanged; an old event's JSON may still name a folded value, which `sourceLabel` words. |
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it
@@ -941,6 +1101,22 @@ that would apply the `drop-legacy` group unless `--include-drop` is passed.
    table can't gain a required column without a default, and a column Better Auth writes
    (an `additionalFields` entry or a create hook) leaves `auth.ts` and the table in the
    same change, shipped with its migration, as `username` did in 0094.
+9. **Testing a file that isn't applied yet.** The DB tests run on a throwaway branch made
+   from `redesign`, which doesn't have the new file. Apply it to that branch first:
+   `npx tsx database/scripts/migrate.ts --url-env <NAME>` with the branch's connection
+   string in `<NAME>`, then `schema-sync drift --url-env <NAME>`, then `npm run test:db`
+   with `<NAME>` unset: the tests refuse a database that a second variable names.
+   Only after that does `npm run db:migrate:dev` put it on `redesign`.
+10. **A data migration that changes a money input stamps the trips it touches.** A trip's
+    stored figures (`trip_figures`, ARCHITECTURE section 2) are worked out again only
+    when `trip.figures_stale_at` is set, and `lockTrip` is what sets it in the app. So a
+    file that changes a row of the nine money tables (`trip`, `trip_boat`, `trip_line`,
+    `trip_cost`, `payment`, `refund`, `dispute`, `commission`, `owner_payout`), or what a
+    trip's figures read beside them (a region's `timezone`, a boat's `region_id` for a
+    trip with no region, an owner account's `is_house`), ends with
+    `UPDATE trip SET figures_stale_at = now() WHERE …` for the trips affected. Then
+    `npm run db:figures` works them out (on prod, the 15-minute `trip-figures` step).
+    No migration writes a row of `trip_figures`, and none assumes it is filled.
 
 ---
 
@@ -1281,7 +1457,7 @@ means the member's status ≠ `CANCELLED`. "Sold" means an active `BOOKED` or
 | `number` | `1000 + row_number() OVER (ORDER BY min(created_at), trip_id)`. After the insert: `SELECT setval(pg_get_serial_sequence('trip','number'), greatest(1000, (SELECT max(number) FROM trip)))`. |
 | `customer_id` | The lead's customer. Members with other customers are logged `multiple_customers_in_trip`. |
 | `booked_via` | The lead's `booking_type`: `INSTANT_BOOK` → `INSTANT_BOOK`; `BOAT_REQUEST` or `REQUEST` → `REQUEST`; else `STAFF` (`EXTERNAL_BOOKING`, `MANUAL`, `GENERAL_QUOTE` …) |
-| `channel` | The lead's `source`: website sources → `WEBSITE`; `PHONE`, `INSTAGRAM`, `WHATSAPP`, `BOATSETTER`, `GETMYBOAT` as is; `BROKER` → `BROKER`; else `OTHER`. Overridden by `booking_ops.source_override` (ILIKE `%boatsetter%`, `%getmyboat%`, `%instagram%`, `%whatsapp%`, `%referr%`, `%phone%`, `%website%`/`%direct%`). |
+| `channel` (`source` since 0107) | The lead's `source`: website sources → `WEBSITE`; `PHONE`, `INSTAGRAM`, `WHATSAPP`, `BOATSETTER`, `GETMYBOAT` as is; `BROKER` → `BROKER`; else `OTHER`. Overridden by `booking_ops.source_override` (ILIKE `%boatsetter%`, `%getmyboat%`, `%instagram%`, `%whatsapp%`, `%referr%`, `%phone%`, `%website%`/`%direct%`). |
 | `inquiry_id` | `converted_inquiry_id` |
 | `region_id`, `currency` | The lead boat's region (open trips with none are logged `open_trip_without_region`). `'USD'`. |
 | `staff_user_id` | The lead's `assigned_admin_id` |
@@ -1856,8 +2032,13 @@ W4-2 deleted the matching TS (tables, columns, enums, relations) and ran
 7. Promote the new build. The new deployment doesn't set either maintenance variable.
    Stripe's retried webhooks land on the new handler, which dedupes through
    `stripe_event` and finds payments by their kept session ids.
-8. `npx tsx database/scripts/after-rebuild.ts --live`.
-9. Check one trip page, one owner page and the dashboard. No live test payments.
+8. `npx tsx database/scripts/after-rebuild.ts --live`. Its last statement stamps every
+   trip's figures as behind.
+9. From `clean-branch`: `npm run db:figures -- --prod --confirm-prod=<prod host>`, then
+   the same with `--check`, which must end "All current." Only now, with the new build
+   live: the old build doesn't stamp what it changes, so figures filled before the
+   promote could go wrong with no flag (`--all` repairs that). Needs 0105 on prod.
+10. Check one trip page, one owner page and the dashboard. No live test payments.
 
 **Writes during the gap.** Nothing is lost. Maintenance mode blocks every write path in
 the old app, and webhooks are queued by Stripe, not dropped.

@@ -15,14 +15,12 @@ import {
   searchBoats,
   searchOwners,
   searchPeople,
-  tripsThatCanOwe,
-  type OwingCursor,
+  tripsOfAmount,
   type PersonSearchRow,
 } from "@/features/admin/queries/admin-search.reads";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { listInquiries } from "@/features/inquiries/queries/inquiries.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
-import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
 import { STAGE_LABELS } from "@/features/trips/trip-presentation";
 import type { BoardRow } from "@/features/trips/board.types";
@@ -30,7 +28,7 @@ import { parseTripRef } from "@/shared/domain/trip-ref";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { InquiryStatus } from "@/shared/domain/values";
 import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
-import { depositCents, formatCents, paidCents, tripTotalCents } from "@/shared/money";
+import { formatCents } from "@/shared/money";
 import { AccessDenied } from "@/shared/lib/errors";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
 import { dayWords } from "@/shared/domain/when-words";
@@ -44,8 +42,6 @@ import { dayWords } from "@/shared/domain/when-words";
 
 const PER_KIND = 5;
 const MAX_QUERY = 200;
-/** Trips read per page when matching an amount (tripsByAmount). */
-const OWING_PAGE = 500;
 
 const LEAD_STATUS: Record<InquiryStatus, string> = {
   NEW: "New",
@@ -86,37 +82,16 @@ function leadDay(date: LocalDate | null): string | null {
 
 /**
  * The trips an amount belongs to: what each trip owes now, its deposit
- * before anything is paid, or its total; then payments of that amount. At
- * most PER_KIND, the most recently changed trip first. Money is summed in
- * TypeScript (shared/money), so this reads every trip that can still owe,
- * however old, a page of OWING_PAGE at a time, and stops once it has its
- * hits.
+ * before anything is paid, or its total, as trip_figures keeps them; then
+ * payments of that amount. At most PER_KIND, the most recently changed trip
+ * first, however old.
  */
 async function tripsByAmount(cents: number): Promise<Map<string, TripAmountMatch | "paid">> {
   const found = new Map<string, TripAmountMatch | "paid">();
-  let after: OwingCursor | undefined;
-  for (;;) {
-    const page = await tripsThatCanOwe(db, OWING_PAGE, after);
-    const facts = await loadTripMoneyFacts(db, page.ids);
-    for (const id of page.ids) {
-      const f = facts.get(id);
-      if (!f) continue;
-      const totalCents = tripTotalCents(f.lines);
-      const paid = paidCents(f);
-      const which = tripAmountMatch(
-        {
-          totalCents,
-          paidCents: paid,
-          balanceCents: Math.max(0, totalCents - paid),
-          depositCents: depositCents(totalCents, f.schedule.depositBps),
-        },
-        cents
-      );
-      if (which) found.set(id, which);
-      if (found.size >= PER_KIND) return found;
-    }
-    if (!page.next) break;
-    after = page.next;
+  for (const trip of await tripsOfAmount(db, cents)) {
+    const which = tripAmountMatch(trip, cents);
+    if (which) found.set(trip.tripId, which);
+    if (found.size >= PER_KIND) return found;
   }
   for (const payment of await paymentsOfAmount(db, cents, PER_KIND)) {
     if (!found.has(payment.tripId)) found.set(payment.tripId, "paid");

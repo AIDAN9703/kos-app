@@ -1,14 +1,13 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { addDays } from "@/shared/domain/local-time";
 import {
-  CHANNELS,
+  BOOKING_SOURCES,
   isMarketplace,
+  type BookingSource,
   type BusyKind,
   type CancelReason,
-  type Channel,
   type LineKind,
   type LostReason,
-  type PaymentMethod,
   type PaymentStatus,
   type RefundReason,
   type TripCostKind,
@@ -31,7 +30,7 @@ export const STAGE_LABELS: Record<TripStage, string> = {
   CANCELLED: "Cancelled",
 };
 
-/** Derived from the money, never stored (shared/money paymentStatus). */
+/** Derived from the money (shared/money paymentStatus); trip_figures keeps a copy for reports. */
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   UNPAID: "Unpaid",
   PARTLY_PAID: "Partly paid",
@@ -103,40 +102,27 @@ export const ATTENTION_FLAG_LABELS: Record<AttentionFlag, string> = {
   PAYMENT_ON_CLOSED_TRIP: "Payment on a closed trip",
 };
 
-export const CHANNEL_LABELS: Record<Channel, string> = {
-  WEBSITE: "Website",
-  PHONE: "Phone",
-  TEXT: "Text",
-  EMAIL: "Email",
-  INSTAGRAM: "Instagram",
-  WHATSAPP: "WhatsApp",
+export const BOOKING_SOURCE_LABELS: Record<BookingSource, string> = {
+  DIRECT: "Direct",
   REFERRAL: "Referral",
   BROKER: "Broker",
+  WEBSITE: "Website",
+  GOOGLE: "Google",
+  PHONE: "Phone",
+  INSTAGRAM: "Instagram",
   BOATSETTER: "Boatsetter",
   GETMYBOAT: "GetMyBoat",
-  WALK_IN: "Walk-in",
+  BACH: "Bach",
   OTHER: "Other",
 };
 
 /**
- * The channels a trip can be given. A marketplace trip has no service fee, so
- * only the team (trip:discount) picks one; the trip's own channel always stays.
+ * The sources a trip can be given. A marketplace trip has no service fee, so
+ * only the team (trip:discount) picks one; the trip's own source always stays.
  */
-export function channelChoices(canDiscount: boolean, current: Channel): Channel[] {
-  return CHANNELS.filter((c) => canDiscount || c === current || !isMarketplace(c));
+export function sourceChoices(canDiscount: boolean, current: BookingSource): BookingSource[] {
+  return BOOKING_SOURCES.filter((s) => canDiscount || s === current || !isMarketplace(s));
 }
-
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  CARD: "Card",
-  BANK_DEBIT: "Bank debit",
-  BNPL: "Pay over time",
-  ZELLE: "Zelle",
-  CASH: "Cash",
-  CHECK: "Check",
-  WIRE: "Wire",
-  MARKETPLACE: "Marketplace payout",
-  OTHER: "Other",
-};
 
 export const BUSY_KIND_LABELS: Record<BusyKind, string> = {
   QUOTE_HOLD: "Quote hold",

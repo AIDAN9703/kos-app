@@ -90,11 +90,11 @@ every use, and the code's words match the screen's.
 
 ### 3.1 The top bar
 ```
-[logo  Admin · Thu Nov 5]   Today  Trips  Calendar  Boats  People  Money     (search) (+) (bell) (messages) (gear) (account)
+[logo  Admin · Thu Nov 5]   Dashboard  Trips  Calendar  Boats  People  Money     (search) (+) (bell) (messages) (gear) (account)
 ```
 - **Six pills, always labelled.** Drop the icon-only hover in `NavPill.tsx`. Six labels
   fit at 1280px.
-- **Below `md`:** Today stays visible. The other five go into a sheet behind a round
+- **Below `md`:** Dashboard stays visible. The other five go into a sheet behind a round
   menu button. Search, + and the bell stay visible.
 - **Brokers** get their own portal with four pills (section 5).
 
@@ -102,12 +102,12 @@ every use, and the code's words match the screen's.
 
 | Pill | What it holds | What was merged in or removed |
 |---|---|---|
-| **Today** `/admin` | <ul><li>The hero over the fleet photo: "Booked in {month}" with its gold sparkline, and 4 chips that each open where they came from</li><li>**Needs you:** one row per job, one button per row (the bell's list)</li><li>**Next 7 days:** every departure with readiness chips</li><li>**Recent money:** payments in, refunds and payouts out (right rail, full height)</li></ul> | <ul><li>Removed: the greeting and its emoji, Total users, Total boats, the region pills</li><li>`DeskCalendar` moves to the Calendar pill</li><li>`NeedsAttention` becomes Needs you</li></ul> |
+| **Dashboard** `/admin` (Today until 2026-11-19) | <ul><li>The period's Performance (GMV, Expenses, Revenue, Trips), where bookings come from and broker commissions, for a month, a year or all time (9.1)</li><li>Right now: upcoming trips over 30 days, cash position, owner payouts</li></ul> | <ul><li>Removed: the greeting and its emoji, Total users, Total boats</li><li>`DeskCalendar` moves to the Calendar pill</li><li>`NeedsAttention` became Needs you, which lives in the bell</li><li>2026-11-19: the hero, Needs you, Next 7 days, Business and Recent money gave way to the dashboard</li></ul> |
 | **Trips** `/admin/trips` | <ul><li>**Every lead and every trip in one list**, from the first message to Done</li><li>The trip page and its lead face</li><li>The composer</li></ul> | <ul><li>**Inquiries is merged in.** A lead is the first stage of this list.</li><li>"Log an inquiry" and "New trip" become one door</li><li>The staff "Owner" column becomes Assigned</li><li>The Trips calendar view moves to Calendar</li></ul> |
 | **Calendar** `/admin/calendar` | <ul><li>A boats × days grid</li><li>**Find a free boat:** date, time, length, guests</li><li>Click an empty cell to start a trip there</li></ul> | <ul><li>The Trips calendar view, `DeskCalendar`, the per-boat calendar page and the showcase heat map: four calendars become one component</li></ul> |
 | **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region, owner, live, needs setup, no nets, insurance due</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
 | **People** `/admin/people` | <ul><li>**Everyone KOS deals with**, filtered by role chips</li><li>The person page, and the owner face for owner records</li></ul> | <ul><li>**Customers, Users, the hidden Owners page and Marketing > Contacts**</li><li>Broker records, which had no page</li></ul> |
-| **Money** `/admin/money` | Tabs: **To collect · To pay · Commissions · Report** | <ul><li>New</li><li>Takes in the Owners page's "Owed now" column, the desk's "Outstanding balances", Zelle payouts recorded one owner page at a time, and the monthly roll-ups</li></ul> |
+| **Money** `/admin/money` | Tabs: **To collect · To pay · Commissions · Financials** (Report until 2026-11-18) | <ul><li>New</li><li>Takes in the Owners page's "Owed now" column, the desk's "Outstanding balances", Zelle payouts recorded one owner page at a time, and the monthly roll-ups</li></ul> |
 
 **Campaigns, Blog and Add-ons move behind the gear.** They're set up once or used
 weekly at most, so the six pills are all daily nouns. If the team sends broadcasts
@@ -136,9 +136,9 @@ more often than that, Campaigns can come back as a seventh pill.
   - and, as the last row, **"Ask KOS: …"**, which opens the Assistant with the question.
 
   The Assistant pill goes away; `/admin/assistant` stays as the full view.
-- **The bell** shows the Now and Today groups of Needs you. It reads the same source;
-  it isn't a second list. The badge turns red when something is in Now. Brokers see only
-  their own items.
+- **The bell** is Needs you: every group (Now, Today, This week), with Mine or Everyone
+  for admins. The badge counts Now and Today, red when something is in Now. Brokers see
+  only their own items.
 - **Messages**, the speech-bubble circle beside the bell, opens `/admin/messages` (3.6).
   Its corner bubble counts the guests' messages the team hasn't read, across every trip,
   live, "9+" past nine. It's a circle, not a seventh pill: a seventh label would crowd the
@@ -148,7 +148,7 @@ more often than that, Campaigns can come back as a seventh pill.
 
 | Old | New |
 |---|---|
-| `/admin` | `/admin` (Today) |
+| `/admin` | `/admin` (Dashboard) |
 | `/admin/trips` | `/admin/trips` (leads included; default lane Open) |
 | `/admin/trips?view=calendar` | → `/admin/calendar` |
 | `/admin/trips/new` (`?inquiryId=`) | `/admin/trips/new` (`?leadId=`; `?inquiryId=` still works; also `?customerId=`, `?boatId=&start=`) |
@@ -361,7 +361,7 @@ clients: an admin who opens `/brokers` sees three.
 | **Calendar** `/brokers/calendar` | <ul><li>The same grid and Find a free boat, read-only (no blocking)</li><li>Their own trips, and those trips' holds, carry the guest and open. Everything else is "Busy" with its hours (9.5).</li></ul> |
 | **Trip page** | <ul><li>The same page. The money card shows the guest half and payments, then one line: **"Your commission $97.62 · estimate until the trip is done"**</li><li>No owner pay, no margin, no costs</li><li>Until it's booked (Requested or Quoted), the broker changes its details, boats and price (at the rate card or above; a new length is priced from its rate as it's saved) and adds notes; once booked, no pencils. The quote, the pay link and Email or Text to the guest go at any stage.</li><li>The team's, so not shown (2026-11-03): Record payment, Captain and Crew, Discount, and in ⋯ Mark lost, No-show, Reopen, Pay later and Cancel</li><li>The owner line shows the answer state ("Asked 40 min ago · answer by 6:00 PM") and "The KOS team confirms with the owner."; **Ask again** and **Answer for the owner** are the team's (`trip:confirm`)</li><li>**Owner contacts:** brokers see no owner's name or phone, so they can't go around KOS (2026-11-03).</li><li>**The timeline** has no team alerts, only their own commission's lines, and another broker who had the trip reads "another broker" (2026-11-05)</li></ul> |
 | **Lead page** | <ul><li>The admin's lead face for their own leads: Reply, Build the trip, Close</li><li>A lead whose guest a super admin has since moved or unlinked can still be read and answered, but not built: "This guest isn't your client any more. Ask the team."</li><li>A lead that became a trip they can't open reads only, names no trip, and says "This lead became a trip the KOS team handles now."</li></ul> |
-| **New trip or lead** | <ul><li>The admin's composer, without Discount, Assigned to (it's theirs) or "I already have the owner's OK"; an Ask boat reads "The owner is asked first."</li><li>The guest box finds only their own clients ("Pick a client"). A new guest typed in becomes their client. Another guest's email or phone is refused at save, shown at the guest box: "Already a KOS guest. Ask the team."</li><li>A charter typed under the boat's rate, or for a length with no rate, is a hard warning in the price panel</li><li>The channel list has no Boatsetter or GetMyBoat (no service fee: the team's), unless the lead came in by it</li><li>Saving alerts the team, never the broker</li></ul> |
+| **New trip or lead** | <ul><li>The admin's composer, without Discount, Assigned to (it's theirs) or "I already have the owner's OK"; an Ask boat reads "The owner is asked first."</li><li>The guest box finds only their own clients ("Pick a client"). A new guest typed in becomes their client. Another guest's email or phone is refused at save, shown at the guest box: "Already a KOS guest. Ask the team."</li><li>A charter typed under the boat's rate, or for a length with no rate, is a hard warning in the price panel</li><li>The source list has no Boatsetter, GetMyBoat or Bach (no service fee: the team's), unless the lead came in by it</li><li>Saving alerts the team, never the broker</li></ul> |
 | **Messages** `/brokers/messages` (2026-11-07) | <ul><li>The admin's Messages (3.6) for the trips assigned to them: their clients' conversations, newest first, with what the team hasn't read. The circle beside the bell carries that count.</li><li>Each opens `/brokers/messages/[tripId]`, the same conversation page as the admin's.</li><li>The read mark is the team's: an admin reading a thread clears it for the broker too, and the other way round.</li><li>**Never another broker's:** a trip a super admin moves to them shows the guest's messages, the admins' and the updates, but not what the broker before them wrote. It's listed only once someone they can see has written on it, and its row's last line and time are the newest they can see.</li></ul> |
 | **Earnings** `/brokers/earnings` | <ul><li>Owed to you, Paid this year</li><li>One row per trip: Estimate → Owed → Paid. A row opens its trip while the trip is assigned to them.</li><li>Your rate, paid by Zelle: "Paid by Zelle to (305) 555-0142" once a super admin has set their Zelle on their page (brokers don't enter it themselves; since 2026-11-06), else "Paid by Zelle". No rate yet reads "Not set", and a team or admin's record reads "None" (the team doesn't earn)</li><li>The first screen behind `commission:view-own`</li></ul> |
 
@@ -399,7 +399,7 @@ traced in the admin audit.
 | **i. Assign a captain** | Assign → all 24 captains → pick → maybe refused after picking. The captain isn't told. | Needs you "No captain" row, or the header button → **Assign a captain** → free, licensed captains first; busy ones greyed with the reason → pick. The captain is emailed (and texted) the trip sheet. | 3+ → **2** |
 | **j. Change a trip** | Edit trip → change → Done. The owner and captain are never told. | Edit trip → change → Done. The owner is **asked again** when the time, length, boat or owner pay moved; the guest gets the new-time notice; the captain is told. | 3 → 3, with 3 messages now automatic |
 | **j. Cancel with a refund** | ⋯ → Cancel → form; then per payment ⋯ → Refund → amount → why → "Lowers the price by" → note → Refund; then Economics → Use $X per boat | ⋯ → **Cancel and refund** → reason chip → **Cancel trip**. One dialog: the refund is filled in with everything paid and split across payments for you (card refunds go through Stripe; a Zelle refund lands in Money > To pay); the owner's share is filled in with the suggestion; "Tell the guest" and "Tell the owner" are on. | About 15 across 3 panels → **4** |
-| **k. See what KOS makes** | Admins scroll to Economics. Commission is never shown. | The money card at the top of the right rail; a KOS keeps column on Trips; Money → Report | 2 + scroll → **0** |
+| **k. See what KOS makes** | Admins scroll to Economics. Commission is never shown. | The money card at the top of the right rail; a KOS keeps column on Trips; Money → Financials | 2 + scroll → **0** |
 | **l. What an owner is owed or was paid** | Boats → Owners → owner → Payouts. Nothing on the trip. | <ul><li>On the trip: "Owner gets $2,400 · direct deposit · releases Sun Nov 8"</li><li>All owners: Money → To pay</li><li>One owner: the owner's name on the trip → the owner face</li></ul> | 4 → **0** (1 across owners) |
 | **m. Add a boat and its rates** | Long create form → edit page with 3 separate saves → another page for the calendar | + → **New boat** sheet (name, owner (required), region, category, guests, first rate's net) → Create. You land on the boat page with a "To go live" checklist. Each rate is a row: tap → net → Save; the guest price fills in from the margin. | 15+ over 3 pages → **6**, then 2–3 per row |
 | **n. Invite an owner** | Boats → Owners → New owner → form → Save → Move boats here → pick → Team → invite → role → Send | Boat page → Owner row → **Change** → New owner (name, email, phone, how they're paid (optional since 2026-11-09), **Send invite**, on once an email is typed) → Save. One save moves the boat, suggests and sets the nets, and sends the invite. | About 12 → **5** |
@@ -722,7 +722,7 @@ The same trip on a KOS fleet boat:
   same on a KOS boat as on an owner's boat at the same price. (While it was a share of
   KOS keeps, they earned about 6 times more on a KOS boat.)
 - A fleet share is still worth having for the margins: it's never paid out, it's counted
-  as fleet income in Money > Report, and every boat's margin compares like for like (open
+  as fleet income in Money > Financials, and every boat's margin compares like for like (open
   question 5).
 
 ### 8.5 The low-margin warning
@@ -809,78 +809,65 @@ These are the 12 screens to mock up, plus notes for the rest.
 - **No eyebrows, no subtitles.**
 - **Mock dates:** "today" is Thu Nov 5, 2026 unless a screen says otherwise.
 
-### 9.1 Admin Today, `/admin`
-**Purpose:** what needs a person now, and what's on the water this week.
+### 9.1 Admin Dashboard, `/admin`
+**Purpose:** how the business is doing in a period, and what stands right now: the
+trips ahead, the cash, the owners owed. Rebuilt 2026-11-19 from Luke's spreadsheet
+(it was Today: a hero, Needs you, Next 7 days, Business and Recent money). Needs you
+lives in the bell now (it lists every group, with Mine or Everyone).
 
 **Regions**
-- The hero, full width over the fleet photo.
-- Below it, two columns at `xl` (8/4): Needs you, then Next 7 days on the left; Recent
-  money on the right, full height.
+- An sr-only h1 "Dashboard"; the tab title is "Dashboard".
+- One full-width header row: on the left the period's words as the h2 ("November 2026")
+  with ‹ › steps; on the right **Month · Year · All time** and the regions when more than
+  one is active (`PeriodControls`, the same as Money > Financials; the URL is the state:
+  `?period=2026-11|2026|all&region=miami`). It wraps under itself on a phone.
+- Below it, `GlassColumns split="7/5"`: the main column is the period's, the side isn't
+  (its asides say "Next 30 days" and "Right now"). One column below xl, main first.
 
-**Blocks, in order**
-1. **Hero**
-   - "Booked in November" **$41,280**, with the gold sparkline.
-   - Four 200px chips, each a link:
-     - **KOS keeps, November** $5,960 → Money > Report
-     - **To collect** $9,804 · 4 trips → Money > To collect
-     - **Waiting on owners** 2 → Trips, Waiting on: Owner
-     - **Zelle to send** $1,850 · 1 → Money > To pay
-   - No greeting and no New trip button (it's in +).
-2. **Needs you**
-   - A **Mine / Everyone** pill (Everyone by default for admins), remembered per viewer.
-   - Groups **Now · Today · This week**, each shown only with rows. At most 5 rows per
-     group, then "+3 more".
-   - **Each row:** a kind chip (Guest sky, Owner pink, Crew cyan, Money emerald, System
-     violet), one sentence, a timer when there's a deadline, the assignee's avatar, and
-     **one gold button** (plus at most one glass button). The whole row opens the
-     record.
+**Main column (the period's)**
+1. **Performance**: four tabs in one row, **GMV · Expenses · Revenue · Trips**, each its
+   period total; the active one carries the gold. Under them one column chart of the
+   active metric (never two axes): a month shows the 12 months around it, a year its
+   months, all time one bar per year; the period's bars gold, the rest muted, months
+   booked ahead paler. Hover or focus shows the slot's four figures; a click opens that
+   month or year. Expenses = GMV − KOS net (tax, owners, captains, add-ons, trip costs,
+   commissions, card fees), so GMV = Expenses + Revenue. Super admins see the company
+   take in the title's aside. At the foot Luke's month block: **Total · Paid · Balance
+   · Due on trips ahead · Owed on sailed trips**, with a thin segmented bar, and a link
+   to To collect. "N trips still being worked out" when figures are behind.
+2. **Where bookings come from**: trips booked in the period (by when they were booked,
+   as Financials) by source, a donut with the total in the middle and a ranked list
+   (count, share, a thin bar); **Bookings | GMV** pills. Direct, Referral, Broker,
+   Website, Boatsetter and GetMyBoat have their own hue; the rest share "Everything
+   else" in the donut but keep their rows.
+3. **Broker commissions**: earned on the period's trips, by broker, as ranked bars,
+   "est." while an estimate, paid beside it; a link to Commissions. Empty: "No
+   commissions in November 2026".
 
-   | Group | Kind | Sentence | Buttons |
-   |---|---|---|---|
-   | Now | Owner | Harbor Line didn't answer · KOS-1051 · Lady Grey · Sat Nov 14 | **Answer for Harbor Line** · glass Call |
-   | Now | Money | Balance $1,804.22 overdue 2 days · KOS-1038 · Ben Carter | **Send Ben the balance link** |
-   | Now | System | Stripe balance $1,200 short for Sunday's direct deposits | **Open To pay** |
-   | Today | Guest | Reply to Priya Shah · 12 guests, Sat Nov 21, sandbar · asked 3h ago | **Reply** |
-   | Now | Money | Approve Bayview Marine's payout details · New bank •••9876 (was •••4421) | **Check and approve** (the owner face) |
-   | Today | Money | Pay Harbor Line $1,850 by Zelle · KOS-1036 ended yesterday | **Mark sent** |
-   | Today | Money | Release Bayview Marine's $2,400.00 · KOS-1042 ended yesterday | **Release** (Approve their bank, while it waits) |
-   | Today | Guest | Tom Reyes's quote ends 9:00 PM, not paid · KOS-1049 | **Nudge Tom** |
-   | This week | Crew | No captain · KOS-1047 · Wavelength · Sun Nov 8, 1:00 PM | **Assign a captain** |
-
-3. **Next 7 days**
-   - Day headers ("Fri Nov 6").
-   - **Each row:** time · boat · guest · guest count, then readiness chips in words.
-     Missing items are amber. Rows have no buttons; a tap opens the trip.
-
-   | Day | Row | Chips |
-   |---|---|---|
-   | Fri Nov 6 | 6:00 PM · Bluefin · Lena Novak · 6 | KOS fleet · Capt. Luis · Paid |
-   | Sat Nov 7 | 10:00 AM · Kismet · Maria Alvarez · 10 | Owner OK · Capt. Dan · Paid |
-   | Sun Nov 8 | 1:00 PM · Wavelength · Chris Lee · 14 | Owner OK · **No captain** · Paid |
-   | Tue Nov 10 | 11:00 AM · Lady Grey · Ben Carter · 8 | Owner OK · Capt. Dan · **$1,804 overdue** |
-
-4. **Recent money** (right rail): signed amounts, no icons, newest first.
-   - Nov 5 · +$2,140.00 · Deposit · KOS-1053 · card
-   - Nov 4 · −$2,950.00 · Direct deposit · Palm Key Yachts · KOS-1033
-   - Nov 4 · −$320.00 · Refund · KOS-1029 · goodwill
-   - Nov 3 · +$2,875.00 · Paid in full · KOS-1050 · card
-
-**Actions:** only the row buttons. Each does the job inline, with a dialog only where a
-form is needed (Answer for, Mark sent, Assign). The row then leaves with a toast, and
-Undo where possible.
+**Side column (right now)**
+1. **Upcoming trips** (aside "Next 30 days · N trips"): a strip of 30 columns, today
+   first, a gold bar on each day with trips, weekends faintly marked. Hover or focus
+   says "Sat, Nov 22 · 3 trips"; a click or Enter scrolls the list to that day and lights
+   it briefly (one tab stop; the arrows, Home and End move along it). Under it every boat
+   leaving, by day (sticky day headers, "Today", "Tomorrow", then "Sat, Nov 22"), scrolling
+   inside the panel from xl (about 640px): time, boat, trip ref; guest · guests; the
+   readiness chips (owner OK or KOS fleet, captain, money; amber when missing). A row
+   opens the trip. Empty: "Nothing sails in the next 30 days."
+2. **Cash position** (aside "Right now", a link to Financials' Right now): Luke's ledger
+   as four figures, two by two: **Held for trips not sailed**, **Already sent to
+   owners**, **Should be on hand**, **Guests still owe** (→ To collect). Every region's.
+3. **Owner payouts** (aside "Right now", a link to Money > To pay): the 8 owners owed
+   most now, with what they're owed now and for trips still to sail; each opens the
+   owner. Empty: "No owner is owed anything right now."
 
 **States**
-- Empty Needs you: "Nothing needs you. Next departure Fri 6:00 PM."
-- Empty week: "No trips in the next 7 days."
-- Loading: each block has its own skeleton.
+- Loading: each block has a skeleton the size of the real one; blocks rise in one
+  after another.
 - Error: a "Couldn't load this · Retry" pill inside the block; the other blocks still
   render.
 
-**Mobile**
-- The hero shrinks to the number and sparkline, with the chips 2×2.
-- Then Needs you: each row is a sentence with a full-width button under it.
-- Then Next 7 days as cards, then Recent money (last 5).
-- Single-column grids get `grid-cols-1`.
+**Mobile:** one column, the header row wrapping, the strip and the charts scaled down,
+the upcoming list at its natural height; no sideways scroll.
 
 ### 9.2 Trips, the one place leads and trips live, `/admin/trips`
 **Purpose:** every lead and trip, and who has the ball.
@@ -907,7 +894,7 @@ Then the table.
 - "Waiting on owner" is not a stage. It's the **Waiting on** filter (Us · Owner ·
   Guest) and the Next column's chip.
 - **Scope:** Mine · Unassigned · Everyone (admins; a broker's list is only their own).
-- **Filters:** region, channel, boat, owner (only ever the boat's owner), assigned (the
+- **Filters:** region, source, boat, owner (only ever the boat's owner), assigned (the
   admins, then each broker with a trip or lead, as "Coastline Concierge · Broker"),
   dates, waiting on.
 
@@ -1103,9 +1090,9 @@ right.
      9 AM–3 PM").
    - "Add a boat" adds a second picker.
 4. **Add-ons and discount** (a broker's is Add-ons and other lines: no discount).
-5. **About:** channel, occasion, **Assigned to**. With nobody picked it names who the
+5. **About:** source, occasion, **Assigned to**. With nobody picked it names who the
    trip or lead goes to: "Coastline Concierge (their broker)" for a broker's client (not
-   on a Boatsetter or GetMyBoat channel), the lead's assignee when building from a lead
+   on a Boatsetter, GetMyBoat or Bach source), the lead's assignee when building from a lead
    they may still have, otherwise "Me". When it goes to a broker, a plain admin can't
    change it: "Only a super admin can move a broker's trip." A broker's composer has no
    Assigned to: it's theirs.
@@ -1495,7 +1482,7 @@ card per length.
 month's picture.
 
 **Regions:** a list page with pill tabs that carry their totals: **To collect $9,804 · To
-pay $1,850 · Commissions $311.92 · Report**.
+pay $1,850 · Commissions $311.92 · Financials**.
 
 **To collect**
 - Groups: Overdue (red), Due this week, Later, Bank payments clearing, Paid but the dates
@@ -1551,19 +1538,32 @@ has rows. The pill's total is what's to send by hand plus what's to release:
   - The rates load on their own, with their own Retry, so a failure doesn't hide the
     board.
 
-**Report**
-- A month picker, then lines for trips sailing that month: Guest pays $38,400 → Owner
-  share −$27,150 → Captains and costs −$5,290 → **KOS keeps $5,960** → Commissions −$420 →
-  Stripe fees −$610 → **KOS net $4,930**.
-- Two columns: **Owners' boats** (KOS keeps $2,140) | **KOS fleet** (KOS keeps $3,820).
-  By region only when more than one is active.
-- **Export CSV** for the accountant.
+**Financials** (2026-11-18; it replaced Report, which showed one month's statement)
+- **Month · Year · All time**, with arrows, and **All regions** or one (only when more
+  than one is active).
+- **The statement** for the trips sailing in the period: Guest pays $38,400 → Owner share
+  −$27,150 → Captains and costs −$5,290 → **KOS keeps $5,960** → Commissions −$420 →
+  Stripe fees −$610 → **KOS net $4,930**. **Owners' boats** and **KOS fleet** beside All
+  trips when the period has both. Then **By trip** (a month), **By month** (a year) or
+  **By year** (all time).
+- **Company** (super admins, all regions): other income and overhead by category, and
+  **Company take** = KOS net + other income − overhead. Add, remove (a one-off) and
+  change or end (a monthly amount) in place.
+- **Money in** (by the day it moved), **Booked** by source (not linked: Trips can't list
+  by the day booked), **Commissions by broker** (earned on the period's trips, paid in
+  it), **Boats** (not for all time). All follow the region picked.
+- **Right now:** guests owe, paid for trips still to sail, already sent to their owners,
+  **should be on hand**; then **Owed to owners**. Both are every region's, so they show
+  only under All regions.
+- A line "N trips are being recalculated" when some trips' figures are behind
+  (ARCHITECTURE section 2).
+- **Export CSV** for the accountant, for the period.
 
 **States:** "Nothing to collect." · "Nothing to send by Zelle today. Direct deposits run
 each morning on their own." Loading and errors per tab.
 
 **Mobile:** one card per row with the amount on the right and the button full width
-underneath. The Report becomes a stacked list.
+underneath. Financials' statement becomes a stacked list.
 
 ### 9.10 Owner Overview, `/owner`, with requests to confirm
 **Purpose:** what's waiting on me, and what's next. Time first, no money stats.
@@ -1837,7 +1837,7 @@ confirmation, payouts and commissions real.
 | Money card | The same rows as every trip: "Owner gets · KOS fleet · kept", or "KOS fleet share $2,400 · kept" |
 | Owner confirmation | `AUTO` on fleet boats (after the owner move) |
 | Money > To pay | Fleet trips never appear |
-| Money > Report | Owners' boats and KOS fleet side by side |
+| Money > Financials | Owners' boats and KOS fleet side by side |
 | Owner face | **Open as owner** works on KOS fleet too, so Luke sees the fleet's Overview and Earnings as an owner would. That's the useful part of "running KOS as its own organization", without a second app or a second money flow. |
 
 Staff run KOS boats from admin, not by logging into the owner portal. The admin boat page
@@ -2348,7 +2348,7 @@ One thing hasn't happened yet, and BACKLOG section 1 lists it:
   - **Filters:**
     - Waiting on: Us, Owner or Guest
     - Mine, Unassigned or Everyone (admins)
-    - In the Filters popover: region, channel, boat, owner (admins only), staff
+    - In the Filters popover: region, source, boat, owner (admins only), staff
       member, and upcoming or past
   - **Old links:** `/admin/trips/leads` goes to `/admin/trips?lane=new` with its other
     parameters. `?log=true` goes to `/admin/trips/new`, `?view=calendar` to Calendar, and

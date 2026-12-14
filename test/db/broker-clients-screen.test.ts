@@ -81,7 +81,7 @@ async function tripFor(
     {
       customer: { customerId },
       boats: [{ boatId: boat, ...tripWindow(days), guestCount: 6 }],
-      channel: "PHONE",
+      source: "PHONE",
       send: { email: false, sms: false },
     },
     by

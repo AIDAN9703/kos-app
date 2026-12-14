@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import { db, type Tx } from "@/database/client";
+import { refreshTripFigures } from "@/features/money/queries/trip-figures.writes";
 import type { Actor } from "@/shared/lib/auth/actor";
 
 /** What a use case runs with: its transaction, who is asking, and the clock. */
@@ -29,9 +30,15 @@ export async function runUseCase<I, O>(
   const now = opts.now ?? new Date();
   const result = await db.transaction(async (tx) => {
     const out = await uc({ tx, actor, now, after: (e) => void effects.push(e) }, input);
-    await tx.execute(sql`select 1`); // a swallowed query error fails here, not as a silent ROLLBACK at COMMIT
-    return out;
+    // The guard: a swallowed query error fails here, not as a silent ROLLBACK at COMMIT. It also
+    // names the trips this transaction locked or made (lockTrip and the column default stamp
+    // figures_stale_at with the transaction's time); their figures are worked out after COMMIT.
+    const found = await tx.execute<{ id: string }>(
+      sql`select id from trip where figures_stale_at = now()`
+    );
+    return { out, marked: (found?.rows ?? []).map((r) => r.id) };
   });
+  await refreshAfterCommit(result.marked);
   for (const effect of effects) {
     try {
       await effect();
@@ -39,7 +46,18 @@ export async function runUseCase<I, O>(
       console.error("[after-commit]", error);
     }
   }
-  return result;
+  return result.out;
+}
+
+/** Reports' copy of the money: its failure is logged and never undoes or fails the event. */
+async function refreshAfterCommit(tripIds: string[]): Promise<void> {
+  for (let i = 0; i < tripIds.length; i += 100) {
+    try {
+      await inTransaction((tx) => refreshTripFigures(tx, tripIds.slice(i, i + 100)));
+    } catch (error) {
+      console.error("[trip-figures]", error);
+    }
+  }
 }
 
 /**

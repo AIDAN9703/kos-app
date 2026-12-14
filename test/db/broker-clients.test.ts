@@ -91,7 +91,7 @@ async function tripFor(by: StaffActor, customerId: string, days: number): Promis
     {
       customer: { customerId },
       boats: [{ boatId: boat.boatId, ...tripWindow(days), guestCount: 6 }],
-      channel: "PHONE",
+      source: "PHONE",
       send: { email: false, sms: false },
     },
     by
@@ -262,7 +262,7 @@ describe("Clients", () => {
       tripDoor.createTrip({
         customer: { name: "New Guest", email: `${unique("new")}@guests.test`, source: "staff" },
         boats: [{ boatId: boat.boatId, ...tripWindow(35), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
       })
     ).rejects.toThrow(TEAM_ONLY);
   });
@@ -355,7 +355,7 @@ describe("Moving a client", () => {
       submitInquiry,
       {
         contact: { name: client.name, email: client.email, source: "inquiry" },
-        channel: "WEBSITE",
+        source: "WEBSITE",
         websiteForm: "CONTACT",
       },
       systemActor("public form")

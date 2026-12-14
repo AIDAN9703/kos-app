@@ -3,7 +3,11 @@ import { brokerCommission, commissionPayableOn } from "./brought";
 
 const TZ = "America/New_York";
 // KOS-1042: Sat Nov 7 2026, 10:00 AM–2:00 PM EST.
-const kismet = { endsAt: new Date("2026-11-07T19:00:00Z"), removedAt: null };
+const kismet = {
+  startsAt: new Date("2026-11-07T15:00:00Z"),
+  endsAt: new Date("2026-11-07T19:00:00Z"),
+  removedAt: null,
+};
 
 describe("commissionPayableOn", () => {
   it("is the local day after the trip, like owner pay (Sun Nov 8, 8.1)", () => {
@@ -11,10 +15,14 @@ describe("commissionPayableOn", () => {
   });
 
   it("waits for the last boat still on the trip", () => {
-    const later = { endsAt: new Date("2026-11-08T03:30:00Z"), removedAt: null }; // 10:30 PM Sat
-    const dropped = { endsAt: new Date("2026-11-10T19:00:00Z"), removedAt: new Date("2026-11-01T12:00:00Z") };
+    const later = { ...kismet, endsAt: new Date("2026-11-08T03:30:00Z") }; // 10:30 PM Sat
+    const dropped = {
+      ...kismet,
+      endsAt: new Date("2026-11-10T19:00:00Z"),
+      removedAt: new Date("2026-11-01T12:00:00Z"),
+    };
     expect(commissionPayableOn([kismet, later, dropped], TZ)).toBe("2026-11-08");
-    const pastMidnight = { endsAt: new Date("2026-11-08T05:30:00Z"), removedAt: null }; // 12:30 AM Sun
+    const pastMidnight = { ...kismet, endsAt: new Date("2026-11-08T05:30:00Z") }; // 12:30 AM Sun
     expect(commissionPayableOn([kismet, pastMidnight], TZ)).toBe("2026-11-09");
   });
 

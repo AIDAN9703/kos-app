@@ -7,11 +7,11 @@ import {
   Crown,
   Handshake,
   KeyRound,
+  LayoutDashboard,
   MessageSquare,
   Route,
   Sailboat,
   Ship,
-  Sun,
   User,
   UserPlus,
   Users,
@@ -246,7 +246,12 @@ export interface AdminNavItem {
  * Settings is the gear, and the Assistant is opened from search.
  */
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
-  { label: "Today", href: "/admin", icon: Sun, keywords: "dashboard home desk needs you" },
+  {
+    label: "Dashboard",
+    href: "/admin",
+    icon: LayoutDashboard,
+    keywords: "today home desk numbers",
+  },
   {
     label: "Trips",
     href: "/admin/trips",

@@ -10,6 +10,7 @@ import { POINTS_PER_DOLLAR, REDEMPTION, summarizeLoyalty } from "@/features/prof
 import { getMyAccount } from "@/features/profile/profile.data";
 import { listMyTrips } from "@/features/trips/my-trips.data";
 import { Button } from "@/shared/components/ui/button";
+import { BOOKED_STAGES } from "@/shared/domain/values";
 
 export const metadata: Metadata = { title: "KOS Club" };
 
@@ -47,7 +48,7 @@ export default async function ClubPage() {
   const loyalty = summarizeLoyalty(trips);
   // The trips that earn: booked ones (on the way) and completed ones, newest first.
   const earning = trips
-    .filter((t) => ["RESERVED", "CONFIRMED", "COMPLETED"].includes(t.stage))
+    .filter((t) => BOOKED_STAGES.includes(t.stage))
     .sort((a, b) => (b.startsAt?.getTime() ?? 0) - (a.startsAt?.getTime() ?? 0));
   const since = account.createdAt.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 

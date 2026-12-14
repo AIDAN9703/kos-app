@@ -42,7 +42,7 @@ import { emailData, queueTeamAlert, requireStaff, tripEvent, tripRef } from "./t
  * it to an admin. Each boat's
  * rules are checked (5.4: staff warnings can be acknowledged) and all the
  * boats are in one region. The trip snapshots the policy: service fee (none
- * for a marketplace channel, which only the team logs unless the lead came
+ * for a marketplace source, which only the team logs unless the lead came
  * from that marketplace), deposit and due days.
  *
  * Pricing: with `price`, priceTrip prices it (boatIndex places boats and
@@ -90,7 +90,7 @@ export const createTrip: UseCase<
       throw new ConflictError("That lead already has a trip.");
     }
   }
-  if (isMarketplace(input.channel) && input.channel !== inquiry?.channel) {
+  if (isMarketplace(input.source) && input.source !== inquiry?.source) {
     requireActorCan(ctx.actor, { trip: ["discount"] }, MARKETPLACE_REFUSED);
   }
 
@@ -113,7 +113,7 @@ export const createTrip: UseCase<
   }
   const assignee = await assigneeForNew(ctx, {
     customerId,
-    channel: input.channel,
+    source: input.source,
     requested: input.staffUserId,
     lead: inquiry ?? undefined,
   });
@@ -124,11 +124,11 @@ export const createTrip: UseCase<
     customerId,
     stage: "REQUESTED",
     bookedVia: "STAFF",
-    channel: input.channel,
+    source: input.source,
     inquiryId: input.inquiryId ?? null,
     regionId,
     staffUserId: assignee?.userId ?? null,
-    serviceFeeBps: isMarketplace(input.channel)
+    serviceFeeBps: isMarketplace(input.source)
       ? RULES.marketplaceServiceFeeBps
       : policy.serviceFeeBps,
     depositBps: policy.depositBps,
@@ -159,7 +159,7 @@ export const createTrip: UseCase<
     summary: `Trip created (${input.boats.length === 1 ? facts[0].name : `${input.boats.length} boats`})`,
     after: {
       stage: "REQUESTED",
-      channel: input.channel,
+      source: input.source,
       boats: input.boats.map((b, i) => ({
         tripBoatId: tripBoatIds[i],
         boatId: b.boatId,

@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { tripBoats, trips } from "@/database/schema";
-import { BOOKED_STAGES } from "@/shared/domain/values";
+import { MONEY_STAGES } from "@/shared/domain/values";
 
 /**
  * The boat's places on trips that start in [from, to) and count toward its
@@ -23,7 +23,7 @@ export async function listBoatTripBoatsIn(
         isNull(tripBoats.removedAt),
         gte(tripBoats.startsAt, range.from),
         lt(tripBoats.startsAt, range.to),
-        inArray(trips.stage, [...BOOKED_STAGES, "CANCELLED"])
+        inArray(trips.stage, MONEY_STAGES)
       )
     );
 }

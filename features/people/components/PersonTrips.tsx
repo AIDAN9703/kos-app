@@ -5,11 +5,10 @@ import { BoatTimes } from "@/features/trips/components/shared/BoatTimes";
 import { Money } from "@/features/trips/components/shared/Money";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { TripRef } from "@/features/trips/components/shared/TripRef";
-import { CHANNEL_LABELS, formatBoatWhen } from "@/features/trips/trip-presentation";
+import { BOOKING_SOURCE_LABELS, formatBoatWhen } from "@/features/trips/trip-presentation";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { Badge } from "@/shared/components/ui/badge";
 import { teamToday } from "@/shared/domain/local-time";
-import type { Channel } from "@/shared/domain/values";
 import { localDayWords } from "@/shared/domain/when-words";
 import { cn } from "@/shared/lib/utils/general-utils";
 import type { PersonPageVM } from "../people.types";
@@ -132,7 +131,7 @@ function LeadRow({ lead, now }: { lead: PersonLead; now: Date }) {
           </div>
           <p className="mt-1 text-[13px] text-muted-foreground">
             {[
-              CHANNEL_LABELS[lead.channel as Channel] ?? lead.channel,
+              BOOKING_SOURCE_LABELS[lead.source],
               lead.preferredDate ? `for ${localDayWords(lead.preferredDate, now)}` : null,
               `asked ${dayWords(lead.createdAt, now)}`,
             ]

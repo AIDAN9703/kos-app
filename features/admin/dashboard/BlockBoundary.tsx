@@ -19,7 +19,7 @@ class Boundary extends Component<BoundaryProps, { failed: boolean }> {
   }
 
   componentDidCatch(error: unknown) {
-    console.error(`[Today] ${this.props.title} didn't load:`, error);
+    console.error(`[Dashboard] ${this.props.title} didn't load:`, error);
   }
 
   retry = () => {
@@ -40,7 +40,7 @@ class Boundary extends Component<BoundaryProps, { failed: boolean }> {
 }
 
 /**
- * One block of Today: if its read fails, it says so with a Retry pill and the
+ * One block of the dashboard: if its read fails, it says so with a Retry pill and the
  * other blocks still render (PORTALS 9.1, States). Retry reads the page again.
  */
 export function BlockBoundary({ title, children }: { title: string; children: ReactNode }) {

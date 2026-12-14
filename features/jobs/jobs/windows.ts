@@ -1,4 +1,10 @@
-import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import {
+  localDate,
+  localMonth,
+  monthOf,
+  shiftMonth,
+  type LocalDate,
+} from "@/shared/domain/local-time";
 import { RULES } from "@/shared/domain/policy";
 import { BOOKED_STAGES, type TripStage } from "@/shared/domain/values";
 import type { Cents } from "@/shared/money";
@@ -18,18 +24,6 @@ import { dedupeKeys } from "./dedupe-keys";
  */
 
 const DAY_MS = 86_400_000;
-
-/** The first start and the last end of the boats still on the trip; null when none is left. */
-export function tripSpan(
-  boats: readonly { startsAt: Date; endsAt: Date; removedAt: Date | null }[]
-): { firstStartAt: Date; lastEndAt: Date } | null {
-  const active = boats.filter((b) => b.removedAt === null);
-  if (active.length === 0) return null;
-  return {
-    firstStartAt: new Date(Math.min(...active.map((b) => b.startsAt.getTime()))),
-    lastEndAt: new Date(Math.max(...active.map((b) => b.endsAt.getTime()))),
-  };
-}
 
 /** Rule 6.3: still Reserved (not yet Confirmed), and the key still names the trip's first start. */
 export function notConfirmedStill(i: {
@@ -112,23 +106,6 @@ export function insuranceWindow(now: Date): { after: Date; until: Date } {
   return { after: now, until: new Date(now.getTime() + RULES.insuranceReminderDays * DAY_MS) };
 }
 
-/** "YYYY-MM" of a local date. */
-export function monthOf(d: LocalDate): string {
-  return d.slice(0, 7);
-}
-
-/** The month before "YYYY-MM". */
-export function previousMonth(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-}
-
-/** The month after "YYYY-MM". */
-function nextMonth(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
-}
-
 /**
  * Statements go out on the 1st, and still on the 2nd and 3rd: the lookback
  * that makes up a daily run missed on the 1st (an outage, a skipped cron).
@@ -148,7 +125,7 @@ export function statementMonth(now: Date, timezones: readonly string[]): string 
   if (!dates.every((d) => d === dates[0])) return null;
   const day = Number(dates[0].slice(8, 10));
   if (day < 1 || day > STATEMENT_DAYS) return null;
-  return previousMonth(monthOf(dates[0]));
+  return shiftMonth(monthOf(dates[0]), -1);
 }
 
 /**
@@ -157,11 +134,11 @@ export function statementMonth(now: Date, timezones: readonly string[]): string 
  */
 export function monthSearchRange(month: string): { from: Date; to: Date } {
   const from = Date.parse(`${month}-01T00:00:00Z`) - DAY_MS;
-  const to = Date.parse(`${nextMonth(month)}-01T00:00:00Z`) + DAY_MS;
+  const to = Date.parse(`${shiftMonth(month, 1)}-01T00:00:00Z`) + DAY_MS;
   return { from: new Date(from), to: new Date(to) };
 }
 
 /** The moment falls in the month in the zone. */
 export function inLocalMonth(at: Date, timezone: string, month: string): boolean {
-  return monthOf(localDate(at, timezone)) === month;
+  return localMonth(at, timezone) === month;
 }

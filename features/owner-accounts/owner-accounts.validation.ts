@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { middayUtc } from "@/shared/domain/local-time";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
-import { optionalText } from "@/shared/lib/validation/common";
+import { optionalText, pastDaySchema } from "@/shared/lib/validation/common";
 
 export const ownerRoleSchema = z.enum(["OWNER", "MANAGER"]);
 export const payoutMethodSchema = z.enum(["STRIPE", "ZELLE"]);
@@ -80,12 +81,7 @@ export const moveBoatsSchema = z.object({
 });
 
 /** A calendar day (YYYY-MM-DD), kept as midday UTC so it reads as that day across US time zones. */
-const paidOnSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date")
-  .transform((v) => new Date(`${v}T12:00:00Z`))
-  .refine((d) => !Number.isNaN(d.getTime()), "Pick the date")
-  .refine((d) => d.getTime() < Date.now() + 864e5, "That day hasn't happened yet");
+const paidOnSchema = pastDaySchema.transform(middayUtc);
 
 /**
  * Owner pay the team sent outside Stripe, for one trip boat: a Zelle they

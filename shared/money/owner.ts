@@ -20,9 +20,12 @@ export interface PayoutPosition {
   uncoveredCents: Cents;
 }
 
+/** A payout row's amount less what came back (a void row is negative, so a voided payout nets to 0). */
+const net = (r: Pick<PayoutFact, "amountCents" | "reversedCents">): Cents =>
+  r.amountCents - r.reversedCents;
+
 /**
- * Paid = Σ (amount − reversed) of PAID rows for any owner (void rows are
- * negative, so a voided payout nets to 0). Held and pending count the current
+ * Paid = Σ net of PAID rows for any owner. Held and pending count the current
  * owner's rows only: a previous owner's held share is reclaimed, so the
  * current owner is paid instead. FAILED and REVERSED rows count for nothing.
  */
@@ -32,7 +35,6 @@ export function payoutPosition(i: {
   rows: readonly PayoutFact[];
 }): PayoutPosition {
   const owed = assertCents(i.ownerPayCents ?? 0, "ownerPayCents");
-  const net = (r: PayoutFact) => r.amountCents - r.reversedCents;
   const paid = sumCents(i.rows.filter((r) => r.status === "PAID").map(net));
   const current = i.rows.filter((r) => r.ownerAccountId === i.currentOwnerAccountId);
   const held = sumCents(current.filter((r) => r.status === "HELD").map(net));
@@ -45,6 +47,17 @@ export function payoutPosition(i: {
     unpaidCents: owed - paid,
     uncoveredCents: owed - paid - held - pending,
   };
+}
+
+/**
+ * What has left KOS's Stripe balance for owners: Σ net of PAID and HELD rows,
+ * any owner. Held money sits in the owner's Stripe balance, so unlike
+ * payoutPosition's paid it counts here; PENDING hasn't moved yet.
+ */
+export function sentToOwnersCents(
+  rows: readonly Pick<PayoutFact, "status" | "amountCents" | "reversedCents">[]
+): Cents {
+  return sumCents(rows.filter((r) => r.status === "PAID" || r.status === "HELD").map(net));
 }
 
 /**

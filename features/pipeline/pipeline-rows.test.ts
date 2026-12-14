@@ -3,7 +3,7 @@ import type { InquiryRow } from "@/features/inquiries/inquiry.types";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { TripMoney } from "@/shared/money";
 import type { Next } from "./domain/next-move";
-import { leadRow, nextCell, pathsFor, tripNextFacts, tripRow } from "./pipeline-rows";
+import { leadRow, nextBoats, nextCell, pathsFor, tripNextFacts, tripRow } from "./pipeline-rows";
 import type { TripNextExtras } from "./queries/pipeline.reads";
 
 const TZ = "America/New_York";
@@ -110,6 +110,11 @@ describe("tripNextFacts", () => {
     const hidden = tripNextFacts(board, money, { ...extras, boats: [extras.boats[0]] }, [], false);
     expect(hidden.boats[0].ownerName).toBe("the owner");
     expect(hidden.decisionOwner).toBe("the owner");
+  });
+
+  it("gives the boats without the money, for a trip whose money isn't worked out yet", () => {
+    expect(nextBoats(extras)).toEqual(tripNextFacts(board, money, extras, []).boats);
+    expect(nextBoats(extras, false)[0].ownerName).toBe("the owner");
   });
 });
 
@@ -329,7 +334,7 @@ describe("rows", () => {
   const lead = {
     id: "l-1",
     status: "NEW",
-    channel: "WEBSITE",
+    source: "WEBSITE",
     customerName: "Priya Shah",
     customerEmail: "priya@example.com",
     customerPhone: "+13055550100",
@@ -364,7 +369,7 @@ describe("rows", () => {
       phone: "+13055550100",
       wants: "Sat, Nov 21",
       wantsDetail: "12 guests · sandbar · Budget $3,000",
-      channel: "Website",
+      source: "Website",
       receivedDay: "Mon, Nov 2",
       receivedTime: "9:40 AM",
       next: { kind: "link", label: "Reply", href: "/admin/trips/leads/l-1?reply=1" },
@@ -467,6 +472,12 @@ describe("rows", () => {
       totalCents: null,
       paid: null,
       assigned: null,
+    });
+    // Its money not worked out yet: empty, never $0.
+    expect(tripRow({ board, money: null, extras }, ready, admin, null, v)).toMatchObject({
+      totalCents: null,
+      paid: null,
+      kosKeepsCents: null,
     });
     // A broker's own trip: they send the pay link, and change it only until it's booked.
     const step = (verb: "SEND_BALANCE_LINK" | "OFFER_ANOTHER_BOAT"): Next => ({

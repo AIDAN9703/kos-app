@@ -19,7 +19,7 @@ import { dayWords } from "@/shared/domain/when-words";
 /**
  * Where a boat's owner OK stands as staff's job (PORTALS 7.7–7.10): the one
  * rule behind the trip page's owner line and gold button, Trips' Next column
- * and Waiting on filter, Today's Waiting on owners, Needs you and the owner
+ * and Waiting on filter, Waiting on owners, Needs you and the owner
  * face's Waiting on them. Pure: the clock comes in.
  *
  * - While an ask's clock runs, the owner has the ball (Owner · 18h left), and
@@ -92,7 +92,7 @@ export function ownerJob(b: OwnerJobFacts, now: Date, notConfirmedAlertHours: nu
   return b.stage === "REQUESTED" ? NONE : { kind: "ANSWER", dueAt: windowStart };
 }
 
-/** An owner's boat still waiting on the owner's answer: Trips' Waiting on Owner and Today's count. */
+/** An owner's boat still waiting on the owner's answer: Trips' Waiting on Owner and Needs you's count. */
 export function awaitsOwner(job: Pick<OwnerJob, "kind">, ownerIsHouse: boolean): boolean {
   return (
     !ownerIsHouse && (job.kind === "WAITING" || job.kind === "NO_ANSWER" || job.kind === "ANSWER")

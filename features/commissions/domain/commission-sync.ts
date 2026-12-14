@@ -1,6 +1,7 @@
 import { payoutDay } from "@/features/owner-payouts/domain/payout-date";
 import type { LocalDate } from "@/shared/domain/local-time";
-import type { CommissionStatus, TripStage } from "@/shared/domain/values";
+import type { BoatTimes } from "@/shared/domain/trip-dates";
+import { MONEY_STAGES, type CommissionStatus, type TripStage } from "@/shared/domain/values";
 import type { CommissionBasis } from "@/shared/domain/values";
 import {
   commissionAmountCents,
@@ -59,7 +60,7 @@ export interface SyncFacts {
   rows: readonly SyncRow[];
   /** The trip's bases now, before commission (commissionBases of tripEconomics). */
   bases: CommissionBases;
-  boats: readonly { endsAt: Date; removedAt: Date | null }[];
+  boats: readonly BoatTimes[];
   timezone: string;
   now: Date;
 }
@@ -86,8 +87,6 @@ export type SyncStep =
       change: "REVIVED" | "LOCKED" | "UNLOCKED" | null;
     };
 
-const EARNING_STAGES: readonly TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"];
-
 export function commissionSteps(f: SyncFacts): SyncStep[] {
   const target = f.broker?.brokerId ?? null;
   // Another broker's unpaid row goes with the reassign; a fixed amount stays with the trip.
@@ -102,7 +101,7 @@ export function commissionSteps(f: SyncFacts): SyncStep[] {
 
   const mine = f.rows.find((r) => r.brokerId === f.broker?.brokerId) ?? null;
   if (mine?.status === "PAID") return steps;
-  if (!EARNING_STAGES.includes(f.stage)) {
+  if (!MONEY_STAGES.includes(f.stage)) {
     if (mine?.status === "OWED") {
       steps.push({ kind: "CANCEL", id: mine.id, brokerId: mine.brokerId, why: f.stage === "LOST" ? "LOST" : "NOT_BOOKED" });
     }

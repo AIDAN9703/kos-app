@@ -1,5 +1,4 @@
 import { formatInTimeZone } from "date-fns-tz";
-import type { PayoutMethod } from "@/shared/domain/values";
 import { requireActorCan, type Actor } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import { formatCents, type PayoutHold } from "@/shared/money";
@@ -96,14 +95,4 @@ export function directDepositStart(
   now: Date
 ): { directDepositSince?: Date } {
   return to === "STRIPE" && from !== "STRIPE" ? { directDepositSince: now } : {};
-}
-
-const METHOD_WORDS: Record<PayoutMethod, string> = {
-  STRIPE: "direct deposit",
-  ZELLE: "Zelle",
-  OUTSIDE_APP: "paid outside the app",
-};
-
-export function methodWords(method: PayoutMethod): string {
-  return METHOD_WORDS[method];
 }

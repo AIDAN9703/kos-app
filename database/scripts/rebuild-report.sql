@@ -96,3 +96,19 @@ SELECT status, channel, count(*) AS inquiries
 FROM inquiry
 GROUP BY status, channel
 ORDER BY array_position(ARRAY['NEW','REPLIED','CONVERTED','CLOSED'], status), channel;
+
+-- # Trips whose sheet source 0107 leaves to staff (a marketplace on one side only)
+-- 0107 gives migrated trips the old sheet's source back, but never moves one into or out of
+-- a marketplace: that changes the service fee, so staff change these in the trip's details,
+-- which redraft the lines. Like the rest of this report it runs before 0107 renames channel.
+SELECT t.number, t.stage, t.channel, s.sheet_sources
+FROM trip t
+CROSS JOIN LATERAL (
+  SELECT string_agg(ov.o, ' + ' ORDER BY mb.n) AS sheet_sources,
+    bool_or(ov.o ~* 'boatsetter|getmyboat|\mgmb\M|bach') AS names_marketplace
+  FROM event e
+  CROSS JOIN LATERAL jsonb_array_elements(coalesce(e.data->'members', '[]'::jsonb)) WITH ORDINALITY AS mb(member, n)
+  CROSS JOIN LATERAL (SELECT nullif(btrim(mb.member->'ops'->>'sourceOverride'), '') AS o) ov
+  WHERE e.trip_id = t.id AND e.type = 'trip.migrated' AND ov.o IS NOT NULL) s
+WHERE s.names_marketplace <> (t.channel IN ('BOATSETTER', 'GETMYBOAT'))
+ORDER BY t.number;

@@ -3,7 +3,7 @@ import "server-only";
 import { db } from "@/database/client";
 import { openableTrips } from "@/features/trips/domain/staff-scope";
 import { tripStaffOf } from "@/features/trips/queries/trip-staff.reads";
-import { DEFAULT_TIMEZONE, localDate, shiftMonth } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, isMonth, localDate, shiftMonth } from "@/shared/domain/local-time";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -13,15 +13,14 @@ import { markCommissionsPaidSchema } from "./commission.validation";
 import type { BrokerEarningsVM, BrokerRatesVM, CommissionsBoardVM } from "./commissions.types";
 import { brokerCommissions, earningsLines, owedCents, payrollMonth } from "./domain/commission-lines";
 import { notEarning } from "./domain/broker-rates";
-import { parseMonth } from "./domain/commission-words";
 import { getBrokerOfUser, listBrokers, loginIsAdmin } from "./queries/brokers.reads";
 import { loadBrokerTotals, loadCommissionLines, owedOf } from "./queries/commission-lines.reads";
 import { payCommissions } from "./use-cases";
 
 /**
  * Commissions (PORTALS 9.9, 5.1, 10.1 rows 34–35): what brokers are owed and
- * were paid, worked out from each trip's money now (loadCommissionLines, the
- * Broker panel's rule too), and Mark paid.
+ * were paid, worked out from each trip's stored figures (loadCommissionLines,
+ * the Broker panel's rule too), and Mark paid.
  * - Money > Commissions and its Broker rates: commission:view-all (admins).
  * - A broker's own Earnings: commission:view-own, their broker record only.
  * - Mark paid: commission:manage (super admins). A broker's rate and Zelle
@@ -35,7 +34,10 @@ export async function getCommissionsBoard(o: { month?: unknown } = {}): Promise<
   const today = localDate(now, DEFAULT_TIMEZONE);
   const { rows, lines } = await loadCommissionLines(db, {}, now);
   const brokers = brokerCommissions(rows, lines, today);
-  const payroll = brokers.some((b) => b.isTeam) ? payrollMonth(brokers, today, parseMonth(o.month)) : null;
+  const asked = Array.isArray(o.month) ? o.month[0] : o.month;
+  const payroll = brokers.some((b) => b.isTeam)
+    ? payrollMonth(brokers, today, isMonth(asked) ? asked : null)
+    : null;
   return {
     today,
     brokers,

@@ -6,6 +6,7 @@ import {
   mulBps,
   mulRatio,
   percentOf,
+  signedCents,
   splitProportionally,
   sumCents,
 } from "./cents";
@@ -189,5 +190,18 @@ describe("percentOf", () => {
     expect(percentOf(-3_506, 143_506)).toBe("-2.4%");
     expect(percentOf(100, 0)).toBeNull();
     expect(percentOf(100, -5)).toBeNull();
+  });
+});
+
+describe("signedCents", () => {
+  it("shows money out with a true minus", () => {
+    expect(signedCents(-32000)).toBe("−$320.00");
+    expect(signedCents(214000)).toBe("$2,140.00");
+    expect(signedCents(0)).toBe("$0.00");
+  });
+
+  it("signs money in too when asked", () => {
+    expect(signedCents(214000, { plus: true })).toBe("+$2,140.00");
+    expect(signedCents(-32000, { plus: true })).toBe("−$320.00");
   });
 });

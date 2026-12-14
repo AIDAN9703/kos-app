@@ -1,3 +1,4 @@
+import { countedBoats } from "@/shared/domain/trip-dates";
 import { commissionAmountCents, commissionBases, tripCommissions } from "./commission";
 import { sumCents } from "./cents";
 import { keptCents } from "./paid";
@@ -84,4 +85,10 @@ export function tripEconomics(
     stripeFeesCents,
     kosNetCents: kosKeepsCents - commissionCents - stripeFeesCents,
   };
+}
+
+/** Every boat on the trip is KOS's own (its dropped boats count only when none is left). */
+export function isFleetTrip(facts: TripMoneyFacts): boolean {
+  const boats = countedBoats(facts.boats);
+  return boats.length > 0 && boats.every((b) => b.ownerIsHouse);
 }

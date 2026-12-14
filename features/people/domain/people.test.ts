@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalHref,
   clientBrokerWords,
-  monthOf,
   peopleFiltersFor,
   personRoles,
   resolveCanonicalPerson,
@@ -243,14 +242,6 @@ describe("resolveCanonicalPerson", () => {
 
   it("is null for nobody", () => {
     expect(resolveCanonicalPerson(C, none)).toBeNull();
-  });
-});
-
-describe("monthOf", () => {
-  it("gives the month's first day and the next month's", () => {
-    expect(monthOf("2026-11-05")).toEqual({ first: "2026-11-01", next: "2026-12-01" });
-    expect(monthOf("2026-12-31")).toEqual({ first: "2026-12-01", next: "2027-01-01" });
-    expect(monthOf("2026-01-01")).toEqual({ first: "2026-01-01", next: "2026-02-01" });
   });
 });
 

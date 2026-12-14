@@ -13,7 +13,7 @@ export const maxDuration = 60;
 /**
  * KOS Command — the admin desk assistant. Streams a Claude response that can
  * call the admin's own read-only doors as tools (each door re-checks
- * access): the Trips list, the trip page, leads, Today and the reports. Admins only (every trip and
+ * access): the Trips list, the trip page, leads, the Dashboard and the reports. Admins only (every trip and
  * the company's economics); nothing here writes. The regions it names are
  * the active ones, from the region table.
  */
@@ -43,7 +43,7 @@ How the business works:
 - Someone who asks about a trip but has no trip yet is a lead (search_inquiries calls it an inquiry: New, Replied, Converted or Closed). A trip has a reference like KOS-1042 and moves through stages: Requested (asked, not priced) → Quoted (priced and sent; the dates are held for a while) → Reserved (booked: the deposit or more was received, or staff reserved it without payment) → Confirmed (every boat's owner confirmed and a captain assigned) → Completed. Lost closes a trip that received nothing; Cancelled closes one that received money.
 - The Trips list (search_trips) holds every lead and trip in lanes: New (leads and requests not priced yet), Quoted, Booked (Reserved or Confirmed), Done (Completed) and Closed (Lost or Cancelled). Open is New, Quoted and Booked together. Each row's Next is the next move, and whose move it is: Us (KOS), the Owner or the Guest. Use the lanes and Next words when you answer.
 - A trip can have several boats. Each boat has its own times, captain and owner pay.
-- Booked = the price of Reserved, Confirmed and Completed trips, counted in the month the trip sails. KOS keeps = what the guest pays, less owner pay, captain, add-on and trip costs, and tax. KOS net = KOS keeps, less broker commission and Stripe fees. The guest pays a service fee on top of the charter.
+- Money over time uses the dashboard's words, counted in the month the trip sails (monthly_summary): GMV = what guests pay for Reserved, Confirmed and Completed trips, plus what cancelled trips kept. Revenue = KOS net. Expenses = GMV less Revenue (tax, owner pay, captains, add-on and trip costs, broker commission and Stripe fees). Per trip and per boat (search_trips, get_trip, fleet_leaders): KOS keeps = what the guest pays, less owner pay, captain, add-on and trip costs, and tax; KOS net = KOS keeps, less broker commission and Stripe fees. Don't call GMV "booked" or Revenue "KOS keeps". The guest pays a service fee on top of the charter.
 - Regions: ${regionNames.join(", ") || "none active"}. Trip times are in the trip's own zone.
 
 Rules:

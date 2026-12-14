@@ -18,7 +18,7 @@ export const boats = pgTable("boat",{
     category: boatCategoryEnum("category").notNull(),
     capacity: integer("capacity").notNull(),
     active: boolean("active").default(false).notNull(),
-    featured: boolean("featured").default(false),
+    featured: boolean("featured").default(false).notNull(),
     featuredOrder: integer("featured_order"), // Order for featured fleet display (lower = higher priority)
     
     // Owner Information
@@ -140,7 +140,7 @@ export const boats = pgTable("boat",{
       foreignColumns: [boatModels.makeId, boatModels.id],
     }).onDelete("restrict"),
     check("boat_model_needs_make", sql`${table.modelId} IS NULL OR ${table.makeId} IS NOT NULL`),
-    check("boat_markup_range", sql`${table.markupPercent} IS NULL OR ${table.markupPercent} BETWEEN 0 AND 50`),
+    check("boat_markup_range", sql`${table.markupPercent} BETWEEN 0 AND 50`),
     check("boat_cleaning_fee", sql`coalesce(${table.cleaningFeeCents}, 0) >= 0`),
     check("boat_operating_hours", sql`(${table.operatingStartMinute} IS NULL AND ${table.operatingEndMinute} IS NULL)
       OR (${table.operatingStartMinute} IS NOT NULL AND ${table.operatingEndMinute} IS NOT NULL

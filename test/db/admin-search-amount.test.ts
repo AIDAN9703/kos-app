@@ -2,13 +2,12 @@ import { asc, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
 import { tripLines, trips } from "@/database/schema";
-import { tripsThatCanOwe } from "@/features/admin/queries/admin-search.reads";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import type { StaffActor } from "@/shared/lib/auth/actor";
 import { inTransaction } from "@/shared/lib/use-case";
 import { depositCents, formatCents, tripTotalCents } from "@/shared/money";
-import { makeBoat, makeQuotedTrip, makeStaff } from "./setup";
+import { makeBoat, makeQuotedTrip, makeStaff, refigure } from "./setup";
 
 /**
  * Search by amount (PORTALS 3.3, wave 5): an amount typed into the admin
@@ -73,6 +72,7 @@ describe("search by amount", () => {
         .set({ updatedAt: sql`now() - interval '3 years'` })
         .where(eq(trips.id, tripId));
     });
+    await refigure(tripId);
     const facts = (await loadTripMoneyFacts(db, [tripId])).get(tripId);
     if (!facts) throw new Error("The trip's money facts are missing");
     const total = tripTotalCents(facts.lines);
@@ -84,13 +84,5 @@ describe("search by amount", () => {
     const byTotal = await searchAdmin(formatCents(total));
     const hit = byTotal.find((h) => h.kind === "trip" && h.id === tripId);
     expect(hit?.match).toBe("amount");
-  });
-
-  it("pages through the trips that can owe without skipping or repeating one", async () => {
-    const first = await tripsThatCanOwe(db, 3);
-    expect(first.ids.length).toBeGreaterThan(0);
-    if (!first.next) return;
-    const second = await tripsThatCanOwe(db, 3, first.next);
-    expect(second.ids.some((id) => first.ids.includes(id))).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
-import { format, parseISO } from "date-fns";
-import { localDate } from "@/shared/domain/local-time";
+import { localMonth, shiftMonth } from "@/shared/domain/local-time";
+import { monthWords } from "@/shared/domain/when-words";
 
 /**
  * Earnings' "Download a monthly statement" (PORTALS 9.12): which months it
@@ -9,24 +9,13 @@ import { localDate } from "@/shared/domain/local-time";
 /** How many months back the download goes. */
 export const STATEMENT_MONTHS_BACK = 24;
 
-/** "2026-10" → "October 2026". */
-export function statementMonthLabel(month: string): string {
-  return format(parseISO(`${month}-01`), "MMMM yyyy");
-}
-
-/** The month before "YYYY-MM". */
-function monthBefore(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-}
-
 /**
  * A month is over once it's over in every region, as the 1st's statement
  * email waits for too. With no regions, UTC's month.
  */
 export function monthIsOver(month: string, now: Date, timezones: readonly string[]): boolean {
   const zones = timezones.length > 0 ? timezones : ["UTC"];
-  return zones.every((tz) => localDate(now, tz).slice(0, 7) > month);
+  return zones.every((tz) => localMonth(now, tz) > month);
 }
 
 /**
@@ -40,12 +29,12 @@ export function statementMonthOptions(i: {
   earliest: Date | null;
 }): { value: string; label: string }[] {
   if (!i.earliest) return [];
-  const first = localDate(i.earliest, i.timezone).slice(0, 7);
+  const first = localMonth(i.earliest, i.timezone);
   const options: { value: string; label: string }[] = [];
-  let month = monthBefore(localDate(i.now, i.timezone).slice(0, 7));
+  let month = shiftMonth(localMonth(i.now, i.timezone), -1);
   while (month >= first && options.length < STATEMENT_MONTHS_BACK) {
-    options.push({ value: month, label: statementMonthLabel(month) });
-    month = monthBefore(month);
+    options.push({ value: month, label: monthWords(month) });
+    month = shiftMonth(month, -1);
   }
   return options;
 }

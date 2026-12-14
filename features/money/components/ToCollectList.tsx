@@ -1,7 +1,8 @@
-import { EmptyState } from "@/shared/admin/components/EmptyState";
-import type { CollectGroupKey, CollectRow, ToCollect } from "../money.types";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
+import { GlassPanel } from "@/shared/admin/components/glass";
+import type { CollectGroupKey, CollectRow, ToCollectVM } from "../money.types";
 import { CopyTripLinkButton } from "./CopyTripLinkButton";
-import { dayLabel, MoneyChip, MoneyGroup, MoneyRow } from "./MoneyRow";
+import { dayLabel, FiguresBehind, MoneyChip, MoneyGroup, MoneyRow } from "./MoneyRow";
 import { SendBalanceLinkButton } from "./SendBalanceLinkButton";
 import { plural } from "@/shared/lib/utils/plural";
 
@@ -35,18 +36,23 @@ function DueChip({ row }: { row: CollectRow }) {
  * opens the trip. Send link (gold, the row's next step) sends the guest
  * their trip link to pay what's left (email, and text when they agreed);
  * Copy pay link copies it to paste anywhere. With no email or texts on file,
- * only Copy pay link.
+ * only Copy pay link. A trip whose figures are being worked out again isn't
+ * listed yet, so the line over the list says how many there are.
  */
-export function ToCollectList({ data }: { data: ToCollect }) {
+export function ToCollectList({ data }: { data: ToCollectVM }) {
   if (data.groups.length === 0) {
     return (
-      <EmptyState title="Nothing to collect">
-        Every booked trip is paid in full. What guests owe shows here, overdue first.
-      </EmptyState>
+      <GlassPanel title="Nothing to collect">
+        <FiguresBehind trips={data.behind} />
+        <EmptyLine>
+          Every booked trip is paid in full. What guests owe shows here, overdue first.
+        </EmptyLine>
+      </GlassPanel>
     );
   }
   return (
     <>
+      <FiguresBehind trips={data.behind} />
       {data.groups.map((group) => (
         <MoneyGroup key={group.key} title={GROUPS[group.key].title} tone={GROUPS[group.key].tone}>
           {group.rows.map((row) => (

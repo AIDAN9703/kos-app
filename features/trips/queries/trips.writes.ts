@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
-import { payments, trips } from "@/database/schema";
+import { payments, tripBoats, trips } from "@/database/schema";
 import { AccessDenied } from "@/shared/lib/errors";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { TERMS_VERSION } from "@/shared/domain/terms";
@@ -19,14 +19,72 @@ export async function insertTrip(
 
 /**
  * SELECT … FOR UPDATE: always the first lock of a money event. AccessDenied 404 when it isn't
- * there.
+ * there. Stamps figures_stale_at with this transaction's time: whatever follows under this lock
+ * may change the trip's money, and the stamp commits or rolls back with it. runUseCase works the
+ * trip's figures out again after COMMIT.
  */
 export async function lockTrip(tx: Tx, id: string): Promise<TripRow> {
-  const [row] = isUuid(id)
-    ? await tx.select().from(trips).where(eq(trips.id, id)).for("update")
+  const [found] = isUuid(id)
+    ? await tx
+        .select({
+          row: trips,
+          stamped: sql<boolean>`${trips.figuresStaleAt} is not distinct from now()`,
+        })
+        .from(trips)
+        .where(eq(trips.id, id))
+        .for("update")
     : [];
-  if (!row) throw new AccessDenied("That trip doesn't exist.", 404);
-  return row;
+  if (!found) throw new AccessDenied("That trip doesn't exist.", 404);
+  if (!found.stamped) {
+    // Not updateTrip: updated_at stays.
+    await tx.update(trips).set({ figuresStaleAt: sql`now()` }).where(eq(trips.id, id));
+  }
+  return found.row;
+}
+
+/**
+ * The refresh's own lock: these trips in id order, skipping any another transaction holds.
+ * Never stamps. FOR NO KEY UPDATE waits for lockTrip and other refreshes, not for the key
+ * share an event or chat row's insert takes on its trip.
+ */
+export async function lockTripsForRefresh(
+  tx: Tx,
+  ids: string[]
+): Promise<{ id: string; stale: boolean }[]> {
+  return tx
+    .select({ id: trips.id, stale: sql<boolean>`${trips.figuresStaleAt} is not null` })
+    .from(trips)
+    .where(inArray(trips.id, ids))
+    .orderBy(asc(trips.id))
+    .for("no key update", { skipLocked: true });
+}
+
+/** Clears the stamp on trips whose figures were just stored. The caller holds each row. */
+export async function clearFiguresStale(tx: Tx, ids: string[]): Promise<void> {
+  await tx
+    .update(trips)
+    .set({ figuresStaleAt: null })
+    .where(and(inArray(trips.id, ids), isNotNull(trips.figuresStaleAt)));
+}
+
+/**
+ * The boat's region is changing: its trips with no region of their own take their time zone
+ * from it, so their figures are behind. Stamped like lockTrip, so runUseCase refreshes them.
+ * It waits for any of those trips that is locked: call it before the boat is locked.
+ */
+export async function markFiguresStaleForBoat(tx: Tx, boatId: string): Promise<void> {
+  await tx
+    .update(trips)
+    .set({ figuresStaleAt: sql`now()` })
+    .where(
+      and(
+        isNull(trips.regionId),
+        inArray(
+          trips.id,
+          tx.select({ id: tripBoats.tripId }).from(tripBoats).where(eq(tripBoats.boatId, boatId))
+        )
+      )
+    );
 }
 
 /** Updates the trip and stamps updated_at. */

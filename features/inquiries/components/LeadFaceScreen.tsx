@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { formatDistanceStrict } from "date-fns";
 import { redirect } from "next/navigation";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
-import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
+import { BOOKING_SOURCE_LABELS } from "@/features/trips/trip-presentation";
 import { getAssignChoices } from "@/features/trips/trips-board.data";
 import { pageError } from "@/shared/lib/utils/page-errors";
 import { GlassPage, GlassPanel } from "@/shared/admin/components/glass";
@@ -58,7 +58,7 @@ function Fact({ label, children, wide }: { label: string; children: ReactNode; w
  *   passed), and the timeline with the reply box on top.
  * A lead that became a trip opens the trip; a broker's that became a trip
  * they can't open (no convertedTripId) reads only, with one line saying so.
- * `reply` (Reply on Today or Trips) opens with the box ready to type.
+ * `reply` (Reply on Trips) opens with the box ready to type.
  */
 export async function LeadFaceScreen({
   portal,
@@ -83,8 +83,8 @@ export async function LeadFaceScreen({
   const now = new Date();
 
   const source = lead.websiteForm
-    ? `${CHANNEL_LABELS[lead.channel]}, ${FORM_LABELS[lead.websiteForm]}`
-    : CHANNEL_LABELS[lead.channel];
+    ? `${BOOKING_SOURCE_LABELS[lead.source]}, ${FORM_LABELS[lead.websiteForm]}`
+    : BOOKING_SOURCE_LABELS[lead.source];
   const replied = lead.firstRepliedAt !== null || lead.status !== "NEW";
   const length = lead.durationDays
     ? `${lead.durationDays} ${lead.durationDays === 1 ? "day" : "days"}`

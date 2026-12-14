@@ -25,7 +25,12 @@ export const ownerAccounts = pgTable(
     id: uuid("id").defaultRandom().notNull().primaryKey(),
     name: text("name").notNull(),
     kind: ownerAccountKindEnum("kind").default("INDIVIDUAL").notNull(),
-    /** KOS fleet, the one house account. */
+    /**
+     * KOS fleet, the one house account. A trip's figures read it (a house boat's owner pay
+     * counts as 0) and nothing in the app changes it: a writer that does must stamp
+     * trip.figures_stale_at on the owner's trips in the same transaction, as
+     * markFiguresStaleForBoat does for a boat.
+     */
     isHouse: boolean("is_house").default(false).notNull(),
     /** Who KOS talks to about these boats; prefills the first invite. */
     contactEmail: text("contact_email"),

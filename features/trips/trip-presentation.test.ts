@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TRIP_STAGES } from "@/shared/domain/values";
-import { formatBoatWhen, STAGE_LABELS } from "./trip-presentation";
+import { BOOKING_SOURCES, TRIP_STAGES } from "@/shared/domain/values";
+import { formatBoatWhen, sourceChoices, STAGE_LABELS } from "./trip-presentation";
 
 const MIAMI = "America/New_York";
 
@@ -83,5 +83,16 @@ describe("formatBoatWhen", () => {
 describe("labels", () => {
   it("names every stage", () => {
     for (const stage of TRIP_STAGES) expect(STAGE_LABELS[stage]).toBeTruthy();
+  });
+});
+
+describe("sourceChoices", () => {
+  it("leaves the marketplaces to the team, keeping the trip's own", () => {
+    expect(sourceChoices(true, "DIRECT")).toEqual(BOOKING_SOURCES);
+    const staff = sourceChoices(false, "DIRECT");
+    expect(staff).not.toContain("BOATSETTER");
+    expect(staff).not.toContain("GETMYBOAT");
+    expect(staff).not.toContain("BACH");
+    expect(sourceChoices(false, "BACH")).toContain("BACH");
   });
 });

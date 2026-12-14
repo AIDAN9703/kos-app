@@ -4,13 +4,20 @@ export const TRIP_STAGES = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED", "COM
 // Typed as ARCHITECTURE 11.1 declares them, so `BOOKED_STAGES.includes(stage)` takes any TripStage.
 export const OPEN_STAGES: readonly TripStage[] = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"];
 export const BOOKED_STAGES: readonly TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED"];             // rule 6.8
+// Stages that can carry money into a report or statement: booked, or cancelled for what was kept (15.3).
+export const MONEY_STAGES: readonly TripStage[] = [...BOOKED_STAGES, "CANCELLED"];
 export const DATE_HOLDING_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED"];
 export const PAYABLE_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED", "COMPLETED"]; // a guest can pay (4.1)
 export const BOOKED_VIA = ["INSTANT_BOOK", "REQUEST", "STAFF"] as const;
-export const CHANNELS = ["WEBSITE", "PHONE", "TEXT", "EMAIL", "INSTAGRAM", "WHATSAPP", "REFERRAL", "BROKER",
-  "BOATSETTER", "GETMYBOAT", "WALK_IN", "OTHER"] as const;
-const MARKETPLACE_CHANNELS = ["BOATSETTER", "GETMYBOAT"] as const;
-export const isMarketplace = (c: Channel): boolean => (MARKETPLACE_CHANNELS as readonly Channel[]).includes(c);
+// Where the business came from (Luke's list). Contact methods (text, email, walk-in) all count as DIRECT.
+// The order is also the sources chart's fixed order.
+export const BOOKING_SOURCES = ["DIRECT", "REFERRAL", "BROKER", "WEBSITE", "GOOGLE", "PHONE", "INSTAGRAM",
+  "BOATSETTER", "GETMYBOAT", "BACH", "OTHER"] as const;
+// The guest pays the platform, so KOS adds no service fee.
+const MARKETPLACE_SOURCES = ["BOATSETTER", "GETMYBOAT", "BACH"] as const;
+export const isMarketplace = (s: BookingSource): boolean => (MARKETPLACE_SOURCES as readonly BookingSource[]).includes(s);
+// The old channels 0107 folded into DIRECT. Events and links from before it still name them.
+export const FOLDED_CHANNELS = ["TEXT", "EMAIL", "WHATSAPP", "WALK_IN"] as const;
 // CONTACT: the contact page's form, removed 2026-11. Kept for the leads it made.
 export const WEBSITE_FORMS = ["HOME", "CONTACT", "TERM_CHARTER", "BOAT_PAGE"] as const;
 export const LOST_REASONS = ["PRICE", "WENT_ELSEWHERE", "DATE_NOT_AVAILABLE", "NO_ANSWER", "OTHER"] as const;   // rule 6.7
@@ -37,6 +44,7 @@ export const STRIPE_PAYMENT_METHODS = ["CARD", "BANK_DEBIT", "BNPL"] as const;
 export const MANUAL_PAYMENT_METHODS = ["ZELLE", "CASH", "CHECK", "WIRE", "MARKETPLACE", "OTHER"] as const;
 export const PAYMENT_STATES = ["PENDING", "PROCESSING", "SUCCEEDED", "FAILED", "CANCELLED"] as const;
 export const CHECKOUT_OPTIONS = ["DEPOSIT", "FULL", "BALANCE"] as const;
+export const PAYMENT_STATUSES = ["UNPAID", "PARTLY_PAID", "DEPOSIT_PAID", "PAID", "OVERPAID", "PARTLY_REFUNDED", "REFUNDED"] as const;
 export const REFUND_KINDS = ["REFUND", "CORRECTION"] as const;
 export const REFUND_STATUSES = ["PENDING", "SUCCEEDED", "FAILED", "CANCELLED"] as const;
 export const REFUND_REASONS = ["CANCELLATION", "GOODWILL", "PRICE_CHANGE", "DUPLICATE", "MISTAKE", "OTHER"] as const;
@@ -52,16 +60,23 @@ export const COMMISSION_ROLES = ["BROUGHT"] as const;
 export const COMMISSION_STATUSES = ["OWED", "PAID", "CANCELLED"] as const;
 export const COMMISSION_PAID_VIAS = ["ZELLE", "PAYROLL"] as const;                         // commission.paid_via
 export const COMMISSION_BASES = ["TRIP_PRICE", "KOS_KEEPS"] as const;                       // commission.basis: what the rate is a share of
+export const COMPANY_ENTRY_KINDS = ["INCOME", "EXPENSE"] as const;                     // company_entry.kind
+// What staff pick from. OTHER is in both, which is why kind is its own column.
+export const COMPANY_CATEGORIES = {
+  INCOME: ["YACHT_MANAGEMENT", "MERCHANDISE", "OTHER"],
+  EXPENSE: ["PAYROLL", "RENT", "SOFTWARE", "MARKETING", "INSURANCE", "PROFESSIONAL", "OTHER"],
+} as const;
 // The owner's answer (PORTALS 7, 12.1).
 export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO: an older yes, never written now
 export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                                // staff answering for the owner
 export const OWNER_DECLINE_REASONS = ["BOOKED_ELSEWHERE", "OWNER_USE", "MAINTENANCE", "PRICE", "OTHER"] as const;
 
-// One type per list, named in the singular: TripStage, Channel, LineKind, BusyKind, PaymentState, …
+// One type per list, named in the singular: TripStage, BookingSource, LineKind, BusyKind, PaymentState, …
 export type RegionId = (typeof REGION_IDS)[number];
 export type TripStage = (typeof TRIP_STAGES)[number];
 export type BookedVia = (typeof BOOKED_VIA)[number];
-export type Channel = (typeof CHANNELS)[number];
+export type BookingSource = (typeof BOOKING_SOURCES)[number];
+export type FoldedChannel = (typeof FOLDED_CHANNELS)[number];
 export type WebsiteForm = (typeof WEBSITE_FORMS)[number];
 export type LostReason = (typeof LOST_REASONS)[number];
 export type CancelReason = (typeof CANCEL_REASONS)[number];
@@ -78,7 +93,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type ManualPaymentMethod = (typeof MANUAL_PAYMENT_METHODS)[number];
 export type PaymentState = (typeof PAYMENT_STATES)[number];
 export type CheckoutOption = (typeof CHECKOUT_OPTIONS)[number];
-export type PaymentStatus = "UNPAID" | "PARTLY_PAID" | "DEPOSIT_PAID" | "PAID" | "OVERPAID" | "PARTLY_REFUNDED" | "REFUNDED"; // derived, never stored
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];   // worked out by paymentStatus; trip_figures keeps the last result
 export type RefundKind = (typeof REFUND_KINDS)[number];
 export type RefundStatus = (typeof REFUND_STATUSES)[number];
 export type RefundReason = (typeof REFUND_REASONS)[number];
@@ -93,6 +108,8 @@ export type ChatSender = (typeof CHAT_SENDERS)[number];
 export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
 export type CommissionPaidVia = (typeof COMMISSION_PAID_VIAS)[number];
 export type CommissionBasis = (typeof COMMISSION_BASES)[number];
+export type CompanyEntryKind = (typeof COMPANY_ENTRY_KINDS)[number];
+export type CompanyCategory = (typeof COMPANY_CATEGORIES)[CompanyEntryKind][number];
 export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
 export type StaffAnswerVia = (typeof STAFF_ANSWER_VIAS)[number];
 export type OwnerDeclineReason = (typeof OWNER_DECLINE_REASONS)[number];

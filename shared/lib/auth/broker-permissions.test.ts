@@ -30,6 +30,7 @@ describe("the broker role", () => {
     expect(broker({ trip: ["owner-pay"] })).toBe(false);
     expect(broker({ payout: ["view"] })).toBe(false);
     expect(broker({ payout: ["manage"] })).toBe(false);
+    expect(broker({ company: ["view"] })).toBe(false);
   });
 
   it("leaves the team's jobs to the team: claiming, confirming, captains, closing, money, discounts", () => {

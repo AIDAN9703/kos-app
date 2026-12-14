@@ -1,327 +1,34 @@
-import { and, asc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { boats, customers, regions, tripBoats, trips } from "@/database/schema";
+import { boats, tripBoats, trips } from "@/database/schema";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
+import {
+  sailTotals,
+  type SailScope,
+  type SailTotals,
+} from "@/features/money/queries/finance.reads";
 import type { BoardRow } from "@/features/trips/board.types";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "@/features/trips/queries/trip-money.reads";
-import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { tripsInScope } from "@/features/trips/queries/trips.reads";
-import { DEFAULT_TIMEZONE, localDate, type LocalDate } from "@/shared/domain/local-time";
+import type { LocalDate } from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
-import { formatTripRef } from "@/shared/domain/trip-ref";
-import {
-  BOOKED_STAGES,
-  OPEN_STAGES,
-  type BookedVia,
-  type RegionId,
-  type TripStage,
-} from "@/shared/domain/values";
-import { payoutHold, sumCents, type Cents, type TripMoneyFacts } from "@/shared/money";
-import {
-  byUrgency,
-  cancellationSuggestions,
-  monthOf,
-  monthsEndingWith,
-  monthStart,
-  nextMonth,
-  outstanding,
-  kosKeepsByBoat,
-  sailFigures,
-  suggestedPayWords,
-} from "./report-figures";
+import { OPEN_STAGES } from "@/shared/domain/values";
+import { payoutHold, type Cents } from "@/shared/money";
+import { aheadPeriod } from "../domain/dashboard";
+import { cancellationSuggestions, suggestedPayWords } from "../domain/report-figures";
 
 /**
- * The desk dashboard's reads (rules 6.8 and 15). Every figure is worked out
- * by shared/money from loadTripMoneyFacts, the one loader of money facts, so
- * the desk agrees with the board and the trip page. SQL only picks the trips.
- * - Months are sail months: the month the trip's first boat starts, in the
- *   trip's time zone (15.1, 15.4). Regions and zones are the trip's own, as
- *   the board reads them (tripTimezoneSql).
- * - Booked = BOOKED_STAGES (Reserved, Confirmed, Completed). A Cancelled
- *   trip adds what KOS kept (15.3) to KOS keeps, never to booked.
- * - Hidden Instant Book trips (still in checkout) are in no list or figure.
+ * Reads for the dashboard and Needs you (rules 6.8 and 15): the trips still
+ * to sail in a period, the board's flagged trips, and boats whose insurance
+ * runs out. Money figures add up trip_figures (finance.reads.ts), so the
+ * dashboard and Money's statement agree. Hidden Instant Book trips (still in
+ * checkout) are in no list or figure.
  */
-
-/** The desk's headline numbers for the current sail month (region-local). */
-export interface DeskNumbers {
-  /** "YYYY-MM". */
-  month: string;
-  /** Booked = BOOKED_STAGES, by the month the trip sails. */
-  bookedCents: number;
-  kosKeepsCents: number;
-  owed: { trips: number; dueCents: number };
-}
 
 const DAY_MS = 86_400_000;
-/** Stages that sail into a month's figures: booked, and cancelled for what KOS kept. */
-const SAIL_STAGES: readonly TripStage[] = [...BOOKED_STAGES, "CANCELLED"];
 
 const daysFrom = (at: Date, days: number) => new Date(at.getTime() + days * DAY_MS);
-
-/** When it sails: the first start of the boats still on it, else of any boat (all dropped). */
-const firstStart = sql`(
-  select coalesce(min(tb.starts_at) filter (where tb.removed_at is null), min(tb.starts_at))
-  from trip_boat tb where tb.trip_id = ${trips.id})`;
-
-export interface ReportTrip {
-  id: string;
-  number: number;
-  stage: TripStage;
-  bookedVia: BookedVia;
-  createdAt: Date;
-  regionId: RegionId | null;
-  timezone: string;
-  customerName: string;
-  firstStartAt: Date | null;
-}
-
-/** The trips a report reads, never a hidden one. */
-async function reportTrips(
-  q: Queryable,
-  f: {
-    stages?: readonly TripStage[];
-    startsFrom?: Date;
-    startsBefore?: Date;
-    regionId?: RegionId;
-  }
-): Promise<ReportTrip[]> {
-  const rows = await q
-    .select({
-      id: trips.id,
-      number: trips.number,
-      stage: trips.stage,
-      bookedVia: trips.bookedVia,
-      createdAt: trips.createdAt,
-      regionId: trips.regionId,
-      timezone: tripTimezoneSql,
-      customerName: customers.name,
-      firstStartAt: sql`${firstStart}`.mapWith(tripBoats.startsAt),
-    })
-    .from(trips)
-    .innerJoin(customers, eq(customers.id, trips.customerId))
-    .where(
-      and(
-        eq(trips.hiddenUntilPaid, false),
-        f.stages ? inArray(trips.stage, [...f.stages]) : undefined,
-        f.startsFrom ? sql`${firstStart} >= ${f.startsFrom}` : undefined,
-        f.startsBefore ? sql`${firstStart} < ${f.startsBefore}` : undefined,
-        f.regionId ? eq(trips.regionId, f.regionId) : undefined
-      )
-    )
-    .orderBy(asc(trips.number));
-  return rows.map((r) => ({
-    ...r,
-    regionId: r.regionId as RegionId | null,
-    firstStartAt: (r.firstStartAt as Date | null) ?? null,
-  }));
-}
-
-/** The trips with their money facts (a trip with none is left out). */
-async function withFacts(
-  q: Queryable,
-  list: ReportTrip[]
-): Promise<{ trip: ReportTrip; facts: TripMoneyFacts }[]> {
-  if (list.length === 0) return [];
-  const facts = await loadTripMoneyFacts(
-    q,
-    list.map((t) => t.id)
-  );
-  return list.flatMap((trip) => {
-    const f = facts.get(trip.id);
-    return f ? [{ trip, facts: f }] : [];
-  });
-}
-
-/** The zone a report's own month is read in: the filter region's, else the home zone (Miami's). */
-async function reportTimezone(q: Queryable, regionId: RegionId | undefined): Promise<string> {
-  if (!regionId) return DEFAULT_TIMEZONE;
-  const [row] = await q
-    .select({ timezone: regions.timezone })
-    .from(regions)
-    .where(eq(regions.id, regionId));
-  return row?.timezone ?? DEFAULT_TIMEZONE;
-}
-
-/**
- * Trips that sail in the given months (each in its own zone), booked or
- * cancelled, and that `keep` accepts. SQL takes a two-day margin either
- * side, since zones differ; money facts load only for the trips kept.
- */
-export async function sailingIn(
-  q: Queryable,
-  months: string[],
-  timezone: string,
-  regionId: RegionId | undefined,
-  keep: (trip: ReportTrip, month: string) => boolean = () => true
-): Promise<{ trip: ReportTrip; facts: TripMoneyFacts; month: string }[]> {
-  const wanted = new Set(months);
-  const candidates = await reportTrips(q, {
-    stages: SAIL_STAGES,
-    startsFrom: daysFrom(monthStart(months[0], timezone), -2),
-    startsBefore: daysFrom(monthStart(nextMonth(months[months.length - 1]), timezone), 2),
-    regionId,
-  });
-  const inMonths = candidates.flatMap((trip) => {
-    const month = trip.firstStartAt ? monthOf(trip.firstStartAt, trip.timezone) : null;
-    return month && wanted.has(month) && keep(trip, month) ? [{ trip, month }] : [];
-  });
-  const loaded = await withFacts(
-    q,
-    inMonths.map((t) => t.trip)
-  );
-  const monthById = new Map(inMonths.map((t) => [t.trip.id, t.month]));
-  return loaded.map((t) => ({ ...t, month: monthById.get(t.trip.id) as string }));
-}
-
-/** Booked trips that sail in the current month, in each trip's own zone. */
-async function sailingThisMonth(q: Queryable, now: Date, regionId: RegionId | undefined) {
-  const timezone = await reportTimezone(q, regionId);
-  const month = monthOf(now, timezone);
-  // A margin month either side: a trip far east or west can be in "this month" a day early or late.
-  const window = monthsEndingWith(nextMonth(month), 3);
-  const sailing = await sailingIn(
-    q,
-    window,
-    timezone,
-    regionId,
-    (trip, tripMonth) => tripMonth === monthOf(now, trip.timezone)
-  );
-  return { month, trips: sailing };
-}
-
-/** Every booked trip that still owes money, most urgent first (no lookback limit). */
-async function balancesOwed(q: Queryable, now: Date, regionId: RegionId | undefined) {
-  const candidates = await withFacts(q, await reportTrips(q, { stages: BOOKED_STAGES, regionId }));
-  const owed = candidates.flatMap(({ trip, facts }) => {
-    const o = outstanding(facts, localDate(now, trip.timezone));
-    return o
-      ? [
-          {
-            tripId: trip.id,
-            tripRef: formatTripRef(trip.number),
-            customerName: trip.customerName,
-            timezone: trip.timezone,
-            ...o,
-          },
-        ]
-      : [];
-  });
-  return owed.sort(byUrgency);
-}
-
-/** The desk's headline chips for the current sail month, for one region or all. */
-export async function deskNumbers(
-  q: Queryable,
-  now: Date,
-  regionId?: RegionId
-): Promise<DeskNumbers> {
-  const { month, trips: sailing } = await sailingThisMonth(q, now, regionId);
-  const figures = sailing.map((t) => sailFigures(t.facts));
-  const owed = await balancesOwed(q, now, regionId);
-  return {
-    month,
-    bookedCents: sumCents(figures.map((f) => f.bookedCents)),
-    kosKeepsCents: sumCents(figures.map((f) => f.kosKeepsCents)),
-    owed: { trips: owed.length, dueCents: sumCents(owed.map((o) => o.balanceCents)) },
-  };
-}
-
-/**
- * Booked value, KOS keeps and booked trips per sail month and region, for
- * the last `months` months up to this one, oldest first. Every month has a
- * row for each active region (or the filtered one), zeros included, so a
- * chart has no holes; trips with no region get their own rows (regionId null).
- */
-export async function monthlyFigures(
-  q: Queryable,
-  months: number,
-  now: Date,
-  regionId?: RegionId
-): Promise<
-  {
-    month: string;
-    regionId: RegionId | null;
-    bookedCents: number;
-    kosKeepsCents: number;
-    trips: number;
-  }[]
-> {
-  const span = Math.min(36, Math.max(1, Math.floor(months)));
-  const timezone = await reportTimezone(q, regionId);
-  const window = monthsEndingWith(monthOf(now, timezone), span);
-  const sailing = await sailingIn(q, window, timezone, regionId);
-
-  const regionOrder: (RegionId | null)[] = regionId
-    ? [regionId]
-    : (
-        await q
-          .select({ id: regions.id })
-          .from(regions)
-          .where(eq(regions.isActive, true))
-          .orderBy(asc(regions.sortOrder), asc(regions.id))
-      ).map((r) => r.id as RegionId);
-  type Bucket = {
-    month: string;
-    regionId: RegionId | null;
-    booked: Cents[];
-    kosKeeps: Cents[];
-    trips: number;
-  };
-  const buckets = new Map<string, Bucket>();
-  const bucket = (month: string, region: RegionId | null): Bucket => {
-    const key = `${month}|${region ?? ""}`;
-    let b = buckets.get(key);
-    if (!b) {
-      b = { month, regionId: region, booked: [], kosKeeps: [], trips: 0 };
-      buckets.set(key, b);
-    }
-    return b;
-  };
-  for (const month of window) for (const region of regionOrder) bucket(month, region);
-  for (const { trip, facts, month } of sailing) {
-    const s = sailFigures(facts);
-    const b = bucket(month, trip.regionId);
-    b.booked.push(s.bookedCents);
-    b.kosKeeps.push(s.kosKeepsCents);
-    if (s.booked) b.trips += 1;
-  }
-
-  const rank = (r: RegionId | null) => {
-    const i = regionOrder.indexOf(r);
-    return i === -1 ? regionOrder.length : i;
-  };
-  return [...buckets.values()]
-    .sort((a, b) =>
-      a.month === b.month ? rank(a.regionId) - rank(b.regionId) : a.month < b.month ? -1 : 1
-    )
-    .map((b) => ({
-      month: b.month,
-      regionId: b.regionId,
-      bookedCents: sumCents(b.booked),
-      kosKeepsCents: sumCents(b.kosKeeps),
-      trips: b.trips,
-    }));
-}
-
-/** Booked trips that still owe money, overdue first, then by due date. */
-export async function outstandingBalances(
-  q: Queryable,
-  now: Date
-): Promise<
-  {
-    tripId: string;
-    tripRef: string;
-    customerName: string;
-    balanceCents: number;
-    dueDate: LocalDate | null;
-    /** In the trip's zone (`timezone`). */
-    overdue: boolean;
-    timezone: string;
-  }[]
-> {
-  return balancesOwed(q, now, undefined);
-}
 
 /**
  * The suggested owner pay on each cancelled trip whose Needs you line asks
@@ -422,61 +129,14 @@ export async function insuranceExpiring(
 }
 
 /**
- * This sail month's boats by what KOS keeps from them, then by trips.
- * Each boat gets what its own lines and costs bring in, plus a share of the
- * trip's fee, discount and shared costs by what its lines charge
- * (kosKeepsByBoat). Trips counts the booked ones; a cancelled trip adds only
- * what KOS kept.
+ * The scope's trips still to sail, from the team's `today` on (aheadPeriod), added up; null once
+ * the scope is over. Beside sailTotals over the scope it splits the guests' balance (paymentsSplit).
  */
-export async function fleetLeaders(
+export async function aheadTotals(
   q: Queryable,
-  now: Date,
-  limit: number
-): Promise<{ boatId: string; boatName: string; trips: number; kosKeepsCents: number }[]> {
-  const { trips: sailing } = await sailingThisMonth(q, now, undefined);
-  if (sailing.length === 0) return [];
-  const boatRows = await q
-    .select({ tripBoatId: tripBoats.id, boatId: boats.id, boatName: boats.name })
-    .from(tripBoats)
-    .innerJoin(boats, eq(boats.id, tripBoats.boatId))
-    .where(
-      inArray(
-        tripBoats.tripId,
-        sailing.map((t) => t.trip.id)
-      )
-    );
-  const boatOf = new Map(boatRows.map((r) => [r.tripBoatId, r]));
-
-  const leaders = new Map<
-    string,
-    { boatId: string; boatName: string; trips: Set<string>; kosKeeps: Cents[] }
-  >();
-  for (const { trip, facts } of sailing) {
-    const s = sailFigures(facts);
-    for (const share of kosKeepsByBoat(facts)) {
-      const boat = boatOf.get(share.tripBoatId);
-      if (!boat) continue;
-      let entry = leaders.get(boat.boatId);
-      if (!entry) {
-        entry = { boatId: boat.boatId, boatName: boat.boatName, trips: new Set(), kosKeeps: [] };
-        leaders.set(boat.boatId, entry);
-      }
-      entry.kosKeeps.push(share.cents);
-      if (s.booked) entry.trips.add(trip.id);
-    }
-  }
-  return [...leaders.values()]
-    .map((e) => ({
-      boatId: e.boatId,
-      boatName: e.boatName,
-      trips: e.trips.size,
-      kosKeepsCents: sumCents(e.kosKeeps),
-    }))
-    .sort(
-      (a, b) =>
-        b.kosKeepsCents - a.kosKeepsCents ||
-        b.trips - a.trips ||
-        a.boatName.localeCompare(b.boatName)
-    )
-    .slice(0, Math.max(0, Math.floor(limit)));
+  scope: SailScope,
+  today: LocalDate
+): Promise<SailTotals | null> {
+  const ahead = aheadPeriod(scope, today);
+  return ahead ? sailTotals(q, { ...ahead, regionId: scope.regionId }) : null;
 }

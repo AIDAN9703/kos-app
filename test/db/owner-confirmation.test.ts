@@ -203,7 +203,7 @@ describe("Ask {owner} and send (7.2.2, B36)", () => {
       {
         customer: { name: "Test Guest", email: `${unique("customer")}@guests.test`, source: "staff" },
         boats: [{ boatId: owner.boat.boatId, ...window, guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
         send: { email: true, sms: false },
       },
       staff.actor,
@@ -252,7 +252,7 @@ describe("Ask {owner} and send (7.2.2, B36)", () => {
         {
           customer: { name: "Test Guest", email: `${unique("customer")}@guests.test`, source: "staff" },
           boats: [{ boatId: fleet.boatId, ...tripWindow(30 + (ownerOk ? 1 : 0)), guestCount: 6 }],
-          channel: "PHONE",
+          source: "PHONE",
           send: { email: false, sms: false },
           ownerOk,
         },
@@ -325,7 +325,7 @@ describe("after payment (7.11, B33): nothing is recorded on its own", () => {
       {
         customer: { name: "Test Guest", email: `${unique("customer")}@guests.test`, source: "staff" },
         boats: [{ boatId: owner.boat.boatId, ...tripWindow(30), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
         send: { email: false, sms: false },
       },
       staff.actor,
@@ -375,7 +375,7 @@ describe("after payment (7.11, B33): nothing is recorded on its own", () => {
       {
         customer: { name: "Test Guest", email: `${unique("customer")}@guests.test`, source: "staff" },
         boats: [{ boatId: owner.boat.boatId, ...tripWindow(30), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
         send: { email: false, sms: false },
       },
       staff.actor,
@@ -420,7 +420,7 @@ describe("after payment (7.11, B33): nothing is recorded on its own", () => {
       {
         customer: { name: "Test Guest", email: `${unique("customer")}@guests.test`, source: "staff" },
         boats: [{ boatId: (await makeBoat()).boatId, ...tripWindow(30), guestCount: 6 }],
-        channel: "PHONE",
+        source: "PHONE",
         send: { email: false, sms: false },
       },
       staff.actor

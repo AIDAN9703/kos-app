@@ -1,11 +1,11 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-11-10, after waves 0
+work; this file is what we've decided to do later. Last updated 2026-11-18, after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
 pass, the People and sign-in pass, brokers and their clients, signing in, messages
-on trips, owner setup and invites, what owners see of the guest, and every booking
-asking the owner on branch `redesign`. Items the rebuild finished are listed at the end.
+on trips, owner setup and invites, what owners see of the guest, every booking
+asking the owner, and Financials with the stored trip figures on branch `redesign`. Items the rebuild finished are listed at the end.
 
 ---
 
@@ -13,6 +13,76 @@ asking the owner on branch `redesign`. Items the rebuild finished are listed at 
 
 Decisions only you (with Luke, where it says) can make. Each has a default or an interim
 build, so nothing is blocked.
+
+- **Booking sources (2026-11-19).** 0107 made Luke's list the trip's and lead's source:
+  Direct, Referral, Broker, Website, Google, Phone, Instagram, Boatsetter, GetMyBoat
+  (his "GMB"), Bach, Other. Built on these defaults:
+  - Bach is a marketplace like Boatsetter: the guest pays Bach, so KOS adds no service
+    fee and only the team (trip:discount) may pick it. Right? And on the old sheet's Bach
+    trips, did KOS really charge no fee? 0107 leaves them on their old source and fee;
+    moving one to Bach in its details takes the fee off and redrafts its lines.
+  - The old contact methods Text, Email, WhatsApp and Walk-in became Direct. A lead saved
+    as Phone counts as already answered (staff were on a call). One saved as Direct
+    doesn't: Direct also covers an email, text or DM still waiting on a reply, so it stays
+    reply-due, walk-ins included. An "Already replied" switch in the lead composer would
+    let staff say so; not built.
+  - Migrated trips got the old sheet's own source back where it said Direct, Broker or
+    Google: those 0087 filed under Website or Other, and those whose sheet value 0087 didn't
+    read (it fell back to the old booking's source). A trip someone had since set to one of
+    those on purpose was repaired too (nothing records that they did). 0107 never moves a
+    trip into or out of a marketplace (Boatsetter, GetMyBoat, Bach), since that changes its
+    fee: the rebuild report lists those trips, for staff to change in the trip's details.
+  - A trip typed in with no lead starts on Phone, as before. Direct instead?
+
+- **Financials: Luke's money questions (2026-11-18).** Money > Financials is built on
+  these defaults; each answer that differs is a small change.
+  - Is the month's headline ("GMV") the price of the trips sailing in it, or the cash
+    that came in? Built: the price, by sail month; cash is its own block (Money in).
+  - Does the company take include what KOS nets from trips, or only other income less
+    overhead, as the sheet's formula reads? Built: it includes KOS net.
+  - Is the sheet's "Broker" a source someone picked or "a broker's client"? Built: the
+    source staff pick (0107 made the sheet's list the field's options, see below).
+  - Who may see overhead and the company take? Built: super admins only, who also enter
+    them.
+  - Should a cancelled trip count in "Trips", and which month holds what it kept? Built:
+    it isn't counted (it shows apart), and what it kept is in the month it would have
+    sailed.
+  - Should the page take a typed-in bank balance, to show what to move? Not built: it
+    stops at "Should be on hand".
+  - What are "Month Future" and "Real Balance" on the sheet's month block? Not built.
+  - Is the sheet's "Total Rev" KOS net (after commissions and card fees)? Built as such;
+    KOS keeps and KOS net are both on the statement.
+  - Bookings by source: by the day booked, or the day the trip sails? Built: booked.
+  - Commission "per month": the month the trip sails, or the month it's paid? Built:
+    both columns (Earned, Paid).
+  - The categories. Income: Yacht management, Merchandise, Other. Overhead: Payroll,
+    Rent, Software, Marketing, Insurance, Accounting and legal, Other. Right?
+  - Are the boats on the KOS fleet account really owed no owner pay? Most boats are on
+    it, so Owner share reads near zero. A fix is to the owner accounts, then
+    `npm run db:figures`.
+  - Is a trip "still to sail" until it starts or until it ends? Built: until it ends.
+  - Is money sitting in an owner's Stripe balance "sent"? Built: yes (it has left KOS's).
+  - Should a chart come back? None is built; it needs an admin chart look you approve
+    first.
+- **A monthly amount's change can't be undone or set further ahead (2026-11-18).** In
+  Financials' Company, a monthly amount is changed or ended from a month between its first
+  and next month. Once it has an end, it can't be changed again, so a change set for next
+  month can't be taken back, and a change two months out can't be set. Say if either
+  should be possible.
+- **The listing's Location step doesn't mark trips (2026-11-18).** Changing a boat's
+  region changes the time zone of its trips that have no region of their own, so those
+  trips' stored figures must be marked as behind. Staff's boat settings do that
+  (`markFiguresStaleForBoat`); the owner's List your boat Location step
+  (`features/owner-listing/listing.data.ts`, uncommitted) sets the region on a listing
+  that isn't approved yet without it. Such a boat isn't taking bookings, so it normally
+  has no trips and nothing goes wrong. When that work is committed, it should call the
+  same function, or refuse the change once the boat has trips.
+- **`npm run db:rehearse` stops at 0100 (2026-11-18).** The rehearsal branch is made from
+  `redesign-base`, the old dev data, and 0100's guard refuses it: a review, rating, terms
+  date or captain wish-list field there holds data ("Nothing was dropped"). So the
+  rehearsal never reaches 0101 to 0106 or the trip figures' fill and check it now runs.
+  Decide: clear those values on a rehearsal branch before 0100 (in the script), or
+  rehearse from a branch that has them cleared.
 
 - **The "Reserved for" badge isn't a hold yet (2026-11-12).** On an Instant Book boat the
   booking page shows a green "Reserved for 9:59" countdown, as you asked. Nothing is held
@@ -129,8 +199,8 @@ build, so nothing is blocked.
   it should be the Set owner sheet. Keep it, drop it, or make it the sheet?
 - **Fill nets marks every rate it fills "Set by hand",** since it keeps today's guest
   price, so later margin changes won't move those prices. Is that what you want?
-- **The extra code renames** from wave 2: `monthly_summary`, `getMonthlyTrend`,
-  `monthlyFigures`, `kosKeepsByBoat`. Keep them?
+- **The extra code renames** from wave 2: `monthly_summary` and `kosKeepsByBoat`. Keep
+  them? (`getMonthlyTrend` and `monthlyFigures` went with the old Today page, 2026-11-19.)
 - **The cancelled-trip commission (with Luke).** Built as the default: the broker's
   rate, frozen at booking, on what KOS kept after refunds, locked at the cancel and
   payable the day after. A Lost trip pays none. Confirm or change it (BUSINESS-RULES 2.6,
@@ -512,7 +582,7 @@ section 13.
   yet: there was no admin session. Look closely at:
   - the top bar: one row at `lg`, two rows from `md` to `lg`, and the menu sheet on a
     phone
-  - Today's Next 7 days rows at 1280, whose chips may wrap
+  - the Dashboard's Upcoming trips rows at 1280, whose chips may wrap
   - People's filter pills
   - the search bar's Searching row
   - the admin error page
@@ -619,8 +689,8 @@ section 13.
   was checked in the code.
 - **Cleanup:** about 170 buttons still pass classes the new button sizes made
   redundant (`border-0`, `rounded-full px-5 font-semibold`). Harmless; strip them in one
-  pass. A few still spell pill buttons as class strings (Today's Needs you, Next 7 days
-  and Recent money, Trip details, the price editor's Save and Cancel).
+  pass. A few still spell pill buttons as class strings (Trip details, the price
+  editor's Save and Cancel).
 - **tailwind-merge 2.6** doesn't know Tailwind v4's `w-(--x)`, so `cn()` keeps both
   widths and the old one wins. Pickers use `w-[var(--…)]` until it's upgraded to v3 in
   a change of its own.
@@ -1021,9 +1091,6 @@ Left out on purpose (APP-STATE section 14).
     marketplace's lead is never a broker's)
   - attachments, which are ignored today
 - **Promo codes.**
-- **Money in SQL.** Money is worked out in code, so filtering the board by payment
-  status loads every candidate. A SQL view can come later, tested against the same
-  rules.
 
 ---
 
@@ -1043,6 +1110,10 @@ The proper build, when it's worth it:
 It needs a schema change, so it waits for a go-ahead.
 
 ## Done by the rebuild (on `redesign`, live at the cutover)
+- **Money in SQL (2026-11-18).** Each trip's figures are kept in `trip_figures`, worked
+  out again after every money change, so reports, To collect, the Trips list's money and
+  search by amount add trips up in the database (ARCHITECTURE section 2). The rules stay
+  in `shared/money` only.
 - **The card fee** is one flat 3.99% Service fee on every trip. The $0.99 and the Zelle
   waiver are gone.
 - **Partial refunds and the balance.** A refund that lowers the price adds a refund

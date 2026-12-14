@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/database/client";
 import { customers, ownerPayouts, refunds, trips } from "@/database/schema";
-import { csvAmount } from "@/features/money/domain/money-report";
 import type { RefundRow, ZelleRow } from "@/features/money/money.types";
 import { payoutLines } from "@/features/owner-payouts/queries/payouts.reads";
 import { recordManualPayment } from "@/features/payments/use-cases/record-manual-payment";
 import { loadOneTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { cancelAndRefundFlow } from "@/features/trips/use-cases/cancel-and-refund.flow";
 import { sendBalanceLink } from "@/features/trips/use-cases/send-balance-link";
+import { csvAmount } from "@/shared/domain/csv";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
@@ -27,10 +27,12 @@ import {
   DEPOSIT_CENTS,
   eventsOf,
   makeBoat,
+  makeBroker,
   makeOwner,
   makeQuotedTrip,
   makeStaff,
   messagesKeyed,
+  paidCommissionToday,
   RATE,
   TOTAL_CENTS,
   tripBoatsOf,
@@ -43,7 +45,7 @@ import {
  * Money (PORTALS 9.9, wave 5) against a real database: To collect's Send the
  * balance link, To pay's Mark sent for an owner's Zelle, a guest's refund
  * paid back by hand (pending from the cancel until Mark sent, and never
- * counted as kept), and the Report's figures and CSV.
+ * counted as kept), and Financials' figures and CSV.
  */
 
 const NY = "America/New_York"; // the fixtures' boats are in Miami
@@ -64,7 +66,7 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
   };
 });
 
-const { getMoneyReport, getMoneyReportCsv, getMoneyToCollect, getMoneyToPay, markHandRefundSent } = await import(
+const { getFinancials, getFinancialsCsv, getMoneyToCollect, getMoneyToPay, markHandRefundSent } = await import(
   "@/features/money/money.data"
 );
 const { approveOwnerPayoutDetails, recordOwnerZellePayout } = await import(
@@ -335,8 +337,8 @@ describe("A guest's refund paid back by hand", () => {
   });
 });
 
-describe("Money > Report and its CSV", () => {
-  it("reads each trip's figures from tripEconomics, splits the KOS fleet, and writes them to the CSV", async () => {
+describe("Money > Financials and its CSV", () => {
+  it("adds up each trip's figures from tripEconomics, splits the KOS fleet, and writes them to the CSV", async () => {
     const staff = await asAdmin();
     // Far ahead, so the month holds few other tests' trips.
     const owners = await ownersTrip(staff.actor, 400);
@@ -346,10 +348,15 @@ describe("Money > Report and its CSV", () => {
 
     const [tb] = await tripBoatsOf(owners.tripId);
     const month = localDate(tb.startsAt, NY).slice(0, 7);
-    const report = await getMoneyReport(month);
-    const ownersRow = report.trips.find((t) => t.tripId === owners.tripId);
-    const fleetRow = report.trips.find((t) => t.tripId === fleet.tripId);
-    if (!ownersRow || !fleetRow) throw new Error("the trips aren't in the report");
+    const financials = await getFinancials({ period: month });
+    expect(financials.period).toEqual({ kind: "month", month });
+    // An admin: no company block.
+    expect(financials.company).toBeNull();
+    if (financials.breakdown.grain !== "trip") throw new Error("a month lists its trips");
+    const trips = financials.breakdown.trips;
+    const ownersRow = trips.find((t) => t.tripId === owners.tripId);
+    const fleetRow = trips.find((t) => t.tripId === fleet.tripId);
+    if (!ownersRow || !fleetRow) throw new Error("the trips aren't in Financials");
 
     const econ = async (tripId: string) => {
       const f = await loadOneTripMoneyFacts(db, tripId);
@@ -357,29 +364,30 @@ describe("Money > Report and its CSV", () => {
       return tripEconomics(f);
     };
     const o = await econ(owners.tripId);
-    expect(ownersRow).toMatchObject({
-      fleet: false,
-      guestPaysCents: TOTAL_CENTS,
-      ownerShareCents: RATE.ownerNetCents,
-      kosKeepsCents: o.kosKeepsCents,
-      kosNetCents: o.kosNetCents,
-    });
-    expect(fleetRow).toMatchObject({ fleet: true, ownerShareCents: 0, kosKeepsCents: (await econ(fleet.tripId)).kosKeepsCents });
-    // The columns add up to the total.
-    expect(report.owners.kosKeepsCents + report.fleet.kosKeepsCents).toBe(report.total.kosKeepsCents);
-    expect(report.trips.reduce((n, t) => n + t.kosNetCents, 0)).toBe(report.total.kosNetCents);
+    expect(ownersRow).toMatchObject({ fleet: false, kosKeepsCents: o.kosKeepsCents, kosNetCents: o.kosNetCents });
+    expect(fleetRow).toMatchObject({ fleet: true, kosKeepsCents: (await econ(fleet.tripId)).kosKeepsCents });
+    // The columns add up to all trips, and the trips to the statement; cancelled ones aren't counted.
+    const { all, owners: ownersColumn, fleet: fleetColumn } = financials.statement;
+    if (!ownersColumn || !fleetColumn) throw new Error("the month has both kinds of boat");
+    expect(ownersColumn.kosKeepsCents + fleetColumn.kosKeepsCents).toBe(all.kosKeepsCents);
+    expect(fleetColumn.ownerPayCents).toBe(0);
+    expect(trips.reduce((n, t) => n + t.kosNetCents, 0)).toBe(all.kosNetCents);
+    expect(all.trips).toBe(trips.filter((t) => !t.cancelled).length);
 
-    const { fileName, csv } = await getMoneyReportCsv(month);
-    expect(fileName).toBe(`kos-money-${month}.csv`);
+    const { fileName, csv } = await getFinancialsCsv({ period: month });
+    expect(fileName).toBe(`kos-financials-${month}.csv`);
     const lines = csv.trimEnd().split("\r\n");
-    expect(lines[0]).toContain("Guest pays,Tax,Owner share,Captains and costs,KOS keeps,Commissions");
-    expect(lines[0]).toContain("KOS net");
+    expect(lines[0]).toBe(
+      "Trip,Sails on,Booked on,Stage,Guest,Boats,Owners' boats or KOS fleet,Region,Source,Guest pays,Tax,Owner share,Captains,Add-on costs,Trip costs,KOS keeps,Commissions,Commission estimated,Stripe fees,KOS net"
+    );
     const ownersLine = lines.find((l) => l.startsWith(`${formatTripRef(owners.number)},`));
-    expect(ownersLine?.split(",").slice(-9)).toEqual([
+    expect(ownersLine?.split(",").slice(-11)).toEqual([
       csvAmount(TOTAL_CENTS),
       csvAmount(o.taxCents),
       csvAmount(RATE.ownerNetCents),
-      csvAmount(o.captainCostCents + o.addOnCostCents + o.tripCostCents),
+      csvAmount(o.captainCostCents),
+      csvAmount(o.addOnCostCents),
+      csvAmount(o.tripCostCents),
       csvAmount(o.kosKeepsCents),
       csvAmount(o.commissionCents),
       "No",
@@ -388,13 +396,51 @@ describe("Money > Report and its CSV", () => {
     ]);
     expect(ownersLine).toContain(",Owners' boats,");
     expect(lines.find((l) => l.startsWith(`${formatTripRef(fleet.number)},`))).toContain(",KOS fleet,");
-    expect(lines.at(-1)).toMatch(/^"Total, \d+ trips?",/);
+    expect(lines.at(-1)).toMatch(new RegExp(`^"Total, ${all.trips} trips?",`));
+  });
+
+  it("shows a super admin the company's take, and breaks a year down by month and all time by year", async () => {
+    await asAdmin(["admin", "superadmin"]);
+    const year = await getFinancials({ period: "2026" });
+    expect(year.breakdown).toMatchObject({ grain: "month" });
+    expect(year.breakdown.grain === "month" && year.breakdown.rows).toHaveLength(12);
+    expect(year.company).toMatchObject({ canManage: true, entries: null });
+    expect(year.company?.takeCents).toBe(
+      year.statement.all.kosNetCents + (year.company?.incomeCents ?? 0) - (year.company?.overheadCents ?? 0)
+    );
+    const allTime = await getFinancials({ period: "all" });
+    expect(allTime).toMatchObject({ period: { kind: "all" }, breakdown: { grain: "year" }, boats: null });
+    // A bad period is this month, with its entries.
+    const fallback = await getFinancials({ period: "soon" });
+    expect(fallback.period.kind).toBe("month");
+    expect(fallback.company?.entries).toEqual(expect.any(Array));
+  });
+
+  it("keeps a picked region's bookings and commissions paid to it, and leaves out what's held right now", async () => {
+    const staff = await asAdmin();
+    const period = localDate(new Date(), NY).slice(0, 7);
+    const view = (region?: string) => getFinancials({ period, region });
+    const [miamiBefore, greeceBefore] = [await view("miami"), await view("greece")];
+    expect(miamiBefore).toMatchObject({ regionId: "miami", now: null });
+    expect((await view()).now).not.toBeNull();
+
+    // Booked now on a Miami boat, and a commission paid now on another.
+    await ownersTrip(staff.actor, 402);
+    const broker = await makeBroker();
+    await paidCommissionToday(staff.actor, broker.brokerId, 12_345);
+
+    const [miami, greece] = [await view("miami"), await view("greece")];
+    expect(miami.sources.total - miamiBefore.sources.total).toBe(1);
+    expect(greece.sources).toEqual(greeceBefore.sources);
+    expect(miami.brokers.find((b) => b.brokerId === broker.brokerId)).toMatchObject({ paidCents: 12_345 });
+    expect(greece.brokers.some((b) => b.brokerId === broker.brokerId)).toBe(false);
   });
 
   it("is admins' only", async () => {
     const staff = await makeStaff();
     session.user = sessionOf(staff.userId, ["broker"]);
-    await expect(getMoneyReportCsv("2026-10")).rejects.toBeInstanceOf(AccessDenied);
+    await expect(getFinancialsCsv({ period: "2026-10" })).rejects.toBeInstanceOf(AccessDenied);
+    await expect(getFinancials({})).rejects.toBeInstanceOf(AccessDenied);
     await expect(getMoneyToPay()).rejects.toBeInstanceOf(AccessDenied);
   });
 });

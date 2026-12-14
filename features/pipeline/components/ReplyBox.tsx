@@ -39,7 +39,7 @@ type Result = { success: boolean; error?: string; message?: string };
  * unassigned (an admin's).
  *
  * Mount it on the lead face and the trip page with the guest's contact;
- * `autoFocus` opens it ready to type (Reply from Today or Trips).
+ * `autoFocus` opens it ready to type (Reply from Trips or the bell's Needs you).
  */
 export function ReplyBox({
   target,

@@ -85,7 +85,10 @@ export function hasOpenDispute(d: readonly DisputeFact[]): boolean {
   return d.some((x) => x.status === "OPEN");
 }
 
-/** The payment track, checked in this order (ARCHITECTURE section 3). Derived, never stored. */
+/**
+ * The payment track, checked in this order (ARCHITECTURE section 3). Worked out here;
+ * trip_figures keeps a copy for reports.
+ */
 export function paymentStatus(i: {
   totalCents: Cents;
   paidCents: Cents;

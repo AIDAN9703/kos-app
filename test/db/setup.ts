@@ -21,7 +21,7 @@
 import { randomInt } from "node:crypto";
 import { hash } from "bcryptjs";
 import type Stripe from "stripe";
-import { and, asc, eq, like } from "drizzle-orm";
+import { and, asc, eq, gt, like, max, TransactionRollbackError } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import { db, pool } from "@/database/client";
 import {
@@ -43,9 +43,14 @@ import {
   trips,
   users,
 } from "@/database/schema";
+import {
+  refreshTripFigures,
+  type RefreshResult,
+} from "@/features/money/queries/trip-figures.writes";
 import { startCheckoutFlow } from "@/features/payments/use-cases/start-checkout.flow";
 import type { TermsAgreed } from "@/features/trips/trip.types";
 import { createTrip } from "@/features/trips/use-cases/create-trip";
+import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { GuestActor, StaffActor } from "@/shared/lib/auth/actor";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
@@ -420,10 +425,51 @@ afterEach(() => {
   expect(stubs.unexpected, "a real outside call was attempted").toEqual([]);
 });
 
+/** The newest trip when this file began: the trips after it are this file's. */
+let lastTripBefore = 0;
+beforeAll(async () => {
+  const [newest] = await db.select({ number: max(trips.number) }).from(trips);
+  lastTripBefore = newest.number ?? 0;
+});
+
+/**
+ * The invariant every DB test file is held to: each trip it made has figures that are current
+ * and equal a fresh working-out. The refresh is rolled back, so what a failure names is still
+ * in the database to look at.
+ */
+async function checkTripFigures(): Promise<void> {
+  const made = await db
+    .select({ id: trips.id, number: trips.number, staleAt: trips.figuresStaleAt })
+    .from(trips)
+    .where(gt(trips.number, lastTripBefore));
+  const ref = new Map(made.map((t) => [t.id, formatTripRef(t.number)]));
+  expect(
+    made.filter((t) => t.staleAt !== null).map((t) => ref.get(t.id)),
+    "trip_figures is behind: something locked these trips outside runUseCase, or their refresh failed"
+  ).toEqual([]);
+
+  let fresh: RefreshResult | undefined;
+  await inTransaction(async (tx) => {
+    fresh = await refreshTripFigures(tx, [...ref.keys()]);
+    tx.rollback();
+  }).catch((error) => {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  });
+  expect(
+    fresh!.changed.map((c) => `${ref.get(c.tripId)}: ${c.columns.join(", ")}`),
+    "trip_figures differs: a write path changed money without lockTrip, or a test wrote a money table directly (call refigure)"
+  ).toEqual([]);
+  expect(fresh!.failed.map((id) => ref.get(id))).toEqual([]);
+}
+
 afterAll(async () => {
-  await pool.end();
-  // database/client.ts keeps the pool on globalThis outside production; an ended one can't be reused.
-  delete (globalThis as { kosDbPool?: unknown }).kosDbPool;
+  try {
+    await checkTripFigures();
+  } finally {
+    await pool.end();
+    // database/client.ts keeps the pool on globalThis outside production; an ended one can't be reused.
+    delete (globalThis as { kosDbPool?: unknown }).kosDbPool;
+  }
 });
 
 /** The fakes, for tests to drive and inspect. */
@@ -821,7 +867,7 @@ export async function makeQuotedTrip(
     {
       customer: { name: "Test Guest", email: customerEmail, source: "staff" },
       boats: [{ boatId, ...window, guestCount: 6 }],
-      channel: "PHONE",
+      source: "PHONE",
       send: { email: false, sms: false, holdHours: o.holdHours },
       ownerOk: { via: "PHONE" },
     },
@@ -874,6 +920,15 @@ export async function paidCommissionToday(
       paidVia: "ZELLE",
     })
   );
+  await refigure(trip.tripId);
+}
+
+/**
+ * Works the trips' stored figures out again. For a test that writes a money table directly: no
+ * lockTrip stamped the trip, so nothing else would.
+ */
+export async function refigure(...tripIds: string[]): Promise<void> {
+  await inTransaction((tx) => refreshTripFigures(tx, tripIds));
 }
 
 /** The guest's "I agree to the Terms" tick, as a request carries it. */

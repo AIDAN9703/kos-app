@@ -1,12 +1,12 @@
 import { and, asc, eq, exists, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { boats, customers, inquiries, ownerAccounts, tripBoats, trips, users } from "@/database/schema";
+import { boats, customers, inquiries, ownerAccounts, tripBoats, tripFigures, trips, users } from "@/database/schema";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
 import { leadListConditions } from "@/features/inquiries/queries/inquiries.reads";
-import { firstStartSql, ownerDateTakenAtSql, uniqueIds } from "@/features/trips/queries/trip-sql";
+import { firstStartSql, ownerDateTakenAtSql, payLaterSql, uniqueIds } from "@/features/trips/queries/trip-sql";
 import { hasActiveBoat, listConditions } from "@/features/trips/queries/trips.reads";
-import { DEFAULT_TIMEZONE, localDate } from "@/shared/domain/local-time";
-import type { BookedVia, Channel, OwnerDeclineReason, RegionId } from "@/shared/domain/values";
+import { DEFAULT_TIMEZONE, localDate, type LocalDate } from "@/shared/domain/local-time";
+import type { BookedVia, BookingSource, OwnerDeclineReason, PaymentStatus, RegionId } from "@/shared/domain/values";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { leadLane, tripLane, type ItemLane } from "../domain/lanes";
 
@@ -23,7 +23,7 @@ interface PipelineFilters {
   /** "me", "unassigned", or a staff user id. */
   staff?: "me" | "unassigned" | string;
   regionId?: RegionId;
-  channel?: Channel;
+  source?: BookingSource;
   boatId?: string;
   /** The boat's owner (only ever the boat's owner, 2.2). */
   ownerAccountId?: string;
@@ -55,7 +55,7 @@ function noonUtc(d: string | null): Date | null {
 
 async function leadItems(q: Queryable, f: PipelineFilters, scope: StaffScope): Promise<PipelineItem[]> {
   const where: (SQL | undefined)[] = [
-    ...leadListConditions({ staff: f.staff, channel: f.channel, text: f.text }, scope),
+    ...leadListConditions({ staff: f.staff, source: f.source, text: f.text }, scope),
     inArray(inquiries.status, ["NEW", "REPLIED", "CLOSED"]),
   ];
   if (f.regionId) where.push(eq(inquiries.regionId, f.regionId));
@@ -108,7 +108,7 @@ async function tripItems(q: Queryable, f: PipelineFilters, scope: StaffScope): P
     },
     scope
   );
-  if (f.channel) where.push(eq(trips.channel, f.channel));
+  if (f.source) where.push(eq(trips.source, f.source));
   if (f.ownerAccountId) {
     where.push(
       isUuid(f.ownerAccountId) ? hasActiveBoat(q, eq(tripBoats.ownerAccountId, f.ownerAccountId)) : sql`false`
@@ -247,6 +247,49 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
     });
   }
   return out;
+}
+
+/** A trip's money as trip_figures keeps it: what the list's Total, Paid, KOS keeps, emblems and Next read. */
+export interface StoredTripMoney {
+  totalCents: number;
+  paidCents: number;
+  refundedCents: number;
+  clearingCents: number;
+  balanceCents: number;
+  refundDueCents: number;
+  dueDate: LocalDate | null;
+  status: PaymentStatus;
+  disputed: boolean;
+  kosKeepsCents: number;
+  /** The zone dueDate was cut in: overdue is judged by today there. */
+  timezone: string;
+  payLater: boolean;
+}
+
+/** These trips' stored money. A trip with no trip_figures row yet is left out. */
+export async function loadStoredTripMoney(q: Queryable, tripIds: string[]): Promise<Map<string, StoredTripMoney>> {
+  const ids = uniqueIds(tripIds);
+  if (ids.length === 0) return new Map();
+  const rows = await q
+    .select({
+      tripId: tripFigures.tripId,
+      totalCents: tripFigures.totalCents,
+      paidCents: tripFigures.paidCents,
+      refundedCents: tripFigures.refundedCents,
+      clearingCents: tripFigures.clearingCents,
+      balanceCents: tripFigures.balanceCents,
+      refundDueCents: tripFigures.refundDueCents,
+      dueDate: tripFigures.dueDate,
+      status: tripFigures.status,
+      disputed: tripFigures.disputed,
+      kosKeepsCents: tripFigures.kosKeepsCents,
+      timezone: tripFigures.timezone,
+      payLater: payLaterSql,
+    })
+    .from(tripFigures)
+    .innerJoin(trips, eq(trips.id, tripFigures.tripId))
+    .where(inArray(tripFigures.tripId, ids));
+  return new Map(rows.map(({ tripId, ...money }) => [tripId, money]));
 }
 
 /** The Filters popover's boats and owners: every boat on a trip or a lead, and their owners. */

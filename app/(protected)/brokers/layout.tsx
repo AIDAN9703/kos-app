@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { MessageSquare } from "lucide-react";
 
-import { NotificationsBell } from "@/features/admin/dashboard/NotificationsBell";
+import { NotificationsBell } from "@/features/admin/needs-you/NotificationsBell";
 import { getChatRoot } from "@/features/chat/chat.data";
 import { ChatRoot, UnreadCount } from "@/features/chat/components/ChatRoot";
 import { showsClients } from "@/features/customers/clients.data";

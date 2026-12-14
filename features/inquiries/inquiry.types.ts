@@ -1,7 +1,7 @@
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type {
-  Channel,
+  BookingSource,
   InquiryCloseReason,
   InquiryStatus,
   PreferredTimeOfDay,
@@ -13,7 +13,7 @@ import type {
 export interface InquiryRow {
   id: string;
   status: InquiryStatus;
-  channel: Channel;
+  source: BookingSource;
   websiteForm: WebsiteForm | null;
   customerId: string;
   customerName: string;
@@ -52,7 +52,7 @@ export interface InquiryFilters {
   status?: InquiryStatus[];
   /** "me", "unassigned", or a staff user id. */
   staff?: "me" | "unassigned" | string;
-  channel?: Channel;
+  source?: BookingSource;
   text?: string;
   page: number;
   pageSize: number;

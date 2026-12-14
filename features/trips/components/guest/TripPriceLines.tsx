@@ -3,10 +3,10 @@ import { formatInTimeZone } from "date-fns-tz";
 import { dueDateLabel } from "@/features/profile/trip-presentation";
 import { lengthWords } from "@/features/trips/domain/money-card-facts";
 import type { MyTripVM } from "@/features/trips/my-trips.types";
-import { PAYMENT_METHOD_LABELS } from "@/features/trips/trip-presentation";
 import { KeyValueList, KeyValueRow } from "@/shared/components/blocks/key-value";
 import { Separator } from "@/shared/components/ui/separator";
 import { formatCents } from "@/shared/money/cents";
+import { PAYMENT_METHOD_LABELS } from "@/shared/money/method-words";
 
 /**
  * A trip's price as a receipt: every line, the service fee among them (rule

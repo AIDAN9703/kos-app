@@ -1,6 +1,6 @@
 import { logEvent } from "@/features/history/log";
 import { adminAssignee } from "@/features/pipeline/use-cases/assignee";
-import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
+import { BOOKING_SOURCE_LABELS } from "@/features/trips/trip-presentation";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { ParsedMarketplaceLead } from "../marketplace-email";
@@ -69,7 +69,7 @@ export const recordMarketplaceLead: UseCase<
   if (email.inquiryId) return { inquiryId: email.inquiryId, created: false };
 
   const { lead, method } = input;
-  const label = CHANNEL_LABELS[lead.channel];
+  const label = BOOKING_SOURCE_LABELS[lead.source];
   const { inquiryId, customerId } = await submitInquiry(ctx, {
     contact: {
       name: lead.name ?? `${label} lead (needs review)`,
@@ -78,7 +78,7 @@ export const recordMarketplaceLead: UseCase<
       phone: lead.phone,
       source: "inquiry",
     },
-    channel: lead.channel,
+    source: lead.source,
     message: marketplaceLeadMessage(lead, method, {
       subject: email.subject,
       bodyText: input.bodyText,

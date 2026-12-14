@@ -15,7 +15,7 @@ import {
   type LocalDate,
   minutesAfterLocalMidnight,
 } from "@/shared/domain/local-time";
-import { isMarketplace, type Channel, type RegionId, type StaffAnswerVia } from "@/shared/domain/values";
+import { isMarketplace, type BookingSource, type RegionId, type StaffAnswerVia } from "@/shared/domain/values";
 import { nextKey } from "@/shared/lib/utils/general-utils";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { inputToCents } from "../trip-page/money-input";
@@ -93,7 +93,7 @@ export interface ComposerDraft {
   addOns: AddOnDraft[];
   other: OtherDraft[];
   discount: string;
-  channel: Channel;
+  source: BookingSource;
   occasion: string;
   guestNotes: string;
   staffNotes: string;
@@ -130,7 +130,7 @@ export function newBoat(boat: PickedBoat): BoatDraft {
 /**
  * The first draft: the guest (the lead's, or ?customerId=), the slot (the
  * prefilled start and length on the boat's clock, else 10 AM for 4 hours on
- * the lead's day), the prefilled boat, and the lead's region, channel,
+ * the lead's day), the prefilled boat, and the lead's region, source,
  * occasion and message.
  */
 export function initialDraft(data: ComposerVM): ComposerDraft {
@@ -166,7 +166,7 @@ export function initialDraft(data: ComposerVM): ComposerDraft {
     addOns: [],
     other: [],
     discount: "",
-    channel: p.channel,
+    source: p.source,
     occasion: p.occasion ?? "",
     guestNotes: data.inquiry?.message ?? "",
     staffNotes: "",
@@ -179,17 +179,17 @@ export function initialDraft(data: ComposerVM): ComposerDraft {
  * server decides it the same way (assigneeForNew). A trip built from a lead
  * keeps the lead's assignee while they may have it (the composer's data
  * gives one only then); a guest on file who is a broker's client (`broker`,
- * the team's) goes to their broker, but never on a marketplace's channel;
+ * the team's) goes to their broker, but never on a marketplace's source;
  * anyone else's to the viewer. A new guest's broker isn't known here.
  */
 export function defaultAssignee(
   data: Pick<ComposerVM, "inquiry" | "viewer">,
-  d: Pick<ComposerDraft, "customer" | "channel">
+  d: Pick<ComposerDraft, "customer" | "source">
 ): { userId: string; name: string; broker: boolean } {
   const broker = d.customer.kind === "known" ? (d.customer.broker ?? null) : null;
   const lead = data.inquiry?.assignee;
   if (lead) return { ...lead, broker: lead.userId === broker?.userId };
-  if (broker && !isMarketplace(d.channel)) {
+  if (broker && !isMarketplace(d.source)) {
     return { userId: broker.userId, name: broker.name, broker: true };
   }
   return { userId: data.viewer.userId, name: "Me", broker: false };
@@ -198,7 +198,7 @@ export function defaultAssignee(
 /** What "Assigned to" reads with nobody picked: "Me", "Coast Charters (their broker)" or an admin's name. */
 export function assignDefaultLabel(
   data: Pick<ComposerVM, "inquiry" | "viewer">,
-  d: Pick<ComposerDraft, "customer" | "channel">
+  d: Pick<ComposerDraft, "customer" | "source">
 ): string {
   const who = defaultAssignee(data, d);
   if (who.userId === data.viewer.userId) return "Me";
@@ -212,7 +212,7 @@ export function assignDefaultLabel(
  */
 export function tripBroker(
   data: Pick<ComposerVM, "inquiry" | "viewer">,
-  d: Pick<ComposerDraft, "customer" | "channel" | "staffUserId">
+  d: Pick<ComposerDraft, "customer" | "source" | "staffUserId">
 ): ClientBrokerOption | null {
   const broker = d.customer.kind === "known" ? (d.customer.broker ?? null) : null;
   if (!broker) return null;
@@ -286,7 +286,7 @@ function otherSpec(d: ComposerDraft) {
 export function previewInput(d: ComposerDraft, canSetOwnerPay: boolean) {
   const ready = readyBoats(d);
   return {
-    channel: d.channel,
+    source: d.source,
     boats: ready.map((r) => ({
       boatId: r.boat.boat.id,
       startsAt: r.startsAt.toISOString(),
@@ -332,7 +332,7 @@ export function tripInput(d: ComposerDraft, o: TripSaveChoices) {
       guestCount: r.guests,
       pickupLocation: r.boat.pickup,
     })),
-    channel: d.channel,
+    source: d.source,
     staffUserId: d.staffUserId,
     occasion: d.occasion,
     guestNotes: d.guestNotes,
@@ -382,7 +382,7 @@ export function customerReady(d: ComposerDraft): boolean {
 export function leadInput(d: ComposerDraft) {
   return {
     customer: customerInput(d),
-    channel: d.channel,
+    source: d.source,
     preferredDate: d.slot.date || null,
     durationHours: d.slot.length === "day" ? null : d.slot.length,
     durationDays: d.slot.length === "day" ? 1 : null,

@@ -100,7 +100,7 @@ export async function submitGeneralInquiry(raw: unknown): Promise<void> {
     submitInquiry,
     {
       contact: contactFrom(v, "HOME"),
-      channel: "WEBSITE",
+      source: "WEBSITE",
       websiteForm: "HOME",
       message: messageWith([v.message], v.budget),
       preferredDate,
@@ -132,7 +132,7 @@ export async function submitTermCharterInquiry(raw: unknown): Promise<void> {
     submitInquiry,
     {
       contact: contactFrom(v, "TERM_CHARTER"),
-      channel: "WEBSITE",
+      source: "WEBSITE",
       websiteForm: "TERM_CHARTER",
       message: messageWith(
         [v.message, accommodations ? `Accommodations: ${accommodations}` : null],
@@ -174,7 +174,7 @@ export async function submitBoatQuestion(raw: unknown): Promise<void> {
     submitInquiry,
     {
       contact: contactFrom(v, "BOAT_PAGE"),
-      channel: "WEBSITE",
+      source: "WEBSITE",
       websiteForm: "BOAT_PAGE",
       message: v.message,
       boatId: boat.boatId,

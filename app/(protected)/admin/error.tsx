@@ -9,7 +9,7 @@ import { RetryPill } from "@/shared/admin/components/RetryPill";
  * An admin page that failed to load (PORTALS 9.6, States): it says so in the
  * admin theme, under the top bar, with a Retry pill that reads the page
  * again. The shell (the top bar, search, the bell) stays: this boundary sits
- * inside the admin layout. Today and Money still catch their own blocks.
+ * inside the admin layout. The Dashboard and Money still catch their own blocks.
  */
 export default function AdminError({
   error,

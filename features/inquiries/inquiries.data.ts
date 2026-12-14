@@ -11,11 +11,12 @@ import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
 import { createTripSchema, customerRefSchema } from "@/features/trips/trip.validation";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import {
-  CHANNELS,
+  BOOKING_SOURCES,
   INQUIRY_CLOSE_REASONS,
   INQUIRY_STATUSES,
   REGION_IDS,
   TIMES_OF_DAY,
+  type BookingSource,
 } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
@@ -56,7 +57,7 @@ const listOf = <T extends [string, ...string[]]>(values: T) =>
 const listSchema = z.object({
   status: listOf([...INQUIRY_STATUSES]).optional(),
   staff: z.union([z.enum(["me", "unassigned"]), z.string().uuid()]).optional(),
-  channel: z.enum(CHANNELS).optional(),
+  source: z.enum(BOOKING_SOURCES).optional(),
   text: text(200).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -70,7 +71,7 @@ const listSchema = z.object({
 const saveLeadSchema = z
   .object({
     customer: customerRefSchema,
-    channel: z.enum(CHANNELS),
+    source: z.enum(BOOKING_SOURCES),
     preferredDate: localDate.nullish().or(z.literal("").transform(() => null)),
     preferredTimeOfDay: z.enum(TIMES_OF_DAY).nullish(),
     durationHours: z.number().int().min(1).max(23).nullish(),
@@ -93,8 +94,11 @@ const saveLeadSchema = z
     }
   );
 
-/** Channels where staff were talking to the guest when they saved the lead. */
-const ANSWERED_CHANNELS: readonly string[] = ["PHONE", "WALK_IN"];
+/**
+ * Sources where staff were talking to the guest when they saved the lead (a call). Not DIRECT:
+ * it also covers an email, text or DM still waiting on a reply, which must stay reply-due.
+ */
+const ANSWERED_SOURCES: readonly BookingSource[] = ["PHONE"];
 
 const replySchema = z.object({
   inquiryId: id,
@@ -221,7 +225,7 @@ export async function saveLead(
             source: "staff",
           },
         }),
-    channel: v.channel,
+    source: v.source,
     message: v.message,
     regionId: v.regionId ?? null,
     boatId: v.boatId ?? null,
@@ -233,7 +237,7 @@ export async function saveLead(
     occasion: v.occasion,
     budgetCents: v.budgetCents ?? null,
     staffUserId: v.staffUserId ?? null,
-    alreadyReplied: v.alreadyReplied ?? ANSWERED_CHANNELS.includes(v.channel),
+    alreadyReplied: v.alreadyReplied ?? ANSWERED_SOURCES.includes(v.source),
   };
   const { inquiryId } = await runUseCase(inquiryUseCases.submitInquiry, input, staffActor(user));
   // The admin's lead face for someone who sees every lead, saving from /admin

@@ -12,6 +12,7 @@ import {
   trips,
 } from "@/database/schema";
 import { localDate } from "@/shared/domain/local-time";
+import { tripSpan } from "@/shared/domain/trip-dates";
 import {
   hasOpenDispute,
   paidCents,
@@ -20,22 +21,34 @@ import {
 } from "@/shared/money";
 import { tripTimezoneSql, uniqueIds } from "./trip-sql";
 
+/** Each row under its trip, in the order it came, without the trip id. */
+function byTrip<R extends { tripId: string }>(rows: readonly R[]): Map<string, Omit<R, "tripId">[]> {
+  const out = new Map<string, Omit<R, "tripId">[]>();
+  for (const { tripId, ...row } of rows) {
+    const list = out.get(tripId);
+    if (list) list.push(row);
+    else out.set(tripId, [row]);
+  }
+  return out;
+}
+
 /**
  * The one loader of money facts: lines, payments, refunds, disputes, boats,
- * costs, commissions and the schedule, per trip. Payments, payouts and reports
- * import it. Trips that don't exist are left out of the map.
+ * costs, commissions and the schedule, per trip, with the trip's time zone
+ * (the stored figures need it; the facts don't carry it). Payments, payouts
+ * and reports import it. Trips that don't exist are left out of the map.
  *
  * Boats include dropped ones (their owner pay is still decided). The
  * schedule's first start is the first boat still on the trip, as a date in
  * the trip's time zone. Queries run one after another: `q` may be a
  * transaction, and one connection runs one query at a time.
  */
-export async function loadTripMoneyFacts(
+export async function loadTripMoneyInputs(
   q: Queryable,
   tripIds: string[]
-): Promise<Map<string, TripMoneyFacts>> {
+): Promise<Map<string, { facts: TripMoneyFacts; timezone: string }>> {
   const ids = uniqueIds(tripIds);
-  const out = new Map<string, TripMoneyFacts>();
+  const out = new Map<string, { facts: TripMoneyFacts; timezone: string }>();
   if (ids.length === 0) return out;
 
   const tripRows = await q
@@ -147,36 +160,50 @@ export async function loadTripMoneyFacts(
     .from(commissions)
     .where(inArray(commissions.tripId, ids));
 
+  const linesOf = byTrip(lineRows);
+  const paymentsOf = byTrip(paymentRows);
+  const refundsOf = byTrip(refundRows);
+  const disputesOf = byTrip(disputeRows);
+  const boatsOf = byTrip(boatRows);
+  const costsOf = byTrip(costRows);
+  const commissionsOf = byTrip(commissionRows);
   for (const t of tripRows) {
-    const boats = boatRows.filter((b) => b.tripId === t.id).map(({ tripId: _t, ...b }) => b);
-    const firstStart = boats
-      .filter((b) => b.removedAt === null)
-      .reduce<Date | null>(
-        (min, b) => (min === null || b.startsAt.getTime() < min.getTime() ? b.startsAt : min),
-        null
-      );
+    const boats = boatsOf.get(t.id) ?? [];
+    const span = tripSpan(boats);
     out.set(t.id, {
-      tripId: t.id,
-      stage: t.stage,
-      serviceFeeBps: t.serviceFeeBps,
-      closedAt: t.closedAt,
-      lines: lineRows.filter((l) => l.tripId === t.id).map(({ tripId: _t, ...l }) => l),
-      payments: paymentRows.filter((p) => p.tripId === t.id).map(({ tripId: _t, ...p }) => p),
-      refunds: refundRows.filter((r) => r.tripId === t.id).map(({ tripId: _t, ...r }) => r),
-      disputes: disputeRows.filter((d) => d.tripId === t.id).map(({ tripId: _t, ...d }) => d),
-      boats,
-      costs: costRows.filter((c) => c.tripId === t.id).map(({ tripId: _t, ...c }) => c),
-      commissions: commissionRows.filter((c) => c.tripId === t.id).map(({ tripId: _t, ...c }) => c),
-      schedule: {
-        depositBps: t.depositBps,
-        balanceDueDays: t.balanceDueDays,
-        balanceDueOn: t.balanceDueOn,
-        firstStartLocalDate: firstStart === null ? null : localDate(firstStart, t.timezone),
-        payLater: t.payLaterSetAt !== null,
+      timezone: t.timezone,
+      facts: {
+        tripId: t.id,
+        stage: t.stage,
+        serviceFeeBps: t.serviceFeeBps,
+        closedAt: t.closedAt,
+        lines: linesOf.get(t.id) ?? [],
+        payments: paymentsOf.get(t.id) ?? [],
+        refunds: refundsOf.get(t.id) ?? [],
+        disputes: disputesOf.get(t.id) ?? [],
+        boats,
+        costs: costsOf.get(t.id) ?? [],
+        commissions: commissionsOf.get(t.id) ?? [],
+        schedule: {
+          depositBps: t.depositBps,
+          balanceDueDays: t.balanceDueDays,
+          balanceDueOn: t.balanceDueOn,
+          firstStartLocalDate: span ? localDate(span.firstStartAt, t.timezone) : null,
+          payLater: t.payLaterSetAt !== null,
+        },
       },
     });
   }
   return out;
+}
+
+/** Each trip's money facts: loadTripMoneyInputs without the time zone. */
+export async function loadTripMoneyFacts(
+  q: Queryable,
+  tripIds: string[]
+): Promise<Map<string, TripMoneyFacts>> {
+  const inputs = await loadTripMoneyInputs(q, tripIds);
+  return new Map([...inputs].map(([id, { facts }]) => [id, facts]));
 }
 
 /**

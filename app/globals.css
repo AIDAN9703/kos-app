@@ -147,6 +147,20 @@
      one warm accent. */
   --color-highlight: var(--highlight);
 
+  /* Charts (shared/components/ui/chart.tsx): six series hues in a fixed
+     order, a gray for "Everything else", a de-emphasised bar, and the
+     hairline grid. Marks wear them; text never does. */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-other: var(--chart-other);
+  --color-chart-muted: var(--chart-muted);
+  --color-chart-ahead: var(--chart-ahead);
+  --color-chart-grid: var(--chart-grid);
+
   /* Behind a dialog or a sheet. */
   --color-scrim: var(--scrim);
 
@@ -226,6 +240,19 @@
   --highlight: var(--color-gold-accent);
 
   --scrim: rgb(0 0 0 / 0.8);
+
+  /* Light defaults, so a chart outside the admin still has its colors. */
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #9085e9;
+  --chart-other: #94a0ad;
+  --chart-muted: rgb(15 23 42 / 0.14);
+  /* Booked-ahead bars outside the period: an outline, so it must hold 3:1. */
+  --chart-ahead: rgb(15 23 42 / 0.42);
+  --chart-grid: rgb(15 23 42 / 0.07);
 }
 
 /* ── Admin theme: dark only, gold primary. The admin and broker layouts
@@ -290,6 +317,18 @@ html:has([data-admin-theme]) {
   --bar: var(--glass);
   --bar-fade: var(--glass-fade);
   --bar-shadow: 0 18px 50px -36px rgb(0 0 0 / 0.85);
+
+  /* Chart hues validated on the admin's panel surfaces (#26323d, #182530). */
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #9085e9;
+  --chart-other: #5f7387;
+  --chart-muted: rgb(255 255 255 / 0.18);
+  --chart-ahead: rgb(255 255 255 / 0.42);
+  --chart-grid: rgb(255 255 255 / 0.07);
 }
 
 /* ── Owner theme: the site's light theme, made warm. The owner portal and
@@ -511,4 +550,36 @@ html:has([data-owner-theme]) {
     animation: none;
     opacity: 1;
   }
+}
+
+/* A chart's bar growing from its baseline on load: up (bar-grow) or rightward
+   (bar-grow-x). Stagger with animation-delay. @utility, so motion-safe: works. */
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes bar-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@utility animate-bar-grow {
+  transform-origin: bottom;
+  animation: bar-grow 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@utility animate-bar-grow-x {
+  transform-origin: left;
+  animation: bar-grow-x 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }

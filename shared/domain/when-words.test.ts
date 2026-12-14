@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayWords, localDayWords, timeRange } from "./when-words";
+import { dayWords, localDayWords, monthName, monthWords, timeRange } from "./when-words";
 
 const TZ = "America/New_York";
 const NOW = new Date("2026-10-30T16:00:00Z");
@@ -15,6 +15,12 @@ describe("when-words", () => {
   it("reads a calendar day without a zone shift", () => {
     expect(localDayWords("2026-10-31", NOW)).toBe("Sat, Oct 31");
     expect(localDayWords("2025-12-01", NOW)).toBe("Mon, Dec 1, 2025");
+  });
+
+  it("says a month, with and without its year", () => {
+    expect(monthName("2026-10")).toBe("October");
+    expect(monthWords("2026-10")).toBe("October 2026");
+    expect(monthWords("2027-01")).toBe("January 2027");
   });
 
   it("says a range with full times, naming the end's day when it's another", () => {

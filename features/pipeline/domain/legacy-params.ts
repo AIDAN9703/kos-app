@@ -1,18 +1,28 @@
+import { BOOKING_SOURCES, FOLDED_CHANNELS, type BookingSource } from "@/shared/domain/values";
 import { OPEN_LANES, type ItemLane } from "./lanes";
 
 /**
  * Old list URLs, read into the one Trips list (PORTALS 3.4, 5.2). Wave 1's
  * leads list and the old board's stage pills become lanes; the rest of the
- * query (search, scope, staff, channel, page size) carries over. Pure.
+ * query (search, scope, staff, source, page size) carries over, and an old
+ * `channel=` becomes `source=` (0107). Pure.
  */
 
 export type RawParams = Record<string, string | string[] | undefined>;
 
 /** The params the Trips list still reads, besides the lane. */
-const KEPT = ["search", "scope", "staff", "region", "channel", "time", "limit", "waiting", "boat", "owner"] as const;
+const KEPT = ["search", "scope", "staff", "region", "source", "time", "limit", "waiting", "boat", "owner"] as const;
 
 function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
+}
+
+/** The source an old `channel=` value means; null for a value no list ever had. */
+export function sourceOfChannel(channel: string): BookingSource | null {
+  if ((FOLDED_CHANNELS as readonly string[]).includes(channel)) return "DIRECT";
+  return (BOOKING_SOURCES as readonly string[]).includes(channel)
+    ? (channel as BookingSource)
+    : null;
 }
 
 function withQuery(path: string, lane: ItemLane | null, params: RawParams): string {
@@ -22,6 +32,9 @@ function withQuery(path: string, lane: ItemLane | null, params: RawParams): stri
     const value = first(params[key]);
     if (value) query.set(key, value);
   }
+  const channel = first(params.channel);
+  const source = channel && !query.has("source") ? sourceOfChannel(channel) : null;
+  if (source) query.set("source", source);
   const qs = query.toString();
   return qs ? `${path}?${qs}` : path;
 }
@@ -63,11 +76,12 @@ const STAGE_LANES: Record<string, ItemLane | null> = {
 };
 
 /**
- * An old board link (`?stage=`, `?attention=`, `?sort=`), as today's list
- * reads it; null when the URL has none of them and needs no change.
+ * An old board link (`?stage=`, `?attention=`, `?sort=`, `?channel=`), as
+ * today's list reads it; null when the URL has none of them and needs no change.
  */
 export function boardParamsTarget(params: RawParams, listPath: string): string | null {
-  if (params.stage === undefined && params.attention === undefined && params.sort === undefined) return null;
+  const old = [params.stage, params.attention, params.sort, params.channel];
+  if (old.every((v) => v === undefined)) return null;
   const lane = first(params.lane);
   const stage = first(params.stage);
   const fromUrl = (OPEN_LANES as readonly string[]).includes(lane ?? "") || lane === "done" || lane === "closed";

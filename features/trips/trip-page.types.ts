@@ -6,9 +6,9 @@ import type { Next } from "@/features/pipeline/domain/next-move";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type {
   BookedVia,
+  BookingSource,
   BusyKind,
   CancelReason,
-  Channel,
   CheckoutOption,
   DisputeStatus,
   LineKind,
@@ -43,7 +43,7 @@ export interface TripPageVM {
   tripRef: string;
   stage: TripStage;
   bookedVia: BookedVia;
-  channel: Channel;
+  source: BookingSource;
   /** The next step (nextFor, the Trips list's Next rule): a gold verb, or who has the ball. */
   next: Next;
   attention: AttentionFlag[];
@@ -231,7 +231,7 @@ export interface ComposerVM {
     customerName: string;
     customerEmail: string | null;
     customerPhone: string | null;
-    channel: Channel;
+    source: BookingSource;
     message: string | null;
     boatName: string | null;
     preferredDate: LocalDate | null;
@@ -260,7 +260,7 @@ export interface ComposerVM {
     endsAt: Date | null;
     guestCount: number | null;
     occasion: string | null;
-    channel: Channel;
+    source: BookingSource;
   };
   /** The add-on catalog: a picked one is priced for its boat when the trip is saved. */
   addOns: { id: string; name: string; defaultPriceCents: number | null }[];

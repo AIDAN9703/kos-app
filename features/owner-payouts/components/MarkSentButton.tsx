@@ -20,12 +20,10 @@ import { Input } from "@/shared/components/ui/input";
 import { MoneyInput } from "@/shared/components/ui/money-input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { markRefundSentAction } from "@/features/money/money.actions";
-import {
-  PAYOUT_METHOD_LABELS,
-  zelleLabel,
-} from "@/features/owner-accounts/owner-accounts.constants";
+import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
 import { recordOwnerZellePayoutAction } from "../owner-payouts.actions";
 import { formatCents } from "@/shared/money/cents";
+import { PAYOUT_METHOD_LABELS } from "@/shared/money/method-words";
 
 /** Owner pay sent by hand: a Zelle, or paid another way (before the app tracked payouts). */
 interface OwnerSentTarget {
@@ -57,8 +55,7 @@ const METHODS = ["ZELLE", "OUTSIDE_APP"] as const;
 type Method = (typeof METHODS)[number];
 
 /**
- * Mark sent: the one Zelle dialog (Money's To pay, Today's Needs you, the
- * owner face). After sending money by hand in the bank's app, staff record
+ * Mark sent: the one Zelle dialog (Money's To pay, the owner face). After sending money by hand in the bank's app, staff record
  * it with the day and the confirmation number.
  * - Owner pay: records the payout (recordOwnerZellePayoutAction), by Zelle or
  *   paid another way, and unless unticked emails the owner (owner.paid).

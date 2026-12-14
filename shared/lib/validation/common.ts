@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { isMonth, middayUtc } from "@/shared/domain/local-time";
 
 const PHONE_REGEX = /^(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}$/;
 
@@ -82,3 +83,17 @@ export const optionalText = (max: number) =>
     .transform((v) => v || null)
     .nullable()
     .optional();
+
+/** A month from a form or a link, "YYYY-MM". */
+export const monthSchema = z.string().refine(isMonth, "Pick a month");
+
+/** A calendar day staff typed, "YYYY-MM-DD", not one still to come. */
+export const pastDaySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date")
+  // A day that doesn't exist (Feb 30) rolls over in Date, so it must come back as typed.
+  .refine((v) => {
+    const at = middayUtc(v);
+    return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === v;
+  }, "Pick the date")
+  .refine((v) => middayUtc(v).getTime() < Date.now() + 864e5, "That day hasn't happened yet");

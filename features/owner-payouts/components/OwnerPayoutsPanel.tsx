@@ -24,13 +24,12 @@ import { localDate, type LocalDate, TEAM_TIMEZONE } from "@/shared/domain/local-
 import { ToneChip } from "@/features/owner-dashboard/components/ToneChip";
 import { dayWords } from "@/shared/domain/when-words";
 import type { ChipTone } from "@/features/owner-dashboard/owner-presentation";
-import { PAYOUT_METHOD_LABELS } from "@/features/owner-accounts/owner-accounts.constants";
 import type {
   AdminOwnerPayouts,
   TripBoatRef,
 } from "@/features/owner-accounts/owner-accounts.types";
 import { UseSuggestedPayButton } from "@/features/money/components/UseSuggestedPayButton";
-import type { ReportFigures } from "@/features/money/money.types";
+import type { KeptByKos } from "@/features/money/money.types";
 import {
   linePayoutOn,
   payoutDayLabel,
@@ -44,6 +43,7 @@ import { ApprovePayoutButton } from "./ApprovePayoutButton";
 import { MarkSentButton } from "./MarkSentButton";
 import { ReleasePayButton } from "./ReleasePayButton";
 import { formatCents } from "@/shared/money/cents";
+import { PAYOUT_METHOD_LABELS } from "@/shared/money/method-words";
 
 const tripDate = (ref: { startsAt: Date; timezone: string }) =>
   formatBoatLocal(ref.startsAt, ref.timezone, "EEE, MMM d");
@@ -61,7 +61,7 @@ const ROWS_SHOWN = 8;
 /** Not on its way to the owner yet: what Mark sent can cover. */
 const leftToPay = (l: PayoutLine) => Math.max(0, l.position.uncoveredCents);
 
-/** Show all / Show fewer under a list, the same glass pill as Today's "+3 more". */
+/** Show all / Show fewer under a list, a glass pill. */
 function ShowAll({ all, count, onToggle }: { all: boolean; count: number; onToggle: () => void }) {
   return (
     <Button type="button" variant="glass" size="pill-sm" onClick={onToggle} className="self-start">
@@ -125,7 +125,7 @@ function nextPayout(rows: readonly Row[], now: Date): { on: LocalDate; cents: nu
  * what's due lives in Money > To pay.
  *
  * KOS fleet isn't paid out: its Money is "Kept by KOS", what KOS keeps on
- * fleet boats this month (Money > Report's KOS fleet column).
+ * fleet boats this month (Money > Financials' KOS fleet column).
  */
 export function OwnerPayoutsPanel({
   ownerAccountId,
@@ -140,8 +140,8 @@ export function OwnerPayoutsPanel({
   isHouse: boolean;
   setup: OwnerPayoutSetup;
   payouts: AdminOwnerPayouts;
-  /** KOS fleet only: this month's Report column for fleet boats. */
-  keptByKos?: { month: string; fleet: ReportFigures } | null;
+  /** KOS fleet only: this month's Financials column for fleet boats. */
+  keptByKos?: KeptByKos | null;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -223,17 +223,17 @@ export function OwnerPayoutsPanel({
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p className="text-sm text-muted-foreground">
               <span className="text-2xl font-semibold tabular-nums text-foreground">
-                {formatCents(keptByKos.fleet.kosKeepsCents)}
+                {formatCents(keptByKos.kosKeepsCents)}
               </span>{" "}
-              KOS keeps on fleet boats this month · {keptByKos.fleet.trips}{" "}
-              {keptByKos.fleet.trips === 1 ? "trip" : "trips"}
+              KOS keeps on fleet boats this month · {keptByKos.trips}{" "}
+              {keptByKos.trips === 1 ? "trip" : "trips"}
             </p>
             {/* A muted aside-style link, like the record pages' "All trips". */}
             <Link
-              href={`/admin/money?tab=report&month=${keptByKos.month}`}
+              href={`/admin/money?tab=financials&period=${keptByKos.month}`}
               className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
             >
-              Open the report
+              Open Financials
             </Link>
           </div>
         ) : (

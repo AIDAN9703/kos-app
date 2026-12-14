@@ -52,7 +52,7 @@ async function tripFor(by: StaffActor, customerId: string, boatId: string, days 
     {
       customer: { customerId },
       boats: [{ boatId, ...tripWindow(days), guestCount: 6 }],
-      channel: "PHONE",
+      source: "PHONE",
       send: { email: false, sms: false },
     },
     by
@@ -178,7 +178,7 @@ describe("The lead page, as a broker", () => {
     // The other broker logs their client's lead, then a super admin moves the client and the lead to me.
     const lead = await runUseCase(
       submitInquiry,
-      { customerId: client.customerId, channel: "PHONE", message: "Sunset cruise for six" },
+      { customerId: client.customerId, source: "PHONE", message: "Sunset cruise for six" },
       before.actor
     );
     await linkClient(client.customerId, me.brokerId);

@@ -2,7 +2,7 @@ import { logEvent } from "@/features/history/log";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError, InvalidFields, UserFacingError } from "@/shared/lib/errors";
-import { formatCents } from "@/shared/money";
+import { formatCents, payoutMethodWords } from "@/shared/money";
 import type { UseCase } from "@/shared/lib/use-case";
 import { zelleApproval } from "../domain/payout-approval";
 import {
@@ -12,7 +12,7 @@ import {
 } from "../queries/payouts.reads";
 import { insertRecordedPayout } from "../queries/payouts.writes";
 import { lockForPayout } from "./lock-for-payout";
-import { holdReason, methodWords } from "./payout-rules";
+import { holdReason } from "./payout-rules";
 import { notifyOwnerPaidFlow } from "./notify-owner-paid.flow";
 
 /** The same payout recorded again by the same person within this long is the same request sent twice. */
@@ -105,7 +105,7 @@ export const recordOwnerPayout: UseCase<
     tripBoatId: tripBoat.id,
     ownerAccountId: tripBoat.ownerAccountId,
     type: EVENT_TYPES.PAYOUT_RECORDED,
-    summary: `Owner payout recorded: ${formatCents(input.amountCents)} by ${methodWords(input.method)}`,
+    summary: `Owner payout recorded: ${formatCents(input.amountCents)} by ${payoutMethodWords(input.method)}`,
     before: { paidCents: line.position.paidCents },
     after: { paidCents: line.position.paidCents + input.amountCents },
     data: {

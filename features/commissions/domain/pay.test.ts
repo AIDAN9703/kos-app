@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayWords, monthName, monthWords, parseMonth } from "./commission-words";
+import { dayWords } from "./commission-words";
 import { paidSummary, paidViaFor, payProblems, payrollReference } from "./pay";
 
 describe("payProblems", () => {
@@ -41,17 +41,7 @@ describe("how commissions are paid", () => {
 });
 
 describe("commission words", () => {
-  it("says days and months", () => {
+  it("says a day", () => {
     expect(dayWords("2026-11-08")).toBe("Sun Nov 8");
-    expect(monthName("2026-10")).toBe("October");
-    expect(monthWords("2026-10")).toBe("October 2026");
-  });
-
-  it("reads a month from a link, or nothing", () => {
-    expect(parseMonth("2026-10")).toBe("2026-10");
-    expect(parseMonth(["2026-09", "2026-10"])).toBe("2026-09");
-    expect(parseMonth("2026-13")).toBeNull();
-    expect(parseMonth("October")).toBeNull();
-    expect(parseMonth(undefined)).toBeNull();
   });
 });

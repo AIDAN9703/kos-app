@@ -2,7 +2,7 @@ import "server-only";
 
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
-import { boatFigures } from "@/features/reports/queries/report-figures";
+import { boatFigures } from "@/features/reports/domain/report-figures";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
@@ -42,6 +42,7 @@ export async function getBoatPageExtras(boatId: string, timezone: string): Promi
     { boatId, from: now, stages: [...OPEN_STAGES], sort: "start", page: 1, pageSize: NEXT_TRIPS },
     { userId: user.id, viewAll: true }
   );
-  const nextTrips = next.ids.length > 0 ? await getBoardRows(db, next.ids, now, await getPolicy(db)) : [];
+  const nextTrips =
+    next.ids.length > 0 ? await getBoardRows(db, next.ids, now, await getPolicy(db)) : [];
   return { year: figures, nextTrips, nextTripsTotal: next.total };
 }

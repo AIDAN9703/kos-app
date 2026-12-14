@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CHANNELS, REGION_IDS } from "@/shared/domain/values";
+import { BOOKING_SOURCES, REGION_IDS } from "@/shared/domain/values";
 import { LANES } from "./domain/lanes";
 import { WAITING_ON } from "./domain/next-move";
 
@@ -19,7 +19,7 @@ export const pipelineQuerySchema = z.object({
     .nullish()
     .transform((s) => (s && z.string().uuid().safeParse(s).success ? s : null)),
   region: z.enum(REGION_IDS).nullish(),
-  channel: z.enum(CHANNELS).nullish(),
+  source: z.enum(BOOKING_SOURCES).nullish(),
   boat: z
     .string()
     .nullish()

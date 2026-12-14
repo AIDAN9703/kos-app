@@ -4,7 +4,6 @@ import {
   commissionDue,
   commissionPayable,
   commissionTotals,
-  payrollMonthOf,
   rateWords,
   tripCommissions,
 } from "./commission";
@@ -126,12 +125,7 @@ describe("commissionPayable", () => {
   });
 });
 
-describe("payrollMonthOf and commissionTotals", () => {
-  it("files a commission under the month it's payable", () => {
-    expect(payrollMonthOf("2026-10-31")).toBe("2026-10");
-    expect(payrollMonthOf("2026-11-01")).toBe("2026-11");
-  });
-
+describe("commissionTotals", () => {
   it("adds up estimates, owed, payable and this year's paid", () => {
     const totals = commissionTotals(
       [

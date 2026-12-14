@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { calendarHref } from "@/features/trips/components/calendar/calendar-search-params";
+import { isMonth } from "@/shared/domain/local-time";
 
 /**
  * The old Bookings board is the Trips board now. Old links and bookmarks
@@ -15,6 +16,5 @@ export default async function BookingsPage({
   const { newBooking, view, month } = await searchParams;
   if (newBooking === "true") redirect("/admin/trips/new");
   if (view !== "calendar") redirect("/admin/trips");
-  const validMonth = typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : undefined;
-  redirect(calendarHref({ month: validMonth }));
+  redirect(calendarHref({ month: isMonth(month) ? month : undefined }));
 }

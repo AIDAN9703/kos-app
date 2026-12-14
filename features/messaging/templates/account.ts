@@ -1,4 +1,3 @@
-import { format, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import type { PayoutMethod } from "@/shared/domain/values";
 import type { Role } from "@/shared/lib/auth/permissions";
@@ -8,6 +7,7 @@ import type { Built } from "./guest";
 import type { OwnerPayoutLine, TemplateData } from "./index";
 import type { OwnerCharterTemplate } from "./owner";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { monthName, monthWords } from "@/shared/domain/when-words";
 
 /**
  * Account, owner and team templates: an email draft (laid out by
@@ -56,12 +56,6 @@ const PAID_HOW: Record<PayoutMethod, string> = {
   ZELLE: " by Zelle",
   OUTSIDE_APP: "",
 };
-
-/** "2026-10" → "October 2026". */
-const monthLabel = (month: string) => format(parseISO(`${month}-01`), "MMMM yyyy");
-
-/** "2026-10" → "October". */
-const monthName = (month: string) => format(parseISO(`${month}-01`), "MMMM");
 
 /** An ISO time as "October 28 at 9:00 PM EDT", in the team's zone. */
 const teamTime = (iso: string) =>
@@ -305,7 +299,7 @@ export const accountTemplates = {
   },
 
   "owner.monthly_statement": (d: TemplateData["owner.monthly_statement"]): Built => {
-    const month = monthLabel(d.month);
+    const month = monthWords(d.month);
     // Sent on the 1st for the month before, so never "this month".
     const inMonth = `in ${monthName(d.month)}`;
     const charters: DraftBlock[] =

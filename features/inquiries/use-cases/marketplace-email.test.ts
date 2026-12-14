@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   emailBodyText,
-  marketplaceChannelOf,
+  marketplaceSourceOf,
   parseMarketplaceEmail,
   templateParse,
 } from "../marketplace-email";
@@ -12,12 +12,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("marketplaceChannelOf", () => {
+describe("marketplaceSourceOf", () => {
   it("knows the senders and their subdomains, nobody else", () => {
-    expect(marketplaceChannelOf("Boatsetter <notifications@boatsetter.com>")).toBe("BOATSETTER");
-    expect(marketplaceChannelOf("no-reply@mail.getmyboat.com")).toBe("GETMYBOAT");
-    expect(marketplaceChannelOf("someone@notboatsetter.com")).toBeNull();
-    expect(marketplaceChannelOf("friend@gmail.com")).toBeNull();
+    expect(marketplaceSourceOf("Boatsetter <notifications@boatsetter.com>")).toBe("BOATSETTER");
+    expect(marketplaceSourceOf("no-reply@mail.getmyboat.com")).toBe("GETMYBOAT");
+    expect(marketplaceSourceOf("someone@notboatsetter.com")).toBeNull();
+    expect(marketplaceSourceOf("friend@gmail.com")).toBeNull();
   });
 });
 
@@ -66,7 +66,7 @@ describe("parseMarketplaceEmail", () => {
     });
     expect(method).toBe("PARSED");
     expect(lead).toMatchObject({
-      channel: "BOATSETTER",
+      source: "BOATSETTER",
       name: "Sam Lee",
       email: null,
       relayEmail: "sam@relay.boatsetter.com",
@@ -87,7 +87,7 @@ describe("parseMarketplaceEmail", () => {
       text: "Party of 3 guests",
     });
     expect(method).toBe("FAILED");
-    expect(lead).toMatchObject({ channel: "GETMYBOAT", name: null, guestCount: 3 });
+    expect(lead).toMatchObject({ source: "GETMYBOAT", name: null, guestCount: 3 });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

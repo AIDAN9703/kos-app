@@ -2,7 +2,7 @@ import { logEvent } from "@/features/history/log";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { lockTrip } from "@/features/trips/queries/trips.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { DEFAULT_TIMEZONE, localDate, type LocalDate } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, localDate, middayUtc, type LocalDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { TripStage } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
@@ -76,7 +76,7 @@ export const payCommissions: UseCase<PayCommissionsInput, { paidCents: Cents; co
 
   const via = paidViaFor(broker.isTeam);
   // Kept as midday UTC, so it reads as that day across US time zones (as owner payouts do).
-  const paidAt = new Date(`${input.paidOn}T12:00:00Z`);
+  const paidAt = middayUtc(input.paidOn);
   for (const c of candidates) {
     await markCommissionPaid(ctx.tx, c.row.id, {
       amountCents: c.due.amountCents,

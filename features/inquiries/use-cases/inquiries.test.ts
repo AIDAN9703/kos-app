@@ -67,7 +67,7 @@ vi.mock("@/features/inquiries/queries/inquiries.writes", () => ({
     store.inquiries.push({
       id,
       status: row.status as InquiryRow["status"],
-      channel: row.channel as InquiryRow["channel"],
+      source: row.source as InquiryRow["source"],
       websiteForm: (row.websiteForm ?? null) as InquiryRow["websiteForm"],
       customerId: row.customerId as string,
       customerName: store.customer.name,
@@ -246,7 +246,7 @@ async function newInquiry(
 ) {
   const out = await submitInquiry(ctx(actor), {
     contact,
-    channel: "WEBSITE",
+    source: "WEBSITE",
     websiteForm: "CONTACT",
     ...extra,
   });
@@ -258,7 +258,7 @@ describe("submitInquiry", () => {
   it("files a public form as NEW and unassigned, then acknowledges and alerts once committed", async () => {
     const out = await submitInquiry(ctx(site), {
       contact,
-      channel: "WEBSITE",
+      source: "WEBSITE",
       websiteForm: "HOME",
       message: "  A sunset cruise?  ",
       preferredDate: "2026-11-02",
@@ -298,18 +298,18 @@ describe("submitInquiry", () => {
   });
 
   it("gives a staff-logged inquiry to its logger, and to someone else only with inquiry:assign", async () => {
-    expect((await newInquiry(admin, { channel: "PHONE", websiteForm: null })).staffUserId).toBe(
+    expect((await newInquiry(admin, { source: "PHONE", websiteForm: null })).staffUserId).toBe(
       "admin-1"
     );
     await expect(
-      submitInquiry(ctx(broker), { contact, channel: "PHONE", staffUserId: "broker-2" })
+      submitInquiry(ctx(broker), { contact, source: "PHONE", staffUserId: "broker-2" })
     ).rejects.toBeInstanceOf(AccessDenied);
     expect((await newInquiry(admin, { staffUserId: "admin-2" })).staffUserId).toBe("admin-2");
   });
 
   it("gives a broker's client's lead to their broker, from staff or a form matched by email", async () => {
     store.brokerClients = ["cust-1"];
-    expect((await newInquiry(broker, { channel: "PHONE", websiteForm: null })).staffUserId).toBe(
+    expect((await newInquiry(broker, { source: "PHONE", websiteForm: null })).staffUserId).toBe(
       "broker-1"
     );
     // The team hears of the broker's own lead, naming them; the broker doesn't.
@@ -318,7 +318,7 @@ describe("submitInquiry", () => {
       madeBy: "broker-1",
       lines: expect.arrayContaining([{ label: "Added by", value: "Bo Broker" }]),
     });
-    expect((await newInquiry(admin, { channel: "INSTAGRAM", websiteForm: null })).staffUserId).toBe(
+    expect((await newInquiry(admin, { source: "INSTAGRAM", websiteForm: null })).staffUserId).toBe(
       "broker-1"
     );
     expect(store.alerts.at(-1)).toMatchObject({
@@ -330,10 +330,10 @@ describe("submitInquiry", () => {
     store.matchedBy = "PHONE";
     expect((await newInquiry(site)).staffUserId).toBeNull();
     store.matchedBy = "EMAIL";
-    expect((await newInquiry(site, { channel: "BOATSETTER", websiteForm: null })).staffUserId).toBeNull();
+    expect((await newInquiry(site, { source: "BOATSETTER", websiteForm: null })).staffUserId).toBeNull();
     // Only a super admin gives it to someone else.
     await expect(
-      submitInquiry(ctx(admin), { contact, channel: "PHONE", staffUserId: "admin-2" })
+      submitInquiry(ctx(admin), { contact, source: "PHONE", staffUserId: "admin-2" })
     ).rejects.toBeInstanceOf(AccessDenied);
     const superAdmin: Actor = { kind: "STAFF", userId: "admin-2", roles: ["admin", "superadmin"] };
     expect((await newInquiry(superAdmin, { staffUserId: "admin-1" })).staffUserId).toBe("admin-1");
@@ -342,37 +342,37 @@ describe("submitInquiry", () => {
   it("refuses a broker a marketplace's lead, even for their own client", async () => {
     store.brokerClients = ["cust-1"];
     await expect(
-      submitInquiry(ctx(broker), { contact, channel: "BOATSETTER" })
+      submitInquiry(ctx(broker), { contact, source: "BOATSETTER" })
     ).rejects.toThrow("Only the KOS team can log a marketplace trip.");
     expect(store.inquiries).toHaveLength(0);
-    expect((await newInquiry(admin, { channel: "BOATSETTER", websiteForm: null })).staffUserId).toBe(
+    expect((await newInquiry(admin, { source: "BOATSETTER", websiteForm: null })).staffUserId).toBe(
       "admin-1"
     );
   });
 
   it("refuses a broker a lead for a guest who isn't their client", async () => {
     await expect(
-      submitInquiry(ctx(broker), { contact, channel: "PHONE" })
+      submitInquiry(ctx(broker), { contact, source: "PHONE" })
     ).rejects.toThrow("Only the KOS team can do that.");
     expect(store.inquiries).toHaveLength(0);
   });
 
   it("gives an inquiry only to an admin or the guest's own broker, and lets no form choose", async () => {
     await expect(
-      submitInquiry(ctx(admin), { contact, channel: "PHONE", staffUserId: "guest-9" })
+      submitInquiry(ctx(admin), { contact, source: "PHONE", staffUserId: "guest-9" })
     ).rejects.toBeInstanceOf(InvalidFields);
     await expect(
-      submitInquiry(ctx(admin), { contact, channel: "PHONE", staffUserId: "broker-2" })
+      submitInquiry(ctx(admin), { contact, source: "PHONE", staffUserId: "broker-2" })
     ).rejects.toBeInstanceOf(InvalidFields);
     await expect(
-      submitInquiry(ctx(site), { contact, channel: "WEBSITE", staffUserId: "broker-2" })
+      submitInquiry(ctx(site), { contact, source: "WEBSITE", staffUserId: "broker-2" })
     ).rejects.toBeInstanceOf(AccessDenied);
     expect(store.inquiries).toHaveLength(0);
   });
 
   it("logs one staff already answered as REPLIED, with no acknowledgement", async () => {
     const inquiry = await newInquiry(admin, {
-      channel: "INSTAGRAM",
+      source: "INSTAGRAM",
       websiteForm: null,
       alreadyReplied: true,
     });
@@ -382,7 +382,7 @@ describe("submitInquiry", () => {
   });
 
   it("doesn't email a marketplace lead directly, nor a customer with no email", async () => {
-    await newInquiry(site, { channel: "BOATSETTER", websiteForm: null });
+    await newInquiry(site, { source: "BOATSETTER", websiteForm: null });
     store.customer.email = null;
     await newInquiry(site);
     expect(store.sent).toHaveLength(0);
@@ -391,22 +391,22 @@ describe("submitInquiry", () => {
 
   it("saves a lead for a person staff picked (Save lead), and refuses a pick from a form or nobody at all", async () => {
     vi.mocked(findOrCreateCustomer).mockClear();
-    const out = await submitInquiry(ctx(admin), { customerId: "cust-1", channel: "PHONE", alreadyReplied: true });
+    const out = await submitInquiry(ctx(admin), { customerId: "cust-1", source: "PHONE", alreadyReplied: true });
     expect(out).toEqual({ inquiryId: expect.any(String), customerId: "cust-1" });
     expect(findOrCreateCustomer).not.toHaveBeenCalled();
     expect(store.inquiries.at(-1)).toMatchObject({ status: "REPLIED", staffUserId: "admin-1" });
     expect(store.events.at(-1)).toMatchObject({ type: "inquiry.received", data: expect.objectContaining({ contact: null }) });
-    await expect(submitInquiry(ctx(broker), { customerId: "cust-404", channel: "PHONE" })).rejects.toBeInstanceOf(
+    await expect(submitInquiry(ctx(broker), { customerId: "cust-404", source: "PHONE" })).rejects.toBeInstanceOf(
       InvalidFields
     );
-    await expect(submitInquiry(ctx(site), { customerId: "cust-1", channel: "WEBSITE" })).rejects.toBeInstanceOf(
+    await expect(submitInquiry(ctx(site), { customerId: "cust-1", source: "WEBSITE" })).rejects.toBeInstanceOf(
       AccessDenied
     );
-    await expect(submitInquiry(ctx(broker), { channel: "PHONE" })).rejects.toBeInstanceOf(InvalidFields);
+    await expect(submitInquiry(ctx(broker), { source: "PHONE" })).rejects.toBeInstanceOf(InvalidFields);
   });
 
   it("lets a broker pick only their own client, as if anyone else's isn't there", async () => {
-    const pick = () => submitInquiry(ctx(broker), { customerId: "cust-1", channel: "PHONE" });
+    const pick = () => submitInquiry(ctx(broker), { customerId: "cust-1", source: "PHONE" });
     await expect(pick()).rejects.toBeInstanceOf(InvalidFields);
     store.brokerClients = ["cust-1"];
     expect((await pick()).customerId).toBe("cust-1");
@@ -415,16 +415,16 @@ describe("submitInquiry", () => {
 
   it("refuses bad numbers and dates per field", async () => {
     await expect(
-      submitInquiry(ctx(site), { contact, channel: "WEBSITE", guestCount: 0 })
+      submitInquiry(ctx(site), { contact, source: "WEBSITE", guestCount: 0 })
     ).rejects.toBeInstanceOf(InvalidFields);
     await expect(
-      submitInquiry(ctx(site), { contact, channel: "WEBSITE", preferredDate: "next week" })
+      submitInquiry(ctx(site), { contact, source: "WEBSITE", preferredDate: "next week" })
     ).rejects.toBeInstanceOf(InvalidFields);
   });
 
   it("links the stored email it came from", async () => {
     const inquiry = await newInquiry(site, {
-      channel: "GETMYBOAT",
+      source: "GETMYBOAT",
       websiteForm: null,
       inboundEmailId: "email-1",
     });
@@ -476,7 +476,7 @@ describe("claim and assign", () => {
 
   it("moves a broker's client's lead to or from their broker only for a super admin", async () => {
     store.brokerClients = ["cust-1"];
-    const inquiry = await newInquiry(broker, { channel: "PHONE", websiteForm: null });
+    const inquiry = await newInquiry(broker, { source: "PHONE", websiteForm: null });
     await expect(
       assignInquiry(ctx(admin), { inquiryId: inquiry.id, staffUserId: "admin-1" })
     ).rejects.toThrow("Only a super admin can move a trip or lead to or from a broker.");
@@ -523,7 +523,7 @@ describe("reply, note, close, reopen", () => {
 
   it("sends once per reply key, and refuses a lead someone else claimed after the door looked", async () => {
     store.brokerClients = ["cust-1"];
-    const inquiry = await newInquiry(broker, { channel: "PHONE", websiteForm: null });
+    const inquiry = await newInquiry(broker, { source: "PHONE", websiteForm: null });
     store.sent = [];
     const reply = { inquiryId: inquiry.id, how: "EMAIL" as const, text: "Kismet is free", replyKey: "key-12345678" };
     await replyToLead(ctx(broker), reply);
@@ -649,19 +649,19 @@ describe("convertInquiry", () => {
   it("creates the trip for the inquiry's customer, and marks it CONVERTED", async () => {
     store.brokerClients = ["cust-1"];
     const inquiry = await newInquiry(broker, {
-      channel: "PHONE",
+      source: "PHONE",
       websiteForm: null,
       occasion: "Birthday",
     });
     createTrip.mockResolvedValue({ tripId: "trip-1", number: 1042, warnings: [] });
-    const trip = { boats: [], channel: "PHONE" as const };
+    const trip = { boats: [], source: "PHONE" as const };
     expect(await convertInquiry(ctx(broker), { inquiryId: inquiry.id, trip })).toEqual({
       tripId: "trip-1",
       number: 1042,
     });
     expect(createTrip).toHaveBeenCalledWith(expect.anything(), {
       boats: [],
-      channel: "PHONE",
+      source: "PHONE",
       customer: { customerId: "cust-1" },
       inquiryId: inquiry.id,
       staffUserId: undefined,
@@ -681,7 +681,7 @@ describe("convertInquiry", () => {
 
 describe("recordMarketplaceLead", () => {
   const lead = {
-    channel: "BOATSETTER" as const,
+    source: "BOATSETTER" as const,
     name: "Jane Doe",
     email: null,
     phone: null,
@@ -705,7 +705,7 @@ describe("recordMarketplaceLead", () => {
     expect(store.outcomes).toEqual([["email-1", "PARSED"]]);
     const inquiry = store.inquiries[0];
     expect(inquiry).toMatchObject({
-      channel: "BOATSETTER",
+      source: "BOATSETTER",
       guestCount: 6,
       preferredDate: "2026-11-15",
     });

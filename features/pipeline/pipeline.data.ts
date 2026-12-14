@@ -6,23 +6,15 @@ import type { InquiryRow } from "@/features/inquiries/inquiry.types";
 import { listInquiriesByIds } from "@/features/inquiries/queries/inquiries.reads";
 import { attentionFlagsFor } from "@/features/trips/domain/attention";
 import type { BoardRow } from "@/features/trips/board.types";
-import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import type { StaffPortal } from "@/features/trips/staff-portal";
 import { localDate } from "@/shared/domain/local-time";
 import type { Policy } from "@/shared/domain/policy";
 import { parseOrThrow } from "@/shared/lib/errors";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
-import { tripEconomics, tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
+import { isOverdue } from "@/shared/money";
 import { effectiveLane, inLane, isOpenLane, laneCounts } from "./domain/lanes";
-import {
-  awaitsOwnerOk,
-  nextFor,
-  waitsOn,
-  type Next,
-  type NextOptions,
-  type TripNextFacts,
-} from "./domain/next-move";
+import { awaitsOwnerOk, nextFor, waitsOn, type Next, type NextOptions } from "./domain/next-move";
 import { orderItems, pageOf } from "./domain/order";
 import {
   brokerAssignees,
@@ -31,7 +23,7 @@ import {
 } from "./queries/assignee.reads";
 import { tripEmblems } from "./domain/row-emblems";
 import { pipelineLens } from "./pipeline-lens";
-import { leadRow, pathsFor, tripNextFacts, tripRow } from "./pipeline-rows";
+import { leadRow, nextBoats, pathsFor, tripNextFacts, tripRow } from "./pipeline-rows";
 import type {
   LeadView,
   PipelineChoices,
@@ -43,8 +35,10 @@ import { pipelineQuerySchema, type PipelineQuery } from "./pipeline.validation";
 import {
   listPipelineChoices,
   listPipelineItems,
+  loadStoredTripMoney,
   loadTripNextExtras,
   type PipelineItem,
+  type StoredTripMoney,
   type TripNextExtras,
 } from "./queries/pipeline.reads";
 
@@ -69,8 +63,8 @@ const LEADS_LIMIT = 50;
 
 interface TripFacts {
   board: BoardRow;
-  money: TripMoney;
-  facts: TripMoneyFacts;
+  /** As trip_figures keeps it, overdue as of today; null while the trip has no row yet. */
+  money: (StoredTripMoney & { overdue: boolean }) | null;
   extras: TripNextExtras;
 }
 
@@ -93,17 +87,26 @@ class RowLoader {
       .map((i) => i.id);
     for (const l of await listInquiriesByIds(db, leadIds, this.now)) this.leads.set(l.id, l);
     if (tripIds.length === 0) return;
-    // One query at a time: getBoardRows works out the flags and holds; the
-    // money facts give what the board row leaves out (refund due, clearing, KOS keeps).
+    // One query at a time: getBoardRows works out the flags and holds;
+    // trip_figures gives what the board row leaves out (refund due, clearing, KOS keeps).
     const boards = await getBoardRows(db, tripIds, this.now, this.policy);
-    const facts = await loadTripMoneyFacts(db, tripIds);
+    const stored = await loadStoredTripMoney(db, tripIds);
     const extras = await loadTripNextExtras(db, tripIds);
     for (const board of boards) {
-      const f = facts.get(board.tripId);
       const x = extras.get(board.tripId);
-      if (!f || !x) continue;
-      const money = tripMoney(f, localDate(this.now, board.timezone));
-      this.trips.set(board.tripId, { board, money, facts: f, extras: x });
+      if (!x) continue;
+      const m = stored.get(board.tripId);
+      const money = m
+        ? {
+            ...m,
+            overdue: isOverdue({
+              ...m,
+              today: localDate(this.now, m.timezone),
+              stage: board.stage,
+            }),
+          }
+        : null;
+      this.trips.set(board.tripId, { board, money, extras: x });
     }
   }
 }
@@ -142,7 +145,7 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
       text: query.search || undefined,
       staff: scope.trips.viewAll ? whoseFilter(query) : undefined,
       regionId: query.region ?? undefined,
-      channel: query.channel ?? undefined,
+      source: query.source ?? undefined,
       boatId: query.boat ?? undefined,
       // Only for those who see every owner: the Filters offer no owners to anyone else.
       ownerAccountId: lens.seesAllOwners ? (query.owner ?? undefined) : undefined,
@@ -160,8 +163,6 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
   };
   const loader = new RowLoader(now, policy);
   const nexts = new Map<string, Next>();
-  /** Each trip's Next facts, for its emblems. */
-  const tripFacts = new Map<string, TripNextFacts>();
   /** Trips with an owner's OK still to come (the Waiting-on Owner filter). */
   const ownerOkOpen = new Set<string>();
   const work = async (list: readonly PipelineItem[]) => {
@@ -182,10 +183,12 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
       } else {
         const t = loader.trips.get(item.id);
         if (!t) continue;
+        const boats = nextBoats(t.extras, lens.seesAllOwners);
+        if (awaitsOwnerOk({ stage: t.board.stage, boats }, options)) ownerOkOpen.add(key);
+        // The Next weighs the price, the balance and refunds: none until the money is worked out.
+        if (!t.money) continue;
         const facts = tripNextFacts(t.board, t.money, t.extras, allowedFlags, lens.seesAllOwners);
-        tripFacts.set(key, facts);
         nexts.set(key, nextFor(facts, options));
-        if (awaitsOwnerOk(facts, options)) ownerOkOpen.add(key);
       }
     }
   };
@@ -227,7 +230,7 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
   const pool = waiting
     ? candidates.filter((i) => {
         const next = nexts.get(keyOf(i));
-        // Owner: every trip still waiting on an owner's OK, as Today counts them.
+        // Owner: every trip still waiting on an owner's OK, as Needs you counts them.
         if (waiting === "owner") return ownerOkOpen.has(keyOf(i));
         return next !== undefined && waitsOn(next, waiting);
       })
@@ -252,14 +255,16 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
   });
   const rows = page.flatMap((item) => {
     const t = loader.trips.get(item.id);
-    const facts = tripFacts.get(keyOf(item));
-    if (!t || !facts) return [];
-    const keeps = seesEconomics ? tripEconomics(t.facts).kosKeepsCents : null;
+    if (!t) return [];
+    const keeps = seesEconomics ? (t.money?.kosKeepsCents ?? null) : null;
     const captains = new Map(t.extras.boats.map((b) => [b.tripBoatId, b.captainName]));
     const emblems = tripEmblems({
       stage: t.board.stage,
       money: t.money,
-      boats: facts.boats.map((b) => ({ ...b, captainName: captains.get(b.tripBoatId) ?? null })),
+      boats: nextBoats(t.extras, lens.seesAllOwners).map((b) => ({
+        ...b,
+        captainName: captains.get(b.tripBoatId) ?? null,
+      })),
       now,
       notConfirmedAlertHours: policy.notConfirmedAlertHours,
     });

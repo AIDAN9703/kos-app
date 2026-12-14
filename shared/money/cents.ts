@@ -101,6 +101,15 @@ export function percentOf(part: Cents, whole: Cents): string | null {
   return `${(tenths / 10).toFixed(1).replace(/\.0$/, "")}%`;
 }
 
+/**
+ * A share already taken (0 to 1) in percentOf's words: to a tenth of a
+ * percent, half up, no ".0": 0.4249 → "42.5%", 0.5 → "50%". For shares that
+ * are ratios of counts or sums of shares, so every page writes them alike.
+ */
+export function ratioPercent(share: number): string {
+  return `${(Math.round(share * 1000) / 10).toFixed(1).replace(/\.0$/, "")}%`;
+}
+
 /** "$1,234.50", "-$12.00". With showZeroCents: false, whole dollars drop the ".00". USD only. */
 export function formatCents(cents: Cents, opts: { showZeroCents?: boolean } = {}): string {
   assertCents(cents, "cents");
@@ -112,4 +121,9 @@ export function formatCents(cents: Cents, opts: { showZeroCents?: boolean } = {}
       ? dollars
       : `${dollars}.${String(rest).padStart(2, "0")}`;
   return `${cents < 0 ? "-" : ""}$${body}`;
+}
+
+/** Money with a true minus: "−$320.00", "$2,140.00". With plus, money in says "+$2,140.00". */
+export function signedCents(cents: Cents, opts: { plus?: boolean } = {}): string {
+  return cents < 0 ? `−${formatCents(-cents)}` : `${opts.plus ? "+" : ""}${formatCents(cents)}`;
 }

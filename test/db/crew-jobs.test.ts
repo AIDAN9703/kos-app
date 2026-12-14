@@ -36,6 +36,7 @@ import {
   makeStaff,
   messagesKeyed,
   payInFull,
+  refigure,
   sessionOf,
   signInForReal,
   tripBoatsOf,
@@ -334,6 +335,7 @@ describe("Stop being a captain", () => {
         .set({ removedAt: new Date(), removedReason: "Owner said no" })
         .where(eq(tripBoats.id, dropped.tripBoatId));
     });
+    await refigure(dropped.tripId);
 
     expect(await listUpcomingJobBoats(db, captain.id, "captain", new Date())).toEqual([]);
     expect(await profiles.endJob({ userId: captain.id, job: "captain" })).toEqual({ trips: [] });

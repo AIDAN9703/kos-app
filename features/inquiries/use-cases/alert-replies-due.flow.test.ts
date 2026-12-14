@@ -29,7 +29,7 @@ const now = new Date("2026-10-26T13:00:00Z");
 const inquiry = {
   id: "inq-1",
   customerName: "Maria Lopez",
-  channel: "WEBSITE",
+  source: "WEBSITE",
   staffName: null,
   createdAt: new Date("2026-10-25T16:00:00Z"),
   replyDueAt: new Date("2026-10-26T16:00:00Z"),

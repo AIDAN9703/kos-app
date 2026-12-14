@@ -5,7 +5,8 @@ import { toSessionUser } from "./session-user";
 /**
  * Admin and super admin (stored together, "admin,superadmin"). An admin runs
  * the business day to day; only a super admin moves money out, sets broker
- * rates, changes settings or changes the team.
+ * rates, changes settings, changes the team, or sees and enters the company's
+ * own income and overhead.
  */
 describe("the admin and super admin roles", () => {
   const admin = (request: PermissionRequest) => rolesCan(["admin"], request);
@@ -18,6 +19,8 @@ describe("the admin and super admin roles", () => {
     { commission: ["manage"] },
     { settings: ["edit"] },
     { team: ["manage"] },
+    { company: ["view"] },
+    { company: ["manage"] },
   ];
 
   it("lets an admin work trips, leads, guests, owners and boats, and record money in", () => {
@@ -32,7 +35,7 @@ describe("the admin and super admin roles", () => {
     expect(admin({ user: ["set-role"] })).toBe(true);
   });
 
-  it("keeps refunds, owner payouts, broker rates, settings and the team for super admins", () => {
+  it("keeps refunds, owner payouts, broker rates, settings, the team and the company's own money for super admins", () => {
     for (const request of FOUNDERS_ONLY) {
       expect(admin(request)).toBe(false);
       expect(superAdmin(request)).toBe(true);
