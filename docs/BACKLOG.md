@@ -1,7 +1,8 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-11-18, after waves 0
+work; this file is what we've decided to do later. Last updated 2026-12-13 (the go-live
+items; the rest is as of 2026-11-18), after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
 pass, the People and sign-in pass, brokers and their clients, signing in, messages
 on trips, owner setup and invites, what owners see of the guest, every booking
@@ -13,6 +14,50 @@ asking the owner, and Financials with the stored trip figures on branch `redesig
 
 Decisions only you (with Luke, where it says) can make. Each has a default or an interim
 build, so nothing is blocked.
+
+- **Go-live: what the one-night cutover still waits on (2026-12-13).** The runbook is
+  APP-STATE section 16 (SCHEMA section 13 has the reasons). These block the night:
+  - **The night itself.** Not the 1st to the 3rd. The new build is promoted between
+    midnight and 9:00 local time of every region with trips, because the first scheduled
+    run emails guests within 15 minutes whenever it's later than that. Agree a give-up
+    time with Luke.
+  - **Luke's money rules.** Built: flat 3.99% on every trip, 50% deposit, balance due 7
+    days before, a quote holds the date 48 hours. Production: 3.99% + $0.99 on cards
+    only. Luke's written answers: no fee, 25%, no hold. Settings values, but the terms
+    and cancellation pages must match, and `TERMS_VERSION` goes up.
+  - **List your boat:** ship the restyle after one signed-in click-through, or put the
+    committed version back.
+  - **Bank debit at launch:** on or off.
+  - **The repo:** private before the push, or not.
+  - **The database password.** The one in old git history is still to rotate. On
+    2026-12-13 a coding session also printed the `neondb_owner` password of a throwaway
+    branch in its own output (it went nowhere else). Neon copies role passwords to
+    branches, so it may be production's: rotate it with the other, then update Vercel's
+    `DATABASE_URL` and both folders' `.env.local`.
+  - **The one login that isn't ACTIVE** (one on the dev copy; production is thought to
+    have one): deactivate or activate. The pre-drop fix refuses without the choice.
+  - **KOSi's leads (with Luke).** KOSi finds website leads by the old team email: subject
+    "New inquiry", a "Customer" line. The new app sends "New lead: …" with "Guest", so
+    KOSi stops getting leads at the promote, with no error. Keep the old wording in the
+    new app (a small change, not made), change KOSi's search, or switch its intake off.
+  - **Boats with a past insurance date (with Luke).** The new app refuses to book or
+    quote them, for guests and staff; production never checked. The rehearsal lists them
+    ("Boats whose insurance date has passed"). Per boat: the right date, no date, or off
+    sale.
+  - **Owner statements on the 1st (with Luke).** They send by themselves on the 1st to
+    the 3rd, built from migrated rows, and nothing pauses one job. The rehearsal lists
+    who gets one. If they shouldn't go, a guard has to be built first.
+  - **Guests whose old proposal link stops working on its own (with Luke).** The link
+    now asks for a login with the quote's email. Guests with no email, or only a
+    marketplace relay address, are stuck. The rehearsal lists them; someone calls them
+    or puts an email on their record.
+  - **What 0094 drops without asking.** Old address fields on logins and a few boat
+    fields. The rehearsal counts them ("What 0094 drops"). On the dev copy: 5 logins
+    with a state, 2 with a postal code, 1 with an address, no boat text. If any is
+    wanted, it's added to the pre-drop fix's export before the night; otherwise the only
+    copy is the branch kept at 0087.
+  - **Your OK to rehearse on a copy of production.** It is the first time anyone reads
+    production's data.
 
 - **Booking sources (2026-11-19).** 0107 made Luke's list the trip's and lead's source:
   Direct, Referral, Broker, Website, Google, Phone, Instagram, Boatsetter, GetMyBoat
@@ -77,12 +122,16 @@ build, so nothing is blocked.
   that isn't approved yet without it. Such a boat isn't taking bookings, so it normally
   has no trips and nothing goes wrong. When that work is committed, it should call the
   same function, or refuse the change once the boat has trips.
-- **`npm run db:rehearse` stops at 0100 (2026-11-18).** The rehearsal branch is made from
-  `redesign-base`, the old dev data, and 0100's guard refuses it: a review, rating, terms
-  date or captain wish-list field there holds data ("Nothing was dropped"). So the
-  rehearsal never reaches 0101 to 0106 or the trip figures' fill and check it now runs.
-  Decide: clear those values on a rehearsal branch before 0100 (in the script), or
-  rehearse from a branch that has them cleared.
+- **`npm run db:rehearse` stopped at 0100 (2026-11-18); it runs to the end now
+  (2026-12-13).** The rehearsal runs the pre-drop fix (`database/scripts/pre-drop-fix.ts`,
+  SCHEMA §11) between 0087 and 0088, which exports and clears what 0100's and 0102's
+  guards refuse on. Two things are still yours:
+  - The one login whose status isn't ACTIVE: deactivate it or activate it at the cutover
+    (`--inactive-logins`). The fix refuses without the choice.
+  - `npm run db:rehearse -- --fixtures` fails at its own check ("history payment of b:c1
+    is nothing, expected SUCCEEDED OTHER 70000"). Not looked into: the fixtures date
+    their trips from today while 0087's paid-history cutoff is the fixed 2026-10-22, so
+    the cases meant to end before the cutoff may no longer do so.
 
 - **The "Reserved for" badge isn't a hold yet (2026-11-12).** On an Instant Book boat the
   booking page shows a green "Reserved for 9:59" countdown, as you asked. Nothing is held
@@ -499,16 +548,31 @@ section 13.
   portal. Waves 1 to 5's lists of what to look at closely are below.
 
 ### Before the cutover
-- **Build the maintenance switch.** A small commit on `clean-branch`: `MAINTENANCE=1`
-  shows a "back shortly" page and refuses server actions and checkout starts.
-  `MAINTENANCE_WEBHOOKS=1` makes the Stripe webhook answer 503, so Stripe queues events.
-- **The prod check.** The read-only queries in GAP-ANALYSIS section 9.
-- **Rehearse on a copy of prod.** Through 0087, then the report, then 0088 to 0090 on
-  the same copy (SCHEMA section 13). Luke and Aidan read the report: regions, owners,
-  overlaps, the paid history. Fix and rehearse again until it's clean.
-- **At the cutover, migrate with `--through 0087_rebuild-data`.** 0088, 0089 and 0090
-  are already in the migration list, so a plain run would apply them too, and 0088 would
-  drop the log and the old tables that the report and `after-rebuild.ts` read.
+The order, who does what, and what is and isn't built are in APP-STATE 16.1 to 16.3.
+What's left to build or do:
+- **Build the maintenance switch on `clean-branch`. Not started; the night depends on
+  it.** Deny by default: with `MAINTENANCE=1` every request gets the "back shortly" page
+  with 503 except static files and the Stripe webhook, and that has to include the
+  routes the old proxy never sees (`/api/auth/*`, `/api/inbound-email`,
+  `/api/webhook/resend`, `/api/cron/*`, `/api/upload`, `/api/admin/*`,
+  `/api/stripe/verify`). `MAINTENANCE_WEBHOOKS=1` makes the Stripe webhook answer 503
+  too. Test each path, deploy it switched off, then merge it into `redesign`
+  (APP-STATE 16.2).
+- **Commit and push `redesign`.** Everything since the last commit is on one laptop.
+  The push is also the new code's first run on Vercel: a preview on the trial database,
+  with Fluid compute on and Production's `DATABASE_URL` checked to be the `-pooler` host
+  (the new app keeps a connection pool; the old one didn't).
+- **Rehearse on a copy of production** (APP-STATE 16.4): the chain in one command
+  (`npm run db:rehearse -- --parent production …`), the read-through with Luke, a local
+  run of `tick` and `daily` on the copy, and the restore practised in its real shape.
+  Nobody has run `neon branches restore` in this project yet.
+- **The payment test pass** on localhost with the Stripe CLI (APP-STATE 16.3 step 10).
+- **If decided:** the old "New inquiry" wording for KOSi, a guard on owner statements,
+  an export for 0094's columns. None is built.
+- **Small fixes, where they aren't in already:** hide the KOS Club credit lines, the
+  15-minute time picker production has, the "Reserved for 9:59" badge.
+- **`npm run db:rehearse -- --fixtures` fails** (Waiting on Aidan). It doesn't block the
+  night, but the fixture cases aren't guarding 0087 until it's fixed.
 - **The live Stripe webhook's events.** Stripe only sends the events a webhook is
   subscribed to. Stripe Dashboard (live mode) → Developers → Webhooks → the endpoint
   `https://www.kosyachts.com/api/webhook/stripe` (exact URL: the apex domain redirects,
@@ -524,8 +588,9 @@ section 13.
 - **The payment method configuration.** In Stripe, create one with card, Apple Pay,
   Google Pay and US bank debit, and Affirm and Klarna off (Luke #13). Put its id in
   `STRIPE_PAYMENT_METHOD_CONFIGURATION` in Vercel.
-- **Twilio.** Point the messaging webhook at `/api/webhook/twilio`, so STOP and START
-  reach the app.
+- **Twilio, at the promote and not before.** Point the messaging webhook at
+  `/api/webhook/twilio`, so STOP and START reach the app. The route exists only in the
+  new build.
 - **Vercel production settings.** `ADMIN_ALERT_EMAIL`. `REQUIRE_ADMIN_2FA` is never set
   (two-factor sign-in was removed). Turn off auto-assigning production domains, so the
   merged build waits to be promoted.
@@ -539,23 +604,13 @@ section 13.
   the boat form.
 - **Owner nets.** Only 4 of 548 dev rates have one. Without a net, a boat KOS manages for
   another owner can't be quoted or Instant Booked until staff set its owner pay by hand.
-- **Release B: migrations 0088, 0089 and 0090**, about a week later, once the team
-  trusts the new app. 0088 drops the old tables, which until then are there to compare
-  against.
-  1. First make a Neon branch from `production` named `pre-drop-<date>`, and keep it. It
-     keeps the rebuild's log, the old tables, `boat.deposit_amount` and the other dropped
-     columns.
-  2. Then, at a quiet hour, a plain `npm run db:migrate:prod -- --confirm-prod=<prod host>`
-     (no `--through`) applies 0088, then 0089 (`boat.location`'s SRID), then 0090 (the
-     KOS fleet rename and Greece).
-
-  Until release B, no other migration can go to prod: a new file comes after 0090, so
-  `--through <its tag>` would apply 0088 to 0090 first (the runner refuses that unless
-  `--include-drop`). If a schema fix is needed that week, do release B first, then ship
-  the fix.
-- **Before wave 3: decide how its migration (0091) reaches prod.** Finish release B
-  before wave 3's code ships, or change the runner so release A can hold 0088 back on
-  its own (`--hold-drop`). PORTALS 13.2 has both.
+- **There is no release B (2026-12-13).** 0088 to 0107 run on the cutover night, after
+  the branch kept at 0087. What "a week of old tables to compare against" was is that
+  branch, `at-0087-<date>`: `npm run db:rehearse -- --report <ENV_NAME>` runs the report
+  on it any time. Keep it and `pre-rebuild-<date>`, and the pre-drop fix's export file.
+- **The first week.** Watch `daily` and `owner-payouts` in Settings > Automations; read
+  `npm run db:rehearse -- --checks PROD_DATABASE_URL` the day before the 1st (owner
+  statements); set up error monitoring; decide on one small real payment and refund.
 
 ### Left open by wave 0 (2026-10-26)
 - **Trip 1005's live test on `redesign`.** Nothing calls the crons locally, so:
@@ -566,8 +621,9 @@ section 13.
 - **Trips stuck at Reserved, at the cutover.** Since wave 0 a payment confirms a trip
   whose boats all have the owner's OK and a captain. A trip that was already Reserved
   that way stays stuck until staff touch an OK or a captain. `redesign` has none. On
-  prod, after release A, run this read-only, then re-save one owner OK on each trip it
-  returns:
+  prod, after the cutover, re-save one owner OK on each trip the checks list under
+  "Trips stuck at Reserved" (`npm run db:rehearse -- --checks PROD_DATABASE_URL`,
+  APP-STATE 16.5 step 23). It is this query:
 
   ```sql
   SELECT t.number FROM trip t
@@ -622,8 +678,8 @@ section 13.
   since wave 4; every booking since 2026-11-10). The rest of PORTALS 12.6 isn't in yet: the
   Request to book row in §5, the Requested row in §6, 6.7, 10.1, 11.2, §14's owner and
   captain messages, and §16 (the answer window, the fleet share, the cleaning fee).
-- **How 0091 would reach prod** (PORTALS 13.2) wasn't worked out: the redesign is a
-  trial. It matters only if a cutover is planned.
+- **How 0091 would reach prod** (PORTALS 13.2): settled 2026-12-13. The cutover is one
+  night, and 0088 to 0107 run in it (APP-STATE section 16).
 
 ### Left open by wave 4 (2026-10-27)
 - **Try an ask end to end.** Nobody has outside the database tests. Off production the
@@ -1110,6 +1166,17 @@ The proper build, when it's worth it:
 It needs a schema change, so it waits for a go-ahead.
 
 ## Done by the rebuild (on `redesign`, live at the cutover)
+- **The cutover's scripts and runbook (2026-12-13).** One night instead of two releases
+  (APP-STATE section 16, SCHEMA section 13). `npm run db:rehearse` runs the whole chain
+  to 0107 and passes on the dev copy, and takes `--parent` for a copy of production.
+  `after-rebuild.ts` exits 0 at 0087 and has `--no-stripe`; its `--live` needs
+  `--confirm-prod` and `clean-branch`. On prod the runner refuses to apply 0088 without
+  `--include-drop`. `set-super-admin.ts` has a
+  production mode. The pre-drop fix exports, then clears, what 0100 and 0102 refuse on.
+  `npm run db:rehearse -- --checks <ENV_NAME>` prints, read-only, who the first
+  scheduled runs would write to, what the first owner-payouts run would pull back, boats
+  with expired insurance and guests who can't sign in on their own. Production's two
+  newer commits are merged into `redesign`.
 - **Money in SQL (2026-11-18).** Each trip's figures are kept in `trip_figures`, worked
   out again after every money change, so reports, To collect, the Trips list's money and
   search by amount add trips up in the database (ARCHITECTURE section 2). The rules stay

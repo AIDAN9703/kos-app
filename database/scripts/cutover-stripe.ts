@@ -1,7 +1,8 @@
 #!/usr/bin/env tsx
 /**
- * Cutover step 2 (SCHEMA §13): nothing new can be paid on the old app, and what was in
- * flight has landed, before the rebuild runs.
+ * The cutover, after MAINTENANCE=1 and before MAINTENANCE_WEBHOOKS=1 (SCHEMA §13; the
+ * step numbers are APP-STATE 16's): nothing new can be paid on the old app, and what was
+ * in flight has landed, before the rebuild runs.
  *
  *   npx tsx database/scripts/cutover-stripe.ts [--dry-run]           test mode: STRIPE_SECRET_KEY, DATABASE_URL
  *   npx tsx database/scripts/cutover-stripe.ts --live [--dry-run]    live mode: STRIPE_LIVE_SECRET_KEY, PROD_DATABASE_URL

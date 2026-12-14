@@ -87,8 +87,10 @@ database/
   migrations/               0084 to the latest + meta
   scripts/{migrate.ts, schema-sync.ts, rehearse-rebuild.ts, rebuild-fixtures.sql,
            rebuild-fixtures-overlap.sql, rebuild-fixtures-expect.sql, rebuild-report.sql,
+           cutover-checks-0087.sql, cutover-checks-0107.sql,
            after-rebuild.ts, cutover-stripe.ts, set-super-admin.ts, clear-trial-test-data.ts,
-           trip-figures.ts}
+           trip-figures.ts, pre-drop-fix.ts, after-rebuild.rules.ts, set-super-admin.rules.ts,
+           pre-drop-fix.rules.ts (+ *.test.ts)}
 shared/
   domain/                   values.ts, policy.ts, local-time.ts, when-words.ts, trip-dates.ts, period.ts, csv.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
   money/                    types, cents, lines, rates, paid, cash, schedule, refunds, owner, revenue, commission, receipt, trip-money, figures, company, margin, money-card, method-words (+ *.test.ts)
@@ -432,7 +434,8 @@ reports; the facts stay the record.
   `trySavepoint` is undone with it. Writers of a money input that don't take `lockTrip`
   stamp in the same transaction: `markFiguresStaleForBoat` (a boat's region changes; the trips with no
   region of their own take their zone from it), called by `updateBoatBookingSettings`,
-  and `after-rebuild.ts`, which stamps every trip as its last statement.
+  and `after-rebuild.ts`, which stamps every trip as its last statement (skipped, and
+  said, before 0105 adds the column: its default stamps every trip).
 - **The refresh.** `runUseCase`'s guard reads the trips stamped `now()`, and after
   COMMIT, before the effects, `refreshTripFigures` works them out again, 100 per
   transaction. It locks them in id order (`FOR NO KEY UPDATE SKIP LOCKED`, never
@@ -1308,8 +1311,9 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
     income, overhead and the company take. An admin has neither.
 - Nobody can take away their own super admin or deactivate their own login, so a super
   admin is always left. The first ones come from
-  `database/scripts/set-super-admin.ts <email>` (`--remove` takes it away; it refuses the
-  prod host and the last super admin).
+  `database/scripts/set-super-admin.ts <email>` (`--remove` takes it away and refuses the
+  last super admin; `--dry-run` shows who would change). It refuses the prod host unless
+  run with `--prod --confirm-prod=<prod host>` from `clean-branch`, as `db:figures`.
 - The screens follow the doors: Needs you's refund and owner payout rows read "Waiting
   for a super admin" with no button (`waitingForSuperAdmin`); Money's To pay reads "A
   super admin sends it" in place of Mark sent; Commissions has no Mark paid, Settings
@@ -3486,8 +3490,8 @@ these docs up to date. Then came a cleanup after wave 4, and 0089. The cleanup d
 unused code (11, "Removed in the cleanup") and moved the last doors' outside calls into
 flows (11.17). 0089 gives `boat.location` its SRID (SCHEMA §6). The smoke pass at the
 end of wave 3 isn't recorded in the commits (APP-STATE section 1). On prod, the cutover
-runs 0084–0087 with `--through 0087_rebuild-data`, and 0088 and 0089 follow about a
-week later (SCHEMA §13)._
+runs 0084–0087 with `--through 0087_rebuild-data`, and 0088 to 0107 follow the same
+night, one release (SCHEMA §13)._
 
 **The gate after every item and every wave:**
 `npm run typecheck && npm run lint && npm test && npm run build`. Waves that touch data
@@ -3543,9 +3547,17 @@ also run `npm run db:schema-check`.
   - `both` is removed.
 - **Stopping early.** `--through <tag>`, on any target, stops after that file. It
   refuses a tag inside a tx-group, so a group lands whole. At the cutover prod runs with
-  `--through 0087_rebuild-data`, so 0088 and 0089 wait for release B (SCHEMA §13). A
+  `--through 0087_rebuild-data` first, so 0088 and the files after it wait for the report,
+  `after-rebuild.ts` and the branch kept at 0087; a second run with `--include-drop`
+  applies them the same night (SCHEMA §13). A
   `--through` run that would apply the `drop-legacy` group (0088) is refused unless
-  `--include-drop` says that's meant, so a later tag can't run the drop on the way.
+  `--include-drop` says that's meant, so a later tag can't run the drop on the way. On
+  prod a run without `--through` is refused the same way, so a forgotten flag can't
+  drop the legacy tables early; elsewhere it runs to the end (the rehearsal).
+- **One rule for where a script may write** (`database/scripts/target.rules.ts`): the
+  runner, `trip-figures.ts`, `after-rebuild.ts`, `pre-drop-fix.ts` and
+  `set-super-admin.ts` all need the prod flag, `--confirm-prod=<prod host>` and
+  `clean-branch` for prod, and refuse any other run while `PROD_DATABASE_URL` is unset.
 - **A part-applied group.** A run that would finish a tx-group whose first files are
   already in is refused, unless `--continue-group` says that's meant.
 - **Output.** It prints the host only, never the URL.

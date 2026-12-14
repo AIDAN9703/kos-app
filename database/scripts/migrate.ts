@@ -7,14 +7,19 @@
  *   npx tsx database/scripts/migrate.ts --url-env <NAME>     another env var (rehearsals)
  *
  * `--through <tag>` (any target) stops after that file, e.g. `--through 0087_rebuild-data`
- * to run the rebuild group and hold back everything after it (0088 and 0089, release B,
- * SCHEMA §13). It refuses a stop inside a tx-group. It also refuses a run that would apply
- * the drop-legacy group (0088) on the way, unless `--include-drop` says that's meant: a
- * later tag would otherwise run the drop before release B has made its pre-drop branch.
+ * to run the rebuild group and hold back everything after it: at the cutover the report,
+ * after-rebuild and the branch kept at 0087 come before 0088 drops what they read (SCHEMA
+ * §13). It refuses a stop inside a tx-group. It also refuses a run that would apply the
+ * drop-legacy group (0088) on the way to a later tag, unless `--include-drop` says that's
+ * meant. A run without `--through` applies everything pending; on prod that too is refused
+ * while the drop is among it, until `--include-drop` is passed (with or without
+ * `--through`), so a forgotten flag can't drop the legacy tables early. On any other
+ * database a run without `--through` goes to the end, the drop included (a rehearsal).
  *
  * dev uses DATABASE_URL_UNPOOLED when it is set, and refuses if it names another database
  * than DATABASE_URL. Hosts are compared by Neon endpoint, so no spelling of the prod host
- * gets past the guards.
+ * gets past the guards. With PROD_DATABASE_URL unset the prod host can't be ruled out, so
+ * every target is refused.
  *
  * What is pending, the statement split and the hashes are drizzle's own: a file is
  * pending when its journal time is later than the newest row in
@@ -33,19 +38,22 @@ import { parseArgs } from "node:util";
 import { config } from "dotenv";
 import { readMigrationFiles, type MigrationMeta } from "drizzle-orm/migrator";
 import { Client, type ClientConfig } from "pg";
+import { assertDropMeant, pendingThrough } from "./migrate.rules";
+import {
+  Refusal,
+  assertProdConfirmed,
+  directUrl as envUrl,
+  sameEndpoint,
+} from "./target.rules";
 
 config({ path: ".env.local", quiet: true });
 
 const MIGRATIONS_FOLDER = "./database/migrations";
-const PROD_BRANCH = "clean-branch";
 const TX_GROUP_HEADER = /^-- kos:tx-group (\S+)$/;
-// 0088's group. On prod it is release B, after its pre-drop branch (SCHEMA §13).
-const DROP_GROUP = "drop-legacy";
-const NEON_DOMAIN = ".neon.tech";
 
 type MigrationFile = MigrationMeta & { tag: string; txGroup: string | null };
 type Batch = { txGroup: string | null; files: MigrationFile[] };
-type Target = { label: string; url: URL; host: string };
+type Target = { label: string; url: URL; host: string; isProd: boolean };
 type Cli = {
   target: Target;
   continueGroup: boolean;
@@ -53,73 +61,18 @@ type Cli = {
   includeDrop: boolean;
 };
 
-class Refusal extends Error {}
-
-/**
- * The direct host, without Neon's PgBouncer, as Neon advises for migrations. Lower case
- * and without a trailing dot, since a postgres URL keeps the host as it was typed.
- */
-function directHost(hostname: string): string {
-  const [first, ...rest] = hostname.toLowerCase().replace(/\.$/, "").split(".");
-  return [first.replace(/-pooler$/, ""), ...rest].join(".");
-}
-
-/**
- * Whether two hosts reach the same database. Neon routes by the endpoint id in the first
- * label, so `ep-x-pooler.us-east-1.aws.neon.tech` and `ep-x.c-2.us-east-1.aws.neon.tech`
- * are one endpoint. Any other host is compared whole.
- */
-function sameEndpoint(a: string, b: string): boolean {
-  const [hostA, hostB] = [directHost(a), directHost(b)];
-  if (hostA.endsWith(NEON_DOMAIN) && hostB.endsWith(NEON_DOMAIN)) {
-    return hostA.split(".")[0] === hostB.split(".")[0];
-  }
-  return hostA === hostB;
-}
-
-function directUrl(connectionString: string, envName: string): URL {
-  let url: URL;
-  try {
-    url = new URL(connectionString);
-  } catch {
-    throw new Refusal(`${envName} is not a valid URL.`);
-  }
-  url.hostname = directHost(url.hostname);
-  return url;
-}
-
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Refusal(`${name} is not set.`);
-  return value;
-}
-
-function prodHost(): string | null {
-  const prod = process.env.PROD_DATABASE_URL;
-  return prod ? directUrl(prod, "PROD_DATABASE_URL").hostname : null;
+/** The variable's URL on its direct host, as Neon advises for migrations. */
+function directUrl(name: string): URL {
+  return envUrl(process.env, name);
 }
 
 function gitBranch(): string {
   return execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim();
 }
 
-/**
- * The prod host needs its host typed back and the release branch checked out. The
- * refusals don't print the host, so confirming stays a deliberate step.
- */
-function assertProdConfirmed(host: string, confirmProd: string | undefined, envName: string) {
-  if (confirmProd === undefined) {
-    throw new Refusal(
-      `${envName} is the prod database. Pass --confirm-prod=<prod host> to migrate it.`
-    );
-  }
-  if (!sameEndpoint(confirmProd.trim(), host)) {
-    throw new Refusal("--confirm-prod doesn't match PROD_DATABASE_URL's host.");
-  }
-  const branch = gitBranch();
-  if (branch !== PROD_BRANCH) {
-    throw new Refusal(`Prod is migrated from ${PROD_BRANCH} only (this is ${branch}).`);
-  }
+/** The prod host needs its host typed back and the release branch checked out. */
+function confirmProd(host: string, typed: string | undefined) {
+  assertProdConfirmed({ host, confirmProd: typed, branch: gitBranch, toDo: "migrate prod" });
 }
 
 function readCli(argv: string[]): Cli {
@@ -134,9 +87,6 @@ function readCli(argv: string[]): Cli {
     },
     allowPositionals: true,
   });
-  if (values["include-drop"] && values.through === undefined) {
-    throw new Refusal("--include-drop goes with --through. A run without --through applies all.");
-  }
   return {
     target: resolveTarget(positionals, values["url-env"], values["confirm-prod"]),
     continueGroup: values["continue-group"],
@@ -146,62 +96,37 @@ function readCli(argv: string[]): Cli {
 }
 
 /**
- * The pending files up to and including `through`. A tag that names no file is refused, and
- * so is one inside a tx-group, which would land part of the group. A tag already applied
- * leaves nothing to apply. A run that would apply the drop-legacy group is refused unless
- * `includeDrop`: `--through` holds files back, and a later tag (a hotfix in the week before
- * release B) would otherwise run the drop on the way.
+ * Where the run goes. With PROD_DATABASE_URL unset the prod host can't be ruled out, so
+ * nothing is migrated. The prod host under any name needs --confirm-prod and clean-branch.
  */
-function pendingThrough(
-  files: MigrationFile[],
-  pending: MigrationFile[],
-  through: string,
-  includeDrop: boolean
-): MigrationFile[] {
-  if (!files.some((file) => file.tag === through))
-    throw new Refusal(`--through: no migration is named ${through}.`);
-  const end = pending.findIndex((file) => file.tag === through);
-  if (end === -1) return [];
-  const [last, next] = [pending[end], pending[end + 1]];
-  if (last.txGroup && next?.txGroup === last.txGroup) {
-    throw new Refusal(
-      `--through ${through} stops inside tx-group ${last.txGroup}, which lands whole.`
-    );
-  }
-  const selected = pending.slice(0, end + 1);
-  const drop = selected.find((file) => file.txGroup === DROP_GROUP);
-  if (drop && !includeDrop) {
-    throw new Refusal(
-      `--through ${through} would apply ${drop.tag}, which drops the legacy tables. ` +
-        "That is release B (SCHEMA §13): make its pre-drop branch first, then pass --include-drop."
-    );
-  }
-  return selected;
-}
-
 function resolveTarget(
   positionals: string[],
   urlEnv: string | undefined,
-  confirmProd: string | undefined
+  typed: string | undefined
 ): Target {
-  const prod = prodHost();
-  const isProd = (host: string) => prod != null && sameEndpoint(host, prod);
+  if (!process.env.PROD_DATABASE_URL) {
+    throw new Refusal("PROD_DATABASE_URL is not set, so the prod host can't be ruled out.");
+  }
+  const prod = directUrl("PROD_DATABASE_URL");
+  const isProd = (host: string) => sameEndpoint(host, prod.hostname);
 
   if (urlEnv !== undefined) {
     if (positionals.length > 0)
       throw new Refusal("Pass a target (dev, prod) or --url-env, not both.");
-    const url = directUrl(requireEnv(urlEnv), urlEnv);
-    if (isProd(url.hostname)) assertProdConfirmed(url.hostname, confirmProd, urlEnv);
-    return { label: urlEnv, url, host: url.hostname };
+    const url = directUrl(urlEnv);
+    const onProd = isProd(url.hostname);
+    if (onProd) confirmProd(url.hostname, typed);
+    else if (typed !== undefined) throw new Refusal("--confirm-prod goes with the prod host.");
+    return { label: urlEnv, url, host: url.hostname, isProd: onProd };
   }
 
   const [target = "dev", ...extra] = positionals;
   if (extra.length > 0) throw new Refusal(`Unexpected arguments: ${extra.join(" ")}`);
 
   if (target === "dev") {
-    const databaseUrl = directUrl(requireEnv("DATABASE_URL"), "DATABASE_URL");
-    const unpooledEnv = process.env.DATABASE_URL_UNPOOLED;
-    const unpooled = unpooledEnv ? directUrl(unpooledEnv, "DATABASE_URL_UNPOOLED") : null;
+    if (typed !== undefined) throw new Refusal("--confirm-prod goes with the prod host.");
+    const databaseUrl = directUrl("DATABASE_URL");
+    const unpooled = process.env.DATABASE_URL_UNPOOLED ? directUrl("DATABASE_URL_UNPOOLED") : null;
     if (isProd(databaseUrl.hostname)) {
       throw new Refusal("DATABASE_URL points at the prod host. dev never migrates prod.");
     }
@@ -210,17 +135,12 @@ function resolveTarget(
       throw new Refusal("DATABASE_URL_UNPOOLED and DATABASE_URL point at different databases.");
     }
     const url = unpooled ?? databaseUrl;
-    return { label: "dev", url, host: url.hostname };
+    return { label: "dev", url, host: url.hostname, isProd: false };
   }
 
   if (target === "prod") {
-    if (!prod) throw new Refusal("PROD_DATABASE_URL is not set.");
-    assertProdConfirmed(prod, confirmProd, "PROD_DATABASE_URL");
-    return {
-      label: "prod",
-      url: directUrl(requireEnv("PROD_DATABASE_URL"), "PROD_DATABASE_URL"),
-      host: prod,
-    };
+    confirmProd(prod.hostname, typed);
+    return { label: "prod", url: prod, host: prod.hostname, isProd: true };
   }
 
   throw new Refusal(`Unknown target "${target}". Use dev, prod or --url-env <NAME>.`);
@@ -355,8 +275,8 @@ async function main() {
       console.log(`Last applied: ${lastFile?.tag ?? `${last} (no file in this folder)`}`);
 
     const unapplied = files.filter((file) => last == null || file.folderMillis > last);
-    const pending =
-      through === undefined ? unapplied : pendingThrough(files, unapplied, through, includeDrop);
+    const pending = through === undefined ? unapplied : pendingThrough(files, unapplied, through);
+    assertDropMeant(pending, { isProd: target.isProd, through, includeDrop });
     if (pending.length === 0) {
       console.log("nothing to apply");
       return;

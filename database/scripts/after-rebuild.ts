@@ -1,14 +1,21 @@
 #!/usr/bin/env tsx
 /**
- * After the rebuild: what only Stripe knows (SCHEMA §11, and step 8 of the cutover in §13).
+ * After the rebuild: what only Stripe knows (SCHEMA §11; at the cutover it runs at 0087,
+ * before 0088, SCHEMA §13).
  *
  *   npx tsx database/scripts/after-rebuild.ts                    test mode: DATABASE_URL, STRIPE_SECRET_KEY
  *   npx tsx database/scripts/after-rebuild.ts --url-env <NAME>   test mode on another database (a rehearsal)
- *   npx tsx database/scripts/after-rebuild.ts --live             live mode: PROD_DATABASE_URL, STRIPE_LIVE_SECRET_KEY
+ *   npx tsx database/scripts/after-rebuild.ts --live --confirm-prod=<prod host>
+ *                                                                live mode: PROD_DATABASE_URL, STRIPE_LIVE_SECRET_KEY,
+ *                                                                from clean-branch
+ *   npx tsx database/scripts/after-rebuild.ts --url-env <NAME> --no-stripe
+ *                                                                a rehearsal: every query runs, Stripe is never asked
  *
  * 1. Disputes 0087 logged as dispute_legacy_id or dispute_payment_guessed are re-synced:
  *    a `legacy:` placeholder is found by its payment's intent, a guessed one by its id, and
- *    each takes Stripe's payment, amount, status, reason and evidence deadline.
+ *    each takes Stripe's payment, amount, status, reason and evidence deadline. The list
+ *    comes from rebuild_log, which 0088 drops: after that the script says the log is gone,
+ *    re-syncs only the `legacy:` placeholders still on record, and counts the rest.
  * 2. Stripe payments get stripe_charge_id, stripe_fee_cents, stripe_method_type and their
  *    method from the charge: Stripe-owned facts, the one allowed edit of a succeeded payment
  *    (ARCHITECTURE 4.10). One that kept only its Checkout session is found through it and
@@ -18,80 +25,54 @@
  *    sweeper resolves them; nothing is changed here.
  * 4. Every trip's stored figures are marked behind (trip.figures_stale_at), even when a step
  *    above failed: steps 1 and 2 change money with raw SQL. `npm run db:figures` then works
- *    them out again.
+ *    them out again. Before 0105 the column isn't there, so the step is skipped and says
+ *    so: 0105's column default marks every trip behind when it lands.
+ *
+ * The cutover runs it at 0087, before 0088 drops the log (SCHEMA §13). It reads which of
+ * the two the database has and exits 0 on either side; it refuses one the rebuild hasn't
+ * reached.
+ *
+ * --no-stripe needs no key and makes no Stripe call: it reads the same rows, counts the
+ * ones it would have asked Stripe about and writes nothing at all: no dispute, no payment,
+ * and no stamp on the trips either (step 4 is skipped and says so, at any migration). It
+ * proves the queries run where the database stands (the rehearsal runs it at 0087), not
+ * that Stripe's answers fit, and not that the writes go through. It is refused with --live.
+ *
+ * --live writes to prod, so it needs what every prod-writing script here needs: the prod
+ * host typed back with --confirm-prod, and clean-branch checked out. Without --live the
+ * prod host is refused, and so is a run with PROD_DATABASE_URL unset, since the prod host
+ * can't be ruled out then (target.rules.ts).
  *
  * Safe to re-run: it only fills gaps and copies Stripe's current facts. Test keys never reach
  * the prod database and live keys never reach another one. Only hosts are printed.
  */
 
+import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { config } from "dotenv";
 import { Client, type ClientConfig } from "pg";
 import Stripe from "stripe";
+import {
+  Refusal,
+  disputeStatus,
+  idOf,
+  methodOf,
+  planFor,
+  resolveTarget,
+  type Plan,
+  type SchemaFacts,
+} from "./after-rebuild.rules";
+import { directHost } from "./target.rules";
 
 config({ path: ".env.local", quiet: true });
 
 const STRIPE_API_VERSION = "2025-07-30.basil" as const;
-const NEON_DOMAIN = ".neon.tech";
-const LIVE_KEY = /^(sk|rk)_live_/;
-
-class Refusal extends Error {}
-
-type DisputeStatus = "OPEN" | "WON" | "LOST";
-type PaymentMethod = "CARD" | "BANK_DEBIT" | "BNPL";
 
 // ---------------------------------------------------------------------------------------
-// Where it runs
+// Where it runs (after-rebuild.rules.ts decides; this reads the branch and opens the client)
 
-/** The host without Neon's -pooler, lower case. */
-function directHost(hostname: string): string {
-  const [first, ...rest] = hostname.toLowerCase().replace(/\.$/, "").split(".");
-  return [first.replace(/-pooler$/, ""), ...rest].join(".");
-}
-
-/** Neon routes by the endpoint id in the first label; any other host is compared whole. */
-function sameEndpoint(a: string, b: string): boolean {
-  const [hostA, hostB] = [directHost(a), directHost(b)];
-  if (hostA.endsWith(NEON_DOMAIN) && hostB.endsWith(NEON_DOMAIN)) {
-    return hostA.split(".")[0] === hostB.split(".")[0];
-  }
-  return hostA === hostB;
-}
-
-function requireUrl(name: string): URL {
-  const value = process.env[name];
-  if (!value) throw new Refusal(`${name} is not set.`);
-  try {
-    return new URL(value);
-  } catch {
-    throw new Refusal(`${name} is not a valid URL.`);
-  }
-}
-
-function requireKey(name: string): string {
-  const key = process.env[name];
-  if (!key) throw new Refusal(`${name} is not set.`);
-  return key;
-}
-
-/** Live keys go with the prod database only, and test keys with any other. */
-function resolveTarget(live: boolean, urlEnv: string | undefined): { url: URL; key: string; label: string } {
-  const prod = process.env.PROD_DATABASE_URL ? requireUrl("PROD_DATABASE_URL") : null;
-  if (live) {
-    if (urlEnv !== undefined) throw new Refusal("--live runs on PROD_DATABASE_URL; --url-env is for test mode.");
-    if (!prod) throw new Refusal("PROD_DATABASE_URL is not set.");
-    const key = requireKey("STRIPE_LIVE_SECRET_KEY");
-    if (!LIVE_KEY.test(key)) throw new Refusal("STRIPE_LIVE_SECRET_KEY is not a live key.");
-    return { url: prod, key, label: "live" };
-  }
-  const envName = urlEnv ?? "DATABASE_URL";
-  const url = requireUrl(envName);
-  if (prod && sameEndpoint(url.hostname, prod.hostname)) {
-    throw new Refusal(`${envName} is the prod database. Prod runs with --live only.`);
-  }
-  const key = requireKey("STRIPE_SECRET_KEY");
-  if (LIVE_KEY.test(key)) throw new Refusal("STRIPE_SECRET_KEY is a live key. Test mode needs a test key.");
-  return { url, key, label: `test, ${envName}` };
+function gitBranch(): string {
+  return execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim();
 }
 
 /** The direct host, with Neon's sslmode and channel_binding said in pg's terms. */
@@ -110,27 +91,23 @@ function clientConfig(url: URL): ClientConfig {
 }
 
 // ---------------------------------------------------------------------------------------
-// Stripe's facts, in the new model's terms
+// Where the migrations stand
 
-/** ARCHITECTURE 4.7. A string, since this SDK's types don't list "prevented" yet. */
-function disputeStatus(status: string): DisputeStatus {
-  if (status === "lost") return "LOST";
-  if (status === "won" || status === "warning_closed" || status === "prevented") return "WON";
-  return "OPEN";
+/** Which of the rebuilt tables, the rebuild's log and the figures stamp this database has. */
+async function schemaFacts(db: Client): Promise<SchemaFacts> {
+  const { rows } = await db.query<SchemaFacts>(
+    `SELECT to_regclass('trip') IS NOT NULL AND to_regclass('payment') IS NOT NULL
+         AND to_regclass('dispute') IS NOT NULL AS "rebuilt",
+       to_regclass('rebuild_log') IS NOT NULL AS "rebuildLog",
+       EXISTS (SELECT 1 FROM pg_attribute
+               WHERE attrelid = to_regclass('trip') AND attname = 'figures_stale_at' AND NOT attisdropped
+       ) AS "figuresStamp"`
+  );
+  return rows[0];
 }
 
-/** The method a charge says; null when it names one the app doesn't sort. */
-function methodOf(type: string | undefined): PaymentMethod | null {
-  if (type === "card" || type === "link") return "CARD";
-  if (type === "us_bank_account") return "BANK_DEBIT";
-  if (type === "affirm" || type === "klarna" || type === "afterpay_clearpay" || type === "zip") return "BNPL";
-  return null;
-}
-
-function idOf(value: string | { id: string } | null | undefined): string | null {
-  if (value == null) return null;
-  return typeof value === "string" ? value : value.id;
-}
+// ---------------------------------------------------------------------------------------
+// Stripe's facts, in the new model's terms (after-rebuild.rules.ts)
 
 function isMissing(error: unknown): boolean {
   return error instanceof Stripe.errors.StripeInvalidRequestError && error.code === "resource_missing";
@@ -160,14 +137,41 @@ async function writeDispute(db: Client, row: LoggedDispute, dispute: Stripe.Disp
   return status;
 }
 
-async function syncDisputes(db: Client, stripe: Stripe) {
+/** The disputes 0087 logged; once 0088 has dropped the log, the `legacy:` placeholders left. */
+async function disputesToSync(db: Client, plan: Plan): Promise<LoggedDispute[]> {
+  if (plan.disputes === "logged") {
+    const { rows } = await db.query<LoggedDispute>(
+      `SELECT DISTINCT d.id, d.stripe_dispute_id, d.payment_id, p.stripe_payment_intent_id AS intent
+       FROM rebuild_log l JOIN dispute d ON d.id::text = l.ref_id JOIN payment p ON p.id = d.payment_id
+       WHERE l.kind IN ('dispute_legacy_id', 'dispute_payment_guessed')
+       ORDER BY d.stripe_dispute_id`
+    );
+    return rows;
+  }
   const { rows } = await db.query<LoggedDispute>(
-    `SELECT DISTINCT d.id, d.stripe_dispute_id, d.payment_id, p.stripe_payment_intent_id AS intent
-     FROM rebuild_log l JOIN dispute d ON d.id::text = l.ref_id JOIN payment p ON p.id = d.payment_id
-     WHERE l.kind IN ('dispute_legacy_id', 'dispute_payment_guessed')
+    `SELECT d.id, d.stripe_dispute_id, d.payment_id, p.stripe_payment_intent_id AS intent
+     FROM dispute d JOIN payment p ON p.id = d.payment_id
+     WHERE d.stripe_dispute_id LIKE 'legacy:%'
      ORDER BY d.stripe_dispute_id`
   );
-  console.log(`\nDisputes to re-sync: ${rows.length}`);
+  return rows;
+}
+
+async function syncDisputes(db: Client, stripe: Stripe | null, plan: Plan) {
+  const rows = await disputesToSync(db, plan);
+  if (plan.disputesNote) {
+    const others = await db.query<{ n: string }>(
+      "SELECT count(*) AS n FROM dispute WHERE stripe_dispute_id NOT LIKE 'legacy:%'"
+    );
+    console.log(`\nDisputes: ${plan.disputesNote}`);
+    console.log(`  \`legacy:\` placeholders to re-sync: ${rows.length}. Other disputes, left as they are: ${others.rows[0].n}.`);
+  } else {
+    console.log(`\nDisputes to re-sync: ${rows.length}`);
+  }
+  if (!stripe) {
+    console.log(`  Not asked (--no-stripe): ${rows.length}. Nothing written.`);
+    return;
+  }
   for (const row of rows) {
     try {
       if (row.stripe_dispute_id.startsWith("legacy:")) {
@@ -227,7 +231,7 @@ async function intentOf(stripe: Stripe, row: StripePayment): Promise<Stripe.Paym
   return typeof session.payment_intent === "object" ? session.payment_intent : null;
 }
 
-async function backfillPayments(db: Client, stripe: Stripe) {
+async function backfillPayments(db: Client, stripe: Stripe | null) {
   // Every Stripe payment, so a wrong amount is listed on every run, not only the first.
   const { rows } = await db.query<StripePayment>(
     `SELECT id, stripe_payment_intent_id AS intent, stripe_checkout_session_id AS session, method, amount_cents
@@ -237,6 +241,10 @@ async function backfillPayments(db: Client, stripe: Stripe) {
      ORDER BY created_at`
   );
   console.log(`\nStripe payments: ${rows.length}`);
+  if (!stripe) {
+    console.log(`  Not asked (--no-stripe): ${rows.length}. Nothing filled, no amount compared.`);
+    return;
+  }
   let filled = 0;
   const wrongAmounts: string[] = [];
   for (const row of rows) {
@@ -293,7 +301,7 @@ async function backfillPayments(db: Client, stripe: Stripe) {
 // ---------------------------------------------------------------------------------------
 // 3. Open checkouts
 
-async function listPending(db: Client, stripe: Stripe) {
+async function listPending(db: Client, stripe: Stripe | null) {
   const { rows } = await db.query<{ id: string; number: number; amount_cents: string; session: string | null; created_at: Date }>(
     `SELECT p.id, t.number, p.amount_cents, p.stripe_checkout_session_id AS session, p.created_at
      FROM payment p JOIN trip t ON t.id = p.trip_id
@@ -302,7 +310,8 @@ async function listPending(db: Client, stripe: Stripe) {
   console.log(`\nPENDING payments: ${rows.length}`);
   for (const row of rows) {
     let stripeStatus = "no session";
-    if (row.session) {
+    if (!stripe) stripeStatus = row.session ? "not asked (--no-stripe)" : "no session";
+    else if (row.session) {
       try {
         const session = await stripe.checkout.sessions.retrieve(row.session);
         stripeStatus = `${session.status ?? "unknown"}, ${session.payment_status}`;
@@ -316,25 +325,57 @@ async function listPending(db: Client, stripe: Stripe) {
 }
 
 // ---------------------------------------------------------------------------------------
+// 4. Trip figures
+
+/** Marks every trip's stored figures behind, where the column exists. */
+async function stampFigures(db: Client, plan: Plan) {
+  if (!plan.stamp) {
+    console.log(`\nTrip figures: ${plan.stampNote}`);
+    return;
+  }
+  const stamped = await db.query("UPDATE trip SET figures_stale_at = now()");
+  console.log(`\nTrip figures: marked ${stamped.rowCount ?? 0} trips behind. Run npm run db:figures next.`);
+}
+
+// ---------------------------------------------------------------------------------------
 
 async function main() {
   const { values } = parseArgs({
     args: process.argv.slice(2),
-    options: { live: { type: "boolean", default: false }, "url-env": { type: "string" } },
+    options: {
+      live: { type: "boolean", default: false },
+      "url-env": { type: "string" },
+      "no-stripe": { type: "boolean", default: false },
+      "confirm-prod": { type: "string" },
+    },
   });
-  const target = resolveTarget(values.live, values["url-env"]);
+  const target = resolveTarget({
+    live: values.live,
+    urlEnv: values["url-env"],
+    noStripe: values["no-stripe"],
+    confirmProd: values["confirm-prod"],
+    env: process.env,
+    branch: gitBranch,
+  });
   console.log(`After the rebuild (${target.label}) on ${directHost(target.url.hostname)}`);
 
-  const stripe = new Stripe(target.key, { apiVersion: STRIPE_API_VERSION });
+  const stripe = target.key === null ? null : new Stripe(target.key, { apiVersion: STRIPE_API_VERSION });
   const db = new Client(clientConfig(target.url));
   await db.connect();
   try {
-    await syncDisputes(db, stripe);
-    await backfillPayments(db, stripe);
-    await listPending(db, stripe);
+    const plan = planFor(await schemaFacts(db), { noStripe: stripe === null });
+    if (plan.refusal) throw new Refusal(plan.refusal);
+    try {
+      await syncDisputes(db, stripe, plan);
+      await backfillPayments(db, stripe);
+      await listPending(db, stripe);
+    } finally {
+      // Step 4, also after a failure: steps 1 and 2 commit a statement at a time. The plan
+      // skips it with --no-stripe, which writes nothing.
+      await stampFigures(db, plan);
+    }
   } finally {
-    // Step 4, also after a failure: steps 1 and 2 commit a statement at a time.
-    await db.query("UPDATE trip SET figures_stale_at = now()").finally(() => db.end());
+    await db.end();
   }
 }
 

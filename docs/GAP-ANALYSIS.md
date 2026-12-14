@@ -7,8 +7,8 @@
 >   a switch-over night after all, rehearsed first on a copy of prod.
 > - **What's built.** Every row in sections 2 to 5, except CI and error monitoring
 >   (section 5), which are still in the backlog. Everything in section 11 is deleted:
->   the code by wave 4, the old tables by migration 0088 (release B, about a week after
->   the cutover). Phase 0's fixes (sections 6 and 7) are on `redesign` too, and ship
+>   the code by wave 4, the old tables by migration 0088 (the same night as the cutover:
+>   one release, through 0107). Phase 0's fixes (sections 6 and 7) are on `redesign` too, and ship
 >   with the merge.
 > - **Data still to come:** moving each boat to its real owner (Luke's list), regions
 >   for the boats that have none, and owner nets on the rates.

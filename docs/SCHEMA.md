@@ -1,9 +1,9 @@
 # KOS Yachts schema and data migration
 
 _Status: **Built (rebuild complete on branch redesign, 2026-10-23)**. 0084–0089 are
-applied to the Neon `redesign` branch. On prod they go in two releases (section 13): the
-cutover applies 0084–0087 and holds the rest back, and 0088 (section 12, the drop) and
-0089 (section 6) follow about a week later. Prod hasn't run any of them yet.
+applied to the Neon `redesign` branch. On prod they go in one night, one release
+(section 13): the cutover applies through 0087, reads the report, and goes on through
+0088 (section 12, the drop) to 0107 in the same window. Prod hasn't run any of them yet.
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
 records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
 constraints, the migration files, and the old-to-new mapping. When it and the code
@@ -1047,17 +1047,20 @@ first RAISEs, listing up to 20 boats, if a point has an SRID other than 0 or 432
 coordinates that can't be longitude and latitude (x outside ±180, y outside ±90, as
 metres from an old import would be): relabelling it would misread its coordinates. A
 point with lat and lng swapped still passes when both fit. One file, one transaction, no
-group. On prod it follows 0088 in release B (§13).
+group. On prod it follows 0088 in the cutover's one run (§13).
 
 **Stopping before 0088.** `--through <tag>` stops the runner after that file, on any
-target. It refuses a tag inside a tx-group, so a group never lands in part. 0088, 0089
-and 0090 are in the journal, so a run without `--through` applies them too.
-`--through 0087_rebuild-data` applies the rebuild and holds all three back, which the
+target. It refuses a tag inside a tx-group, so a group never lands in part. 0088 and
+every file after it are in the journal, so a run without `--through` applies them too.
+`--through 0087_rebuild-data` applies the rebuild and holds the rest back, which the
 rehearsal (§11) and the cutover (§13) need: the report and `after-rebuild.ts` read
 `rebuild_log` and the legacy tables, and 0088 drops them. A file added later gets a
 later journal time, and the runner applies pending files in journal order, so
 `--through 0091_x` would apply 0088 to 0090 first. The runner refuses a `--through` run
-that would apply the `drop-legacy` group unless `--include-drop` is passed.
+that would apply the `drop-legacy` group unless `--include-drop` is passed. On prod it
+refuses a run without `--through` the same way, so a forgotten flag at the cutover
+applies nothing instead of dropping the legacy tables before the report (§13); on any
+other database a run without `--through` goes to the end, which the rehearsal uses.
 
 **Generating with drizzle-kit, which can't be answered interactively here**
 1. **No add and remove together.** Never add and remove tables or columns in the same
@@ -1871,35 +1874,113 @@ checks the outcome of each fixture case, row by row, and RAISEs on the first one
 differs. Most V-checks compare the new rows with the temp tables the steps read, so a
 change to 0087 that breaks a rule could pass them. This file catches it.
 
-**Rehearsal.** `npm run db:rehearse -- [--fixtures] [--overlap] [--keep] [--name <branch>]`
-runs `database/scripts/rehearse-rebuild.ts`:
-1. `neon branches create --project-id plain-base-30929906 --name rh-<timestamp> --parent redesign-base --output json`,
-   then `neon connection-string rh-<timestamp> --project-id plain-base-30929906`.
-2. A guard: the host must differ from `PROD_DATABASE_URL` and from `DATABASE_URL`, and
-   the branch must have none of the rebuild group yet.
-3. Apply the fixtures (`--fixtures`) and the overlap case (`--overlap`), if asked.
+**Rehearsal.** `npm run db:rehearse -- [--fixtures] [--overlap] [--keep] [--name <branch>]
+[--parent <neon branch>] [--inactive-logins=deactivate|activate] [--delete-reviews]
+[--fix-out <folder>]` runs `database/scripts/rehearse-rebuild.ts`: the whole chain in the
+night's order (§13), on a throwaway branch.
+1. Make the branch `rh-<timestamp>` (or `--name`) from `redesign-base`, or from
+   `--parent` (a copy of `production`, say), with the neon CLI.
+2. Guards. The branch must be this run's own: the name was free before, the branch is
+   new, its parent is the one asked for, it is neither the default nor a protected
+   branch, and the connection string is for the endpoint made with it. Its host must
+   differ from `PROD_DATABASE_URL` and from `DATABASE_URL`, and it must have none of the
+   rebuild group yet. Every write goes to that branch; the parent is only copied.
+3. Apply the fixtures (`--fixtures`) and the overlap case (`--overlap`), if asked. Both
+   are written for `redesign-base` and refused with another `--parent`.
 4. Run the runner with `--url-env REHEARSAL_DATABASE_URL --through 0087_rebuild-data`,
-   and check 0087 was recorded. 0088 to 0090 wait, because the next two steps read what
+   and check 0087 was recorded. The rest waits, because the next three steps read what
    0088 drops.
-5. Print `rebuild-report.sql`.
+5. Print `rebuild-report.sql`, then `cutover-checks-0087.sql`: counts of what the
+   migrations after the rebuild drop or rewrite without asking (0094's columns, 0095's
+   assignments and commissions, what 0088 and 0102 look at).
 6. With `--fixtures`, run `rebuild-fixtures-expect.sql`, in a transaction it rolls back.
-7. Run the runner again, without `--through`, so 0088 to 0090 land on the rebuilt
-   data, as in release B (§13). Check the journal's last migration was recorded.
-8. Delete the branch unless `--keep`.
+7. Run `after-rebuild.ts --no-stripe`: every query it makes at 0087, with no key and no
+   call to Stripe, and nothing written (it stops before each update, and stamps no
+   trip). Its real run against Stripe is the night's; its updates run once beforehand in
+   test mode (APP-STATE 16.3).
+8. Run the pre-drop fix (below). `--inactive-logins` and `--delete-reviews` are passed
+   on to it; when one is needed and missing it refuses, and the rehearsal fails there.
+   Its export goes to a temporary folder removed at the end, or is kept in `--fix-out`.
+9. Run the runner again, without `--through`, so 0088 to the journal's end land on the
+   rebuilt data. Check the journal's last migration was recorded.
+10. Fill every trip's stored figures (`trip-figures.ts`), then run it with `--check`,
+    which must end "All current." Then print `cutover-checks-0107.sql`: who the first
+    scheduled runs would write to, what the first owner-payouts run would pull back,
+    boats with expired insurance, and guests who can't sign in on their own (§13.3).
+11. Delete the branch by the id it was made with, unless `--keep`, and check the project
+    no longer lists it. If the delete fails, the last lines say the branch was not
+    deleted, never "Rehearsal passed."
 
-With `--overlap`, it stops after step 4: the rebuild must fail on the overlap. It exits
-non-zero on any failure, or when `--overlap` did not fail.
+It refuses to start when `PROD_DATABASE_URL` is unset, since it couldn't rule the prod
+host out. A new branch that fails one of step 2's checks is named with its id and left
+for a person to delete; one whose connection string can't be read is deleted.
+
+Each step prints how long it took. With `--overlap`, it stops after step 4: the rebuild
+must fail on the overlap. It exits non-zero on any failure, or when `--overlap` did not
+fail. A branch made from `production` holds real customer data: delete it once it has
+been read.
 `npm run db:rehearse -- --report <ENV_NAME>` prints only the report, on a session that
 can't write, against the database that variable points at. The report reads the legacy
 tables, so it works only before 0088.
+`npm run db:rehearse -- --checks <ENV_NAME>` prints only the checks, the same way: the
+0087 file where `rebuild_log` is still there, the 0107 file where the journal's last
+migration is recorded, and a refusal anywhere else. The 0107 lists name guests, owners
+and captains, so their output stays out of git.
+
+**The pre-drop fix** (`database/scripts/pre-drop-fix.ts`, `npm run db:pre-drop-fix`).
+0100 and 0102 each start with a guard that refuses the whole file while a value they
+drop holds data. On old data they do: `redesign-base` has 8 logins with old terms and
+privacy dates, one captain with a city, state and zip, and one login whose status isn't
+ACTIVE. The fix runs after 0087 and before 0088 (on the night, after the branch kept at
+0087, so that branch keeps the originals):
+- It **exports first**: one JSON line per value (table, row id, column, value, and who:
+  an email or a boat's name) to a file in `~/kos-cutover-exports` (or `--out`), readable
+  by its owner only. A folder inside git that isn't ignored is refused: the repo is
+  public. After 0100 the file is the only copy outside the kept branch.
+- It **clears** exactly what 0100's guard reads and 0100 drops: `boat.average_rating`
+  and `total_reviews`, `user.terms_accepted_at` and `privacy_policy_accepted_at`, and
+  the captain profile's wish-list fields. For 0102 it sets `user.status` to ACTIVE.
+- It **refuses, and changes nothing, where there is no safe answer**: a login that isn't
+  ACTIVE needs `--inactive-logins=deactivate` (switched off the way the app does it:
+  banned with a reason, signed out, reset links spent, a line on its Activity) or
+  `=activate` (the old status is forgotten); reviews need `--delete-reviews` (each row
+  exported whole, then deleted); a CANCELLED campaign, an OUTSIDE_APP owner account or
+  a WORKED commission stops it, with a count, and is decided by hand.
+- One transaction: lock, export, clear, run both guards' own conditions (they must
+  pass), write and sync the file, commit. A second run finds nothing and writes no
+  file. Where 0100 or 0102 has already run, that part is skipped and said.
+- Targets: `--url-env <NAME>`, or `--prod --confirm-prod=<prod host>` from
+  `clean-branch`. One of the two must be given: unlike `db:figures` it has no default,
+  so a run that names no database clears nothing. `--dry-run` prints the counts and
+  changes nothing. It prints counts and the host, never a value.
+
+The guard conditions, the list of columns and the refusals are in
+`pre-drop-fix.rules.ts`, with tests that compare them with the two migration files.
 
 **After applying** (`database/scripts/after-rebuild.ts`, test or live mode by
-deployment):
+deployment; `--live` writes to prod, so it needs `--confirm-prod=<prod host>` and
+`clean-branch`, as the runner does; `--no-stripe` in a rehearsal, which runs every
+query, asks Stripe nothing and writes nothing at all, the stamp below included):
 - re-sync disputes logged `dispute_legacy_id` or `dispute_payment_guessed` from Stripe
 - backfill `stripe_fee_cents`, `stripe_charge_id`, `stripe_method_type` and `method`
 - list `PENDING` payments with their Stripe status
+- mark every trip's stored figures behind (`trip.figures_stale_at`), where that column
+  exists
 
-It is safe to re-run. It reads `rebuild_log` to find the disputes, so it runs before 0088.
+It is safe to re-run. It reads `rebuild_log` to find the disputes, so it runs at 0087,
+before 0088 drops the log. It reads what the database has first, and exits 0 on either
+side:
+- **At 0087** (the cutover): the disputes come from the log. `trip.figures_stale_at`
+  isn't there yet (0105 adds it), so the last step is skipped and says so. Nothing is
+  lost: 0105's column default marks every trip behind when it lands.
+- **After 0088:** it says `rebuild_log` is gone. It re-syncs only the `legacy:`
+  placeholders still on record, which say what they are, and counts the other disputes
+  it left alone: the ones whose payment was guessed can't be told from the rest without
+  the log, which the branch kept at 0087 still has. From 0105 on it stamps every trip.
+- **Before 0084:** it refuses; there is nothing rebuilt to work on.
+
+The parts with no database or Stripe in them (`planFor`, and Stripe's statuses and
+method types in the app's terms) are in `after-rebuild.rules.ts`, with tests.
 
 ---
 
@@ -1966,118 +2047,180 @@ DROP TYPE "BookingType", "BookingStatus", "BookingSource", "BookingExpenseCatego
 
 W4-2 deleted the matching TS (tables, columns, enums, relations) and ran
 `schema-sync rebaseline 0088`, so `drizzle-kit generate` reports no changes. On prod,
-0088 is release B, about a week after the cutover (§13). The same run then applies 0089
-(§6), in a transaction of its own, so a refusal there leaves 0088 in place.
+0088 runs on the cutover night, after the branch kept at 0087 and the pre-drop fix
+(§13). The same run then applies 0089 (§6) and the rest, each in a transaction of its
+own, so a refusal there leaves 0088 in place.
 
 ---
 
 ## 13. Running it on prod
 
-**Before (days ahead)**
-1. **Phase 0.** It ships first, as planned (GAP section 7). Prod is then at 0083. If it
-   isn't, the runner applies 0077–0083 file by file before the rebuild group.
-2. **The prod check.** Run the read-only queries (GAP section 9).
-3. **Rehearse on a branch made from prod.** The same order as §11: through 0087, the
-   report, then 0088 to 0090.
-   - `neon branches create --project-id plain-base-30929906 --name prod-rehearsal-<date> --parent production`,
-     and put its connection string (`neon connection-string prod-rehearsal-<date> --project-id plain-base-30929906`)
-     in an env var, `<NAME>`.
-   - `npx tsx database/scripts/migrate.ts --url-env <NAME> --through 0087_rebuild-data`.
-     It isn't the prod host, so no `--confirm-prod` is needed.
-   - `npm run db:rehearse -- --report <NAME>`.
-   - `npx tsx database/scripts/migrate.ts --url-env <NAME>`, which applies 0088 to
-     0090. This is where their guards and 0088's drop without CASCADE meet prod's real
-     data.
-   - **Who reads the report.** Luke and Aidan: regions, owners, overlaps, the paid
-     history.
-   - **Fixing what it finds.** Either fix the still-unreleased rebuild SQL, or fix prod
-     data by hand in reviewed statements (as with 0056).
-   - Rehearse again on a fresh branch until it's clean.
-4. **Stripe.** The live webhook endpoint subscribes to the events in ARCHITECTURE 4.9.
-   Create the payment method configuration (card, wallets, US bank debit; Affirm and
-   Klarna off), and put its id in `STRIPE_PAYMENT_METHOD_CONFIGURATION`.
-5. **Twilio and Resend.** Point the Twilio messaging webhook at `/api/webhook/twilio`.
-   Check the Resend webhook.
-6. **Vercel production environment.** Set `ADMIN_ALERT_EMAIL` and
-   `STRIPE_PAYMENT_METHOD_CONFIGURATION`.
-7. **Vercel builds.** Turn off auto-assigning production domains, so the merged build
-   waits to be promoted.
-8. **The maintenance switch.** A small commit on `clean-branch` before cutover:
-   - With `MAINTENANCE=1`, `proxy.ts` serves a "back shortly" page and refuses server
-     actions and checkout starts. The webhook still runs.
-   - With `MAINTENANCE_WEBHOOKS=1`, `/api/webhook/stripe` returns 503, and Stripe
-     retries for up to 3 days.
+One night, one release (rewritten 2026-12-13). APP-STATE section 16 is the checklist to
+follow, with what to expect at each step and what to do if it differs; the step numbers
+below are its. This section says why each thing sits where it does.
 
-**Release A: the cutover (a quiet hour)**
-1. Set `MAINTENANCE=1` on the current production deployment.
-2. `npx tsx database/scripts/cutover-stripe.ts --live`:
-   - expire every open Checkout session
-   - deactivate every active Payment Link
-   - wait until `stripe_event` has had nothing new for 2 minutes, so the old code has
-     fulfilled anything in flight, Instant Book sessions included
+**Why not two releases.** The app at HEAD needs the schema at 0107 (`trip.source`,
+`booked_at`, `figures_stale_at`, `trip_figures`, chat, payout release). 0091 to 0107 come
+after 0088 in the journal and the runner applies in journal order, so nothing reaches
+0107 without the drop. Reordering isn't worth it: 0102's `DROP TYPE` needs 0088's drop
+first, and the trial database has recorded this order. The week of old tables to compare
+against is two kept Neon branches instead.
 
-   Then set `MAINTENANCE_WEBHOOKS=1`.
-3. In the Neon console, note the time, and create the branch `pre-rebuild-<date>` from
-   `production`.
-4. Merge `redesign` into `clean-branch`. The build runs but isn't promoted.
-5. From `clean-branch`:
-   `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0087_rebuild-data`.
-   The rebuild group runs in one transaction, with its checks. `--through` holds 0088
-   to 0090 back (§6): a plain run would apply them too, and 0088 would drop the log and
-   the tables that steps 6 and 8 read. The runner's last line counts the files it held
-   back (3).
-6. Run the report (`npm run db:rehearse -- --report PROD_DATABASE_URL`, on a session
-   that can't write), and spot-check three trips against the old admin pages, using the
-   restore branch.
-7. Promote the new build. The new deployment doesn't set either maintenance variable.
-   Stripe's retried webhooks land on the new handler, which dedupes through
-   `stripe_event` and finds payments by their kept session ids.
-8. `npx tsx database/scripts/after-rebuild.ts --live`. Its last statement stamps every
-   trip's figures as behind.
-9. From `clean-branch`: `npm run db:figures -- --prod --confirm-prod=<prod host>`, then
-   the same with `--check`, which must end "All current." Only now, with the new build
-   live: the old build doesn't stamp what it changes, so figures filled before the
-   promote could go wrong with no flag (`--all` repairs that). Needs 0105 on prod.
-10. Check one trip page, one owner page and the dashboard. No live test payments.
+**Where prod stands.** At 0080 by the repo: `clean-branch`'s journal ends at
+`0080_direct-deposit-since`, and the runner migrates prod from `clean-branch` only.
+Nobody has read it from the database. The runner's "Last applied:" line settles it, and
+the same commands work from 0080 or 0083: 0081 to 0083 run one file each, ahead of the
+rebuild group.
 
-**Writes during the gap.** Nothing is lost. Maintenance mode blocks every write path in
-the old app, and webhooks are queued by Stripe, not dropped.
+### 13.1 The chain, and why each step is where it is
 
-**Rollback**
-- **Before any new writes:** restore `production` from `pre-rebuild-<date>` (Neon
-  restore), then promote the previous deployment.
-- **After new writes:** fix forward.
+| Night step | Schema | What runs | Why there |
+|---|---|---|---|
+| 2 to 4 | old | `MAINTENANCE=1`; `cutover-stripe.ts --live`; `MAINTENANCE_WEBHOOKS=1`; the Stripe webhook seen answering 503 | 0084 renames `payment` and `owner_payout` under the old app, so it must take no writes. `cutover-stripe.ts` reads `stripe_event`, which the old schema has. The Stripe webhook stays open until the script says quiet, so payments in flight land on the old code. |
+| 5 | old | Reviewed fixes to the old data, if the rehearsal on a copy wrote any down | 0087's R0 and R12 checks and 0088's guard read rows a week of new bookings can change. Before the branch, so step 7 rehearses them too. |
+| 6 | old | Neon branch `pre-rebuild-<date>`, kept | The only way back. Taken only after the 503 is seen: an event the old app answered 200 after the branch would be gone after a restore, and Stripe wouldn't send it again. |
+| 7 | a copy | `npm run db:rehearse -- --parent pre-rebuild-<date> …` | The whole chain on tonight's data, on a throwaway child. Production is dark, so the child is identical: the real run becomes a repeat. A refusal after 0088 on production would leave the old tables dropped and a build that needs 0107; here it costs nothing. |
+| 8 | 0080 → 0087 | `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0087_rebuild-data` | 0081 to 0083 one file each, then 0084 to 0087 as one transaction (`rebuild`): all of it or none. `--through` holds the other 20 back, because the next three steps read what 0088 drops. |
+| 9 | 0087 | `npm run db:rehearse -- --report PROD_DATABASE_URL`, then `-- --checks PROD_DATABASE_URL` | The report reads `rebuild_log`, the maps, `booking*` and `trip.channel`: 0088 drops the first three and 0107 renames the last. The checks at 0087 read the columns 0094 drops. Both on a session that can't write. |
+| 10 | 0087 | `npx tsx database/scripts/after-rebuild.ts --live --confirm-prod=<prod host>` | It finds the disputes to re-sync in `rebuild_log` (§11). It updates disputes and payments a statement at a time, so it asks for the host and the branch like every other script that writes to prod. |
+| 11 | 0087 | Neon branch `at-0087-<date>`, kept | The last moment the old tables, the log and the maps exist. Before the fix, so it also keeps the values the fix clears. |
+| 12 | 0087 | `npm run db:pre-drop-fix -- --prod --confirm-prod=<prod host> --inactive-logins=…` | 0100 and 0102 refuse while the columns they drop hold data. The fix exports every value to a file first, then clears it (§11). After 0087 because it needs the rebuilt tables; before 0088 so the whole run after it is uninterrupted. |
+| 13 | 0087 → 0107 | `npm run db:migrate:prod -- --confirm-prod=<prod host> --include-drop` | No `--through`: 20 files, each its own transaction. `--include-drop` says steps 9 to 12 are done: on prod the runner refuses any run that would apply 0088 without it, so step 8 with `--through` forgotten applies nothing. |
+| 14 | 0107 | `set-super-admin.ts <email> --prod --confirm-prod=<prod host>` | No migration makes a super admin, and refunds, owner pay, settings and the team each need one. It writes an `event` row, which needs 0085. |
+| 15 | 0107 | `npm run db:rehearse -- --checks PROD_DATABASE_URL` | The two sets the first owner-payouts run would reverse, read from production itself before anything can run. |
+| 17 | 0107 | Both maintenance variables removed from Vercel; nothing redeployed | A deployment keeps the variables it was built with. The old deployment stays dark; the build made next comes up without them. Built with them, the new build would be born in maintenance and a promote would put a dark site live. |
+| 18 | 0107 | `git push origin clean-branch`; Vercel builds, not promoted | The build reads the database (the featured boat pages are built ahead of time), so it comes after 0107. It also means a failed night leaves GitHub untouched. |
+| 19 | 0107 | Promote, between 0:00 and 9:00 local in every region with trips | The first `tick` is within 15 minutes. Its guest emails have a "from 9:00" or "from 10:00 local" gate and no upper bound, and their dedupe keys are new, so nothing the old app sent holds them back. |
+| 20 | 0107, new build live | `npm run db:figures -- --prod --confirm-prod=<prod host>`, then with `--check` | Only once the build that stamps trips is live: an older build doesn't mark what it changes, so a row filled before could go wrong with no flag (`--all` repairs that). |
 
-**Release B: 0088 to 0090, about a week later**, once the team trusts the new app.
-Until then the legacy tables are there to compare against, and every prod run passes
-`--through 0087_rebuild-data`.
+**What each script needs to be at.** `rebuild-report.sql`, `rebuild-fixtures-expect.sql`
+and `cutover-checks-0087.sql` run only between 0087 and 0088. `after-rebuild.ts` exits 0
+on both sides of 0088 but finds guessed disputes only before it. `pre-drop-fix.ts` runs
+from 0087 on and skips what 0100 or 0102 has already dropped. `trip-figures.ts` and
+`cutover-checks-0107.sql` need 0107. `set-super-admin.ts` needs 0085.
 
-**No other migration goes to prod before release B.** A new file's journal time is after
-0090's, and the runner applies pending files in journal order, so `--through <its tag>`
-would apply 0088 to 0090 first, without the pre-drop branch. The runner refuses that
-run unless `--include-drop` is passed (§6). If a schema fix is needed that week, do
-release B first (steps 1 and 2), then ship the fix.
+**Where each runs from.** `migrate.ts`, `trip-figures.ts`, `pre-drop-fix.ts`,
+`set-super-admin.ts` and `after-rebuild.ts --live` refuse production unless
+`clean-branch` is checked out and the host is typed back in `--confirm-prod`; they share
+one rule (`database/scripts/target.rules.ts`), which also refuses every other run while
+`PROD_DATABASE_URL` is unset, since the prod host can't be ruled out then.
+`cutover-stripe.ts --live` and `after-rebuild.ts --live` pair the live Stripe key with
+`PROD_DATABASE_URL` and nothing else. `--report` and `--checks` take the name of an env
+var and open a session that can't write. So the night runs from the `clean-branch`
+checkout, fast-forwarded to `redesign` and not pushed.
 
-Release B runs on the live app, with no maintenance mode, so run it at a quiet hour.
-1. In the Neon console, make the branch `pre-drop-<date>` from `production`, and keep it.
-   It keeps what 0088 drops: `rebuild_log`, the old tables, `boat.deposit_amount` and the
-   other dropped columns.
-2. From `clean-branch`: `npm run db:migrate:prod -- --confirm-prod=<prod host>`, with no
-   `--through`. It applies 0088, then 0089, each in its own transaction: 0088 is the
-   `drop-legacy` group, and 0089 has no group (§6).
-3. If 0088's guard stops it, put each listed Stripe customer id on its customer, or clear
-   it on the user, and run it again. If something unexpected depends on an old table, the
-   run stops too, and nothing is dropped. If 0089's guard stops it, 0088 has landed:
-   transform, fix or clear each listed boat's point, and run it again.
-4. **Locks.** 0088's drops and 0089's type change each take an `ACCESS EXCLUSIVE` lock on
-   the tables they change (`user` and `boat` are the busy ones; 0089 changes `boat`
-   only), and the runner waits at most 10 seconds for one (`SET LOCAL lock_timeout`).
-   While a file waits, every read of that table queues behind it, for up to those 10
-   seconds. 0089 also rewrites `boat` and rebuilds `boat_spatial_idx`. If the run stops
-   with "canceling statement due to lock timeout", nothing from that file landed: run
-   the same command again. If it was 0089 that stopped, 0088 is already in.
+### 13.2 What can stop a migration, and what it leaves
 
-No deploy goes with it: the app stopped reading those tables at the cutover.
+Each file is one transaction with a 10 second lock timeout; "refuses" means nothing from
+that file landed.
+
+| File | Refuses when | Left behind |
+|---|---|---|
+| 0084 to 0087 | Any of 0087's 46 checks: money not in USD, a sold booking with no boat or times, two trips truly overlapping on one boat (R12), a V check | The four roll back together. 0081 to 0083 may have landed; they change only old data. |
+| 0088 | A login's Stripe customer id is on no customer row; anything unexpected depends on a dropped table (no CASCADE) | Prod at 0087. Put each id on its customer or clear it, and run again (§12). |
+| 0089 | A boat's map pin in another SRID, or coordinates that can't be longitude and latitude | 0088 is in. Fix or clear the pins, run again. |
+| 0094 | Something depends on `two_factor` | It drops old login address fields and a few boat fields **without asking**. The checks at 0087 count them. |
+| 0095 | Never | It un-assigns trips and leads from logins that aren't an admin or the guest's broker, and cancels some owed commissions. The checks print the counts before and after. |
+| 0100 | A review, a rating, a terms date or a captain wish-list field holds data | The pre-drop fix exists for this. |
+| 0102 | A login that isn't ACTIVE; a CANCELLED campaign; an OUTSIDE_APP owner account; a WORKED commission | The fix settles the first with `--inactive-logins`; it stops on the other three for a decision. |
+| 0103, 0104, 0107 | A CHECK the backfill missed (not expected); an add-on price below zero | Fix the row, run again. |
+| any | "canceling statement due to lock timeout" | Run the same command again. |
+
+A refusal from 0088 on happens with the old tables possibly gone and the site dark.
+That is why step 7 runs the chain on tonight's data first, and why step 13's answer to a
+refusal that can't be fixed in the window is the restore.
+
+### 13.3 What the first scheduled runs do
+
+Vercel's documentation says crons run on the production deployment only, so nothing
+should run until the promote. **Nobody has checked that on this project** (whether the
+schedule is registered when the build is made or when it is promoted): step 18 looks,
+in Vercel's logs and in the checks' "Messages made in the last 2 hours". There is no
+switch that holds one job. The schedule has five entries (`vercel.json`):
+
+| Run | When | On migrated data it |
+|---|---|---|
+| `tick` | Within 15 minutes of the promote | Emails trip details for boats starting within 48 hours (from 9:00 local), balance reminders (from 9:00), thank-yous for trips ended 1 to 3 days ago (from 10:00). Alerts the team about Reserved trips starting soon. Completes ended trips, loses expired quotes. |
+| `daily` | 13:00 UTC | Captains of boats starting tomorrow. Owners whose boat's insurance ends within 30 days. On the 1st to the 3rd: a statement to every owner but the fleet with a trip or a payout last month. **`close-stale-leads` closes every migrated New or Replied lead that has been quiet 21 days, or whose fixed date passed with nothing since, as "no answer", all in the one run** (no message is sent; each gets a timeline line). The run's other steps (`stripe-reconcile`, `clear-old-sessions`, `trip-figures-audit`) write to no guest or owner; what each does on migrated data hasn't been read through for this table. |
+| `marketing-sync` | :30 every hour, so within the hour after the promote | Pushes to Resend every customer whose consent or unsubscribe hasn't been pushed yet (`resend_synced_at` empty, with consent, an unsubscribe or a Resend id on record). On migrated data that can be the whole mailing list on the first runs. It sends no email and adds nobody without consent on record. |
+| `calendar-sync` | :00 every hour | Imports each boat's outside calendar feeds (iCal), then flags imports that clash with a trip. If the rebuild carried a boat's feed addresses over, they are fetched on the first run (not checked on a copy of prod yet). |
+| `owner-payouts` | 15:00 UTC | Before any release, it **reverses** held transfers: every HELD payout whose owner isn't the trip boat's owner now (0087 takes the boat's current owner where the booking had none), and held money above the migrated owner pay. No super admin approves that. Releases wait for an approval and a release (0099 approves nobody). |
+
+`cutover-checks-0107.sql` lists these from the data (the guest, captain, owner and
+payout lists by name; the leads `close-stale-leads` would close and the customers
+`marketing-sync` would push as counts; `calendar-sync` has no list): every rehearsal prints it
+after the figures fill, and `npm run db:rehearse -- --checks <ENV_NAME>` prints it
+alone. The two reversal lists must be empty, or each row understood, before the promote
+(step 15) and again before 15:00 UTC (step 23). On a rehearsal copy, a local run of
+`tick` and `daily` followed by the checks' last list ("Messages made in the last 2
+hours") shows exactly who was written to; `owner-payouts` is never called there, because
+test keys can't see live transfers.
+
+**Also new at the switch**
+- **Expired insurance is a hard refusal** (`boat-rules.ts`, `INSURANCE_EXPIRED`): a boat
+  whose `insurance_expiry` has passed can't be booked or quoted by anyone. Production
+  never enforced it. The checks list those boats; Luke decides each before the night.
+- **Old proposal links** (`/bookings/proposal/<token>`) redirect to the trip, which asks
+  for a login whose verified email is the customer's. Guests with no email, or only a
+  marketplace relay address, have no way in on their own. The checks list them.
+- **KOSi**, Luke's own back office, finds website leads by searching for the old team
+  email (subject "New inquiry", a "Customer" line). The new app sends "New lead: …" with
+  "Guest". Its intake stops silently at the promote unless that is planned for.
+
+### 13.4 The rehearsal on a copy of prod
+
+`npm run db:rehearse -- --parent production --name prod-rehearsal-<date> --keep
+--inactive-logins=deactivate --fix-out <a folder outside git>` runs §11's steps on a
+child of `production`. The script proves the child is its own before it writes (§11
+step 2); `--fixtures` and `--overlap` are refused with another parent. It prints each
+step's time: 0087's sets the length of the night, and it has only ever run on 5 trips.
+`--keep` leaves the copy at 0107 for the click-through. It holds real customer data:
+delete it the day it's read.
+
+What it can't prove: `after-rebuild.ts --live`. Test keys can't see live charges, so the
+rehearsal runs it with `--no-stripe`, which writes nothing. Its first real run is step
+10. It only fills gaps and is safe to repeat. Its updates run once beforehand in test
+mode on the dev copy (APP-STATE 16.3), so the night isn't the first time they execute.
+
+The rehearsal's output on a copy of prod is customer data: the report's merge check and
+the 0107 lists print names, emails and phone numbers. It stays outside git.
+
+**The restore, practised in its real shape.** The way back for steps 8 to 17 is
+`neon branches restore production pre-rebuild-<date> --preserve-under-name
+failed-cutover-<date> --project-id plain-base-30929906`: it overwrites the project's
+default branch from its own child while a second child (`at-0087`) exists. So practise
+that shape, not a restore between two unrelated branches: a copy, a child of it, migrate
+the copy through 0087, a second child, restore the copy from the first child, then run
+the runner on the copy's same connection string with `--through
+0080_direct-deposit-since`. It must print the same host, "Last applied:
+0080_direct-deposit-since" and "nothing to apply". The commands are in APP-STATE 16.4.
+Nobody has run a restore in this project yet; if Neon refuses this shape, the plan needs
+another way back before a night is picked.
+
+### 13.5 Going back
+
+- **Dark, nothing migrated (steps 1 to 7):** remove the variables and redeploy the old
+  deployment. Then `git reset --hard origin/clean-branch` in the old folder (`git
+  status`: "up to date with 'origin/clean-branch'"): step 1 fast-forwarded it to the new
+  code without pushing, and a later push from there would put the new app on the old
+  database. Expired checkouts stay expired; Payment Links can be switched on again by
+  hand. Fixes run at step 5 stay unless prod is restored from `pre-fix-<date>`.
+- **Migrating, not promoted (steps 8 to 17):** the restore above, then `npm run
+  db:migrate:prod -- --confirm-prod=<prod host> --through 0080_direct-deposit-since`
+  (it must print "Last applied: 0080_direct-deposit-since" and "nothing to apply"; run
+  it before the reset, since the old runner has no `--through`), then the same. Every
+  write path of the old app was refused and the branch was made after Stripe's 503, so
+  nothing is lost; Stripe sends the held events again.
+- **The build fails (step 18):** stay dark, fix, push again.
+- **After the promote:** fix forward. The old code can't read the new schema, so
+  Vercel's instant rollback is no way back, and restoring `pre-rebuild` would lose every
+  booking and payment made since while Stripe keeps the money. The new app can be paused
+  only if its own maintenance switch was built in its own route handlers and tested
+  (APP-STATE 16.2): the old app's switch doesn't come across in a merge, because the
+  routes differ. `at-0087-<date>` is for looking things up.
+
+**Kept afterwards:** `pre-rebuild-<date>`, `at-0087-<date>` (the report can be run on it
+any time with `--report`), and the pre-drop fix's export file.
 
 ## 14. Chat (0097)
 

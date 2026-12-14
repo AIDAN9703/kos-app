@@ -63,3 +63,7 @@ skills-lock.json
 
 # The design reference shots show real people and account details; the repo is public (docs/DESIGN.md).
 docs/design/refs/
+
+# Go-live audit notes and rehearsal output: the output names guests, owners and captains
+# (the repo is public).
+go-live-audit-*/

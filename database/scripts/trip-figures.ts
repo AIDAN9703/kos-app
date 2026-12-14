@@ -19,7 +19,8 @@
  *
  * It opens its own transactions, one per page of trips, on its own connection to the direct
  * host: tsx can't load the app's runner (server-only). Safe to repeat: a second run writes
- * nothing. It prints the host only, never the URL.
+ * nothing. It prints the host only, never the URL. Without --prod it refuses the prod host,
+ * and with PROD_DATABASE_URL unset it can't tell, so it refuses then too.
  */
 
 import { execFileSync } from "node:child_process";
@@ -40,78 +41,18 @@ import {
   refreshPages,
   type RefreshResult,
 } from "@/features/money/queries/trip-figures.writes";
+import { Refusal, directHost, resolveTarget } from "./target.rules";
 
 config({ path: ".env.local", quiet: true });
-
-const NEON_DOMAIN = ".neon.tech";
-const PROD_BRANCH = "clean-branch";
 
 type Db = NodePgDatabase<typeof schema>;
 type Mode = "catch up" | "all" | "check";
 
-class Refusal extends Error {}
-
 // ---------------------------------------------------------------------------------------
-// Where it runs (as the migration runner)
-
-/** The host without Neon's -pooler, lower case. */
-function directHost(hostname: string): string {
-  const [first, ...rest] = hostname.toLowerCase().replace(/\.$/, "").split(".");
-  return [first.replace(/-pooler$/, ""), ...rest].join(".");
-}
-
-/** Neon routes by the endpoint id in the first label; any other host is compared whole. */
-function sameEndpoint(a: string, b: string): boolean {
-  const [hostA, hostB] = [directHost(a), directHost(b)];
-  if (hostA.endsWith(NEON_DOMAIN) && hostB.endsWith(NEON_DOMAIN)) {
-    return hostA.split(".")[0] === hostB.split(".")[0];
-  }
-  return hostA === hostB;
-}
-
-function requireUrl(name: string): URL {
-  const value = process.env[name];
-  if (!value) throw new Refusal(`${name} is not set.`);
-  try {
-    return new URL(value);
-  } catch {
-    throw new Refusal(`${name} is not a valid URL.`);
-  }
-}
+// Where it runs (target.rules.ts, the one rule every script here shares)
 
 function gitBranch(): string {
   return execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim();
-}
-
-/**
- * Prod needs --prod, its host typed back and the release branch checked out, so its rows
- * are worked out by the rules prod runs. Any other variable naming the prod host is refused.
- */
-function resolveTarget(o: { prod: boolean; urlEnv?: string; confirmProd?: string }): {
-  label: string;
-  url: URL;
-} {
-  const prod = process.env.PROD_DATABASE_URL ? requireUrl("PROD_DATABASE_URL") : null;
-  if (o.prod) {
-    if (o.urlEnv !== undefined)
-      throw new Refusal("--prod runs on PROD_DATABASE_URL; --url-env is for other databases.");
-    if (!prod) throw new Refusal("PROD_DATABASE_URL is not set.");
-    if (o.confirmProd === undefined)
-      throw new Refusal("Pass --confirm-prod=<prod host> to fill prod.");
-    if (!sameEndpoint(o.confirmProd.trim(), prod.hostname)) {
-      throw new Refusal("--confirm-prod doesn't match PROD_DATABASE_URL's host.");
-    }
-    const branch = gitBranch();
-    if (branch !== PROD_BRANCH)
-      throw new Refusal(`Prod is filled from ${PROD_BRANCH} only (this is ${branch}).`);
-    return { label: "prod", url: prod };
-  }
-  const envName = o.urlEnv ?? "DATABASE_URL";
-  const url = requireUrl(envName);
-  if (prod && sameEndpoint(url.hostname, prod.hostname)) {
-    throw new Refusal(`${envName} is the prod database. Prod runs with --prod only.`);
-  }
-  return { label: envName, url };
 }
 
 /** The direct host, with Neon's sslmode and channel_binding said in pg's terms. */
@@ -188,10 +129,17 @@ async function main() {
     },
   });
   const mode: Mode = values.check ? "check" : values.all ? "all" : "catch up";
+  // Prod needs --prod, its host typed back and the release branch checked out, so its rows
+  // are worked out by the rules prod runs. Any other variable naming the prod host is
+  // refused, and so is a run with PROD_DATABASE_URL unset.
   const target = resolveTarget({
     prod: values.prod,
     urlEnv: values["url-env"],
     confirmProd: values["confirm-prod"],
+    env: process.env,
+    branch: gitBranch,
+    toDo: "fill prod",
+    defaultEnv: "DATABASE_URL",
   });
   console.log(`Trip figures, ${mode}, on ${directHost(target.url.hostname)} (${target.label})`);
 
