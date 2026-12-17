@@ -4,6 +4,12 @@ const nextConfig: NextConfig = {
   // node-ical relies on Node built-ins and doesn't survive the server bundler
   // (manifests as "BigInt is not a function"). Load it at runtime instead.
   serverExternalPackages: ["node-ical"],
+  // Next.js 16.4 made route matching strict by default, and the build then
+  // refuses the old sign-in pop-up routes under /bookings/[boatId]/@auth
+  // (leftovers; the booking page opens its own pop-up). Keep the matching this
+  // site has always run on so the security update can ship without touching
+  // the booking pages.
+  deprecated: { looseRouteMatching: true },
   images: {
     remotePatterns: [
       {
