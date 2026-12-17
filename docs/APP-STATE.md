@@ -1643,6 +1643,17 @@ rebuild's log, to look things up in).
   that would apply 0088 is refused unless `--include-drop` is passed, whether or not
   `--through` is given. So step 8 with `--through` forgotten applies nothing.
 - Production's two newer commits are merged into `redesign`.
+- **2026-12-17: the live site got a security update** (`da212901` on `clean-branch`,
+  deployed): Next.js 16.3.8 to 16.4.6, and `deprecated: { looseRouteMatching: true }` in
+  the old app's `next.config.ts`. From 16.4 on, the build refuses the old app's leftover
+  sign-in routes under `/bookings/[boatId]/@auth` without that line, so keep it in any
+  further commit to the old app (the maintenance switch of 16.2 included). `redesign`
+  records the commit with an `ours` merge (`41224a04`) and takes none of it: the new app
+  runs 16.5.2 and builds without the line. `clean-branch` still fast-forwards to
+  `redesign`.
+- **A production build on this Mac picks the live Stripe keys and live mail** unless
+  `VERCEL_ENV=preview` is set, because off Vercel `NODE_ENV` decides. Set it for every
+  local `next build` and `next start`, in either app.
 
 **Not built yet**
 - **The maintenance switch, in both apps.** The night depends on it and nothing of it
