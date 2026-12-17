@@ -1,7 +1,7 @@
 # Trying the new KOS app
 
 A walk-through for Aidan and Luke, to try the redesign and write down what to change.
-It runs on its own copy: branch `redesign` (the folder `~/kos-app-redesign`) and its own
+It runs on its own copy: branch `redesign` (the folder `~/kos-app`) and its own
 test database. Nothing here touches the live site, real guests or real owners.
 
 - **Email** goes to Resend's test inbox, never to the person. The dev server also
@@ -20,7 +20,7 @@ test database. Nothing here touches the live site, real guests or real owners.
 
 ## 1. Run it and sign in
 
-1. In Terminal: `cd ~/kos-app-redesign`, then `npm run dev`. Wait for "Ready".
+1. In Terminal: `cd ~/kos-app`, then `npm run dev`. Wait for "Ready".
 2. Open `http://localhost:3000/sign-in` and type your email.
 3. **The code doesn't reach your inbox.** Look in the terminal running `npm run dev`
    for a line like `[auth] sign-in code for you@example.com: 123456`, and type that
@@ -236,7 +236,7 @@ Someone with several goes in that order. A page they were on the way to comes fi
   after that.
 - **the test owner,** `owner-listing-test@kosyachts.test`: the owner portal's Overview.
   Its email is confirmed, so a code is safe. Its password is `TEST_OWNER_PASSWORD` in
-  `~/kos-app-redesign/.env.owner-test-account`.
+  `~/kos-app/.env.owner-test-account`.
 - **a new guest:** a spare address of yours, like `you+guest@gmail.com`, with **Email me
   a code**. The code makes the account, and you land on its profile.
 
@@ -560,7 +560,7 @@ by messaging").
 **Keeping the figures current.** Each trip's money is kept worked out in a table for the
 reports, and worked out again after every money change. On the live site a 15-minute job
 catches up anything missed and a daily one checks every trip. Neither runs here, so run
-these in Terminal in `~/kos-app-redesign`:
+these in Terminal in `~/kos-app`:
 1. After pulling code that changes how money is worked out: `npm run db:figures` works out
    again every trip that is behind.
 2. `npm run db:figures -- --check` changes nothing. It ends "All current.", or names each

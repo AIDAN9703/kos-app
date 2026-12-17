@@ -20,7 +20,7 @@ old app until the cutover (SCHEMA §13)._
   `docs/SCHEMA.md` section 4.
 
 **Where it runs**
-- The git worktree `/Users/aidan/kos-app-redesign`, branch `redesign`.
+- The folder `/Users/aidan/kos-app`, branch `redesign`.
 - Its `.env.local` `DATABASE_URL` is the Neon `redesign` branch (host
   `ep-bold-brook-a49hyug4-pooler`). That was checked on 2026-10-22: its host differs
   from `PROD_DATABASE_URL`, which is also in that file. The runner's guard (12.1) exists

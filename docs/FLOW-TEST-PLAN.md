@@ -2,7 +2,7 @@
 
 Every way a booking can be made, and everything that can happen to it afterwards, as a
 walk-through to tick off before showing the redesign to Luke. It runs on the trial copy
-only (`~/kos-app-redesign`, branch `redesign`, the trial database). Written 2026-11-11
+only (`~/kos-app`, branch `redesign`, the trial database). Written 2026-11-11
 from a read of the code; section 5 lists what that read found, so you know what to
 expect when you reach it.
 
@@ -13,7 +13,7 @@ plan covers bookings only and points there when it helps.
 
 ## 1. Before you start
 
-- [ ] **Run it on port 3000.** `cd ~/kos-app-redesign`, `npm run dev`. If it says another
+- [ ] **Run it on port 3000.** `cd ~/kos-app`, `npm run dev`. If it says another
       port, stop whatever holds 3000 first: Stripe sends the guest back to
       `localhost:3000`, so on another port a payment never lands.
 - [ ] **Two windows.** Yours, signed in as a super admin. A private window for the guest
@@ -251,7 +251,7 @@ the first run also completes or closes every trial trip that's already in the pa
 
 - [ ] Make a short trip that has already ended: a staff trip dated today, a few hours
       ago, paid by Zelle, owner's yes recorded, captain assigned.
-- [ ] In a terminal in `~/kos-app-redesign`:
+- [ ] In a terminal in `~/kos-app`:
       `export CRON_SECRET=…` (the value in `.env.local`), then
       `curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/tick`
 - [ ] That trip is **Completed**, and the guest's thank-you prints. Unpaid quotes dated

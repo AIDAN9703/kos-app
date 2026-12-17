@@ -10,8 +10,8 @@ for what owners see of the guest (sections 1 and 6),
 for adding brokers, captains and crew and deleting people (sections 1, 10, 11, 13 and 14),
 **2026-11-05** for brokers and their clients (sections 3, 5, 7, 8, 10, 11 and 13),
 **2026-10-27** for what waves 3, 4 and 5 of `docs/PORTALS.md` changed, **2026-10-26**
-for waves 0, 1 and 2, and **2026-10-23** for the rest, against the code on branch `redesign` (the worktree
-`/Users/aidan/kos-app-redesign`) and the Neon `redesign` database. Claims here were
+for waves 0, 1 and 2, and **2026-10-23** for the rest, against the code on branch `redesign` (the folder
+`/Users/aidan/kos-app`) and the Neon `redesign` database. Claims here were
 checked in the code, not assumed. Update the date when you check again._
 
 **How to read it**

@@ -219,7 +219,7 @@ build, so nothing is blocked.
     separate `neon_auth` set of tables (0 users) and a public sign-up address anyone
     could use. It's linked to nothing in KOS.
     - Trial: run `neon neon-auth disable --branch redesign --delete-data` (the Neon CLI
-      in `~/kos-app-redesign` is already linked to the project).
+      in `~/kos-app` is already linked to the project).
     - Production and development: in the Neon console, open the project, pick the
       branch, and open its Auth page. If it shows an Auth URL, it's on: turn it off and
       delete its data (if the console has no off switch, use the same command with that

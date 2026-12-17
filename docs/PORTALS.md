@@ -3217,7 +3217,7 @@ still change any of them.
 
 ---
 
-**Grounding** (all under `/Users/aidan/kos-app-redesign`)
+**Grounding** (all under `/Users/aidan/kos-app`)
 - `shared/lib/constants/navigation-data.ts`
 - `shared/admin/components/top-nav/NavPill.tsx`
 - `shared/money/revenue.ts`, `shared/money/rates.ts`, `shared/money/lines.ts`,
