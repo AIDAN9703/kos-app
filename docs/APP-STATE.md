@@ -1617,8 +1617,9 @@ rebuild's log, to look things up in).
   confirmation. A script that has already reached production says which host it is on
   (step 1's dry run, `--report`, `--checks`), which is how you check what you typed.
 - `<date>`: the night's date, like `20270112`.
-- "The old folder" is `/Users/aidan/kos-app` (`clean-branch`). Every production command
-  runs from there: the scripts refuse production from any other branch.
+- "The folder" is `/Users/aidan/kos-app`, the only copy of the code since 2026-12-16. It
+  sits on branch `redesign`. The night's step 1 switches it to `clean-branch`, and every
+  production command runs from there: the scripts refuse production from any other branch.
 - "Dark": the site shows "back shortly" and refuses everything else.
 - Every Neon command ends with `--project-id plain-base-30929906`.
 
@@ -1783,7 +1784,7 @@ In order. C is the coding agent, A is Aidan, L is Luke.
    decided: the old "New inquiry" wording for KOSi, and a guard on owner statements.
 6. **A, with C driving: let `after-rebuild.ts` write once, in test mode.** It asks
    Stripe (test keys), so it needs Aidan's OK. On the dev copy, which has test-mode
-   payments, from the `redesign` folder:
+   payments, with the folder on `redesign`:
    `npm run db:rehearse -- --keep --name after-rebuild-test --inactive-logins=deactivate`,
    then `export REHEARSAL_DATABASE_URL="$(neon connection-string after-rebuild-test --project-id plain-base-30929906)"`,
    then `npx tsx database/scripts/after-rebuild.ts --url-env REHEARSAL_DATABASE_URL`.
@@ -1818,12 +1819,12 @@ In order. C is the coding agent, A is Aidan, L is Luke.
     super admin step needs the login to exist.
 14. **L: tell the guests the lists name.** Guests with an open quote whose old link will
     now ask for a login (16.4). Decide KOSi.
-15. **The day before.** From the `redesign` folder:
+15. **The day before.** With the folder on `redesign`:
     `npx tsx database/scripts/cutover-stripe.ts --live --dry-run`. It changes nothing; it
-    needs `PROD_DATABASE_URL` and `STRIPE_LIVE_SECRET_KEY` in that folder's `.env.local`
+    needs `PROD_DATABASE_URL` and `STRIPE_LIVE_SECRET_KEY` in the folder's `.env.local`
     and says which is missing. Read the list: on the night it switches off *every* active
-    Payment Link in the Stripe account. Check the old folder's `.env.local` has both
-    too, and that its one changed doc is committed or put back. Turn off Vercel's automatic assignment of the production domain, so a new
+    Payment Link in the Stripe account. Check `git status` is clean: the night starts by
+    switching branch, and git won't switch over uncommitted changes. Turn off Vercel's automatic assignment of the production domain, so a new
     build waits to be promoted. `mkdir -p ~/kos-cutover-exports`. A one-page list of
     known quirks for the team.
 
@@ -1833,8 +1834,8 @@ works without it), moving boats to their real owners, sales tax, error monitorin
 ### 16.4 The rehearsal on a copy of production
 
 This is the first time anyone reads production data, so it needs Aidan's OK and Aidan
-there. The copies hold real customer data: delete each one the day it's read. Run from
-the `redesign` folder.
+there. The copies hold real customer data: delete each one the day it's read. Run with
+the folder on `redesign`.
 
 **1. The chain, in one command.**
 
@@ -1959,12 +1960,13 @@ first, and try again. The list must show none of the five at the end.
 - **Agree a give-up time beforehand** (say 5:00 Eastern). If the database isn't at 0107
   with step 16 read by then, go back (16.6) and try another night.
 
-**The steps.** Run each from the old folder unless it says otherwise. Don't skip a
+**The steps.** Run each in the folder; step 1 puts it on `clean-branch`, where it stays
+all night. Don't skip a
 "Expect". Save every output in `~/kos-cutover-exports`.
 
 | # | Do | Expect | If not |
 |---|---|---|---|
-| 1 | `git status`, then `git fetch origin`, `git merge --ff-only redesign`, `npm ci`. **Don't push.** Then `npx tsx database/scripts/cutover-stripe.ts --live --dry-run`. | A clean folder first. "Fast-forward". The dry run prints "Cutover (live, dry run); stripe_event on <the prod host>" and its lists: the folder can reach production and live Stripe, and nothing changed. | "Not possible to fast-forward": `origin/clean-branch` moved, or `redesign` lacks the switch commit. "Refused: … is not set.": that key is missing from this folder's `.env.local`. Either way stop. Nothing has changed. |
+| 1 | `git status`, then `git fetch origin`, `git switch clean-branch`, `git merge --ff-only redesign`, `npm ci`. **Don't push.** Then `npx tsx database/scripts/cutover-stripe.ts --live --dry-run`. | A clean folder first, on `redesign`. "Switched to branch 'clean-branch'", then "Fast-forward". The dry run prints "Cutover (live, dry run); stripe_event on <the prod host>" and its lists: the folder can reach production and live Stripe, and nothing changed. | "Not possible to fast-forward": `origin/clean-branch` moved, or `redesign` lacks the switch commit. "Refused: … is not set.": that key is missing from the folder's `.env.local`. Either way stop, and `git switch redesign` if the branch was switched. Nothing has changed. |
 | 2 | Vercel: set `MAINTENANCE=1` for Production. Redeploy the current production deployment. Promote it. | The site says "back shortly". Paste "Step 2's check" (below the table): every line says `503`, and the last line, the Stripe webhook, does **not** (it's still open; `400` is right). | A path still answers anything but 503: remove the variable, redeploy, stop. Nothing has changed. |
 | 3 | `npx tsx database/scripts/cutover-stripe.ts --live` | Open checkouts expired, Payment Links deactivated, "Still open: 0 Checkout session(s), 0 Payment Link(s)", then "quiet. Now set MAINTENANCE_WEBHOOKS=1." | "Some sessions or links are still open": run it again. Waiting 30 minutes: maintenance isn't really on; go back to step 2. |
 | 4 | Vercel: set `MAINTENANCE_WEBHOOKS=1`. Redeploy. Promote. Then `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://www.kosyachts.com/api/webhook/stripe` | `503`. **Don't go on until it is.** Note the time. | Anything else: the deployment isn't live yet, or the switch is wrong. Wait, check, don't go on. |
@@ -2015,8 +2017,8 @@ nothing, on purpose.
 
 | Stage | Where you are | What undoes it |
 |---|---|---|
-| 1 | Steps 1 to 7: dark, nothing migrated | Remove the two variables, redeploy the old deployment, promote it. GitHub was never touched. **Then put the old folder's code back:** step 1 fast-forwarded its `clean-branch` to the new code without pushing, and a routine `git push` from there later would put the new app on the old database. In the old folder: `git reset --hard origin/clean-branch`, `npm ci`, then `git status` must say "Your branch is up to date with 'origin/clean-branch'". Leave Vercel's automatic assignment of the production domain off until that is done. Expired checkouts stay expired (guests start again); Payment Links can be switched on again by hand in Stripe. Delete `pre-rebuild-<date>`. If step 5 ran, its fixes to the old data stay (they were reviewed, and the old app runs on them); to undo them too, restore `production` from `pre-fix-<date>` the way stage 2 restores, otherwise delete `pre-fix-<date>` once the site is checked. |
-| 2 | Steps 8 to 17: migrating, new build not promoted | `neon branches restore production pre-rebuild-<date> --preserve-under-name failed-cutover-<date> --project-id plain-base-30929906`. Then check it, **before any `git reset`** (only the new code's runner has `--through`): `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0080_direct-deposit-since`. Expect "Migrating prod on <the prod host>", "Last applied: 0080_direct-deposit-since" and "nothing to apply": the same address reaches the old data again. It applies nothing either way. If it says "Last applied: 0087…" or later, the restore didn't take: stay dark and don't open the old site. Then stage 1, which ends with the `git reset`. The old site was dark with every write refused, and the branch was made only after Stripe got 503, so nothing is lost; Stripe sends the held events again. |
+| 1 | Steps 1 to 7: dark, nothing migrated | Remove the two variables, redeploy the old deployment, promote it. GitHub was never touched. **Then put the local `clean-branch` back:** step 1 fast-forwarded it to the new code without pushing, and a routine `git push` of it later would put the new app on the old database. In the folder, still on `clean-branch`: `git reset --hard origin/clean-branch`, then `git status` must say "Your branch is up to date with 'origin/clean-branch'". Then `git switch redesign`: the new code is still on that branch, and the folder is back where it was before the night. Leave Vercel's automatic assignment of the production domain off until that is done. Expired checkouts stay expired (guests start again); Payment Links can be switched on again by hand in Stripe. Delete `pre-rebuild-<date>`. If step 5 ran, its fixes to the old data stay (they were reviewed, and the old app runs on them); to undo them too, restore `production` from `pre-fix-<date>` the way stage 2 restores, otherwise delete `pre-fix-<date>` once the site is checked. |
+| 2 | Steps 8 to 17: migrating, new build not promoted | `neon branches restore production pre-rebuild-<date> --preserve-under-name failed-cutover-<date> --project-id plain-base-30929906`. Then check it, **before any `git reset`** (only the new code's runner has `--through`): `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0080_direct-deposit-since`. Expect "Migrating prod on <the prod host>", "Last applied: 0080_direct-deposit-since" and "nothing to apply": the same address reaches the old data again. It applies nothing either way. If it says "Last applied: 0087…" or later, the restore didn't take: stay dark and don't open the old site. Then stage 1, which ends with the `git reset` and the switch back to `redesign`. The old site was dark with every write refused, and the branch was made only after Stripe got 503, so nothing is lost; Stripe sends the held events again. |
 | 3 | Step 18: the build fails | Stay dark, fix, push again. The database is fine. To give up instead: stage 2, then put GitHub's `clean-branch` back to the old commit. |
 | 4 | After step 19: guests and staff are writing | **Fix forward.** Vercel's instant rollback is no way back: the old code can't read the new database. The new app can be paused while a fix ships only if its own maintenance switch was built and tested (16.2, 16.3 step 4); a merge from the old app doesn't give it one. Restoring `pre-rebuild` now would lose every booking and payment made since, while Stripe keeps the money: last resort only. `at-0087-<date>` is for looking things up, never for restoring. |
 

@@ -2106,8 +2106,8 @@ one rule (`database/scripts/target.rules.ts`), which also refuses every other ru
 `PROD_DATABASE_URL` is unset, since the prod host can't be ruled out then.
 `cutover-stripe.ts --live` and `after-rebuild.ts --live` pair the live Stripe key with
 `PROD_DATABASE_URL` and nothing else. `--report` and `--checks` take the name of an env
-var and open a session that can't write. So the night runs from the `clean-branch`
-checkout, fast-forwarded to `redesign` and not pushed.
+var and open a session that can't write. So the night runs with the one
+folder switched to `clean-branch`, fast-forwarded to `redesign` and not pushed.
 
 ### 13.2 What can stop a migration, and what it leaves
 
@@ -2200,11 +2200,12 @@ another way back before a night is picked.
 ### 13.5 Going back
 
 - **Dark, nothing migrated (steps 1 to 7):** remove the variables and redeploy the old
-  deployment. Then `git reset --hard origin/clean-branch` in the old folder (`git
-  status`: "up to date with 'origin/clean-branch'"): step 1 fast-forwarded it to the new
-  code without pushing, and a later push from there would put the new app on the old
-  database. Expired checkouts stay expired; Payment Links can be switched on again by
-  hand. Fixes run at step 5 stay unless prod is restored from `pre-fix-<date>`.
+  deployment. Then, in the folder and still on `clean-branch`, `git reset --hard
+  origin/clean-branch` (`git status`: "up to date with 'origin/clean-branch'") and `git
+  switch redesign`: step 1 fast-forwarded the local `clean-branch` to the new code
+  without pushing, and a later push of it would put the new app on the old database.
+  Expired checkouts stay expired; Payment Links can be switched on again by hand. Fixes
+  run at step 5 stay unless prod is restored from `pre-fix-<date>`.
 - **Migrating, not promoted (steps 8 to 17):** the restore above, then `npm run
   db:migrate:prod -- --confirm-prod=<prod host> --through 0080_direct-deposit-since`
   (it must print "Last applied: 0080_direct-deposit-since" and "nothing to apply"; run
