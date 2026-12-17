@@ -35,7 +35,7 @@ import type { SubmitInquiryInput } from "./use-cases";
  * sees and works only their own leads (assertInquiryAccess, section 9).
  */
 
-const id = z.string().uuid("That lead id isn't valid.");
+const id = z.string().guid("That lead id isn't valid.");
 const text = (max: number) => z.string().trim().max(max);
 /** Optional text: blank or null becomes null. */
 const optional = (max: number) =>
@@ -56,7 +56,7 @@ const listOf = <T extends [string, ...string[]]>(values: T) =>
 
 const listSchema = z.object({
   status: listOf([...INQUIRY_STATUSES]).optional(),
-  staff: z.union([z.enum(["me", "unassigned"]), z.string().uuid()]).optional(),
+  staff: z.union([z.enum(["me", "unassigned"]), z.string().guid()]).optional(),
   source: z.enum(BOOKING_SOURCES).optional(),
   text: text(200).optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -78,11 +78,11 @@ const saveLeadSchema = z
     durationDays: z.number().int().min(1).max(60).nullish(),
     guestCount: z.number().int().min(1, "At least one guest.").max(1000).nullish(),
     regionId: z.enum(REGION_IDS).nullish(),
-    boatId: z.string().uuid().nullish(),
+    boatId: z.string().guid().nullish(),
     occasion: optional(200),
     message: optional(5000),
     budgetCents: z.number().int().min(0).max(1_000_000_000_00).nullish(),
-    staffUserId: z.string().uuid().nullish(),
+    staffUserId: z.string().guid().nullish(),
     alreadyReplied: z.boolean().optional(),
   })
   .refine(
@@ -259,7 +259,7 @@ export async function assignInquiry(inquiryId: string, userId: string | null): P
   const input = {
     inquiryId: parseOrThrow(id, inquiryId),
     staffUserId: parseOrThrow(
-      z.string().uuid("Pick an admin, or the guest's own broker.").nullable(),
+      z.string().guid("Pick an admin, or the guest's own broker.").nullable(),
       userId
     ),
   };

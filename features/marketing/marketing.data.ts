@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { ZodType, ZodTypeDef } from "zod";
+import type { ZodType } from "zod";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { updatePolicy } from "@/features/app-settings/use-cases";
@@ -59,7 +59,7 @@ import * as marketingUseCases from "./use-cases";
 const assertMarketing = () => assertCan({ marketing: ["send"] });
 
 /** Parsed input, or InvalidFields whose message is the first problem (it shows as a toast). */
-function parse<T>(schema: ZodType<T, ZodTypeDef, unknown>, raw: unknown): T {
+function parse<T>(schema: ZodType<T>, raw: unknown): T {
   const result = schema.safeParse(raw);
   if (result.success) return result.data;
   const fields = invalidFieldsFrom(result.error);

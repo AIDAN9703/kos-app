@@ -2257,6 +2257,22 @@ export function isExclusionViolation(error: unknown, constraint?: string): boole
 export function isUniqueViolation(error: unknown, constraint?: string): boolean;      // 23505
 export function assertNoHardViolations(v: readonly RuleViolation[], acknowledgeWarnings: boolean): void;  // RuleError
 export function parseOrThrow<T>(schema: ZodType<T>, raw: unknown): T;                // InvalidFields
+
+// shared/lib/validation/fallback-messages.ts (zod 4; imports nothing from features)
+// What a field says when its schema sets no message of its own: zod 3's sentences, kept word for
+// word ("Required", "String must contain at most 60 character(s)"). The one place to reword them.
+export function fallbackMessage(issue: $ZodRawIssue): string | undefined;
+// Called once each by instrumentation.ts (server), instrumentation-client.ts (browser), test/setup.ts (tests).
+export function registerFallbackMessages(): void;
+
+// shared/lib/validation/common.ts
+// zod 3's invalid_type_error: `z.number({ error: wrongType("Enter the length") })`. A plain
+// `{ error: "..." }` would also answer for the `.min` / `.int` after it.
+export const wrongType: (message: string, missing?: string) => (issue) => string | undefined;
+// An id is `z.string().guid(message)`: any 8-4-4-4-12 hex, as isUuid and Postgres take it.
+// zod 4's `.uuid()` also checks the version and variant digits, which zod 3's did not.
+// A patch schema built with `.partial()` takes the defaults off first (`.unwrap()`): zod 4 fills a
+// default in for a key left out, and an edit would reset the field (updateBoatSchema, updateAddOnSchema).
 ```
 
 ### 11.3 Money (`shared/money`, pure; `index.ts` re-exports)

@@ -111,7 +111,7 @@ function clientConfig(url: URL): ClientConfig {
 // The list
 // ---------------------------------------------------------------------------
 
-const id = z.string().uuid();
+const id = z.string().guid();
 const name = z.string().min(1);
 const listSchema = z
   .object({

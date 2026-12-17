@@ -9,6 +9,7 @@ import { toast } from "@/shared/lib/hooks/use-toast";
 import {
   requestToBookSchema,
   type RequestToBookFormData,
+  type RequestToBookFormInput,
 } from "@/features/inquiries/inquiry.validation";
 
 //UI Imports
@@ -57,7 +58,7 @@ const TIME_OF_DAY_OPTIONS = [
  */
 export default function RequestToBook() {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const form = useForm<RequestToBookFormData>({
+  const form = useForm<RequestToBookFormInput, unknown, RequestToBookFormData>({
     resolver: zodResolver(requestToBookSchema),
     defaultValues: {
       name: "",

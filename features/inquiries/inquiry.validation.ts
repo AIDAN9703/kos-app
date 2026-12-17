@@ -47,4 +47,6 @@ export const termCharterInquirySchema = baseContactSchema.extend({
 });
 
 export type RequestToBookFormData = z.infer<typeof requestToBookSchema>;
+/** What the form holds before it's checked: SMS consent may still be unset. */
+export type RequestToBookFormInput = z.input<typeof requestToBookSchema>;
 export type TermCharterFormData = z.infer<typeof termCharterInquirySchema>;

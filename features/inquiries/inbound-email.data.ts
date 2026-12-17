@@ -68,10 +68,12 @@ const receivedEmailSchema = z
     subject: z.string().nullish(),
     html: z.string().nullish(),
     text: z.string().nullish(),
-    headers: z.union([z.record(z.unknown()), z.array(z.unknown())]).nullish(),
+    headers: z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())]).nullish(),
   })
   .passthrough();
-const eventSchema = z.object({ type: z.string().nullish(), data: z.unknown() }).passthrough();
+const eventSchema = z
+  .object({ type: z.string().nullish(), data: z.unknown().optional() })
+  .passthrough();
 
 type Addresses = z.infer<typeof addressesSchema>;
 

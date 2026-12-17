@@ -133,7 +133,7 @@ export const assistantTools = {
         const found = await tripIdForRef(tripId);
         if (!found) return { error: `No trip ${tripId}` };
         tripId = found;
-      } else if (!z.string().uuid().safeParse(tripId).success) {
+      } else if (!z.string().guid().safeParse(tripId).success) {
         return { error: "Give a trip id or a reference like KOS-1042" };
       }
 

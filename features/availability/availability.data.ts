@@ -26,6 +26,7 @@ import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { isUuid } from "@/shared/lib/utils/general-utils";
+import { wrongType } from "@/shared/lib/validation/common";
 
 /**
  * Availability doors: when boats are free. The public sees busy windows
@@ -53,9 +54,9 @@ export async function getMonthCalendar(
 
 const busyWindowsSchema = z
   .object({
-    boatId: z.string().uuid(),
-    startDate: z.coerce.date({ invalid_type_error: "Pick a start date." }),
-    endDate: z.coerce.date({ invalid_type_error: "Pick an end date." }),
+    boatId: z.string().guid(),
+    startDate: z.coerce.date({ error: wrongType("Pick a start date.") }),
+    endDate: z.coerce.date({ error: wrongType("Pick an end date.") }),
   })
   .refine((v) => v.endDate.getTime() > v.startDate.getTime(), {
     message: "The end has to come after the start.",
@@ -82,10 +83,10 @@ export async function getBusyWindows(raw: unknown): Promise<{ startsAt: Date; bu
 
 const addBlockSchema = z
   .object({
-    boatId: z.string().uuid(),
+    boatId: z.string().guid(),
     kind: z.enum(BLOCK_KINDS),
-    startsAt: z.coerce.date({ invalid_type_error: "Pick when the block starts." }),
-    endsAt: z.coerce.date({ invalid_type_error: "Pick when the block ends." }),
+    startsAt: z.coerce.date({ error: wrongType("Pick when the block starts.") }),
+    endsAt: z.coerce.date({ error: wrongType("Pick when the block ends.") }),
     note: z.string().trim().max(500, "Keep the note under 500 characters.").nullable().optional(),
   })
   .refine((v) => v.endsAt.getTime() > v.startsAt.getTime(), {
@@ -130,7 +131,7 @@ export async function listExternalCalendars(boatId: string): Promise<ExternalCal
 }
 
 const addCalendarSchema = z.object({
-  boatId: z.string().uuid(),
+  boatId: z.string().guid(),
   name: z.string().trim().min(1, "Give the calendar a name.").max(80, "Keep the name short."),
   icalUrl: z.string().trim().min(1, "Paste the calendar's iCal link.").max(2000),
 });

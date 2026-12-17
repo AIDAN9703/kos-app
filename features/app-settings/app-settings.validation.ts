@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { wrongType } from "@/shared/lib/validation/common";
 
 const whole = (what: string, min: number, max: number) =>
   z
-    .number({ invalid_type_error: `${what} must be a number.` })
+    .number({ error: wrongType(`${what} must be a number.`) })
     .int(`${what} must be a whole number.`)
     .min(min, `${what} can't be under ${min}.`)
     .max(max, `${what} can't be over ${max}.`);

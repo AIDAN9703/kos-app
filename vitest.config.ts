@@ -18,6 +18,7 @@ export default defineConfig({
     },
   },
   test: {
+    setupFiles: ["test/setup.ts"],
     coverage: {
       provider: "v8",
       include: ["shared/domain/**/*.ts", "shared/money/**/*.ts", "features/*/domain/**/*.ts"],

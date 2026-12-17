@@ -698,7 +698,7 @@ export async function resolveLegacyAdminLink(
   return assertTripAccess(tripId, "view", portal).then(() => `${trips}/${tripId}`, notFound);
 }
 
-const uuid = z.string().uuid("That id isn't valid.");
+const uuid = z.string().guid("That id isn't valid.");
 const composerQuerySchema = z.object({
   inquiryId: uuid.optional(),
   customerId: uuid.optional(),

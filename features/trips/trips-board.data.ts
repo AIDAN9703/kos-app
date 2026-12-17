@@ -18,8 +18,8 @@ import { assignTrip, claimTrip } from "./use-cases";
  * Trips list's own door is features/pipeline).
  */
 
-const tripId = z.string().uuid("That trip id isn't valid.");
-const staffUserId = z.string().uuid("Pick an admin, or the guest's own broker.").nullable();
+const tripId = z.string().guid("That trip id isn't valid.");
+const staffUserId = z.string().guid("Pick an admin, or the guest's own broker.").nullable();
 
 export async function claimTripFromBoard(id: string): Promise<void> {
   const input = { tripId: parseOrThrow(tripId, id) };

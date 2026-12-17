@@ -17,17 +17,17 @@ export const pipelineQuerySchema = z.object({
   staff: z
     .string()
     .nullish()
-    .transform((s) => (s && z.string().uuid().safeParse(s).success ? s : null)),
+    .transform((s) => (s && z.string().guid().safeParse(s).success ? s : null)),
   region: z.enum(REGION_IDS).nullish(),
   source: z.enum(BOOKING_SOURCES).nullish(),
   boat: z
     .string()
     .nullish()
-    .transform((s) => (s && z.string().uuid().safeParse(s).success ? s : null)),
+    .transform((s) => (s && z.string().guid().safeParse(s).success ? s : null)),
   owner: z
     .string()
     .nullish()
-    .transform((s) => (s && z.string().uuid().safeParse(s).success ? s : null)),
+    .transform((s) => (s && z.string().guid().safeParse(s).success ? s : null)),
   time: z.enum(["upcoming", "past"]).nullish(),
   page: z.coerce.number().int().catch(1).transform((n) => Math.max(1, n)),
   limit: z.coerce

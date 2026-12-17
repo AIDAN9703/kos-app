@@ -27,7 +27,7 @@ import { brokerOf } from "./use-cases/broker-clients";
  * through features/people/people.data.ts.
  */
 
-const id = z.string().uuid("That customer id isn't valid.");
+const id = z.string().guid("That customer id isn't valid.");
 
 const optional = (max: number) =>
   z
@@ -63,7 +63,7 @@ export async function updateCustomer(raw: unknown): Promise<void> {
 
 const clientBrokerSchema = z.object({
   customerId: id,
-  brokerId: z.string().uuid("Pick a broker.").nullable(),
+  brokerId: z.string().guid("Pick a broker.").nullable(),
 });
 
 /**

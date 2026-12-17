@@ -1,4 +1,4 @@
-import type { ZodError, ZodType, ZodTypeDef } from "zod";
+import type { ZodError, ZodType } from "zod";
 
 /**
  * Failures whose message is safe to show the person. The data layer throws
@@ -163,7 +163,7 @@ export function assertNoHardViolations(
  * input type is left open (`unknown`), so schemas with defaults and
  * transforms fit: zod 3's `ZodType<T>` would demand input = output.
  */
-export function parseOrThrow<T>(schema: ZodType<T, ZodTypeDef, unknown>, raw: unknown): T {
+export function parseOrThrow<T>(schema: ZodType<T>, raw: unknown): T {
   const result = schema.safeParse(raw);
   if (!result.success) throw invalidFieldsFrom(result.error);
   return result.data;

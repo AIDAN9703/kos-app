@@ -26,6 +26,7 @@ import { AccessDenied, parseOrThrow, RuleError, type RuleViolation } from "@/sha
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertSignedIn } from "@/shared/lib/utils/auth-utils";
 import { getClientIp } from "@/shared/lib/utils/rate-limit";
+import { wrongType } from "@/shared/lib/validation/common";
 import { charterFromRates, serviceFeeCents, tripTotalCents } from "@/shared/money";
 import { getPayment } from "./queries/payments.reads";
 import {
@@ -78,8 +79,8 @@ async function termsAgreed(): Promise<TermsAgreed> {
   };
 }
 
-const id = z.string().uuid("That link isn't valid.");
-const when = z.coerce.date({ invalid_type_error: "Pick a date and time." });
+const id = z.string().guid("That link isn't valid.");
+const when = z.coerce.date({ error: wrongType("Pick a date and time.") });
 
 // ============================================================================
 // PAYING (the trip page)

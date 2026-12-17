@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { boatCategoryEnum } from "@/database/schema/enums";
 import { RATE_UNITS } from "@/shared/domain/values";
-import { monthSchema } from "@/shared/lib/validation/common";
+import { monthSchema, wrongType } from "@/shared/lib/validation/common";
 import { REPORT_PROBLEM_MAX } from "./owner-charter-page";
 import { OWNER_BLOCK_KINDS } from "./owner-presentation";
 
 /** What the owner portal's doors accept. */
 
-const uuid = (what: string) => z.string().uuid(`${what} not found`);
+const uuid = (what: string) => z.string().guid(`${what} not found`);
 const localDay = (message: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, message);
 
 /** The charters list, optionally for one boat. */
@@ -20,9 +20,9 @@ export const myChartersSchema = z
 export const blockMyDatesSchema = z
   .object({
     boatId: uuid("Boat"),
-    kind: z.enum(OWNER_BLOCK_KINDS, { errorMap: () => ({ message: "Pick what it's for" }) }),
-    startsAt: z.coerce.date({ invalid_type_error: "Pick when the block starts." }),
-    endsAt: z.coerce.date({ invalid_type_error: "Pick when the block ends." }),
+    kind: z.enum(OWNER_BLOCK_KINDS, { error: "Pick what it's for" }),
+    startsAt: z.coerce.date({ error: wrongType("Pick when the block starts.") }),
+    endsAt: z.coerce.date({ error: wrongType("Pick when the block ends.") }),
     note: z.string().trim().max(500, "Keep the note under 500 characters.").nullable().optional(),
   })
   .refine((v) => v.endsAt.getTime() > v.startsAt.getTime(), {
@@ -53,8 +53,8 @@ const shortList = z.array(z.string().trim().min(1).max(80)).max(60);
 export const myListingSchema = z
   .object({
     description: textOrNull,
-    category: z.enum(boatCategoryEnum.enumValues, { errorMap: () => ({ message: "Pick the type." }) }),
-    lengthFt: z.number({ invalid_type_error: "Enter the length." }).int("Length is in whole feet.").min(1).max(1000),
+    category: z.enum(boatCategoryEnum.enumValues, { error: "Pick the type." }),
+    lengthFt: z.number({ error: wrongType("Enter the length.") }).int("Length is in whole feet.").min(1).max(1000),
     sleeps: countOrNull,
     bathrooms: countOrNull,
     features: shortList,
@@ -77,7 +77,7 @@ export const setMyNetRatesSchema = z.object({
         unit: z.enum(RATE_UNITS),
         quantity: z.number().int().min(1, "Pick a length").max(365),
         ownerNetCents: z
-          .number({ invalid_type_error: "Enter what you earn" })
+          .number({ error: wrongType("Enter what you earn") })
           .int()
           .min(0, "Enter what you earn")
           .max(100_000_00, "Check the amount"),

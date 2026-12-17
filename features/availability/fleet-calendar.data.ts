@@ -57,9 +57,9 @@ const inputSchema = z.object({
   from: localDay.nullish(),
   range: z.enum(GRID_RANGES).nullish(),
   regionId: z.enum(REGION_IDS).nullish(),
-  ownerAccountId: z.string().uuid().nullish(),
+  ownerAccountId: z.string().guid().nullish(),
   size: z.enum(BOAT_SIZES).nullish(),
-  boatIds: z.array(z.string().uuid()).max(1000).nullish(),
+  boatIds: z.array(z.string().guid()).max(1000).nullish(),
 });
 
 const KINDS: Record<CalendarItem["kind"], GridItemKind> = {

@@ -5,7 +5,7 @@ import { parsePercentToBps } from "./domain/broker-rates";
 
 /** Brokers as staff add and edit them (Add person, and the broker's person page). */
 
-const id = z.string().uuid("That broker doesn't exist.");
+const id = z.string().guid("That broker doesn't exist.");
 
 const optional = (max: number) =>
   z

@@ -55,7 +55,7 @@ const querySchema = z.object({
   }),
   guests: z.coerce.number().int().min(1, "At least one guest.").max(1000),
   regionId: z.enum(REGION_IDS).nullish(),
-  ownerAccountId: z.string().uuid().nullish(),
+  ownerAccountId: z.string().guid().nullish(),
   size: z.enum(BOAT_SIZES).nullish(),
 });
 

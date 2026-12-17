@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { middayUtc } from "@/shared/domain/local-time";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
-import { optionalText, pastDaySchema } from "@/shared/lib/validation/common";
+import { optionalText, pastDaySchema, wrongType } from "@/shared/lib/validation/common";
 
 export const ownerRoleSchema = z.enum(["OWNER", "MANAGER"]);
 export const payoutMethodSchema = z.enum(["STRIPE", "ZELLE"]);
@@ -74,9 +74,9 @@ export const inviteSchema = z.object({
  * moves every trip.
  */
 export const moveBoatsSchema = z.object({
-  boatIds: z.array(z.string().uuid()).min(1, "Pick at least one boat"),
+  boatIds: z.array(z.string().guid()).min(1, "Pick at least one boat"),
   mode: z.enum(["sale", "correction"], {
-    errorMap: () => ({ message: "Say whether the boat was sold or filed under the wrong owner" }),
+    error: "Say whether the boat was sold or filed under the wrong owner",
   }),
 });
 
@@ -88,9 +88,9 @@ const paidOnSchema = pastDaySchema.transform(middayUtc);
  * made, or a payment made before the app tracked payouts.
  */
 export const ownerPayoutSchema = z.object({
-  tripBoatId: z.string().uuid("Pick the trip"),
+  tripBoatId: z.string().guid("Pick the trip"),
   amountDollars: z.coerce
-    .number({ invalid_type_error: "Enter the amount" })
+    .number({ error: wrongType("Enter the amount") })
     .positive("Enter the amount")
     .max(1_000_000, "Check the amount"),
   method: z.enum(["ZELLE", "OUTSIDE_APP"]).default("ZELLE"),
@@ -102,7 +102,7 @@ export const ownerPayoutSchema = z.object({
 
 /** A super admin releases one trip boat's owner pay (B37). */
 export const releasePaySchema = z.object({
-  tripBoatId: z.string().uuid("That boat isn't on a trip"),
+  tripBoatId: z.string().guid("That boat isn't on a trip"),
 });
 
 /** A super admin approves an owner's payout details as they were shown them (B39). */
@@ -115,7 +115,7 @@ export const approvePayoutSchema = z.object({
 
 /** A recorded payout taken back with a correcting row (it's never deleted). */
 export const voidPayoutSchema = z.object({
-  payoutId: z.string().uuid("That payout isn't there"),
+  payoutId: z.string().guid("That payout isn't there"),
   reason: z.string().trim().min(3, "Say why it's being voided").max(500),
 });
 
@@ -127,8 +127,8 @@ export const voidPayoutSchema = z.object({
  */
 export const setBoatOwnerSchema = z
   .object({
-    boatId: z.string().uuid("That boat isn't there"),
-    ownerAccountId: z.string().uuid("Pick the owner, or add a new one").nullable(),
+    boatId: z.string().guid("That boat isn't there"),
+    ownerAccountId: z.string().guid("Pick the owner, or add a new one").nullable(),
     name: z.string().trim().max(120).optional(),
     kind: z.enum(["INDIVIDUAL", "BUSINESS"]).default("INDIVIDUAL"),
     contactEmail: ownerAccountSchema.shape.contactEmail,
@@ -139,7 +139,7 @@ export const setBoatOwnerSchema = z
     nets: z
       .array(
         z.object({
-          rateId: z.string().uuid(),
+          rateId: z.string().guid(),
           ownerNetCents: z.number().int("Nets are whole cents").min(0, "A net can't be negative").max(100_000_000).nullable(),
         })
       )

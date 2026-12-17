@@ -8,6 +8,7 @@ import {
   STAFF_ANSWER_VIAS,
   TRIP_COST_KINDS,
 } from "@/shared/domain/values";
+import { wrongType } from "@/shared/lib/validation/common";
 import type {
   AddOnSelection,
   CreateTripInput,
@@ -23,9 +24,9 @@ import type {
  * keeps it. Times come as ISO strings or Dates.
  */
 
-const id = z.string().uuid("That id isn't valid.");
+const id = z.string().guid("That id isn't valid.");
 const cents = z.number().int("Whole cents only.").min(0, "0 or more.").max(1_000_000_000_00);
-const when = z.coerce.date({ invalid_type_error: "Pick a date and time." });
+const when = z.coerce.date({ error: wrongType("Pick a date and time.") });
 const line = (max: number) => z.string().trim().max(max);
 const note = (max: number) =>
   z
@@ -240,7 +241,7 @@ export const ownerAnswerSchema = z.discriminatedUnion("answer", [
   z.object({ answer: z.literal("YES") }),
   z.object({
     answer: z.literal("NO"),
-    reason: z.enum(OWNER_DECLINE_REASONS, { errorMap: () => ({ message: "Pick a reason." }) }),
+    reason: z.enum(OWNER_DECLINE_REASONS, { error: "Pick a reason." }),
     blockDates: z.boolean().optional(),
   }),
 ]);
@@ -325,9 +326,7 @@ export const guestTripSchema = z.object({
   occasion: note(200),
   guestNotes: note(2000),
   smsConsent: z.boolean().optional(),
-  termsAgreed: z.literal(true, {
-    errorMap: () => ({ message: "Agree to the Terms of Service to book." }),
-  }),
+  termsAgreed: z.literal(true, { error: "Agree to the Terms of Service to book." }),
 });
 
 // Each schema's output fits its use case's input (a mismatch fails typecheck).

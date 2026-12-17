@@ -4,7 +4,7 @@ import { safeUrl } from "./lib/campaign-email";
 
 /** The marketing doors' input. */
 
-export const idSchema = z.string().uuid("That id isn't valid.");
+export const idSchema = z.string().guid("That id isn't valid.");
 
 export const contactListSchema = z.object({
   search: z.string().trim().max(200).optional(),

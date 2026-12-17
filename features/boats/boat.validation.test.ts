@@ -45,4 +45,10 @@ describe("updateBoatSchema", () => {
     expect(result.success).toBe(true);
     expect(result.success && "ownerAccountId" in result.data).toBe(false);
   });
+
+  it("changes only what it's given: a new boat's defaults stay out of an edit", () => {
+    expect(updateBoatSchema.parse({})).toEqual({});
+    expect(updateBoatSchema.parse({ name: "Lady Grey" })).toEqual({ name: "Lady Grey" });
+    expect(updateBoatSchema.parse({ featured: true })).toEqual({ featured: true });
+  });
 });

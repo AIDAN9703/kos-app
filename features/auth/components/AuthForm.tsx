@@ -52,7 +52,7 @@ const FIELD_TYPES = {
 };
 
 interface Props<T extends FieldValues> {
-  schema: ZodType<T>;
+  schema: ZodType<T, T>;
   defaultValues: T;
   onSubmit: (data: T) => Promise<{
     success: boolean;

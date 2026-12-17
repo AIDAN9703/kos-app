@@ -14,7 +14,7 @@ import { replyToTripGuest as replyToTripGuestUseCase } from "./use-cases";
  */
 
 const replySchema = z.object({
-  tripId: z.string().uuid("That trip id isn't valid."),
+  tripId: z.string().guid("That trip id isn't valid."),
   channel: z.enum(["EMAIL", "SMS"]),
   text: z.string().trim().min(1, "Write your reply first.").max(5000),
   /** The reply box's one-time key: a double submit sends once. */

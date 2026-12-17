@@ -6,13 +6,20 @@ import { z } from "zod";
  * the photo (an upload) aren't here yet. Anything else is refused, not ignored.
  */
 export const meUpdateSchema = z
-  .object({
-    firstName: z.string().trim(),
-    lastName: z.string().trim(),
-    phoneNumber: z.string().trim(),
-    bio: z.string().trim(),
-    city: z.string().trim(),
-  })
+  .strictObject(
+    {
+      firstName: z.string().trim(),
+      lastName: z.string().trim(),
+      phoneNumber: z.string().trim(),
+      bio: z.string().trim(),
+      city: z.string().trim(),
+    },
+    {
+      error: (issue) =>
+        issue.code === "unrecognized_keys"
+          ? "The app can change your name, phone, city and about you."
+          : undefined,
+    }
+  )
   .partial()
-  .strict("The app can change your name, phone, city and about you.")
   .refine((v) => Object.keys(v).length > 0, "Nothing to change.");

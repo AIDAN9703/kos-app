@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { wrongType } from "@/shared/lib/validation/common";
 
 /**
  * A captain's details as staff edit them (schema review 4.1): the person
@@ -49,13 +50,13 @@ export const captainDetailsSchema = z
     licenseNumber: text(LICENSE_NUMBER_MAX, "The license number"),
     licenseExpiry: licenseDaySchema.nullable(),
     maxPassengers: z
-      .number({ invalid_type_error: "Enter how many guests they take." })
+      .number({ error: wrongType("Enter how many guests they take.") })
       .int("Enter a whole number of guests.")
       .min(1, "They take at least 1 guest.")
       .max(MAX_PASSENGERS_LIMIT, `${MAX_PASSENGERS_LIMIT} guests at most.`)
       .nullable(),
     defaultTripCostCents: z
-      .number({ invalid_type_error: "Enter an amount, like 350." })
+      .number({ error: wrongType("Enter an amount, like 350.") })
       .int("Enter an amount, like 350.")
       .min(0, "The trip cost can't be negative.")
       .max(TRIP_COST_LIMIT_CENTS, "That trip cost is too large.")

@@ -17,7 +17,18 @@ const addOnBaseSchema = z.object({
 });
 
 export const createAddOnSchema = addOnBaseSchema;
-export const updateAddOnSchema = addOnBaseSchema.partial();
+/**
+ * A patch: a field left out keeps its value. The defaults are for a new
+ * add-on only, so they come off here (zod 4 would fill them in otherwise and
+ * every edit would reset the category, the active flag and the order).
+ */
+export const updateAddOnSchema = addOnBaseSchema
+  .extend({
+    category: addOnBaseSchema.shape.category.unwrap(),
+    isActive: addOnBaseSchema.shape.isActive.unwrap(),
+    sortOrder: addOnBaseSchema.shape.sortOrder.unwrap(),
+  })
+  .partial();
 
 /** Catalog list filters. */
 export interface AddOnFilterInput {

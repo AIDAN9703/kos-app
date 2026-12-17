@@ -10,6 +10,7 @@ import { staffActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
+import { wrongType } from "@/shared/lib/validation/common";
 import * as paymentUseCases from "./use-cases";
 
 /**
@@ -19,7 +20,7 @@ import * as paymentUseCases from "./use-cases";
  * payment statements (payment:record-manual, :refund, :correct).
  */
 
-const id = z.string().uuid("That id isn't valid.");
+const id = z.string().guid("That id isn't valid.");
 const cents = z.number().int("Whole cents only.").max(100_000_000_000);
 /** A form's one-time key: a double click sends the same key and records once. */
 const idempotencyKey = z.string().trim().min(8).max(100);
@@ -35,7 +36,7 @@ const recordManualPaymentSchema = z.object({
   tripId: id,
   amountCents: cents.min(1, "Enter an amount above $0."),
   method: z.enum(MANUAL_PAYMENT_METHODS),
-  receivedAt: z.coerce.date({ invalid_type_error: "Pick the day it arrived." }),
+  receivedAt: z.coerce.date({ error: wrongType("Pick the day it arrived.") }),
   reference: note(200),
   note: note(2000),
   idempotencyKey,

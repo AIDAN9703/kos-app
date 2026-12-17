@@ -150,7 +150,7 @@ export async function submitTermCharterInquiry(raw: unknown): Promise<void> {
 }
 
 const boatQuestionSchema = z.object({
-  boatId: z.string().uuid("That boat isn't valid."),
+  boatId: z.string().guid("That boat isn't valid."),
   name: z.string().trim().min(2, "Enter your name.").max(200),
   email: emailSchema,
   phone: z.union([phoneRequiredSchema, z.literal("")]).optional(),
@@ -158,9 +158,7 @@ const boatQuestionSchema = z.object({
   date: z.string().optional(),
   guests: z.union([z.string(), z.number()]).optional(),
   smsConsent: z.boolean().default(false),
-  termsAgreed: z.literal(true, {
-    errorMap: () => ({ message: "You must agree to the terms and conditions" }),
-  }),
+  termsAgreed: z.literal(true, { error: "You must agree to the terms and conditions" }),
 });
 
 /** A question about one boat, from its page. The inquiry carries the boat and its region. */

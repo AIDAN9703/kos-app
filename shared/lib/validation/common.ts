@@ -1,6 +1,17 @@
 import * as z from "zod";
 import { isMonth, middayUtc } from "@/shared/domain/local-time";
 
+/**
+ * The message for a value of the wrong type (text where a number goes). A
+ * value left out reads `missing`, or "Required" (fallback-messages.ts) when
+ * that isn't given. A rule further down the chain (`.min`, `.int`) keeps its
+ * own message: a plain `{ error: "..." }` would answer for those too.
+ */
+export const wrongType =
+  (message: string, missing?: string) =>
+  (issue: { code?: string; input?: unknown }) =>
+    issue.code === "invalid_type" ? (issue.input === undefined ? missing : message) : undefined;
+
 const PHONE_REGEX = /^(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}$/;
 
 /**

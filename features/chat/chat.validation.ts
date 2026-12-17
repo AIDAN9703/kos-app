@@ -15,13 +15,13 @@ const sideSchema = z.enum(["guest", "team"]);
 
 /** Send: the browser makes the message's id, so its row on screen while sending is the saved one. */
 export const sendMessageSchema = z.object({
-  tripId: z.string().uuid(),
+  tripId: z.string().guid(),
   side: sideSchema,
-  messageId: z.string().uuid(),
+  messageId: z.string().guid(),
   body: messageBodySchema,
 });
 
-export const markReadSchema = z.object({ tripId: z.string().uuid(), side: sideSchema });
+export const markReadSchema = z.object({ tripId: z.string().guid(), side: sideSchema });
 
 const inboxSchema = z.enum(["guest", "team", "assigned"]);
 
@@ -33,7 +33,7 @@ const inboxSchema = z.enum(["guest", "team", "assigned"]);
 export const feedRequestSchema = z.object({
   userId: z.string().min(1),
   feed: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("thread"), tripId: z.string().uuid(), side: sideSchema }),
+    z.object({ kind: z.literal("thread"), tripId: z.string().guid(), side: sideSchema }),
     z.object({ kind: z.literal("inbox"), inbox: inboxSchema }),
     z.object({ kind: z.literal("unread"), inbox: inboxSchema }),
   ]),

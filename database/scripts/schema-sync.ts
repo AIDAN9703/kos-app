@@ -32,12 +32,7 @@ import { config } from "dotenv";
 import type { SQL } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { PgDialect } from "drizzle-orm/pg-core";
-import {
-  generateDrizzleJson,
-  generateMigration,
-  pushSchema,
-  type DrizzleSnapshotJSON,
-} from "drizzle-kit/api";
+import { generateDrizzleJson, generateMigration, pushSchema } from "drizzle-kit/api";
 import { Pool, type PoolConfig } from "pg";
 import * as schema from "@/database/schema";
 
@@ -67,7 +62,23 @@ const LOCATION_TYPE = "geometry(Point,4326)";
 const NEON_DOMAIN = ".neon.tech";
 
 type Journal = { entries: { idx: number; tag: string }[] };
-type Snapshot = DrizzleSnapshotJSON & { id: string; prevId: string };
+/**
+ * A snapshot, as far as it's read here. drizzle-kit's own type
+ * (DrizzleSnapshotJSON) is written against zod 3 and resolves to `any` now the
+ * app is on zod 4, so the fields are spelled out.
+ */
+type SnapshotTable = {
+  name: string;
+  schema: string;
+  columns: Record<string, unknown>;
+  checkConstraints: Record<string, { name: string; value: string }>;
+};
+type SnapshotKind = "schemas" | "enums" | "sequences" | "roles" | "policies" | "views";
+type Snapshot = Record<SnapshotKind, Record<string, unknown>> & {
+  id: string;
+  prevId: string;
+  tables: Record<string, SnapshotTable>;
+};
 
 class Refusal extends Error {}
 

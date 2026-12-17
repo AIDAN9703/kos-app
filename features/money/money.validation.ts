@@ -4,7 +4,7 @@ import { monthSchema, pastDaySchema } from "@/shared/lib/validation/common";
 
 /** Mark sent, for a guest's refund paid back by hand (Money > To pay). */
 export const markRefundSentSchema = z.object({
-  refundId: z.string().uuid("That refund doesn't exist."),
+  refundId: z.string().guid("That refund doesn't exist."),
   sentOn: pastDaySchema,
   reference: z
     .string()
@@ -15,7 +15,7 @@ export const markRefundSentSchema = z.object({
   notifyGuest: z.boolean(),
 });
 
-const pickCategory = { errorMap: () => ({ message: "Pick a category." }) };
+const pickCategory = { error: "Pick a category." };
 
 /** A category of its kind's: the shape company_entry's CHECK holds. */
 const kindAndCategory = z.discriminatedUnion("kind", [
@@ -48,7 +48,7 @@ export const addCompanyEntrySchema = z.intersection(
 
 /** Remove a one-off entry: a void row, with why. */
 export const voidCompanyEntrySchema = z.object({
-  entryId: z.string().uuid("That entry doesn't exist."),
+  entryId: z.string().guid("That entry doesn't exist."),
   reason: z
     .string()
     .trim()
@@ -58,7 +58,7 @@ export const voidCompanyEntrySchema = z.object({
 
 /** A monthly amount from a month: a new amount, or null to end it. */
 export const changeCompanyRecurringSchema = z.object({
-  id: z.string().uuid("That monthly amount doesn't exist."),
+  id: z.string().guid("That monthly amount doesn't exist."),
   fromMonth: monthSchema,
   monthlyCents: amountCents.nullable(),
 });

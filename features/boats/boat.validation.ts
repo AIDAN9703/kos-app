@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { boatCategoryEnum } from "@/database/schema";
 import { REGION_IDS } from "@/shared/domain/values";
+import { wrongType } from "@/shared/lib/validation/common";
 
 /**
  * The boat form's listing details: what the boat is and how it's shown.
@@ -12,8 +13,8 @@ import { REGION_IDS } from "@/shared/domain/values";
 
 // Per-boat add-on offering (which catalog add-on a boat offers, at what price and cost)
 const boatAddOnAssignmentSchema = z.object({
-  id: z.string().uuid("Invalid ID format").optional(), // boat_add_on row id (omit for new)
-  addOnId: z.string().uuid("Invalid add-on"),
+  id: z.string().guid("Invalid ID format").optional(), // boat_add_on row id (omit for new)
+  addOnId: z.string().guid("Invalid add-on"),
   priceCents: z.number().int().min(0).nullable().optional(), // null = use catalog default
   /** What it costs KOS on this boat; null = the catalog's default cost. */
   costCents: z.number().int().min(0).nullable().optional(),
@@ -38,8 +39,8 @@ const boatBaseSchema = z.object({
 
   // Owner: required, with no default (a new boat never falls back to the KOS fleet).
   ownerAccountId: z
-    .string({ required_error: OWNER_REQUIRED, invalid_type_error: OWNER_REQUIRED })
-    .uuid(OWNER_REQUIRED),
+    .string({ error: wrongType(OWNER_REQUIRED, OWNER_REQUIRED) })
+    .guid(OWNER_REQUIRED),
   ownerNotes: z.string().optional().nullable(),
 
   // Specs. Make and model are names, matched to the boat_make / boat_model catalog on save.
@@ -103,21 +104,18 @@ export const createBoatSchema = z.object({
     .max(120, "Keep the name under 120 characters"),
   make: boatBaseSchema.shape.make,
   model: boatBaseSchema.shape.model,
-  category: z.enum(boatCategoryEnum.enumValues, { errorMap: () => ({ message: "Pick the type" }) }),
+  category: z.enum(boatCategoryEnum.enumValues, { error: "Pick the type" }),
   lengthFt: z
-    .number({ required_error: "Enter the length", invalid_type_error: "Enter the length" })
+    .number({ error: wrongType("Enter the length", "Enter the length") })
     .int("Length is in whole feet")
     .min(1, "Length must be at least 1 ft")
     .max(1000, "Check the length"),
   capacity: z
-    .number({
-      required_error: "Enter the guest limit",
-      invalid_type_error: "Enter the guest limit",
-    })
+    .number({ error: wrongType("Enter the guest limit", "Enter the guest limit") })
     .int("The guest limit is a whole number")
     .min(1, "The guest limit is at least 1")
     .max(1000, "Check the guest limit"),
-  regionId: z.enum(REGION_IDS, { errorMap: () => ({ message: "Pick the region" }) }),
+  regionId: z.enum(REGION_IDS, { error: "Pick the region" }),
   ownerAccountId: boatBaseSchema.shape.ownerAccountId,
 });
 
@@ -128,6 +126,14 @@ export const createBoatSchema = z.object({
  */
 export const updateBoatSchema = boatBaseSchema
   .omit({ capacity: true, ownerAccountId: true })
+  // A field left out keeps its value: the defaults are for a new boat only
+  // (zod 4 would fill them in otherwise and every edit would reset these four).
+  .extend({
+    featured: boatBaseSchema.shape.featured.unwrap(),
+    dayCharter: boatBaseSchema.shape.dayCharter.unwrap(),
+    termCharter: boatBaseSchema.shape.termCharter.unwrap(),
+    fuelIncluded: boatBaseSchema.shape.fuelIncluded.unwrap(),
+  })
   .partial();
 
 /** The Boats list's ops filters (searchParams.ts). */

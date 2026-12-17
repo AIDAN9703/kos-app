@@ -210,7 +210,7 @@ below still hold for how each piece works.
   (it signs in by code or password). Google or Apple sign-in in the app would need a
   `kosyachts://` callback: allow that one path then, never the password reset.
 - **Not used: `@better-auth/expo`'s server plugin.** Installing it would move Better
-  Auth's own packages (its peers want a newer core, and the site's zod 3), its OAuth proxy
+  Auth's own packages (its peers want a newer core), its OAuth proxy
   endpoint redirects to any https address, and its only other job, copying an
   `expo-origin` header into Origin, broke inside Next's request object (a 500). Add it,
   pinned, only if the app gets Google or another OAuth sign-in, with the proxy path in

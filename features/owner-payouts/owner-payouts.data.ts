@@ -39,7 +39,7 @@ import * as payoutUseCases from "./use-cases";
  * it: a new correcting row, never a delete.
  */
 
-const accountIdSchema = z.string().uuid("Owner not found");
+const accountIdSchema = z.string().guid("Owner not found");
 
 /** What each trip boat in these lines and rows is, for showing them. */
 async function tripBoatRefs(tripBoatIds: string[]): Promise<Record<string, TripBoatRef>> {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { REGION_IDS } from "@/shared/domain/values";
-import { optionalText } from "@/shared/lib/validation/common";
+import { optionalText, wrongType } from "@/shared/lib/validation/common";
 import {
   CANCELLATION_POLICIES,
   CAPTAIN_ARRANGEMENTS,
@@ -27,17 +27,17 @@ export const basicsSchema = z.object({
   make: z.string().trim().min(1, "Choose the make, or Other").max(60),
   model: z.string().trim().min(1, "Choose the model, or Other").max(60),
   yearBuilt: z.coerce
-    .number({ invalid_type_error: "Add the year it was built" })
+    .number({ error: wrongType("Add the year it was built") })
     .int()
     .min(1950, "Boats built after 1950")
     .max(thisYear + 1, "Check the year"),
   lengthFt: z.coerce
-    .number({ invalid_type_error: "Add its length in feet" })
+    .number({ error: wrongType("Add its length in feet") })
     .int()
     .min(12, "At least 12 ft")
     .max(400, "Check the length"),
   capacity: z.coerce
-    .number({ invalid_type_error: "How many guests can it take?" })
+    .number({ error: wrongType("How many guests can it take?") })
     .int()
     .min(1, "At least 1 guest")
     .max(150, "Check the guest count"),
@@ -76,7 +76,7 @@ const tripsSchema = z.object({
           .number()
           .refine((h) => (TRIP_LENGTHS as readonly number[]).includes(h), "Pick a listed length"),
         rate: z.coerce
-          .number({ invalid_type_error: "Add what you'd earn" })
+          .number({ error: wrongType("Add what you'd earn") })
           .min(50, "At least $50")
           .max(100_000, "Check the amount"),
       })
