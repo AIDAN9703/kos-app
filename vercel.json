@@ -1,9 +1,4 @@
 {
-  "git": {
-    "deploymentEnabled": {
-      "redesign": false
-    }
-  },
   "crons": [
     {
       "path": "/api/cron/tick",
