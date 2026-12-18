@@ -1694,8 +1694,15 @@ rebuild's log, to look things up in).
   Proved with a test-mode checkout made and expired through Stripe's API: the event was
   in `stripe_event` on the trial database within seconds, processed, no error. Three
   things to know:
-  - A paid checkout has not been through it yet: that is 16.3 step 4's test payment, by
-    a person.
+  - A paid checkout went through it the same evening: Aidan's Instant Book on the dev
+    site, paid in Stripe's test mode through Link. Stripe shows the checkout complete
+    and the payment succeeded; the dev site processed `checkout.session.completed`
+    within two seconds; the trip is RESERVED and no longer hidden, and its payment is
+    SUCCEEDED with the intent and the charge saved. Stripe's fee is not on the payment
+    yet: the `stripe-reconcile` job fills it in, and Vercel runs scheduled jobs only on
+    production. The other cases of 16.3 step 10 (a request with deposit and balance, a
+    guest who never comes back, cancel and refund, direct deposit) have not been
+    through Stripe on Vercel.
   - Stripe renders the events at the account's default API version
     (`2025-01-27.acacia`); the app's client is pinned to `2025-07-30.basil`. Look at
     the live endpoint's version at 16.3 step 12.

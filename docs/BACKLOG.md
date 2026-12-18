@@ -15,8 +15,10 @@ asking the owner, and Financials with the stored trip figures on branch `redesig
 One line of work at a time, in this order. The detail of each step is where it points.
 
 1. **Before the night** (APP-STATE 16.3). What is left:
-   - One test payment from start to end on the dev site, by a person. Stripe's
-     test-mode webhook for it is in place since 2026-12-18 (APP-STATE 16.1).
+   - The rest of the payment test pass (APP-STATE 16.3 step 10). An Instant Book was
+     paid on the dev site on 2026-12-18 and recorded. Still to click through against
+     Stripe's test mode: a request with deposit and balance, a payment where the guest
+     never comes back, cancel and refund, direct deposit.
    - The new app's Production settings on Vercel, and the live Stripe webhook check.
    - Luke's money rules in Settings (the deposit, when the balance is due, the fee) and
      what happens to KOSi's lead email. Both are under "Waiting on Aidan" below.
