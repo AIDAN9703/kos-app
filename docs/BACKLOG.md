@@ -1155,9 +1155,12 @@ variables.
 - **Closing a stale checkout leaves no trace on the trip.** The `tick` sweep cancels the
   payment but writes no event, so the trip's history doesn't show it (PORTALS 10.2 wants
   every automatic step there). Seen in wave 0's proof on trip 1002.
-- Replace the stale `public/sitemap.xml` / `robots.txt` with Next's built-in
-  `app/sitemap.ts` and `app/robots.ts`. That also removes the last `npm audit` warnings,
-  which come from next-sitemap.
+- Replace `public/sitemap.xml` / `robots.txt` with Next's built-in `app/sitemap.ts` and
+  `app/robots.ts`. Vercel serves the committed copies, not the ones the build writes
+  (seen on the dev site, 2026-12-18), so they are only as fresh as their last commit.
+  They were regenerated that day; the sitemap still lists `/icon.png`, `/apple-icon.png`
+  and ten boat pages by id. The change also removes the last `npm audit` warnings, which
+  come from next-sitemap.
 
 ## 10. Later: not built in the rebuild
 Left out on purpose (APP-STATE section 14).

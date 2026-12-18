@@ -9,13 +9,9 @@ Disallow: /list-your-boat/
 Disallow: /owner-invite/
 Disallow: /bookings/
 Disallow: /api/
-Disallow: /auth/
 Disallow: /sign-in
 Disallow: /sign-up
 Disallow: /_next/
-Disallow: /test
-Disallow: /test-*
-Disallow: /private/
 Disallow: *.json
 Disallow: *.xml
 Disallow: *.txt
@@ -31,7 +27,6 @@ Disallow: /list-your-boat/
 Disallow: /owner-invite/
 Disallow: /bookings/
 Disallow: /api/
-Disallow: /auth/
 
 # Bingbot
 User-agent: Bingbot
@@ -44,7 +39,6 @@ Disallow: /list-your-boat/
 Disallow: /owner-invite/
 Disallow: /bookings/
 Disallow: /api/
-Disallow: /auth/
 
 # Host
 Host: https://www.kosyachts.com
