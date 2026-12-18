@@ -621,11 +621,18 @@ What's left to build or do:
   - `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`
   - Remove the six `payment_intent.*` events; the app doesn't use them.
 
+  As read on 2026-12-18 the endpoint has the first line's four and the six
+  `payment_intent.*`; the other seven are to add. Do it on the night, after the promote
+  (APP-STATE 16.3 step 12 says why).
+
   The Connect endpoint (connected accounts) needs `account.updated`,
-  `account.application.deauthorized` and `payout.failed`.
+  `account.application.deauthorized` and `payout.failed`. There is none yet: make it
+  the day before the night.
 - **The payment method configuration.** In Stripe, create one with card, Apple Pay,
   Google Pay and US bank debit, and Affirm and Klarna off (Luke #13). Put its id in
-  `STRIPE_PAYMENT_METHOD_CONFIGURATION` in Vercel.
+  `STRIPE_PAYMENT_METHOD_CONFIGURATION` in Vercel. Without it the new app offers the
+  account's defaults, which include Affirm and Klarna; the old app is card only. The
+  dev site has a test-mode one since 2026-12-18.
 - **Twilio, at the promote and not before.** Point the messaging webhook at
   `/api/webhook/twilio`, so STOP and START reach the app. The route exists only in the
   new build.

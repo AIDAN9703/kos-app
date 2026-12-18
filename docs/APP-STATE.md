@@ -1733,9 +1733,20 @@ rebuild's log, to look things up in).
       Stripe's test mode, which keeps them.
     - The trial's Settings hold a 25% deposit (changed on 2026-11-03), so the deposit
       charged was 25%. The built-in default is 50%.
-  - Stripe renders the events at the account's default API version
-    (`2025-01-27.acacia`); the app's client is pinned to `2025-07-30.basil`. Look at
-    the live endpoint's version at 16.3 step 12.
+  - The endpoint was remade later that night pinned to `2025-08-27.basil`, the version
+    the live endpoint is pinned to (16.3 step 12), so the dev site gets events in the
+    shape the live site will. Stripe can't change an endpoint's version, so it is a new
+    endpoint with a new signing secret (stored the same way); the first one, which sent
+    the account's default `2025-01-27.acacia`, is deleted. Two unpaid one-dollar
+    checkouts, made and expired through Stripe's API, were recorded by the dev site with
+    no error. The paid Instant Book and the three cases on this Mac ran on the older
+    shape: a paid booking and a refund on the dev site in the live shape are still to do.
+  - Branch `redesign` now has `STRIPE_PAYMENT_METHOD_CONFIGURATION` too: a test-mode
+    configuration with card, Apple Pay, Google Pay and US bank debit on, and Affirm,
+    Klarna, Afterpay, Cash App Pay, Amazon Pay and Zip off. Stripe listed
+    `card, klarna, link` for a checkout without it and `card, us_bank_account` with it
+    (Apple Pay and Google Pay ride on card). Link is off in it, so the dev site's
+    checkout no longer offers to save the card with Link.
   - Test mode also had an endpoint from September 2025 for
     `https://www.kosyachts.com/api/webhook/stripe`, removed the same evening on Aidan's
     yes. The live site accepts a test event (it tries both modes' secrets), logs it in
@@ -2078,6 +2089,33 @@ In order. C is the coding agent, A is Aidan, L is Luke.
 12. **A: Stripe, live mode.** The platform webhook's events and the Connect endpoint's
     (BACKLOG section 1 has both lists). Create the payment method configuration. Repoint
     or delete the test-mode webhook that targets the live site.
+
+    Read on 2026-12-18 with the live key, GET only; nothing was changed.
+    - One endpoint, `https://www.kosyachts.com/api/webhook/stripe`, enabled, pinned to
+      `2025-08-27.basil`. It sends the four `checkout.session.*` events and six
+      `payment_intent.*`. It does not send the seven refund and dispute events, so a
+      refund made in Stripe's dashboard or a dispute never reaches the site today.
+      Neither app acts on `payment_intent.*`.
+    - There is no Connect endpoint.
+    - The account's own default configuration offers Affirm, Klarna, Cash App Pay,
+      Amazon Pay and Link beside card and Apple Pay, and not Google Pay or US bank
+      debit. The old app asks for card only, so this never showed. The new app takes
+      what the configuration gives: without `STRIPE_PAYMENT_METHOD_CONFIGURATION` it
+      would start offering Affirm and Klarna on the night.
+    - The test-mode webhook that pointed at the live site is already deleted (16.1).
+
+    When to do each:
+    - **The payment method configuration and its Vercel setting: any day before the
+      night.** The old app doesn't read the setting, so nothing changes on the live
+      site until the new build.
+    - **The Connect endpoint: the day before** (step 15), for
+      `https://www.kosyachts.com/api/webhook/stripe` with BACKLOG's three events, and
+      its secret into Production as `STRIPE_LIVE_CONNECT_WEBHOOK_SECRET`. The night's
+      build picks the secret up. Until then the old app can't check those events;
+      Stripe retries them for three days.
+    - **The platform endpoint's events: on the night, after the promote** (step 21).
+      Adding the refund and dispute events earlier would start code in the old app
+      that has never run on the live site.
 13. **A and L: both sign in once on the live site** with the email each will use. The
     super admin step needs the login to exist.
 14. **L: tell the guests the lists name.** Guests with an open quote whose old link will
@@ -2255,7 +2293,7 @@ all night. Don't skip a
 | 18 | `git push origin clean-branch`. Read Vercel's build log. Open the new deployment's own address: the home page, the search page, two boat pages, the FAQ. **Don't try to sign in there.** Then Vercel > Logs, filtered to `/api/cron`, and `npm run db:rehearse -- --checks PROD_DATABASE_URL`, last list. | The build passes and waits, not promoted. Real pages, real boats and prices. No cron request on the new deployment, and "Messages made in the last 2 hours" says (none): nothing runs before the promote. It's a production build on the production database: only look; don't submit a form. **Signed-in pages can't be seen here:** the sign-in server trusts only `kosyachts.com`, so on this address a sign-in answers "Invalid origin" and the emailed link points at the live (dark) site. They were seen on a copy in the rehearsal's click-through (16.4 step 3); on production they are first seen at step 22, after the promote. Agree at step 16 that this is accepted. | The build fails: stay dark, fix, push again; the database is fine. It shows "back shortly": the variables were still set when it was built. Check they're gone and redeploy **the new** deployment, never the old one. "Invalid origin" or a 403 on sign-in: expected on this address, not a fault. A cron request or a message before the promote: Vercel is running the schedule on an unpromoted build; don't wait here, go to step 19's clock check now. |
 | 19 | Check the clock: `npm run db:rehearse -- --checks PROD_DATABASE_URL`, first list: `guest_mail_gate_closed` is true for every region. Then **promote the new build.** Repeat step 4's `curl`. | The site is live. The `curl` no longer says 503 (400 is right: it sent no signature). Stripe's held events arrive over minutes to hours; each is handled once. | A region is past 9:00: the guests on step 7's lists get their emails on the first run. If Luke hasn't accepted those lists, wait for the next window in maintenance, or go back. After the promote there is no going back (16.6). |
 | 20 | `npm run db:figures -- --prod --confirm-prod=<prod host>`, then the same with `--check`. | "Compared n trips: wrote n …" then, from the second, "All current." | "Not current.": the lines above name the trips. Run it again; `--all` repairs. Tell Luke the Dashboard's numbers wait for this. |
-| 21 | Twilio console: point the number's incoming-message webhook at `https://www.kosyachts.com/api/webhook/twilio` (POST). Vercel: five crons listed. Settings > Automations after 15 minutes. | The first `tick` ran, every step OK. | A failed step names itself. `expire-checkouts` and `trip-figures` matter most; read the error before the next run. |
+| 21 | Stripe, live mode: on the endpoint for `https://www.kosyachts.com/api/webhook/stripe`, add the seven refund and dispute events and remove the six `payment_intent.*` (16.3 step 12). Twilio console: point the number's incoming-message webhook at `https://www.kosyachts.com/api/webhook/twilio` (POST). Vercel: five crons listed. Settings > Automations after 15 minutes. | The first `tick` ran, every step OK. | A failed step names itself. `expire-checkouts` and `trip-figures` matter most; read the error before the next run. |
 | 22 | Checks: sign in by emailed code and by Google; one trip page; one owner page; the Dashboard; the home page form to your own address (the guest email and the team alert both arrive; KOSi as decided); Stripe > Webhooks shows 2xx on both endpoints. | All of it. | Fix forward. If it has to be paused: the new app's own maintenance switch (16.2), provided it was built and tested in 16.3 step 4. |
 | 23 | **Luke, before 8:00 Eastern:** approve each owner's payout details and release pay that's due (nobody is paid until then). Re-save one owner OK on each trip in "Trips stuck at Reserved". Give hidden boats a region. Then `npm run db:rehearse -- --checks PROD_DATABASE_URL` once more and read the balance list and the two pull-back lists again. | The pull-back lists still (none). | A row appears: fix that trip boat's owner or owner pay before 10:00 Eastern. |
 | 24 | The next day: watch `daily` (13:00 UTC) and `owner-payouts` (15:00 UTC) in Settings > Automations, and the "Messages made in the last 2 hours" list. Decide whether to make one small real payment and refund it, so the first live payment isn't a customer's. | Each run OK; the messages are the ones the lists named. | |
