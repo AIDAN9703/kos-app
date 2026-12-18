@@ -74,13 +74,13 @@ a different one. Finished work comes off the list in the same commit.
 
 1. Access, all from Aidan: a collaborator on the GitHub repository, a member of the
    Vercel team (the dev site sits behind Vercel's sign-in), and the trial settings file.
-2. `git clone` the repository, then `git switch redesign`. If the clone opens on
-   `clean-branch`, that is the old app: switch before you do anything.
+2. `git clone` the repository. It opens on `redesign`. `clean-branch` is the old app
+   and the live site: never work there.
 3. `npm ci`
 4. Put the trial settings file in the folder as `.env.local`. It is sent privately and is
    never committed.
 5. `npm run dev`, open `http://localhost:3000`, and sign in with a trial account.
 
-Two settings on GitHub keep the live site safe, and are Aidan's to set once: `redesign` as
-the repository's default branch, so a new clone opens on the right code, and a protection
-rule on `clean-branch`, so nobody pushes to the live site by accident.
+Two settings on GitHub keep the live site safe, both in place since 2026-12-18:
+`redesign` is the repository's default branch, so a new clone opens on the right code,
+and `clean-branch` has a protection rule, so nobody pushes to the live site by accident.

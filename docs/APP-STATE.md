@@ -1662,8 +1662,27 @@ rebuild's log, to look things up in).
   GitHub's `clean-branch` does not have it: deploying it is
   `git push origin maintenance-switch:clean-branch`, a production deploy. The new app's
   is `68309ae8` on `redesign`. Each was run on this Mac switched off, switched on, and
-  with the webhooks paused; 16.2, "As built", has what each answers. Neither has run on
-  Vercel.
+  with the webhooks paused; 16.2, "As built", has what each answers. Both have run on
+  Vercel since (next bullet).
+- **2026-12-18: both switches were tried on Vercel, switched on.** The new app's on the
+  `redesign` preview, the old app's on a throwaway branch built from `maintenance-switch`
+  with Preview settings of its own (the old development database, Stripe test keys).
+  With `MAINTENANCE=1` each answered 503 for the home, search, sign-in and admin pages,
+  a sign-in, a Google sign-in start, every cron path, an upload, the inbound email path
+  and the Resend webhook; the new app also for the phone app's `/api/v1/me` and the
+  Twilio webhook, the old app also for `/api/stripe/verify`, the admin API and the two
+  boat routes. An unsigned POST to the Stripe webhook still reached its handler (400),
+  and `robots.txt` and the sitemap were served. With `MAINTENANCE_WEBHOOKS=1` as well,
+  the Stripe webhook answered 503. With both set to `0`, each served its pages again.
+  Not tried: a real Stripe event arriving while dark, and the switch on a production
+  deployment.
+- **2026-12-18: GitHub's default branch is `redesign`, and `clean-branch` has a
+  protection rule** (a pull request with one approval). Aidan set both. Vercel's
+  production branch is a setting of its own and is still `clean-branch`. The rule is
+  meant to leave "Do not allow bypassing the above settings" unticked, so the night's
+  pushes still go through as Aidan, with a "Bypassed rule violations" line in the
+  answer; nobody has pushed to `clean-branch` since the rule, so that is unproven. If
+  the first push is refused, untick that box and push again: nothing is lost.
 - **2026-12-18: `after-rebuild.ts` wrote for the first time**, in Stripe test mode on a
   kept rehearsal of the dev copy (16.3 step 6): "Filled 2." on the first run (the
   charge, fee and method of two payments), "Filled 0." on the second, then "All
@@ -1764,10 +1783,10 @@ numbers are there and not here: this repo is public.**
   stranger to sign in. Not checked: signing in, and anything behind it.
 
 **Not built yet**
-- **The maintenance switch has not run on Vercel** (it is built: see Done,
-  2026-12-18). Still to do: try each app's switched on at a Vercel preview (16.2 and
-  16.3 step 4), then deploy the old app's to production switched off. Until the new
-  app's has been tried on a preview, "pause the new app" (16.6, stage 4) is untested.
+- **The old app's maintenance switch is not on the live site.** Both switches have
+  been tried on Vercel previews (Done, 2026-12-18). Still to do: deploy the old app's
+  to production switched off, `git push origin maintenance-switch:clean-branch`, on
+  Aidan's go.
 - **Nothing pauses one scheduled job.** So the hour of the promote is the only control
   over the first guest emails (16.5 step 19), and owner statements go out by themselves
   on the 1st to the 3rd.
@@ -1882,6 +1901,11 @@ a page or route is neither seen by the proxy nor checking for itself.
   taken and not recorded until someone does.
 - Only the value `1` switches either variable on. Both are read on every request, so a
   build made without them obeys them when it is started with them.
+- On Vercel (2026-12-18, previews of both apps): set the variable, redeploy the latest
+  build, and the new build has the new value; the new app took one to two minutes each
+  time. Switching off is setting it to `0`, or removing it, and one more redeploy.
+  Vercel's command-line tool won't remove a variable without the account owner's
+  approval, so `0` is the quick way and the dashboard is the other.
 - Still served while dark: `/_next/static`, `/_next/image`, the files in `public/`, the
   icons, `robots.txt` and the sitemaps. A new top-level folder in `public/` has to be
   added to the list in `shared/lib/maintenance.ts`.
@@ -2173,7 +2197,7 @@ nothing, on purpose.
 |---|---|---|
 | 1 | Steps 1 to 7b: dark, nothing migrated | After step 7b the one August payment row is no longer in the old database: it is in step 7b's export file and on `pre-rebuild-<date>`, and stage 2's restore puts it back if it is wanted there. Remove the two variables, redeploy the old deployment, promote it. GitHub was never touched. **Then put the local `clean-branch` back:** step 1 fast-forwarded it to the new code without pushing, and a routine `git push` of it later would put the new app on the old database. In the folder, still on `clean-branch`: `git reset --hard origin/clean-branch`, then `git status` must say "Your branch is up to date with 'origin/clean-branch'". Then `git switch redesign`: the new code is still on that branch, and the folder is back where it was before the night. Leave Vercel's automatic assignment of the production domain off until that is done. Expired checkouts stay expired (guests start again); Payment Links can be switched on again by hand in Stripe. Delete `pre-rebuild-<date>`. If step 5 ran, its fixes to the old data stay (they were reviewed, and the old app runs on them); to undo them too, restore `production` from `pre-fix-<date>` the way stage 2 restores, otherwise delete `pre-fix-<date>` once the site is checked. |
 | 2 | Steps 8 to 17: migrating, new build not promoted | `neon branches restore production pre-rebuild-<date> --preserve-under-name failed-cutover-<date> --project-id plain-base-30929906`. Then check it, **before any `git reset`** (only the new code's runner has `--through`): `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0080_direct-deposit-since`. Expect "Migrating prod on <the prod host>", "Last applied: 0080_direct-deposit-since" and "nothing to apply": the same address reaches the old data again. It applies nothing either way. If it says "Last applied: 0087…" or later, the restore didn't take: stay dark and don't open the old site. Then stage 1, which ends with the `git reset` and the switch back to `redesign`. The old site was dark with every write refused, and the branch was made only after Stripe got 503, so nothing is lost; Stripe sends the held events again. |
-| 3 | Step 18: the build fails | Stay dark, fix, push again. The database is fine. To give up instead: stage 2, then put GitHub's `clean-branch` back to the old commit. |
+| 3 | Step 18: the build fails | Stay dark, fix, push again. The database is fine. To give up instead: stage 2, then put GitHub's `clean-branch` back to the old commit. That is a force-push, which the protection rule on `clean-branch` refuses until "Allow force pushes" is ticked on it (GitHub, Settings, Branches); untick it afterwards. Not tried. |
 | 4 | After step 19: guests and staff are writing | **Fix forward.** Vercel's instant rollback is no way back: the old code can't read the new database. The new app can be paused while a fix ships only if its own maintenance switch was built and tested (16.2, 16.3 step 4); a merge from the old app doesn't give it one. Restoring `pre-rebuild` now would lose every booking and payment made since, while Stripe keeps the money: last resort only. `at-0087-<date>` is for looking things up, never for restoring. |
 
 ### 16.7 After

@@ -15,8 +15,8 @@ asking the owner, and Financials with the stored trip figures on branch `redesig
 One line of work at a time, in this order. The detail of each step is where it points.
 
 1. **Before the night** (APP-STATE 16.3). What is left:
-   - Deploy the old app's "back shortly" switch to the live site, switched off, and try
-     each app's switch switched on at a Vercel preview.
+   - Deploy the old app's "back shortly" switch to the live site, switched off. Each
+     app's switch was tried switched on at a Vercel preview on 2026-12-18.
    - One test payment from start to end on the dev site. It needs a Stripe test-mode
      webhook pointed at it.
    - The new app's Production settings on Vercel, and the live Stripe webhook check.
