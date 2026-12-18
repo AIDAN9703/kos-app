@@ -23,7 +23,6 @@ export function cn(...inputs: ClassValue[]) {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A well-formed UUID? Lets a bad id in a URL mean "not found", not a database error. */
 let keySeq = 0;
 /** A fresh React key for a row added in the browser ("cost-3"). */
 export const nextKey = (prefix: string) => `${prefix}-${keySeq++}`;
@@ -34,6 +33,7 @@ export function blankToNull(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
+/** A well-formed UUID? Lets a bad id in a URL mean "not found", not a database error. */
 export function isUuid(value: string): boolean {
   return UUID_PATTERN.test(value);
 }
@@ -60,35 +60,6 @@ export function formatCurrency(amount: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);
-}
-
-/**
- * Debounce function to limit how often a function can be called
- * Includes a cancel method for cleanup
- *
- * @param func The function to debounce
- * @param waitFor The time to wait in milliseconds
- * @returns A debounced version of the function with a cancel method
- */
-export function debounce<Args extends unknown[]>(
-  func: (...args: Args) => void,
-  waitFor: number
-): ((...args: Args) => void) & { cancel: () => void } {
-  let timeout: ReturnType<typeof setTimeout> | null = null;
-
-  const debounced = (...args: Args): void => {
-    if (timeout !== null) clearTimeout(timeout);
-    timeout = setTimeout(() => func(...args), waitFor);
-  };
-
-  return Object.assign(debounced, {
-    cancel: () => {
-      if (timeout !== null) {
-        clearTimeout(timeout);
-        timeout = null;
-      }
-    },
-  });
 }
 
 /**

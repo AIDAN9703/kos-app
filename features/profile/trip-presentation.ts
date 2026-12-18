@@ -4,7 +4,6 @@ import { dayWords } from "@/shared/domain/when-words";
 import type { MyTripCard, MyTripSummary } from "@/features/trips/my-trips.types";
 import { formatBoatWhen } from "@/features/trips/trip-presentation";
 import { DEFAULT_TIMEZONE, type LocalDate } from "@/shared/domain/local-time";
-import { formatCents } from "@/shared/money/cents";
 import type { ChipTone } from "./components/Chip";
 import type { AccountUser, ProfileCompletionItem, ProfileOverview } from "./profile.types";
 
@@ -95,31 +94,6 @@ export function tripTimeRange(trip: {
 /** "Oct 24" for a due date. */
 export function dueDateLabel(d: LocalDate): string {
   return format(parseISO(d), "MMM d");
-}
-
-type MoneyTrip = Pick<MyTripCard, "stage" | "balanceCents" | "dueDate" | "payNow"> & {
-  overdue?: boolean;
-};
-
-/**
- * What a To do row says about money: what reserving takes, or the balance and
- * when it's due ("$519.95 was due Nov 5" once overdue; the status tag is what
- * says overdue in red). Null when nothing is owed or there's no price yet.
- */
-export function moneyWords(trip: MoneyTrip): string | null {
-  if (trip.stage === "QUOTED") {
-    return trip.payNow ? `Pay ${formatCents(trip.payNow.amountCents)} to reserve your date` : null;
-  }
-  if ((trip.stage !== "RESERVED" && trip.stage !== "CONFIRMED") || trip.balanceCents <= 0) {
-    return null;
-  }
-  const amount = formatCents(trip.balanceCents);
-  if (trip.overdue) {
-    return trip.dueDate ? `${amount} was due ${dueDateLabel(trip.dueDate)}` : `${amount} overdue`;
-  }
-  return trip.dueDate
-    ? `${amount} due ${dueDateLabel(trip.dueDate)}`
-    : `${amount} due before your trip`;
 }
 
 /** Where a trip's Pay button goes: the trip's price card. */

@@ -7,7 +7,6 @@ import type {
 
 export type OwnerAccountKind = "INDIVIDUAL" | "BUSINESS";
 export type OwnerAccountRole = "OWNER" | "MANAGER";
-export type OwnerPayoutMethod = "STRIPE" | "ZELLE";
 
 /** A person's place in one owner account. */
 export interface OwnerMembership {

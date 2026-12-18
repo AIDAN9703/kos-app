@@ -1,5 +1,4 @@
 import type { BoatCard, BoatLocation } from "@/features/boats/boat.types";
-export type { BoatLocation } from "@/features/boats/boat.types";
 
 // Search params type for filtering boats
 export type SearchParamsType = {

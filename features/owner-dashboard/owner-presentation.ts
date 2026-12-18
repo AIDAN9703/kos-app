@@ -170,7 +170,7 @@ export const OWNER_BLOCK_KINDS = OWNER_BLOCK_OPTIONS.map((o) => o.kind) as [
 ];
 
 /** The owner's boat page tabs (PORTALS 4.2, `?tab=`). Rates is for the Owner role. */
-export const OWNER_BOAT_TABS = [
+const OWNER_BOAT_TABS = [
   { key: "calendar", label: "Calendar", ownersOnly: false },
   { key: "rates", label: "Rates", ownersOnly: true },
   { key: "listing", label: "Listing", ownersOnly: false },

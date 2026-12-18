@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { MyTripCard } from "@/features/trips/my-trips.types";
-import { buildOverview, moneyWords, tripDay, tripStatus, tripWhen } from "./trip-presentation";
+import { buildOverview, tripDay, tripStatus, tripWhen } from "./trip-presentation";
 
-/** The guest's words for a trip on the overview and My trips: status, money, when. */
+/** The guest's words for a trip on the overview and My trips: status, when. */
 
 const NOW = new Date("2026-11-07T16:00:00Z");
 
@@ -63,27 +63,6 @@ describe("tripStatus", () => {
       label: "Reserved",
       tone: "info",
     });
-  });
-});
-
-describe("moneyWords", () => {
-  it("says what reserving takes on a trip ready to book", () => {
-    expect(
-      moneyWords(trip({ stage: "QUOTED", payNow: { option: "DEPOSIT", amountCents: 51_995 } }))
-    ).toBe("Pay $519.95 to reserve your date");
-    expect(moneyWords(trip({ stage: "QUOTED", payNow: null }))).toBeNull();
-  });
-
-  it("says the balance and its due date, in the past tense once overdue", () => {
-    expect(moneyWords(trip())).toBe("$519.95 due Nov 5");
-    expect(moneyWords(trip({ overdue: true }))).toBe("$519.95 was due Nov 5");
-    expect(moneyWords(trip({ dueDate: null }))).toBe("$519.95 due before your trip");
-  });
-
-  it("says nothing when nothing is owed or there's no price yet", () => {
-    expect(moneyWords(trip({ balanceCents: 0 }))).toBeNull();
-    expect(moneyWords(trip({ stage: "REQUESTED", totalCents: 0, balanceCents: 0 }))).toBeNull();
-    expect(moneyWords(trip({ stage: "COMPLETED" }))).toBeNull();
   });
 });
 

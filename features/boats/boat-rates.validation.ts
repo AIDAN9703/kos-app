@@ -10,7 +10,7 @@ const cents = (what: string) =>
     .max(100_000_000, `${what} is too large.`);
 
 /** One row of the rates editor. A guest price left null follows the owner's net (rule 3.2). */
-export const rateRowSchema = z.object({
+const rateRowSchema = z.object({
   id: z.string().guid().optional(),
   unit: z.enum(RATE_UNITS),
   quantity: z
