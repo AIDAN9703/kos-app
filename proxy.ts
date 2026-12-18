@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { auth } from "@/shared/lib/auth/auth";
+import { maintenanceResponse } from "@/shared/lib/maintenance";
 
 /**
  * Route gate. Signed-in-only areas get a cheap "is there a session cookie"
@@ -47,6 +48,11 @@ function isPublicGuestBookingPath(pathname: string): boolean {
 }
 
 export default async function proxy(req: NextRequest) {
+  // The maintenance switch comes first: no session read, no redirect. The
+  // routes the matcher below skips ask it themselves (shared/lib/maintenance.ts).
+  const down = maintenanceResponse(req);
+  if (down) return down;
+
   const { pathname } = req.nextUrl;
   const hasSessionCookie = Boolean(getSessionCookie(req));
 
@@ -103,5 +109,15 @@ export default async function proxy(req: NextRequest) {
 export const config = {
   matcher: [
     "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|api/webhook|api/auth|api/boats/[^/]+/availability|api/boats/[^/]+/calendar).*)",
+    // For the maintenance switch. Next runs a server action for a POST to any
+    // address that has no route of its own (/robots.txt-x, /api/auth-x), so
+    // one sent to an address the pattern above skips would never be asked.
+    // A server action carries this header, or (a form sent with JavaScript
+    // off) this content type; with either, the proxy runs whatever the path.
+    { source: "/:path*", has: [{ type: "header", key: "next-action" }] },
+    {
+      source: "/:path*",
+      has: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }],
+    },
   ],
 };

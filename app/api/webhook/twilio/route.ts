@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { receiveTwilioInbound } from "@/features/customers/sms-webhook.data";
+import { maintenanceResponse } from "@/shared/lib/maintenance";
 import { apiErrorFrom } from "@/shared/lib/utils/api-helpers";
 
 export const runtime = "nodejs";
@@ -27,9 +28,13 @@ function publicUrl(request: NextRequest): string {
  * Texts guests send to the KOS Yachts number (the Messaging webhook in the
  * Twilio console). STOP and START update the guest's text opt-out (rule
  * 14.1); Twilio sends the keyword replies itself, so the answer is empty
- * TwiML. 403 for a bad signature; 500 when recording failed.
+ * TwiML. 403 for a bad signature; 500 when recording failed. 503 under
+ * MAINTENANCE=1.
  */
 export async function POST(request: NextRequest) {
+  const down = maintenanceResponse(request);
+  if (down) return down;
+
   try {
     const form = new URLSearchParams(await request.text());
     const twiml = await receiveTwilioInbound(
