@@ -1679,9 +1679,9 @@ rebuild's log, to look things up in).
 
 **The rehearsal on a copy of production (2026-12-18)**
 
-Aidan said yes in the session. Three passes, each on its own throwaway copy, every copy
+Aidan said yes in the session. Six passes, each on its own throwaway copy, every copy
 deleted the same day. The outputs are in `~/kos-cutover-exports/` on Aidan's Mac
-(`rehearsal-20261218.txt`, `…b.txt`, `…c.txt`, and three small files of totals). **The
+(`rehearsal-20261218.txt` and `…b.txt` to `…f.txt`, and three small files of totals). **The
 numbers are there and not here: this repo is public.**
 - Production is at 0080, as expected. It is small: tens of bookings and payments, a few
   hundred logins. The rebuild group (0081 to 0087) took about 11 seconds, 0088 to 0107
@@ -1691,7 +1691,7 @@ numbers are there and not here: this repo is public.**
   exists (the old app let a booking be deleted and left its payment). Nothing else in
   the database mentions that booking, so the rebuild has no trip to put the payment on.
   Every other received payment carried to the cent. **Until this is settled the night
-  cannot start: 0087 refuses.** See Not decided.
+  cannot start: 0087 refuses.** Settled the same day: see pass 6.
 - **Pass 2**, with that payment set aside on the copy, **stopped at 0088**: three logins
   hold a Stripe customer id that no customer row has. They are guests who signed up and
   never booked, so there is no customer to put the id on. The pre-drop fix now exports
@@ -1704,6 +1704,18 @@ numbers are there and not here: this repo is public.**
   fix (`user.stripe_customer_id 3` in its tally, 25 values exported), **passed from
   start to end** as well. So the August payment is the one thing between production's
   data and a clean rehearsal.
+- **Aidan's decision (2026-12-18): that payment was cancelled or a test.** So its record
+  is saved to a file and removed before the rebuild, by a script and not by hand: the
+  pre-rebuild fix (`npm run db:pre-rebuild-fix`, SCHEMA §11), step 7b of the night. It
+  removes only payments whose booking is gone, needs `--orphan-payments=remove` said to
+  it, and refuses outright if a refund or an owner payout hangs on such a payment.
+- **Pass 5**, on an untouched copy without that choice, **refused at its first step**
+  as it should, naming one received payment, and changed nothing.
+- **Pass 6**, on an untouched copy with `--orphan-payments=remove` and nothing stood in
+  for, **passed from start to end**: one payment exported and removed, three Stripe ids
+  exported and cleared, 0080 to 0107, figures "All current.", and the money-per-month
+  table the same as pass 3's to the byte. **Production's data, as it stood that day,
+  converts with the night's own commands and no hand edits.**
 - For the read-through (16.4 step 2), pass 3's output has: the boats that leave the
   site for having no region and the open trips without one (both lists are long enough
   to need Luke), the leads the first daily run would close, and the guests with an open
@@ -1734,13 +1746,6 @@ numbers are there and not here: this repo is public.**
   it's fixed (BACKLOG, Waiting on Aidan).
 
 **Not decided**
-- **The August 2026 payment whose booking is gone** (the rehearsal's pass 1). Aidan or
-  Luke finds it in Stripe by its date and amount (both are in
-  `~/kos-cutover-exports/orphan-20261218.txt`) and says what it was. If the trip
-  happened, its booking is put back on the live site and the payment pointed at it
-  before the night, so it becomes a trip like the rest. If it was cancelled, refunded
-  in Stripe or a test, the payment row is exported and removed before the rebuild. The
-  step for whichever is chosen is still to be written into 16.5.
 - **The night** (16.5 has the rules for picking it).
 - **Luke's money rules.** Built: a flat 3.99% service fee on every trip, 50% deposit,
   balance due 7 days before, a quote holds the date 48 hours. Production today: 3.99% +
@@ -1775,7 +1780,8 @@ numbers are there and not here: this repo is public.**
 - The rehearsal has passed on the dev copy (5 trips, no disputes; saved output
   `go-live-audit-2026-12-09/rehearsal-2026-12-13.txt`, in a folder git ignores because
   the output names people) and, on 2026-12-18, on a copy of production with two
-  stand-in fixes. It has not yet passed on an untouched copy of production.
+  stand-in fixes, and then on an untouched copy with the night's own two fixes (pass
+  6). The night's step 7 runs it once more, on that night's data.
 - `neon branches restore` has run once, on a copy of the dev base (Done, 2026-12-18),
   and never on a copy of production.
 - Nobody has walked a paid booking through the code that ships, with Stripe really
@@ -1946,12 +1952,15 @@ yes to it in the session, in so many words, or run the command himself.
 
 ```
 npm run db:rehearse -- --parent production --name prod-rehearsal-<date> --keep \
-  --inactive-logins=deactivate --fix-out ~/kos-cutover-exports/rehearsal-<date>
+  --orphan-payments=remove --inactive-logins=deactivate \
+  --fix-out ~/kos-cutover-exports/rehearsal-<date>
 ```
 
 - It makes its own copy and writes only there. Production is only copied.
-- Expect, in order, a heading for each step with its time: "Migrations through
-  0087_rebuild-data", "The rebuild report", "The checks at 0087", "After the rebuild,
+- Expect, in order, a heading for each step with its time: "The pre-rebuild fix" (it
+  finds the one August payment whose booking is gone, exports it and removes it from
+  the copy; without `--orphan-payments=remove` it refuses and the rehearsal fails
+  there), "Migrations through 0087_rebuild-data", "The rebuild report", "The checks at 0087", "After the rebuild,
   without Stripe", "The pre-drop fix", "The migrations after the rebuild", "Trip
   figures: the fill", "Trip figures: the check" (ending "All current."), "The checks at
   the end". Last lines: "Kept branch …" and "Rehearsal passed."
@@ -2075,9 +2084,10 @@ all night. Don't skip a
 | 2 | Vercel: set `MAINTENANCE=1` for Production. Redeploy the current production deployment. Promote it. | The site says "back shortly". Paste "Step 2's check" (below the table): every line says `503`, and the last line, the Stripe webhook, does **not** (it's still open; `400` is right). | A path still answers anything but 503: remove the variable, redeploy, stop. Nothing has changed. |
 | 3 | `npx tsx database/scripts/cutover-stripe.ts --live` | Open checkouts expired, Payment Links deactivated, "Still open: 0 Checkout session(s), 0 Payment Link(s)", then "quiet. Now set MAINTENANCE_WEBHOOKS=1." | "Some sessions or links are still open": run it again. Waiting 30 minutes: maintenance isn't really on; go back to step 2. |
 | 4 | Vercel: set `MAINTENANCE_WEBHOOKS=1`. Redeploy. Promote. Then `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://www.kosyachts.com/api/webhook/stripe` | `503`. **Don't go on until it is.** Note the time. | Anything else: the deployment isn't live yet, or the switch is wrong. Wait, check, don't go on. |
-| 5 | Only if the rehearsal wrote down fixes for the old data (none expected). First `neon branches create --name pre-fix-<date> --parent production --project-id plain-base-30929906`: it is the way back from the fix itself. Note the time. Then run the reviewed statements, one at a time, in the Neon console's SQL editor with the branch `production` selected (or `psql` with production's connection string). | `pre-fix-<date>` is listed. Each statement changes the number of rows the rehearsal wrote down. | A statement fails or changes another number of rows: stop and go back (16.6, stage 1). What the statements already changed stays unless production is restored from `pre-fix-<date>`. |
+| 5 | Only if the rehearsal wrote down fixes for the old data beyond the one payment step 7b removes (none expected). First `neon branches create --name pre-fix-<date> --parent production --project-id plain-base-30929906`: it is the way back from the fix itself. Note the time. Then run the reviewed statements, one at a time, in the Neon console's SQL editor with the branch `production` selected (or `psql` with production's connection string). | `pre-fix-<date>` is listed. Each statement changes the number of rows the rehearsal wrote down. | A statement fails or changes another number of rows: stop and go back (16.6, stage 1). What the statements already changed stays unless production is restored from `pre-fix-<date>`. |
 | 6 | `neon branches create --name pre-rebuild-<date> --parent production --project-id plain-base-30929906`. Note the time. **Keep it.** | The branch is listed. It is the only way back. | It can't be made: stop and go back (stage 1). |
-| 7 | **Tonight's own rehearsal.** `npm run db:rehearse -- --parent pre-rebuild-<date> --name night-check-<date> --inactive-logins=<your choice>` (plus `--delete-reviews` if the rehearsal needed it). | "Rehearsal passed." and "Deleted branch … The project no longer lists it." Money per month matches. The times are near the rehearsal's. **Read "The checks at the end" now:** they are tonight's lists. | "Rehearsal FAILED.": production hasn't been touched. Read the last heading. If the fix is a known, reviewed statement: (a) delete the branch from step 6, `neon branches delete pre-rebuild-<date> --project-id plain-base-30929906` (it is a copy from before the fix, so rehearsing on it again would fail the same way); (b) run the fix on production (step 5, with its `pre-fix-<date>` branch first if there isn't one yet); (c) make `pre-rebuild-<date>` again (step 6); (d) run this step again. Otherwise go back (stage 1) and try another night. If the last lines say a branch "was NOT deleted", delete it by hand before going on. |
+| 7 | **Tonight's own rehearsal.** `npm run db:rehearse -- --parent pre-rebuild-<date> --name night-check-<date> --orphan-payments=remove --inactive-logins=<your choice>` (plus `--delete-reviews` if the rehearsal needed it). | Under its first heading, "The pre-rebuild fix": "1 payment row(s) pay for a booking that is gone", one SUCCEEDED row, "Exported 1 row(s)" and "Removed." (on the copy only). Then "Rehearsal passed." and "Deleted branch … The project no longer lists it." Money per month matches. The times are near the rehearsal's. **Read "The checks at the end" now:** they are tonight's lists. | "Rehearsal FAILED.": production hasn't been touched. Read the last heading. If the fix is a known, reviewed statement: (a) delete the branch from step 6, `neon branches delete pre-rebuild-<date> --project-id plain-base-30929906` (it is a copy from before the fix, so rehearsing on it again would fail the same way); (b) run the fix on production (step 5, with its `pre-fix-<date>` branch first if there isn't one yet); (c) make `pre-rebuild-<date>` again (step 6); (d) run this step again. Otherwise go back (stage 1) and try another night. If the last lines say a branch "was NOT deleted", delete it by hand before going on. |
+| 7b | **The August payment whose booking is gone.** `npm run db:pre-rebuild-fix -- --prod --confirm-prod=<prod host> --orphan-payments=remove --dry-run`, read the counts, then the same without `--dry-run`. | Dry run: the same count and sum step 7 printed, then "Dry run: 1 row(s) would be exported and removed. Nothing changed." Real run: "Exported 1 row(s) to /Users/aidan/kos-cutover-exports/pre-rebuild-fix-….jsonl", then "Removed. Every payment row that is left pays for a booking that is there." Keep the file: with `pre-rebuild-<date>` it is the record of that payment. | More rows or another sum than step 7 printed: production changed after step 6, which it can't while dark. Stop and go back (stage 1). "Refused: … refund" or "… owner payout": money went back to a guest or out to an owner on such a payment, and that is a person's decision, not tonight's. Go back (stage 1). "Nothing to remove": it has already run; go on. |
 | 8 | `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0087_rebuild-data` | "Last applied: 0080_direct-deposit-since", then "Done: … is at 0087_rebuild-data" and "Held back by --through: 20 files". | "Refused: This run would apply 0088_drop-legacy …": `--through 0087_rebuild-data` was left off; nothing was applied, run it again with it. "Failed in …": 0084 to 0087 undo themselves together. A lock timeout: run it again. Anything else, when step 7 passed on the same data: go back (stage 2). |
 | 9 | `npm run db:rehearse -- --report PROD_DATABASE_URL`, then `npm run db:rehearse -- --checks PROD_DATABASE_URL` | The same as step 7 printed. Money per month, before and after, matches every month. Spot-check three trips. | **Any difference in the money: go back (stage 2).** |
 | 10 | `npx tsx database/scripts/after-rebuild.ts --live --confirm-prod=<prod host>` | "After the rebuild (live) on …", "Disputes to re-sync: n", "Stripe payments: n", "Filled n.", "PENDING payments: n", and last "trip.figures_stale_at isn't here yet … nothing is stamped now." | "Refused: Pass --confirm-prod=…" or "Prod is changed from clean-branch only": it writes to production, so it asks what the runner asks; nothing ran. It stops on a Stripe error: run it again, it only fills gaps. If "Disputes to re-sync" isn't 0 and it keeps failing, don't pass step 13 until it works: 0088 drops the list it reads. A payment "whose amount isn't what the charge took" is for the morning, not a stop. |
@@ -2122,7 +2132,7 @@ nothing, on purpose.
 
 | Stage | Where you are | What undoes it |
 |---|---|---|
-| 1 | Steps 1 to 7: dark, nothing migrated | Remove the two variables, redeploy the old deployment, promote it. GitHub was never touched. **Then put the local `clean-branch` back:** step 1 fast-forwarded it to the new code without pushing, and a routine `git push` of it later would put the new app on the old database. In the folder, still on `clean-branch`: `git reset --hard origin/clean-branch`, then `git status` must say "Your branch is up to date with 'origin/clean-branch'". Then `git switch redesign`: the new code is still on that branch, and the folder is back where it was before the night. Leave Vercel's automatic assignment of the production domain off until that is done. Expired checkouts stay expired (guests start again); Payment Links can be switched on again by hand in Stripe. Delete `pre-rebuild-<date>`. If step 5 ran, its fixes to the old data stay (they were reviewed, and the old app runs on them); to undo them too, restore `production` from `pre-fix-<date>` the way stage 2 restores, otherwise delete `pre-fix-<date>` once the site is checked. |
+| 1 | Steps 1 to 7b: dark, nothing migrated | After step 7b the one August payment row is no longer in the old database: it is in step 7b's export file and on `pre-rebuild-<date>`, and stage 2's restore puts it back if it is wanted there. Remove the two variables, redeploy the old deployment, promote it. GitHub was never touched. **Then put the local `clean-branch` back:** step 1 fast-forwarded it to the new code without pushing, and a routine `git push` of it later would put the new app on the old database. In the folder, still on `clean-branch`: `git reset --hard origin/clean-branch`, then `git status` must say "Your branch is up to date with 'origin/clean-branch'". Then `git switch redesign`: the new code is still on that branch, and the folder is back where it was before the night. Leave Vercel's automatic assignment of the production domain off until that is done. Expired checkouts stay expired (guests start again); Payment Links can be switched on again by hand in Stripe. Delete `pre-rebuild-<date>`. If step 5 ran, its fixes to the old data stay (they were reviewed, and the old app runs on them); to undo them too, restore `production` from `pre-fix-<date>` the way stage 2 restores, otherwise delete `pre-fix-<date>` once the site is checked. |
 | 2 | Steps 8 to 17: migrating, new build not promoted | `neon branches restore production pre-rebuild-<date> --preserve-under-name failed-cutover-<date> --project-id plain-base-30929906`. Then check it, **before any `git reset`** (only the new code's runner has `--through`): `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0080_direct-deposit-since`. Expect "Migrating prod on <the prod host>", "Last applied: 0080_direct-deposit-since" and "nothing to apply": the same address reaches the old data again. It applies nothing either way. If it says "Last applied: 0087…" or later, the restore didn't take: stay dark and don't open the old site. Then stage 1, which ends with the `git reset` and the switch back to `redesign`. The old site was dark with every write refused, and the branch was made only after Stripe got 503, so nothing is lost; Stripe sends the held events again. |
 | 3 | Step 18: the build fails | Stay dark, fix, push again. The database is fine. To give up instead: stage 2, then put GitHub's `clean-branch` back to the old commit. |
 | 4 | After step 19: guests and staff are writing | **Fix forward.** Vercel's instant rollback is no way back: the old code can't read the new database. The new app can be paused while a fix ships only if its own maintenance switch was built and tested (16.2, 16.3 step 4); a merge from the old app doesn't give it one. Restoring `pre-rebuild` now would lose every booking and payment made since, while Stripe keeps the money: last resort only. `at-0087-<date>` is for looking things up, never for restoring. |
