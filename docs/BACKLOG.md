@@ -1140,9 +1140,10 @@ variables.
   those contacts if production hasn't synced them by then.
 
 ## 8. Safety nets
-- **CI:** typecheck, lint and the unit tests on every push, as a GitHub Action. The tests
-  exist now (1,401 unit tests in 101 files, and 16 database tests); nothing runs them on
-  push.
+- **The database tests on a schedule.** GitHub runs the type check, lint and the unit
+  tests on every push to `redesign` (done 2026-12-18, `.github/workflows/checks.yml`). The
+  database tests still run only by hand: they take about 80 minutes and need a throwaway
+  copy of the trial database.
 - **Automated access tests:** every role against every door.
 - **Error monitoring (Sentry)**, so a failed payment or checkout alerts us.
 - **Startup check** that every required environment variable is set.
