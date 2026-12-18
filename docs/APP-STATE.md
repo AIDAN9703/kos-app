@@ -2043,6 +2043,38 @@ In order. C is the coding agent, A is Aidan, L is Luke.
     `CALENDAR_FEED_SECRET` are set. Don't change the auth secret or
     `CALENDAR_FEED_SECRET`. Leave `ALLOW_REAL_EMAIL`, `ALLOW_REAL_SMS` and the two
     `NEON_REALTIME_*` unset.
+
+    Checked on 2026-12-18, by name only; nothing was changed. Thirty settings reach
+    Production.
+    - Everything the app needs to start, sign people in, take a payment, send mail and
+      texts and run its scheduled jobs is there: the database, the auth secret, the
+      Google sign-in pair, `CRON_SECRET`, `CALENDAR_FEED_SECRET`, `RESEND_API_KEY`,
+      `RESEND_FROM_EMAIL`, the Twilio four, ImageKit, the Google keys, and both pairs
+      of Stripe key and webhook secret. The ones that must stay unset are unset, and so
+      are the two maintenance switches.
+    - Five are missing. None stops the night, and none can be filled in from this
+      folder: each value comes out of Stripe's live mode or Resend, or is a choice.
+      - `ADMIN_ALERT_EMAIL`. Without it team alerts go to the company inbox, as the
+        old app's do today. The old app reads the same name, so adding it also moves
+        the live site's alerts from its next deploy.
+      - `STRIPE_PAYMENT_METHOD_CONFIGURATION`. Without it Stripe offers the account's
+        default ways to pay. Made in Stripe's live mode (step 12).
+      - `STRIPE_LIVE_CONNECT_WEBHOOK_SECRET`. Without it the app can't check Stripe's
+        Connect events, so an owner's direct-deposit status and a failed payout don't
+        update. It comes with the Connect endpoint (step 12), which points at the same
+        `/api/webhook/stripe`. The old app reads the same name and has no value
+        either, so make the endpoint and set the secret together, close to the night.
+      - `RESEND_WEBHOOK_SECRET`. Without it `/api/webhook/resend` refuses Resend's
+        events, so bounces and unsubscribes of marketing email aren't recorded. The
+        live site is in the same state today.
+      - `RESEND_INBOUND_WEBHOOK_SECRET`. Without it `/api/inbound-email` refuses
+        forwarded lead emails. The live site is in the same state today.
+    - `BETTER_AUTH_SECRET`, `OWNER_LINK_SECRET`, `NEXT_PUBLIC_APP_URL`,
+      `GUEST_REVIEW_URL`, `IMAGEKIT_PUBLIC_KEY` and `IMAGEKIT_URL_ENDPOINT` are not set
+      and don't need to be: each falls back to a setting that is there, or is optional.
+      Without `GUEST_REVIEW_URL` the thank-you email carries no review link.
+    - Read by the old app only, and dead after the night: `NEXT_PUBLIC_API_URL`,
+      `STRIPE_PUBLISHABLE_KEY`, `STRIPE_LIVE_PUBLISHABLE_KEY`, `XAI_API_KEY`.
 12. **A: Stripe, live mode.** The platform webhook's events and the Connect endpoint's
     (BACKLOG section 1 has both lists). Create the payment method configuration. Repoint
     or delete the test-mode webhook that targets the live site.

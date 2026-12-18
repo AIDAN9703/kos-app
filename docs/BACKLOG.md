@@ -18,7 +18,10 @@ One line of work at a time, in this order. The detail of each step is where it p
    - The last case of the payment test pass (APP-STATE 16.3 step 10): direct deposit
      end to end, which goes through Stripe's bank form and is Aidan's or Luke's to do.
      The other four passed on 2026-12-18 (APP-STATE 16.1).
-   - The new app's Production settings on Vercel, and the live Stripe webhook check.
+   - Stripe's live mode (APP-STATE 16.3 step 12): the platform webhook's events, the
+     Connect endpoint and the payment method configuration, with their two settings
+     on Vercel. Production's settings were checked on 2026-12-18 (step 11): nothing
+     the night needs is missing.
    - Luke's money rules in Settings (the deposit, when the balance is due, the fee) and
      what happens to KOSi's lead email. Both are under "Waiting on Aidan" below.
      Proposed with them: the Dashboard's "Revenue" reads "KOS net" until step 4.2 gives
