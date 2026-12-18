@@ -2191,3 +2191,20 @@ nothing, on purpose.
 - Later: the old trial branches (`redesign`, `redesign-base`, `redesign-pre-final-0087`,
   `development`) can go once nothing needs them; local development gets a fresh branch
   from the new production.
+- **Rename the git branches** (Aidan, 2026-12-18): `clean-branch` becomes `main`, the
+  live site, and `redesign` becomes `dev`, the shared work branch behind
+  dev.kosyachts.com. Not before the night: until then the two are different apps, and
+  every step above names them. In this order, so no push is left without a build:
+  1. On both branches, list the new names beside the old ones: the guard in
+     `vercel.json` (`git.deploymentEnabled`) and the trigger in
+     `.github/workflows/checks.yml`.
+  2. GitHub: rename `clean-branch` to `main` and `redesign` to `dev`. Make `dev` the
+     default branch, so a new clone opens where the work happens, and move the protection
+     rule to `main`.
+  3. Vercel: set the production branch to `main` (Settings, Environments, Production,
+     Branch Tracking), tie dev.kosyachts.com to `dev`, and give `dev` the Preview
+     settings `redesign` has. Read the production branch back before the next push.
+  4. Each machine: rename the two local branches and point them at the new names.
+  5. Take the old names out of the guard, the checks, `README.md`, `AGENTS.md` and
+     `docs/WORKING-TOGETHER.md`. From then on work lands on `dev`, and the live site
+     changes by a pull request from `dev` into `main`.

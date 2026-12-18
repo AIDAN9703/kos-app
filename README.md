@@ -18,6 +18,9 @@ The rebuilt app replaces the live one in one planned night (`docs/APP-STATE.md`,
 section 16). Until then the two branches are different apps on different database
 shapes, so never merge one into the other by hand.
 
+The names are leftovers. After that night they become `main` (the live site) and `dev`
+(the shared work), in the order `docs/APP-STATE.md` 16.7 gives.
+
 Vercel builds only these two branches (`git.deploymentEnabled` in `vercel.json`). That
 is on purpose: the Vercel project's shared settings are production's, so a third
 branch that did build would run on the live database. If a third branch needs a preview,

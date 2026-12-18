@@ -29,8 +29,9 @@ One line of work at a time, in this order. The detail of each step is where it p
 3. **The week after** (APP-STATE 16.7). What only production can show, error monitoring,
    each boat to its owner and its region. Then the tidy: the trial database branches
    go, local development gets a fresh branch from the new production, the Vercel
-   project's Preview settings stop being production's, and one branch is left to work
-   on.
+   project's Preview settings stop being production's, and the branches get their
+   lasting names: `main` for the live site and `dev` for the shared work (APP-STATE
+   16.7 has the order).
 4. **Then the back office Luke runs the business with**, a piece at a time, each one
    usable by itself. Drafted 2026-12-13 from a read of KOSi; it waits on Luke's answers,
    and the full design is kept outside this public repository.
