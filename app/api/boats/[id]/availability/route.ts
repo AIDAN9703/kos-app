@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBusyWindows } from "@/features/availability/availability.data";
+import { maintenanceJson, maintenanceOn } from "@/shared/lib/maintenance";
 import { apiErrorFrom } from "@/shared/lib/utils/api-helpers";
 
 /**
@@ -8,6 +9,8 @@ import { apiErrorFrom } from "@/shared/lib/utils/api-helpers";
  * or why (the booking form's time slots).
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // The proxy never sees this route, so the maintenance switch is checked here.
+  if (maintenanceOn()) return maintenanceJson();
   try {
     const { id } = await params;
     const search = request.nextUrl.searchParams;

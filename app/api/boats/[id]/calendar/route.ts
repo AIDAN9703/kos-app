@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMonthCalendar } from "@/features/availability/availability.data";
+import { maintenanceJson, maintenanceOn } from "@/shared/lib/maintenance";
 import { apiErrorFrom } from "@/shared/lib/utils/api-helpers";
 
 /**
@@ -7,6 +8,8 @@ import { apiErrorFrom } from "@/shared/lib/utils/api-helpers";
  * Day statuses for the booking calendar.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // The proxy never sees this route, so the maintenance switch is checked here.
+  if (maintenanceOn()) return maintenanceJson();
   try {
     const { id } = await params;
     const month = request.nextUrl.searchParams.get("month");

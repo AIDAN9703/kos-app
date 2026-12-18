@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleResendWebhook } from "@/features/marketing/marketing.data";
+import { maintenanceJson, maintenanceOn } from "@/shared/lib/maintenance";
 import { apiErrorFrom } from "@/shared/lib/utils/api-helpers";
 
 export const runtime = "nodejs";
@@ -12,6 +13,8 @@ export const dynamic = "force-dynamic";
  * RESEND_WEBHOOK_SECRET.
  */
 export async function POST(request: Request) {
+  // The proxy never sees /api/webhook. A 503 makes Resend send the event again later.
+  if (maintenanceOn()) return maintenanceJson();
   try {
     await handleResendWebhook(await request.text(), {
       id: request.headers.get("svix-id") ?? "",

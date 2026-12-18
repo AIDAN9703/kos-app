@@ -2,6 +2,12 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { auth } from "@/shared/lib/auth/auth";
+import {
+  isStaticFile,
+  maintenanceJson,
+  maintenanceOn,
+  maintenancePage,
+} from "@/shared/lib/maintenance";
 
 /**
  * Route gate. Signed-in-only areas get a cheap "is there a session cookie"
@@ -42,6 +48,14 @@ function isPublicGuestBookingPath(pathname: string): boolean {
 
 export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // The maintenance switch comes before everything else: no session lookup,
+  // no redirect. Only static files pass.
+  if (maintenanceOn()) {
+    if (isStaticFile(req.method, pathname)) return NextResponse.next();
+    return pathname.startsWith("/api/") ? maintenanceJson() : maintenancePage();
+  }
+
   const hasSessionCookie = Boolean(getSessionCookie(req));
 
   // Admin pages are admins only. The admin API is open to staff (admins and
