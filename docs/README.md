@@ -7,20 +7,21 @@ the code, the code is right and the file needs fixing.
 
 Keep these current when you change what they describe.
 
-| File                | What it is                                                                 |
-| ------------------- | -------------------------------------------------------------------------- |
-| `APP-STATE.md`      | What every part of the app does today. Section 16 is the go-live runbook   |
-| `ARCHITECTURE.md`   | How the code is laid out, layer by layer, and why                          |
-| `SCHEMA.md`         | Every table, list and check, and the data migration (sections 11 and 13)   |
-| `BUSINESS-RULES.md` | The business rules the app is built on, with the default for each open one |
-| `PORTALS.md`        | The admin, owner and broker portals                                        |
-| `UI-GUIDE.md`       | How staff, owner and broker screens should look and behave                 |
-| `DESIGN.md`         | The look of the guest's screens (profile, trips, messages)                 |
-| `../design.md`      | The look of the public marketing pages                                     |
-| `BACKLOG.md`        | What is left to do, in order. It opens with the road from here             |
-| `TRIAL-GUIDE.md`    | A walk-through for trying the rebuilt app, page by page                    |
-| `FLOW-TEST-PLAN.md` | Every way a booking can be made and what can happen to it, to tick off     |
-| `MOBILE.md`         | The iPhone app trial (its code is in its own repository)                   |
+| File                  | What it is                                                                 |
+| --------------------- | -------------------------------------------------------------------------- |
+| `APP-STATE.md`        | What every part of the app does today. Section 16 is the go-live runbook   |
+| `ARCHITECTURE.md`     | How the code is laid out, layer by layer, and why                          |
+| `SCHEMA.md`           | Every table, list and check, and the data migration (sections 11 and 13)   |
+| `BUSINESS-RULES.md`   | The business rules the app is built on, with the default for each open one |
+| `PORTALS.md`          | The admin, owner and broker portals                                        |
+| `UI-GUIDE.md`         | How staff, owner and broker screens should look and behave                 |
+| `DESIGN.md`           | The look of the guest's screens (profile, trips, messages)                 |
+| `../design.md`        | The look of the public marketing pages                                     |
+| `BACKLOG.md`          | What is left to do, in order. It opens with the road from here             |
+| `WORKING-TOGETHER.md` | How Aidan and Luke work on the app together: the loop and the rules        |
+| `TRIAL-GUIDE.md`      | A walk-through for trying the rebuilt app, page by page                    |
+| `FLOW-TEST-PLAN.md`   | Every way a booking can be made and what can happen to it, to tick off     |
+| `MOBILE.md`           | The iPhone app trial (its code is in its own repository)                   |
 
 ## Plans that are not built
 

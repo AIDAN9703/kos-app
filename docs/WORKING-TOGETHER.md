@@ -1,0 +1,86 @@
+# Working on the app together
+
+For Aidan and Luke, and for the coding assistants each of you works with. It covers the
+rebuilt app on branch `redesign`. `README.md` has the commands; this file has the habits.
+
+## Three places
+
+| Where               | What it shows                   | How it changes                        |
+| ------------------- | ------------------------------- | ------------------------------------- |
+| Your own machine    | Your work in progress           | As you edit (`npm run dev`)           |
+| `dev.kosyachts.com` | What is on `redesign` on GitHub | About two minutes after anyone pushes |
+| `www.kosyachts.com` | The live site                   | Only by the runbook, never by a push  |
+
+Your machine and the dev site use the same trial database: test trips and test guests,
+Stripe's test mode, and no real email or texts. Nothing you do there reaches a real guest
+or the live site.
+
+## The loop
+
+1. `git pull --rebase`, so you start from the other person's latest work.
+2. Make one change. Small is better than big.
+3. `npm run check`. It runs the type check, lint and the tests, and takes about two
+   minutes. All three must pass.
+4. Commit only the files you changed, with a message that says what changed and why.
+5. `git pull --rebase` again, then `git push`.
+6. Look at it on `dev.kosyachts.com`. GitHub runs the same checks on every push and shows
+   a green tick or a red cross next to the commit.
+
+## The rules
+
+- **One branch, `redesign`.** No other branches on GitHub. Vercel builds only `redesign`
+  and `clean-branch`, on purpose (README, "Two branches").
+- **Never push to `clean-branch`.** It is the live site, and a push to it is a production
+  deploy. It changes only by the runbook (`APP-STATE.md` section 16).
+- **Never force-push.** If your push is refused, the other person pushed first: pull with
+  `--rebase`, run the check again, push.
+- **Say what you are taking before you start,** and say so again before a change that
+  touches many files. Two people in the same file is where the conflicts come from.
+- **The database: one person at a time.** Both machines and the dev site run on the same
+  trial database, so a table change reaches everyone the moment it is applied. Say you
+  are changing tables, apply the migration, and push it in the same sitting. A migration
+  without its code, or code without its migration, breaks the dev site for both of you.
+- **If the dev site is broken, the last person to push fixes it or undoes the change**
+  (`git revert`) the same day.
+- **This repository is public.** No keys, passwords or database addresses, and no real
+  names with money next to them: customers, owners, what a person earns. Those go in the
+  private notes, not here.
+
+## Who decides
+
+- **How the business runs** is Luke's: the rules, the words and the numbers.
+  `BUSINESS-RULES.md` is his to sign off, and the app follows it.
+- **How it is built, and the live site,** is Aidan's: deploys, the runbook, accounts and
+  keys.
+- When a change needs both (a rule that needs a new table, say), agree the rule first and
+  write it into `BUSINESS-RULES.md`, then build it.
+
+## With a coding assistant
+
+- The assistant reads `AGENTS.md`, which carries the rules above. Don't remove them.
+- Give it the business rule, not the code change: "the balance is due one day before the
+  trip" tells it more than "change the 7 to a 1".
+- Have it run `npm run check` before it commits, and stage files by name.
+- Have it update the document that describes what it changed. `docs/README.md` says which
+  file is which.
+- Read what it did before you push. `git diff` shows every line.
+
+## What to work on
+
+`BACKLOG.md` opens with the road from here, in order. Take the next thing on it, or agree
+a different one. Finished work comes off the list in the same commit.
+
+## Setting up a second machine (once)
+
+1. Access, all from Aidan: a collaborator on the GitHub repository, a member of the
+   Vercel team (the dev site sits behind Vercel's sign-in), and the trial settings file.
+2. `git clone` the repository, then `git switch redesign`. If the clone opens on
+   `clean-branch`, that is the old app: switch before you do anything.
+3. `npm ci`
+4. Put the trial settings file in the folder as `.env.local`. It is sent privately and is
+   never committed.
+5. `npm run dev`, open `http://localhost:3000`, and sign in with a trial account.
+
+Two settings on GitHub keep the live site safe, and are Aidan's to set once: `redesign` as
+the repository's default branch, so a new clone opens on the right code, and a protection
+rule on `clean-branch`, so nobody pushes to the live site by accident.

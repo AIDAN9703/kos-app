@@ -1,3 +1,15 @@
+## KOS Yachts: rules for this repository
+
+- Work on branch `redesign`. Never commit to, merge into or push `clean-branch`: it is the live site, and a push to it is a production deploy.
+- Before you commit, run `npm run check` (type check, lint, unit tests). All three must pass.
+- Stage files by name. Never `git add -A` or `git add .`. Never force-push. Pull with `--rebase` before you push.
+- This repository is public. Never write a key, password, database address or a customer's details into code, docs, tests or commit messages. Settings live in `.env.local`, which is not in git.
+- A database change is a migration (`docs/SCHEMA.md` section 6). Never edit a migration that has been applied, and never run anything against the production database.
+- For a local production build or start, set `VERCEL_ENV=preview`. Without it the app uses the live Stripe keys and sends real email.
+- Format only the files you changed. Do not run `npm run format`.
+- When you change how something works, update the document that describes it. `docs/README.md` lists them.
+- The full guide for people is `docs/WORKING-TOGETHER.md`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

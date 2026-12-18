@@ -18,6 +18,7 @@
     "db:studio": "drizzle-kit studio",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run lint && npm test",
     "test": "vitest run --project unit --coverage",
     "test:watch": "vitest --project unit",
     "test:db": "vitest run --project db",

@@ -45,10 +45,11 @@ first. Without it the app picks the live Stripe keys and sends real email.
 ## Before you push
 
 ```bash
-npm run typecheck
-npm run lint
-npm test
+npm run check
 ```
+
+It runs the type check, lint and the unit tests. GitHub runs the same three on every
+push to `redesign` (`.github/workflows/checks.yml`).
 
 - `npm run test:db` runs the database tests on a throwaway copy of the trial database.
   A full run takes about 80 minutes; the top of `test/db/setup.ts` says how to start
@@ -71,6 +72,7 @@ Production is migrated only by the runbook.
 
 `docs/README.md` lists every document and says which are current. Start with:
 
+- `docs/WORKING-TOGETHER.md`: how two people work on this without tripping each other.
 - `docs/APP-STATE.md`: how the app works today, and the go-live runbook (section 16).
 - `docs/ARCHITECTURE.md`: how the code is laid out.
 - `docs/SCHEMA.md`: every table.
