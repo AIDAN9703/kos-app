@@ -1724,6 +1724,27 @@ numbers are there and not here: this repo is public.**
   step 3), and the way back on a copy of production (16.4 step 4; it has run on a dev
   copy).
 
+**The rebuilt app on a Vercel preview (2026-12-18)**
+- The `redesign` branch builds as a Vercel preview on every push, at
+  `https://kos-yachts-git-redesign-kos-team.vercel.app`, on the **trial database**. It
+  sits behind Vercel Authentication: only someone signed in to the Vercel team sees it.
+- The branch has its own Preview settings on the Vercel project (`vercel env ls preview
+  redesign`): `DATABASE_URL` (the trial database), `AUTH_SECRET`, `STRIPE_SECRET_KEY`
+  and `STRIPE_WEBHOOK_SECRET` (test), `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_URL_ENDPOINT` and
+  `NEXT_PUBLIC_BASE_URL` (the address above). Everything else it reads from the
+  project's shared Preview values.
+- **Those shared Preview values are production's**: `DATABASE_URL`, the auth secret and
+  the rest are one entry each for Production, Preview and Development. So **any other
+  branch pushed to GitHub builds as a preview on the production database** unless it is
+  given its own settings first, as `redesign` was. Don't push another branch of the
+  rebuilt code without them.
+- A preview is not production (`VERCEL_ENV` is `preview`): Stripe is on test keys, every
+  email goes to the test inbox, texts are off, and Vercel runs no scheduled job on it.
+  No Stripe webhook points at it, so a test payment made there is not recorded.
+- Checked: the build log (commit `4a0f8e8b`, Next.js 16.5.2, 101 static pages, no
+  errors). Not checked by the coding agent: the pages themselves, because of the
+  sign-in in front of them.
+
 **Not built yet**
 - **The maintenance switch has not run on Vercel** (it is built: see Done,
   2026-12-18). Still to do: try each app's switched on at a Vercel preview (16.2 and
