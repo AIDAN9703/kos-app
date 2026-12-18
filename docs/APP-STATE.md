@@ -1725,13 +1725,21 @@ numbers are there and not here: this repo is public.**
   copy).
 
 **The rebuilt app on a Vercel preview (2026-12-18)**
-- The `redesign` branch builds as a Vercel preview on every push, at
-  `https://kos-yachts-git-redesign-kos-team.vercel.app`, on the **trial database**. It
-  sits behind Vercel Authentication: only someone signed in to the Vercel team sees it.
+- The `redesign` branch builds as a Vercel preview on every push, on the **trial
+  database**. Its address is **`https://dev.kosyachts.com`**: the shared dev site for
+  Aidan and Luke (Aidan, 2026-12-18). The domain is on the Vercel project, tied to the
+  `redesign` branch. It needs one DNS record where kosyachts.com's DNS is kept (Google
+  Domains, now Squarespace): CNAME `dev` to `e87da9ed56237e9b.vercel-dns-017.com`, the
+  same target `www` has. Until that record exists the address doesn't resolve.
+- It sits behind Vercel Authentication: only someone signed in to the Vercel team sees
+  it. The team has an owner and one view-only member.
+- The build's other address, `https://kos-yachts-git-redesign-kos-team.vercel.app`,
+  shows the pages too, but signing in works only at the app's own address
+  (`NEXT_PUBLIC_BASE_URL`, which is dev.kosyachts.com).
 - The branch has its own Preview settings on the Vercel project (`vercel env ls preview
   redesign`): `DATABASE_URL` (the trial database), `AUTH_SECRET`, `STRIPE_SECRET_KEY`
   and `STRIPE_WEBHOOK_SECRET` (test), `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_URL_ENDPOINT` and
-  `NEXT_PUBLIC_BASE_URL` (the address above). Everything else it reads from the
+  `NEXT_PUBLIC_BASE_URL` (`https://dev.kosyachts.com`). Everything else it reads from the
   project's shared Preview values.
 - **Those shared Preview values are production's**: `DATABASE_URL`, the auth secret and
   the rest are one entry each for Production, Preview and Development. So **any other
@@ -1742,8 +1750,10 @@ numbers are there and not here: this repo is public.**
   email goes to the test inbox, texts are off, and Vercel runs no scheduled job on it.
   No Stripe webhook points at it, so a test payment made there is not recorded.
 - Checked: the build log (commit `4a0f8e8b`, Next.js 16.5.2, 101 static pages, no
-  errors). Not checked by the coding agent: the pages themselves, because of the
-  sign-in in front of them.
+  errors), and through the Vercel tool's own access (`vercel curl`, which made one
+  bypass key on the project with Aidan's yes): home, search, sign-in and sign-up answer
+  200, the boats API serves the trial's 20 boats, and admin, owner and profile send a
+  stranger to sign in. Not checked: signing in, and anything behind it.
 
 **Not built yet**
 - **The maintenance switch has not run on Vercel** (it is built: see Done,
