@@ -1746,6 +1746,14 @@ numbers are there and not here: this repo is public.**
   branch pushed to GitHub builds as a preview on the production database** unless it is
   given its own settings first, as `redesign` was. Don't push another branch of the
   rebuilt code without them.
+- **The guard (2026-12-18).** `vercel.json` on `redesign` tells Vercel to build only
+  `redesign` and `clean-branch` (`git.deploymentEnabled`: every branch off, those two
+  on). A branch cut from `redesign` carries that file, so pushing it builds nothing.
+  Proved with two throwaway branches that held only a `vercel.json`: the one with the
+  guard got no build, the one without was built. Two limits. A branch cut from the old
+  code (`clean-branch`, `maintenance-switch`) has no guard and still builds on the
+  production settings. And if the production branch is ever renamed, its new name goes
+  in that list first, or pushes to it stop deploying.
 - A preview is not production (`VERCEL_ENV` is `preview`): Stripe is on test keys, every
   email goes to the test inbox, texts are off, and Vercel runs no scheduled job on it.
   No Stripe webhook points at it, so a test payment made there is not recorded.
