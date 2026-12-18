@@ -1700,9 +1700,39 @@ rebuild's log, to look things up in).
     within two seconds; the trip is RESERVED and no longer hidden, and its payment is
     SUCCEEDED with the intent and the charge saved. Stripe's fee is not on the payment
     yet: the `stripe-reconcile` job fills it in, and Vercel runs scheduled jobs only on
-    production. The other cases of 16.3 step 10 (a request with deposit and balance, a
-    guest who never comes back, cancel and refund, direct deposit) have not been
-    through Stripe on Vercel.
+    production.
+  - Three more cases of 16.3 step 10 were clicked through the same night, on this Mac
+    and not on Vercel: a production build of `redesign` with `VERCEL_ENV=preview`, on a
+    throwaway Neon branch of the trial data, with Stripe's test card. Stripe's real test
+    events were read from Stripe and handed to the local server signed with a throwaway
+    secret, so no Stripe CLI was needed. All three passed:
+    - **A request, the quote, the deposit, the balance, the owner's yes, a captain.**
+      The test guest asked for a request-to-book boat; a super admin sent the quote;
+      the guest paid the deposit and came back, and the return page recorded it (trip
+      RESERVED). After the balance, the owner's yes (recorded by phone) and a captain,
+      the trip was CONFIRMED.
+    - **A guest who never comes back.** The balance was paid with the local server
+      stopped, so the return failed and the payment stayed PENDING. Stripe's
+      `checkout.session.completed` alone made it SUCCEEDED, and the guest's page said
+      paid in full. The deposit's event, arriving after the return page had already
+      recorded it, changed nothing: one payment row, no double.
+    - **Cancel and refund as a super admin.** Everything was refunded: the trip went to
+      CANCELLED, Stripe shows two succeeded refunds, and the two `refund` rows were
+      SUCCEEDED with Stripe's ids before any event arrived. `charge.refunded`,
+      `refund.created` and `refund.updated`, delivered afterwards, changed nothing and
+      made no duplicates.
+    - Nine emails about the trip went to the test inbox and the one text was skipped
+      (`not_production`): nothing reached a real person.
+    - Not covered: the owner's yes through the owner portal (that boat's owner account
+      has no login), a partial refund, a declined card, and direct deposit end to end,
+      which goes through Stripe's bank form and is Aidan's or Luke's to do. None of the
+      three ran on Vercel.
+    - The dev site's test endpoint was switched off for the run and back on after it, so
+      the trial data got no alerts about checkouts it did not know. The copy, the build
+      and the Stripe test customer were removed; the test payments and refunds stay in
+      Stripe's test mode, which keeps them.
+    - The trial's Settings hold a 25% deposit (changed on 2026-11-03), so the deposit
+      charged was 25%. The built-in default is 50%.
   - Stripe renders the events at the account's default API version
     (`2025-01-27.acacia`); the app's client is pinned to `2025-07-30.basil`. Look at
     the live endpoint's version at 16.3 step 12.
@@ -2003,7 +2033,9 @@ In order. C is the coding agent, A is Aidan, L is Luke.
 10. **A: the payment test pass**, on localhost, Stripe test mode, with the Stripe CLI
    forwarding events: Instant Book as a new guest; a request with the owner's yes,
    deposit, balance and captain; a payment where the guest never comes back to the site;
-   Cancel and refund as a super admin; direct deposit end to end.
+   Cancel and refund as a super admin; direct deposit end to end. Done on 2026-12-18
+   (16.1) except direct deposit end to end: Instant Book on the dev site, the next three
+   on this Mac.
 11. **A: Vercel Production settings.** The production branch is `clean-branch`. Add
     `ADMIN_ALERT_EMAIL` and `STRIPE_PAYMENT_METHOD_CONFIGURATION`. Check
     `STRIPE_LIVE_CONNECT_WEBHOOK_SECRET`, `RESEND_WEBHOOK_SECRET`,

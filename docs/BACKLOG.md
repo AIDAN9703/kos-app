@@ -15,10 +15,9 @@ asking the owner, and Financials with the stored trip figures on branch `redesig
 One line of work at a time, in this order. The detail of each step is where it points.
 
 1. **Before the night** (APP-STATE 16.3). What is left:
-   - The rest of the payment test pass (APP-STATE 16.3 step 10). An Instant Book was
-     paid on the dev site on 2026-12-18 and recorded. Still to click through against
-     Stripe's test mode: a request with deposit and balance, a payment where the guest
-     never comes back, cancel and refund, direct deposit.
+   - The last case of the payment test pass (APP-STATE 16.3 step 10): direct deposit
+     end to end, which goes through Stripe's bank form and is Aidan's or Luke's to do.
+     The other four passed on 2026-12-18 (APP-STATE 16.1).
    - The new app's Production settings on Vercel, and the live Stripe webhook check.
    - Luke's money rules in Settings (the deposit, when the balance is due, the fee) and
      what happens to KOSi's lead email. Both are under "Waiting on Aidan" below.
@@ -601,7 +600,8 @@ What's left to build or do:
   (`npm run db:rehearse -- --parent production …`), the read-through with Luke, a local
   run of `tick` and `daily` on the copy, and the restore practised in its real shape.
   Nobody has run `neon branches restore` in this project yet.
-- **The payment test pass** on localhost with the Stripe CLI (APP-STATE 16.3 step 10).
+- **Direct deposit end to end**, the one case left of the payment test pass (APP-STATE
+  16.3 step 10).
 - **If decided:** the old "New inquiry" wording for KOSi, a guard on owner statements,
   an export for 0094's columns. None is built.
 - **Small fixes, where they aren't in already:** hide the KOS Club credit lines, the
