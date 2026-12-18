@@ -41,6 +41,10 @@ with any future date and any CVC.
   trial database, so a table change reaches everyone the moment it is applied. Say you
   are changing tables, apply the migration, and push it in the same sitting. A migration
   without its code, or code without its migration, breaks the dev site for both of you.
+  Until the switch-over night there is one more step: say so before you add a
+  migration. The night's steps were rehearsed up to migration 0107 and name it, so a
+  new one means running the rehearsal again (`docs/APP-STATE.md` 16.4) and updating
+  those steps.
 - **If the dev site is broken, the last person to push fixes it or undoes the change**
   (`git revert`) the same day.
 - **This repository is public.** No keys, passwords or database addresses, and no real

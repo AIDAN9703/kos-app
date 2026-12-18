@@ -547,8 +547,9 @@ trips (PORTALS 9.2).
 
 **Paying**
 - **Through Stripe Checkout:** card, Apple Pay, Google Pay and US bank debit. Affirm and
-  Klarna are off once `STRIPE_PAYMENT_METHOD_CONFIGURATION` is set. A trip has one open
-  checkout at a time.
+  Klarna are off wherever `STRIPE_PAYMENT_METHOD_CONFIGURATION` is set: Production and
+  the dev site have it since 2026-12-18 (16.3 step 12). A run without it offers the
+  Stripe account's defaults. A trip has one open checkout at a time.
 - **Recorded by staff:** Zelle, cash, check, wire, a marketplace payout, or other, with a
   reference and the date it arrived. A double click records it once. The team records
   them; brokers don't (2026-11-03).
@@ -2063,13 +2064,14 @@ In order. C is the coding agent, A is Aidan, L is Luke.
       `RESEND_FROM_EMAIL`, the Twilio four, ImageKit, the Google keys, and both pairs
       of Stripe key and webhook secret. The ones that must stay unset are unset, and so
       are the two maintenance switches.
-    - Five are missing. None stops the night, and none can be filled in from this
+    - Five were missing. None stops the night, and none could be filled in from this
       folder: each value comes out of Stripe's live mode or Resend, or is a choice.
+      The second one was added later that night (step 12), which leaves four.
       - `ADMIN_ALERT_EMAIL`. Without it team alerts go to the company inbox, as the
         old app's do today. The old app reads the same name, so adding it also moves
         the live site's alerts from its next deploy.
       - `STRIPE_PAYMENT_METHOD_CONFIGURATION`. Without it Stripe offers the account's
-        default ways to pay. Made in Stripe's live mode (step 12).
+        default ways to pay. Made in Stripe's live mode and set (step 12).
       - `STRIPE_LIVE_CONNECT_WEBHOOK_SECRET`. Without it the app can't check Stripe's
         Connect events, so an owner's direct-deposit status and a failed payout don't
         update. It comes with the Connect endpoint (step 12), which points at the same
@@ -2105,9 +2107,14 @@ In order. C is the coding agent, A is Aidan, L is Luke.
     - The test-mode webhook that pointed at the live site is already deleted (16.1).
 
     When to do each:
-    - **The payment method configuration and its Vercel setting: any day before the
-      night.** The old app doesn't read the setting, so nothing changes on the live
-      site until the new build.
+    - **The payment method configuration and its Vercel setting: done on 2026-12-18.**
+      Aidan: no Affirm, no Klarna. Stripe's live mode has "KOS site: card, Apple Pay,
+      Google Pay, bank debit": those four on, and Stripe reports all four available;
+      Affirm, Klarna, Afterpay, Cash App Pay, Amazon Pay, Zip, Link, Bancontact and EPS
+      off. Its id is Production's `STRIPE_PAYMENT_METHOD_CONFIGURATION`, the only
+      setting added. The account's default configuration is unchanged and the old app
+      doesn't read the setting, so the live site and Payment Links are as they were
+      until the new build.
     - **The Connect endpoint: the day before** (step 15), for
       `https://www.kosyachts.com/api/webhook/stripe` with BACKLOG's three events, and
       its secret into Production as `STRIPE_LIVE_CONNECT_WEBHOOK_SECRET`. The night's

@@ -18,15 +18,20 @@ One line of work at a time, in this order. The detail of each step is where it p
    - The last case of the payment test pass (APP-STATE 16.3 step 10): direct deposit
      end to end, which goes through Stripe's bank form and is Aidan's or Luke's to do.
      The other four passed on 2026-12-18 (APP-STATE 16.1).
-   - Stripe's live mode (APP-STATE 16.3 step 12): the platform webhook's events, the
-     Connect endpoint and the payment method configuration, with their two settings
-     on Vercel. Production's settings were checked on 2026-12-18 (step 11): nothing
-     the night needs is missing.
+   - Stripe's live mode (APP-STATE 16.3 step 12): the Connect endpoint and its setting
+     the day before, the platform webhook's events on the night. The payment method
+     configuration is made and set (2026-12-18: no Affirm, no Klarna). Production's
+     settings were checked the same day (step 11): nothing the night needs is missing.
    - Luke's money rules in Settings (the deposit, when the balance is due, the fee) and
      what happens to KOSi's lead email. Both are under "Waiting on Aidan" below.
      Proposed with them: the Dashboard's "Revenue" reads "KOS net" until step 4.2 gives
      him his own number.
    - Pick the night: not the 1st to the 3rd of a month, with Luke free the next morning.
+
+   Building goes on meanwhile. New work lands on `redesign` and shows on
+   dev.kosyachts.com; the night takes `redesign` as it is that day. A new migration
+   changes the night's steps (they name 0107 as the last one), so after one the
+   rehearsal is run again before the night (`docs/WORKING-TOGETHER.md`).
 2. **The night** (APP-STATE 16.5). `clean-branch` becomes the rebuilt app.
 3. **The week after** (APP-STATE 16.7). What only production can show, error monitoring,
    each boat to its owner and its region. Then the tidy: the trial database branches
@@ -64,8 +69,9 @@ build, so nothing is blocked.
     and cancellation pages must match, and `TERMS_VERSION` goes up.
   - **List your boat:** ship the restyle after one signed-in click-through, or put the
     committed version back.
-  - **Bank debit at launch:** on or off.
-  - **The repo:** private before the push, or not.
+  - **Bank debit at launch:** on. The live payment method configuration has it on
+    (2026-12-18); switching it off is one change in Stripe.
+  - **The repo:** decided on 2026-12-17: it stays public, and `redesign` is pushed.
   - **The database password.** The one in old git history is still to rotate. On
     2026-12-13 a coding session also printed the `neondb_owner` password of a throwaway
     branch in its own output (it went nowhere else). Neon copies role passwords to
@@ -630,9 +636,8 @@ What's left to build or do:
   the day before the night.
 - **The payment method configuration.** In Stripe, create one with card, Apple Pay,
   Google Pay and US bank debit, and Affirm and Klarna off (Luke #13). Put its id in
-  `STRIPE_PAYMENT_METHOD_CONFIGURATION` in Vercel. Without it the new app offers the
-  account's defaults, which include Affirm and Klarna; the old app is card only. The
-  dev site has a test-mode one since 2026-12-18.
+  `STRIPE_PAYMENT_METHOD_CONFIGURATION` in Vercel. **Done on 2026-12-18**, in live mode
+  for Production and in test mode for the dev site (APP-STATE 16.3 step 12).
 - **Twilio, at the promote and not before.** Point the messaging webhook at
   `/api/webhook/twilio`, so STOP and START reach the app. The route exists only in the
   new build.

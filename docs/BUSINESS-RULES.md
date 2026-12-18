@@ -269,7 +269,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **8.3** Ways to pay:
   - through Stripe: card, Apple Pay, Google Pay and US bank debit
   - recorded by staff: Zelle, cash, check or wire
-  - Affirm and Klarna ❓
+  - Affirm and Klarna: off (Aidan, 2026-12-18)
 - **8.4** The service fee is part of the price, so it's the same however the guest pays.
   There's no fee waiver for Zelle.
 - **8.5** What's been paid is the payments received minus refunds. The app works it out
@@ -504,7 +504,7 @@ Nothing here blocks the data model, and each item has a default.
 | 10 | Big yachts and charter companies with their own crew | Does a KOS captain still go? |
 | 11 | Bookings made on Boatsetter or GetMyBoat | Entered as a KOS trip, paid by the platform |
 | 12 | What owners see about a trip | Superseded by A2 (2026-11-09): date, time, boat, guest count, occasion, the guest's name, email and phone, and the price KOS charged. Managers too. The answer link shows the first name only (11.5). |
-| 13 | Affirm and Klarna | Luke's call. They cost KOS about 6%, and the service fee stays the same. |
+| 13 | Affirm and Klarna | Off (Aidan, 2026-12-18). They cost KOS about 6%, and the service fee stays the same. |
 | 14 | A chargeback after the owner was paid | KOS absorbs it |
 | 15 | Reminder and alert timing | Balance reminders 3 days before the due date and on the day; "not confirmed" alert 48 hours before the trip |
 | 16 | Broker commissions: who earns one on a trip | Only a broker who brings their own client, on that client's trips (decided by Luke, 2026-11-02) |
