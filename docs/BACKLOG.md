@@ -10,6 +10,40 @@ asking the owner, and Financials with the stored trip figures on branch `redesig
 
 ---
 
+## The road from here (2026-12-18)
+
+One line of work at a time, in this order. The detail of each step is where it points.
+
+1. **Before the night** (APP-STATE 16.3). What is left:
+   - Deploy the old app's "back shortly" switch to the live site, switched off, and try
+     each app's switch switched on at a Vercel preview.
+   - One test payment from start to end on the dev site. It needs a Stripe test-mode
+     webhook pointed at it.
+   - The new app's Production settings on Vercel, and the live Stripe webhook check.
+   - Luke's money rules in Settings (the deposit, when the balance is due, the fee) and
+     what happens to KOSi's lead email. Both are under "Waiting on Aidan" below.
+     Proposed with them: the Dashboard's "Revenue" reads "KOS net" until step 4.2 gives
+     him his own number.
+   - Pick the night: not the 1st to the 3rd of a month, with Luke free the next morning.
+2. **The night** (APP-STATE 16.5). `clean-branch` becomes the rebuilt app.
+3. **The week after** (APP-STATE 16.7). What only production can show, error monitoring,
+   each boat to its owner and its region. Then the tidy: the trial database branches
+   go, local development gets a fresh branch from the new production, the Vercel
+   project's Preview settings stop being production's, and one branch is left to work
+   on.
+4. **Then the back office Luke runs the business with**, a piece at a time, each one
+   usable by itself. Drafted 2026-12-13 from a read of KOSi; it waits on Luke's answers,
+   and the full design is kept outside this public repository.
+   1. A charter logged in a minute: the boats KOS brokers, a captain by name, the
+      QuickBooks method, a follow-up date.
+   2. His numbers: one money ladder (GMV, expenses, REV) and gratuity as its own line.
+   3. The countdown to departure: a readiness checklist on the trip and a morning brief.
+   4. Who sees money: operations and finance roles.
+   5. The team's split.
+   6. Money in from the bank (optional).
+   7. Past years as read-only rows (on request).
+5. Everything else in this file, in its own order.
+
 ## Waiting on Aidan
 
 Decisions only you (with Luke, where it says) can make. Each has a default or an interim
