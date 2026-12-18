@@ -1677,6 +1677,41 @@ rebuild's log, to look things up in).
   deleted while production hangs off it. The practice copies were deleted in this
   order: the restored branch, the at-0087 child, the point, the `-failed` branch.
 
+**The rehearsal on a copy of production (2026-12-18)**
+
+Aidan said yes in the session. Three passes, each on its own throwaway copy, every copy
+deleted the same day. The outputs are in `~/kos-cutover-exports/` on Aidan's Mac
+(`rehearsal-20261218.txt`, `…b.txt`, `…c.txt`, and three small files of totals). **The
+numbers are there and not here: this repo is public.**
+- Production is at 0080, as expected. It is small: tens of bookings and payments, a few
+  hundred logins. The rebuild group (0081 to 0087) took about 11 seconds, 0088 to 0107
+  about 8, the whole chain under 30.
+- **Pass 1 stopped inside 0087, at its own check "V4 money received differs".** One
+  received Stripe Checkout payment from August 2026 belongs to a booking that no longer
+  exists (the old app let a booking be deleted and left its payment). Nothing else in
+  the database mentions that booking, so the rebuild has no trip to put the payment on.
+  Every other received payment carried to the cent. **Until this is settled the night
+  cannot start: 0087 refuses.** See Not decided.
+- **Pass 2**, with that payment set aside on the copy, **stopped at 0088**: three logins
+  hold a Stripe customer id that no customer row has. They are guests who signed up and
+  never booked, so there is no customer to put the id on. The pre-drop fix now exports
+  and clears these as it does for 0100 and 0102 (16.5 needs no new step).
+- **Pass 3**, with both stood in for on the copy, **passed from start to end**: money
+  per sail month the same before and after in every month, figures "All current.",
+  both "pull back" lists "(none)", no boat with a passed insurance date, no owner
+  statement due, and no guest email due on the first tick as things stood that day.
+- **Pass 4**, on a fresh copy with only the payment set aside and the extended pre-drop
+  fix (`user.stripe_customer_id 3` in its tally, 25 values exported), **passed from
+  start to end** as well. So the August payment is the one thing between production's
+  data and a clean rehearsal.
+- For the read-through (16.4 step 2), pass 3's output has: the boats that leave the
+  site for having no region and the open trips without one (both lists are long enough
+  to need Luke), the leads the first daily run would close, and the guests with an open
+  quote who can't sign in on their own.
+- Not done yet: the read-through with Luke, the click-through on a kept copy (16.4
+  step 3), and the way back on a copy of production (16.4 step 4; it has run on a dev
+  copy).
+
 **Not built yet**
 - **The maintenance switch has not run on Vercel** (it is built: see Done,
   2026-12-18). Still to do: try each app's switched on at a Vercel preview (16.2 and
@@ -1699,6 +1734,13 @@ rebuild's log, to look things up in).
   it's fixed (BACKLOG, Waiting on Aidan).
 
 **Not decided**
+- **The August 2026 payment whose booking is gone** (the rehearsal's pass 1). Aidan or
+  Luke finds it in Stripe by its date and amount (both are in
+  `~/kos-cutover-exports/orphan-20261218.txt`) and says what it was. If the trip
+  happened, its booking is put back on the live site and the payment pointed at it
+  before the night, so it becomes a trip like the rest. If it was cancelled, refunded
+  in Stripe or a test, the payment row is exported and removed before the rebuild. The
+  step for whichever is chosen is still to be written into 16.5.
 - **The night** (16.5 has the rules for picking it).
 - **Luke's money rules.** Built: a flat 3.99% service fee on every trip, 50% deposit,
   balance due 7 days before, a quote holds the date 48 hours. Production today: 3.99% +
@@ -1721,8 +1763,8 @@ rebuild's log, to look things up in).
   rows (16.4).
 
 **Never done by anyone**
-- Production's data has never been read. Everything below about its size is a guess
-  until the rehearsal on a copy (16.4).
+- Production's data was read for the first time on 2026-12-18 (the rehearsal above).
+  Nobody has yet read the report and the lists through with Luke (16.4 step 2).
 - The new code has never run on Vercel (16.3 step 4).
 - `after-rebuild.ts --live` has never met live Stripe data. Its first real run is the
   night. It only fills gaps and is safe to repeat.
@@ -1730,9 +1772,10 @@ rebuild's log, to look things up in).
   `--no-stripe`, which stops before any change. Its payment update ran once, in Stripe
   test mode on the dev copy (Done, 2026-12-18). Its dispute update has not: no copy so
   far holds a dispute.
-- The rehearsal has passed only on the dev copy (5 trips, no disputes). The saved output
-  is `go-live-audit-2026-12-09/rehearsal-2026-12-13.txt`; that folder is ignored by git
-  because the output names people.
+- The rehearsal has passed on the dev copy (5 trips, no disputes; saved output
+  `go-live-audit-2026-12-09/rehearsal-2026-12-13.txt`, in a folder git ignores because
+  the output names people) and, on 2026-12-18, on a copy of production with two
+  stand-in fixes. It has not yet passed on an untouched copy of production.
 - `neon branches restore` has run once, on a copy of the dev base (Done, 2026-12-18),
   and never on a copy of production.
 - Nobody has walked a paid booking through the code that ships, with Stripe really
@@ -2039,7 +2082,7 @@ all night. Don't skip a
 | 9 | `npm run db:rehearse -- --report PROD_DATABASE_URL`, then `npm run db:rehearse -- --checks PROD_DATABASE_URL` | The same as step 7 printed. Money per month, before and after, matches every month. Spot-check three trips. | **Any difference in the money: go back (stage 2).** |
 | 10 | `npx tsx database/scripts/after-rebuild.ts --live --confirm-prod=<prod host>` | "After the rebuild (live) on …", "Disputes to re-sync: n", "Stripe payments: n", "Filled n.", "PENDING payments: n", and last "trip.figures_stale_at isn't here yet … nothing is stamped now." | "Refused: Pass --confirm-prod=…" or "Prod is changed from clean-branch only": it writes to production, so it asks what the runner asks; nothing ran. It stops on a Stripe error: run it again, it only fills gaps. If "Disputes to re-sync" isn't 0 and it keeps failing, don't pass step 13 until it works: 0088 drops the list it reads. A payment "whose amount isn't what the charge took" is for the morning, not a stop. |
 | 11 | `neon branches create --name at-0087-<date> --parent production --project-id plain-base-30929906`. **Keep it.** | Listed. It holds every old table, the log, and the values step 12 clears. | Can't be made: wait and retry. Don't go on without it. |
-| 12 | `npm run db:pre-drop-fix -- --prod --confirm-prod=<prod host> --inactive-logins=<your choice> --dry-run`, read the counts, then the same without `--dry-run`. | The counts step 7 printed. Then "Exported n values to /Users/aidan/kos-cutover-exports/pre-drop-fix-….jsonl" and "Cleared. The guards of 0100 and 0102 pass now." The file exists and isn't empty. Keep it with the company's records; never in git. | "Refused: …" and "Nothing was exported or cleared.": it names the flag or the decision it needs. "Nothing to clear": fine. |
+| 12 | `npm run db:pre-drop-fix -- --prod --confirm-prod=<prod host> --inactive-logins=<your choice> --dry-run`, read the counts, then the same without `--dry-run`. | The counts step 7 printed. Then "Exported n values to /Users/aidan/kos-cutover-exports/pre-drop-fix-….jsonl" and "Cleared. The guards of 0088, 0100 and 0102 pass now." The file exists and isn't empty. Keep it with the company's records; never in git. | "Refused: …" and "Nothing was exported or cleared.": it names the flag or the decision it needs. "Nothing to clear": fine. |
 | 13 | `npm run db:migrate:prod -- --confirm-prod=<prod host> --include-drop` | "Last applied: 0087_rebuild-data", "Applying 20 files", "Done: … is at 0107_booking_source". | "Refused: This run would apply 0088_drop-legacy …": `--include-drop` was left off. It is the runner asking whether steps 9 to 12 are done; if they are, run it again with the flag. "Failed in <file> … Rolled back <file>": that file didn't land, the ones before it did. A lock timeout: run the same command again. A refusal: it says what to fix; fix it and run the same command. Can't be fixed before the give-up time: go back (stage 2). |
 | 14 | For Aidan, then Luke: `npx tsx database/scripts/set-super-admin.ts <email> --prod --confirm-prod=<prod host> --dry-run`, then without `--dry-run`. | "Login: <name> <email>. Roles: … -> admin,superadmin." At the end both under "Active super admins". | "No login has the email": that person never signed in on the old site. Use the other, and add them after the promote from the Team page. |
 | 15 | `npm run db:rehearse -- --checks PROD_DATABASE_URL` | Both "Owner payouts, first run … pull back" lists say (none), or every row is one you understood in the rehearsal. Two super admins. The insurance list is what Luke agreed. (The balance list is empty here: production's figures aren't filled yet. Use step 7's.) | **A pull-back row nobody can explain: don't promote** until the trip boat's owner or owner pay is put right, or go back (stage 2). |
