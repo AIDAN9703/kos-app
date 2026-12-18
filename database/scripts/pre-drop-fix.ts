@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 /**
- * The pre-drop fix: exports, then clears, what the guards of 0100 and 0102 refuse on, so
- * the migrations after the rebuild run to the end. At the cutover it runs after 0087 and
+ * The pre-drop fix: exports, then clears, what the guards of 0088, 0100 and 0102 refuse on,
+ * so the migrations after the rebuild run to the end. At the cutover it runs after 0087 and
  * the branch kept there, and before 0088 (SCHEMA §13).
  *
  *   npm run db:pre-drop-fix -- --url-env <NAME> [flags]                another database (a rehearsal)
@@ -16,6 +16,9 @@
  *   --dry-run                               counts only: nothing changes, no file is written
  *
  * What it clears, and nothing else:
+ * - 0088: user.stripe_customer_id, on the logins whose Stripe customer id no customer row
+ *   has (a guest who signed up and never booked: the rebuild made no customer to carry
+ *   it). An id a customer row has is left alone. 0088 drops the column.
  * - 0100: boat.average_rating and total_reviews; user.terms_accepted_at and
  *   privacy_policy_accepted_at; the captain profile's wish-list fields (emergency contact,
  *   city, state, zip, licence image, bio, availability, the four lists, the agreement and
@@ -39,11 +42,11 @@
  *   other three clauses). It counts them and stops: none is expected, and what each becomes
  *   is a decision this script doesn't make.
  *
- * One transaction: the rows are locked, exported and cleared, both guards' own conditions
- * are run and must pass, the file is written and synced, and only then is it committed.
- * Safe to repeat: a second run finds nothing, writes no file and exits 0. Where 0100 or
- * 0102 has already run, its part is skipped and said. It refuses a database the rebuild
- * hasn't reached.
+ * One transaction: the rows are locked, exported and cleared, the three guards' own
+ * conditions are run and must pass, the file is written and synced, and only then is it
+ * committed. Safe to repeat: a second run finds nothing, writes no file and exits 0. Where
+ * 0088, 0100 or 0102 has already run, its part is skipped and said. It refuses a database
+ * the rebuild hasn't reached.
  *
  * It prints counts and the host only: never a value, never the URL.
  */
@@ -57,6 +60,7 @@ import { config } from "dotenv";
 import { Client, type ClientConfig } from "pg";
 import {
   CLEARS,
+  GUARD_0088,
   GUARD_0100,
   GUARD_0102,
   Refusal,
@@ -68,6 +72,7 @@ import {
   selectHeld,
   tally,
   updateHeld,
+  type Clear,
   type Counts,
   type ExportRow,
   type InactiveLogins,
@@ -195,6 +200,7 @@ async function schemaFacts(db: Client): Promise<SchemaFacts> {
        AND attname = '${name}' AND NOT attisdropped)`;
   const { rows } = await db.query<SchemaFacts>(
     `SELECT to_regclass('trip') IS NOT NULL AND to_regclass('commission') IS NOT NULL AS "rebuilt",
+       ${column("user", "stripe_customer_id")} AS "before0088",
        ${column("user", "terms_accepted_at")} AND to_regclass('review') IS NOT NULL AS "before0100",
        ${column("user", "status")} AS "before0102"`
   );
@@ -227,9 +233,9 @@ async function decisionCounts(db: Client, facts: SchemaFacts): Promise<Counts> {
 
 type Held = { id: string; value: unknown; who: string | null };
 
-async function clearColumns(db: Client): Promise<ExportRow[]> {
+async function clearColumns(db: Client, migration: Clear["migration"]): Promise<ExportRow[]> {
   const out: ExportRow[] = [];
-  for (const clear of CLEARS) {
+  for (const clear of CLEARS.filter((c) => c.migration === migration)) {
     const held = await db.query<Held>(selectHeld(clear));
     if (held.rows.length === 0) continue;
     const updated = await db.query(updateHeld(clear));
@@ -352,6 +358,7 @@ async function main() {
         "This database has no trip and commission tables yet. Run it after 0087_rebuild-data."
       );
     }
+    if (!facts.before0088) console.log("0088 has run here already: its part is skipped.");
     if (!facts.before0100) console.log("0100 has run here already: its part is skipped.");
     if (!facts.before0102) console.log("0102 has run here already: its part is skipped.");
 
@@ -362,8 +369,9 @@ async function main() {
     }
 
     const rows: ExportRow[] = [];
+    if (facts.before0088) rows.push(...(await clearColumns(db, "0088")));
     if (facts.before0100) {
-      rows.push(...(await clearColumns(db)));
+      rows.push(...(await clearColumns(db, "0100")));
       if (cli.deleteReviews) rows.push(...(await deleteReviews(db)));
     }
     let logins = { deactivated: 0, sessions: 0 };
@@ -373,6 +381,8 @@ async function main() {
       logins = settled;
     }
 
+    if (facts.before0088 && (await guardHolds(db, GUARD_0088)))
+      throw new Error("0088's guard would still refuse after the clear. Nothing was changed.");
     if (facts.before0100 && (await guardHolds(db, GUARD_0100)))
       throw new Error("0100's guard would still refuse after the clear. Nothing was changed.");
     if (facts.before0102 && (await guardHolds(db, GUARD_0102)))
@@ -380,7 +390,9 @@ async function main() {
 
     if (rows.length === 0) {
       await db.query("ROLLBACK");
-      console.log("Nothing to clear: the guards of 0100 and 0102 pass as it is. No file written.");
+      console.log(
+        "Nothing to clear: the guards of 0088, 0100 and 0102 pass as it is. No file written."
+      );
       return;
     }
     for (const { what, values } of tally(rows)) console.log(`  ${what.padEnd(40)} ${values}`);
@@ -415,7 +427,7 @@ async function main() {
       console.error("The commit failed: the file was written, but nothing was cleared.");
       throw error;
     }
-    console.log("Cleared. The guards of 0100 and 0102 pass now.");
+    console.log("Cleared. The guards of 0088, 0100 and 0102 pass now.");
   } catch (error) {
     await db.query("ROLLBACK").catch(() => undefined);
     throw error;

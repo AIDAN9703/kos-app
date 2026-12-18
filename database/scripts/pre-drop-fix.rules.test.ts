@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   CLEARS,
+  GUARD_0088,
+  GUARD_0088_WHERE,
   GUARD_0100,
   GUARD_0102,
   PROD_BRANCH,
@@ -9,6 +11,7 @@ import {
   exportFileName,
   exportLine,
   guardCondition,
+  guardListWhere,
   inactiveLoginsChoice,
   refusals,
   resolveTarget,
@@ -142,6 +145,44 @@ describe("the guards", () => {
   it("guardCondition refuses a file with no guard", () => {
     expect(() => guardCondition('DROP TABLE "review";')).toThrow(/no guard/);
   });
+
+  it("GUARD_0088_WHERE is the WHERE of 0088's guard, word for word", () => {
+    expect(sameWords(GUARD_0088_WHERE)).toBe(
+      sameWords(guardListWhere(migration("0088_drop-legacy")))
+    );
+  });
+
+  it("GUARD_0088 holds when 0088's list would have anyone on it", () => {
+    expect(GUARD_0088).toBe(`EXISTS (SELECT 1 FROM "user" u WHERE ${GUARD_0088_WHERE})`);
+  });
+
+  it("guardListWhere wants the whole of 0088's guard, not only its WHERE", () => {
+    const sql = migration("0088_drop-legacy");
+    const changed = (from: string, to: string) => {
+      expect(sql).toContain(from);
+      return sql.replace(from, to);
+    };
+    // Another table, a list that can be NULL with rows on it, the refusal turned round.
+    for (const other of [
+      changed('FROM "user" u', 'FROM "customer" u'),
+      changed("ORDER BY u.id) INTO", "ORDER BY u.id) FILTER (WHERE false) INTO"),
+      changed("IF missing IS NOT NULL THEN", "IF missing IS NULL THEN"),
+    ]) {
+      expect(() => guardListWhere(other)).toThrow(/no guard/);
+    }
+  });
+
+  it("guardListWhere refuses a guard of the other shape, and guardCondition 0088's", () => {
+    expect(() => guardListWhere(migration("0100_unused_schema"))).toThrow(/no guard/);
+    expect(() => guardCondition(migration("0088_drop-legacy"))).toThrow(/no guard/);
+  });
+
+  it("the checks at 0087 count the same logins, so their count is the fix's", () => {
+    const checks = readFileSync("./database/scripts/cutover-checks-0087.sql", "utf8");
+    expect(sameWords(checks)).toContain(
+      `count(*) FROM "user" u WHERE ${sameWords(GUARD_0088_WHERE)} UNION ALL`
+    );
+  });
 });
 
 describe("CLEARS", () => {
@@ -152,13 +193,15 @@ describe("CLEARS", () => {
     );
     return [...new Set([...(clause?.[1] ?? "").matchAll(/"([a-z_]+)"/g)].map((m) => m[1]))].sort();
   };
+  const of0100 = CLEARS.filter((c) => c.migration === "0100");
   const cleared = (table: string) =>
-    CLEARS.filter((c) => c.table === table)
+    of0100
+      .filter((c) => c.table === table)
       .map((c) => c.column)
       .sort();
 
   it.each(["boat", "user", "captain_profile"])(
-    "clears every column the guard reads on %s, and no other",
+    "clears every column 0100's guard reads on %s, and no other",
     (table) => {
       expect(guarded(table).length).toBeGreaterThan(0);
       expect(cleared(table)).toEqual(guarded(table));
@@ -167,9 +210,39 @@ describe("CLEARS", () => {
 
   it("clears only columns 0100 goes on to drop", () => {
     const sql = migration("0100_unused_schema");
-    for (const c of CLEARS) {
+    expect(of0100.length).toBeGreaterThan(0);
+    for (const c of of0100) {
       expect(sql).toContain(`ALTER TABLE "${c.table}" DROP COLUMN "${c.column}";`);
     }
+  });
+
+  it("for 0088, clears the one column its guard reads on user, which 0088 goes on to drop", () => {
+    const of0088 = CLEARS.filter((c) => c.migration === "0088");
+    expect(of0088.map((c) => `${c.table}.${c.column}`)).toEqual(["user.stripe_customer_id"]);
+    const read = [...GUARD_0088_WHERE.matchAll(/\bu\.([a-z_]+)/g)].map((m) => m[1]);
+    expect([...new Set(read)]).toEqual(["stripe_customer_id"]);
+    expect(migration("0088_drop-legacy")).toMatch(
+      /\nALTER TABLE "user" [^;]*DROP COLUMN "stripe_customer_id"[,;]/
+    );
+  });
+
+  it("clears a Stripe customer id on exactly the logins 0088's guard lists", () => {
+    const stripe = CLEARS.find((c) => c.column === "stripe_customer_id");
+    if (!stripe) throw new Error("stripe_customer_id isn't cleared");
+    expect(stripe).toMatchObject({ migration: "0088", cleared: "NULL", who: `t."email"` });
+    // The guard's own rows, in its own words: an id a customer row has is not held.
+    expect(stripe.held).toBe(`t."id" IN (SELECT u.id FROM "user" u WHERE ${GUARD_0088_WHERE})`);
+    const listed =
+      `t."id" IN (SELECT u.id FROM "user" u ` +
+      `WHERE nullif(btrim(u.stripe_customer_id), '') IS NOT NULL ` +
+      `AND NOT EXISTS (SELECT 1 FROM customer c WHERE c.stripe_customer_id = btrim(u.stripe_customer_id)))`;
+    expect(sameWords(selectHeld(stripe))).toBe(
+      `SELECT t."id"::text AS id, to_jsonb(t."stripe_customer_id") AS value, t."email" AS who ` +
+        `FROM "user" t WHERE ${listed} ORDER BY 1 FOR UPDATE OF t`
+    );
+    expect(sameWords(updateHeld(stripe))).toBe(
+      `UPDATE "user" t SET "stripe_customer_id" = NULL WHERE ${listed}`
+    );
   });
 
   it("never names a column twice", () => {

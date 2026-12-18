@@ -1,6 +1,6 @@
 /**
- * The pure parts of pre-drop-fix.ts: which database it may run on, what 0100's and 0102's
- * guards refuse on, which of that has a safe answer, and the shape of the export. No
+ * The pure parts of pre-drop-fix.ts: which database it may run on, what 0088's, 0100's and
+ * 0102's guards refuse on, which of that has a safe answer, and the shape of the export. No
  * database, no environment and no file read here: the script passes them in.
  */
 
@@ -36,12 +36,12 @@ export function resolveTarget(o: {
 }
 
 // ---------------------------------------------------------------------------------------
-// What the two guards refuse on
+// What the three guards refuse on
 
 /**
  * The condition of 0100's guard and of 0102's, word for word (the test compares them with
- * the migration files). The script runs both after it has cleared, inside its transaction,
- * and commits only when neither holds any more.
+ * the migration files). The script runs all three guards after it has cleared, inside its
+ * transaction, and commits only when none holds any more.
  */
 export const GUARD_0100 = `EXISTS (SELECT 1 FROM "review")
     OR EXISTS (SELECT 1 FROM "boat" WHERE "average_rating" IS NOT NULL OR coalesce("total_reviews", 0) <> 0)
@@ -61,11 +61,42 @@ export const GUARD_0102 = `EXISTS (SELECT 1 FROM "user" WHERE "status" <> 'ACTIV
     OR EXISTS (SELECT 1 FROM "owner_account" WHERE "payout_method" = 'OUTSIDE_APP')
     OR EXISTS (SELECT 1 FROM "commission" WHERE "role" = 'WORKED')`;
 
+/**
+ * 0088's guard is written another way: it lists the logins it refuses on (SELECT
+ * array_agg(...) INTO missing FROM "user" u WHERE ...) and refuses when anyone is on the
+ * list (IF missing IS NOT NULL THEN). GUARD_0088_WHERE is that WHERE, word for word (the
+ * test compares it with the migration file). GUARD_0088 asks the same of the same rows as
+ * one condition, so the script runs it the way it runs the other two.
+ */
+export const GUARD_0088_WHERE = `nullif(btrim(u.stripe_customer_id), '') IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM customer c WHERE c.stripe_customer_id = btrim(u.stripe_customer_id))`;
+
+export const GUARD_0088 = `EXISTS (SELECT 1 FROM "user" u WHERE ${GUARD_0088_WHERE})`;
+
 /** The IF condition of a migration's guard, as the file has it. */
 export function guardCondition(migrationSql: string): string {
   const match = /\n\s*IF ([\s\S]*?)\n\s*THEN\n/.exec(migrationSql);
   if (!match) throw new Error("The migration has no guard of the shape IF ... THEN.");
   return match[1];
+}
+
+/**
+ * The WHERE of a guard that lists rows instead, as the file has it. The rest of the guard
+ * must be as GUARD_0088 takes it to be, or there is no match: a plain array_agg of the
+ * rows of "user" u, and a refusal when the list isn't NULL (when a row matched).
+ */
+export function guardListWhere(migrationSql: string): string {
+  const match =
+    /\n\s*SELECT array_agg\([^;()]*\) INTO (\w+)\s+FROM "user" u\s+WHERE ([^;]+);\s*\n\s*IF \1 IS NOT NULL THEN\n/.exec(
+      migrationSql
+    );
+  if (!match) {
+    throw new Error(
+      'The migration has no guard of the shape SELECT array_agg(...) INTO <list> FROM "user" u ' +
+        "WHERE ...; IF <list> IS NOT NULL THEN."
+    );
+  }
+  return match[2];
 }
 
 /** One spelling of a condition, so only its words are compared. */
@@ -79,7 +110,7 @@ export function sameWords(sql: string): string {
  * `t`. `who` names the row for whoever reads the export (an email, a boat's name).
  */
 export type Clear = {
-  migration: "0100";
+  migration: "0088" | "0100";
   table: string;
   idColumn: string;
   column: string;
@@ -117,11 +148,23 @@ function captainList(column: string): Clear {
 }
 
 /**
- * Every value 0100's guard reads that can simply be cleared once it is exported: the
- * columns 0100 then drops. Reviews are rows, not values, and go only when asked
+ * Every value a guard reads that can simply be cleared once it is exported: the Stripe
+ * customer ids 0088's guard lists, in the column 0088 then drops, and the columns 0100's
+ * guard reads and 0100 then drops. Reviews are rows, not values, and go only when asked
  * (--delete-reviews).
  */
 export const CLEARS: Clear[] = [
+  {
+    migration: "0088",
+    table: "user",
+    idColumn: "id",
+    column: "stripe_customer_id",
+    // Only the logins 0088's guard lists, in the guard's own words: a guest who signed up
+    // and never booked has no customer row to carry the id. An id a customer row has stays.
+    held: `t."id" IN (SELECT u.id FROM "user" u WHERE ${GUARD_0088_WHERE})`,
+    cleared: "NULL",
+    who: USER_EMAIL,
+  },
   nullable("boat", "id", `t."name"`, "average_rating"),
   {
     migration: "0100",
@@ -189,8 +232,13 @@ export function inactiveLoginsChoice(value: string | undefined): InactiveLogins 
   throw new Refusal("--inactive-logins is deactivate or activate.");
 }
 
-/** Which of the two migrations is still ahead of this database, and whether the rebuild is behind it. */
-export type SchemaFacts = { rebuilt: boolean; before0100: boolean; before0102: boolean };
+/** Which of the three migrations is still ahead of this database, and whether the rebuild is behind it. */
+export type SchemaFacts = {
+  rebuilt: boolean;
+  before0088: boolean;
+  before0100: boolean;
+  before0102: boolean;
+};
 
 /** The rows only a person can decide on. Zero where the migration that asks has already run. */
 export type Counts = {

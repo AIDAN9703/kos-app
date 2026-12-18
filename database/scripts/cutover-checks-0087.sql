@@ -53,7 +53,7 @@ FROM commission WHERE status = 'OWED' AND rate_bps IS NULL;
 SELECT 'logins whose status is not ACTIVE (the pre-drop fix needs --inactive-logins)' AS what, count(*) AS n
 FROM "user" WHERE status::text <> 'ACTIVE'
 UNION ALL
-SELECT 'logins with a Stripe customer id on no customer (0088 refuses on these)', count(*)
+SELECT 'logins with a Stripe customer id on no customer (the pre-drop fix exports and clears these)', count(*)
 FROM "user" u
 WHERE nullif(btrim(u.stripe_customer_id), '') IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM customer c WHERE c.stripe_customer_id = btrim(u.stripe_customer_id))

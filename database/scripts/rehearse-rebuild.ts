@@ -31,9 +31,9 @@
  *    that isn't what the fixtures must produce (SCHEMA §11).
  * 7. Runs after-rebuild.ts with --no-stripe: every query it makes at 0087, and no call to
  *    Stripe. Its real run against Stripe is the night's.
- * 8. Runs pre-drop-fix.ts, which exports and clears what 0100's and 0102's guards refuse
- *    on. --inactive-logins and --delete-reviews are passed on to it; it refuses, and so
- *    does the rehearsal, when one is needed and wasn't given. Its export goes to a
+ * 8. Runs pre-drop-fix.ts, which exports and clears what 0088's, 0100's and 0102's guards
+ *    refuse on. --inactive-logins and --delete-reviews are passed on to it; it refuses,
+ *    and so does the rehearsal, when one is needed and wasn't given. Its export goes to a
  *    temporary folder that is removed at the end, or to --fix-out, where it is kept (to
  *    read what the fix would clear on a copy of production: it holds personal details).
  * 9. Runs the runner again for the rest (0088 drops the legacy tables steps 5 to 7 read),

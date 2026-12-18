@@ -124,8 +124,8 @@ build, so nothing is blocked.
   same function, or refuse the change once the boat has trips.
 - **`npm run db:rehearse` stopped at 0100 (2026-11-18); it runs to the end now
   (2026-12-13).** The rehearsal runs the pre-drop fix (`database/scripts/pre-drop-fix.ts`,
-  SCHEMA §11) between 0087 and 0088, which exports and clears what 0100's and 0102's
-  guards refuse on. Two things are still yours:
+  SCHEMA §11) between 0087 and 0088, which exports and clears what 0088's, 0100's and
+  0102's guards refuse on (0088's since 2026-12-18). Two things are still yours:
   - The one login whose status isn't ACTIVE: deactivate it or activate it at the cutover
     (`--inactive-logins`). The fix refuses without the choice.
   - `npm run db:rehearse -- --fixtures` fails at its own check ("history payment of b:c1
@@ -1172,7 +1172,7 @@ It needs a schema change, so it waits for a go-ahead.
   `after-rebuild.ts` exits 0 at 0087 and has `--no-stripe`; its `--live` needs
   `--confirm-prod` and `clean-branch`. On prod the runner refuses to apply 0088 without
   `--include-drop`. `set-super-admin.ts` has a
-  production mode. The pre-drop fix exports, then clears, what 0100 and 0102 refuse on.
+  production mode. The pre-drop fix exports, then clears, what 0088, 0100 and 0102 refuse on.
   `npm run db:rehearse -- --checks <ENV_NAME>` prints, read-only, who the first
   scheduled runs would write to, what the first owner-payouts run would pull back, boats
   with expired insurance and guests who can't sign in on their own. Production's two

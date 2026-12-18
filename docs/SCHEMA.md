@@ -1931,31 +1931,35 @@ and captains, so their output stays out of git.
 0100 and 0102 each start with a guard that refuses the whole file while a value they
 drop holds data. On old data they do: `redesign-base` has 8 logins with old terms and
 privacy dates, one captain with a city, state and zip, and one login whose status isn't
-ACTIVE. The fix runs after 0087 and before 0088 (on the night, after the branch kept at
-0087, so that branch keeps the originals):
+ACTIVE. 0088 starts with a guard too (§12): it refuses while a login's Stripe customer id
+is on no customer row, as it is for a guest who signed up and never booked. The fix runs
+after 0087 and before 0088 (on the night, after the branch kept at 0087, so that branch
+keeps the originals):
 - It **exports first**: one JSON line per value (table, row id, column, value, and who:
   an email or a boat's name) to a file in `~/kos-cutover-exports` (or `--out`), readable
   by its owner only. A folder inside git that isn't ignored is refused: the repo is
   public. After 0100 the file is the only copy outside the kept branch.
 - It **clears** exactly what 0100's guard reads and 0100 drops: `boat.average_rating`
   and `total_reviews`, `user.terms_accepted_at` and `privacy_policy_accepted_at`, and
-  the captain profile's wish-list fields. For 0102 it sets `user.status` to ACTIVE.
+  the captain profile's wish-list fields. For 0102 it sets `user.status` to ACTIVE. For
+  0088 it clears `user.stripe_customer_id` on exactly the logins its guard lists; an id
+  a customer row has is left alone.
 - It **refuses, and changes nothing, where there is no safe answer**: a login that isn't
   ACTIVE needs `--inactive-logins=deactivate` (switched off the way the app does it:
   banned with a reason, signed out, reset links spent, a line on its Activity) or
   `=activate` (the old status is forgotten); reviews need `--delete-reviews` (each row
   exported whole, then deleted); a CANCELLED campaign, an OUTSIDE_APP owner account or
   a WORKED commission stops it, with a count, and is decided by hand.
-- One transaction: lock, export, clear, run both guards' own conditions (they must
+- One transaction: lock, export, clear, run the three guards' own conditions (they must
   pass), write and sync the file, commit. A second run finds nothing and writes no
-  file. Where 0100 or 0102 has already run, that part is skipped and said.
+  file. Where 0088, 0100 or 0102 has already run, that part is skipped and said.
 - Targets: `--url-env <NAME>`, or `--prod --confirm-prod=<prod host>` from
   `clean-branch`. One of the two must be given: unlike `db:figures` it has no default,
   so a run that names no database clears nothing. `--dry-run` prints the counts and
   changes nothing. It prints counts and the host, never a value.
 
 The guard conditions, the list of columns and the refusals are in
-`pre-drop-fix.rules.ts`, with tests that compare them with the two migration files.
+`pre-drop-fix.rules.ts`, with tests that compare them with the three migration files.
 
 **After applying** (`database/scripts/after-rebuild.ts`, test or live mode by
 deployment; `--live` writes to prod, so it needs `--confirm-prod=<prod host>` and
@@ -1990,8 +1994,10 @@ It runs in this order, in one transaction:
 1. **A guard.** It stops the migration if any user's Stripe customer id is on no
    customer row. 0087 copied the ids of the accounts it made customers from, and of the
    latest legacy payments. Any other id would go with `user.stripe_customer_id` and leave
-   no trace. The error lists up to 20 users. Put each id on its customer, or clear it on
-   the user, then run 0088 again.
+   no trace. The error lists up to 20 users. The pre-drop fix (section 11) exports and
+   clears these ids before 0088 runs, so on the night this guard should find nothing. If
+   it still refuses, put each id on its customer, or clear it on the user, then run 0088
+   again.
 2. **The two columns that still point at `booking`:** `review.booking_id` and
    `inbound_email.deal_id`, with their foreign keys.
 3. **The 16 tables, without CASCADE.** Anything else that depends on them, such as a
@@ -2084,7 +2090,7 @@ rebuild group.
 | 9 | 0087 | `npm run db:rehearse -- --report PROD_DATABASE_URL`, then `-- --checks PROD_DATABASE_URL` | The report reads `rebuild_log`, the maps, `booking*` and `trip.channel`: 0088 drops the first three and 0107 renames the last. The checks at 0087 read the columns 0094 drops. Both on a session that can't write. |
 | 10 | 0087 | `npx tsx database/scripts/after-rebuild.ts --live --confirm-prod=<prod host>` | It finds the disputes to re-sync in `rebuild_log` (§11). It updates disputes and payments a statement at a time, so it asks for the host and the branch like every other script that writes to prod. |
 | 11 | 0087 | Neon branch `at-0087-<date>`, kept | The last moment the old tables, the log and the maps exist. Before the fix, so it also keeps the values the fix clears. |
-| 12 | 0087 | `npm run db:pre-drop-fix -- --prod --confirm-prod=<prod host> --inactive-logins=…` | 0100 and 0102 refuse while the columns they drop hold data. The fix exports every value to a file first, then clears it (§11). After 0087 because it needs the rebuilt tables; before 0088 so the whole run after it is uninterrupted. |
+| 12 | 0087 | `npm run db:pre-drop-fix -- --prod --confirm-prod=<prod host> --inactive-logins=…` | 0088 refuses while a login's Stripe customer id is on no customer row, and 0100 and 0102 refuse while the columns they drop hold data. The fix exports every value to a file first, then clears it (§11). After 0087 because it needs the rebuilt tables; before 0088 so the whole run after it is uninterrupted. |
 | 13 | 0087 → 0107 | `npm run db:migrate:prod -- --confirm-prod=<prod host> --include-drop` | No `--through`: 20 files, each its own transaction. `--include-drop` says steps 9 to 12 are done: on prod the runner refuses any run that would apply 0088 without it, so step 8 with `--through` forgotten applies nothing. |
 | 14 | 0107 | `set-super-admin.ts <email> --prod --confirm-prod=<prod host>` | No migration makes a super admin, and refunds, owner pay, settings and the team each need one. It writes an `event` row, which needs 0085. |
 | 15 | 0107 | `npm run db:rehearse -- --checks PROD_DATABASE_URL` | The two sets the first owner-payouts run would reverse, read from production itself before anything can run. |
@@ -2096,7 +2102,7 @@ rebuild group.
 **What each script needs to be at.** `rebuild-report.sql`, `rebuild-fixtures-expect.sql`
 and `cutover-checks-0087.sql` run only between 0087 and 0088. `after-rebuild.ts` exits 0
 on both sides of 0088 but finds guessed disputes only before it. `pre-drop-fix.ts` runs
-from 0087 on and skips what 0100 or 0102 has already dropped. `trip-figures.ts` and
+from 0087 on and skips what 0088, 0100 or 0102 has already dropped. `trip-figures.ts` and
 `cutover-checks-0107.sql` need 0107. `set-super-admin.ts` needs 0085.
 
 **Where each runs from.** `migrate.ts`, `trip-figures.ts`, `pre-drop-fix.ts`,
@@ -2117,7 +2123,7 @@ that file landed.
 | File | Refuses when | Left behind |
 |---|---|---|
 | 0084 to 0087 | Any of 0087's 46 checks: money not in USD, a sold booking with no boat or times, two trips truly overlapping on one boat (R12), a V check | The four roll back together. 0081 to 0083 may have landed; they change only old data. |
-| 0088 | A login's Stripe customer id is on no customer row; anything unexpected depends on a dropped table (no CASCADE) | Prod at 0087. Put each id on its customer or clear it, and run again (§12). |
+| 0088 | A login's Stripe customer id is on no customer row; anything unexpected depends on a dropped table (no CASCADE) | Prod at 0087. The pre-drop fix exports and clears those ids (§11): run it, then run again. |
 | 0089 | A boat's map pin in another SRID, or coordinates that can't be longitude and latitude | 0088 is in. Fix or clear the pins, run again. |
 | 0094 | Something depends on `two_factor` | It drops old login address fields and a few boat fields **without asking**. The checks at 0087 count them. |
 | 0095 | Never | It un-assigns trips and leads from logins that aren't an admin or the guest's broker, and cancels some owed commissions. The checks print the counts before and after. |
