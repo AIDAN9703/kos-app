@@ -15,13 +15,16 @@
  *     --database-name neondb --role-name neondb_owner --pooled)" npm run test:db
  *   neon branches delete w2-dbtests-1 --project-id plain-base-30929906
  *
+ * A full run is about 400 tests and 80 minutes. On a laptop, keep it awake for that long
+ * (`caffeinate -is npm run test:db`): a test that is running when it sleeps times out.
+ *
  * Vitest runs this file before each test file, in the same module graph, so
  * the tests import the fixtures and the fakes from it ("./setup").
  */
 import { randomInt } from "node:crypto";
 import { hash } from "bcryptjs";
 import type Stripe from "stripe";
-import { and, asc, eq, gt, like, max, TransactionRollbackError } from "drizzle-orm";
+import { and, asc, eq, gt, like, max, sql, TransactionRollbackError } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import { db, pool } from "@/database/client";
 import {
@@ -462,13 +465,37 @@ async function checkTripFigures(): Promise<void> {
   expect(fresh!.failed.map((id) => ref.get(id))).toEqual([]);
 }
 
+/**
+ * A file's admins don't outlive it. "Every admin" (activeAdminEmails) is who the team's
+ * alerts and escalations go to, one send apiece. A full run that left each file's admins
+ * active had the later files' jobs writing to hundreds of them, and a test ran out of time
+ * on that alone (automation-notices, 2026-12-18). Blocked, a fixture is nobody's "every
+ * admin" any more. Every fixture's email ends in .test, which no real login's does.
+ */
+async function retireFixtureAdmins(): Promise<void> {
+  await db
+    .update(users)
+    .set({ banned: true })
+    .where(
+      and(
+        like(users.email, "%.test"),
+        sql`'admin' = ANY(string_to_array(${users.role}, ','))`,
+        sql`${users.banned} IS NOT TRUE`
+      )
+    );
+}
+
 afterAll(async () => {
   try {
     await checkTripFigures();
   } finally {
-    await pool.end();
-    // database/client.ts keeps the pool on globalThis outside production; an ended one can't be reused.
-    delete (globalThis as { kosDbPool?: unknown }).kosDbPool;
+    try {
+      await retireFixtureAdmins();
+    } finally {
+      await pool.end();
+      // database/client.ts keeps the pool on globalThis outside production; an ended one can't be reused.
+      delete (globalThis as { kosDbPool?: unknown }).kosDbPool;
+    }
   }
 });
 
