@@ -13,7 +13,8 @@ rebuilt app on branch `redesign`. `README.md` has the commands; this file has th
 
 Your machine and the dev site use the same trial database: test trips and test guests,
 Stripe's test mode, and no real email or texts. Nothing you do there reaches a real guest
-or the live site.
+or the live site. To pay for a test trip, use Stripe's test card `4242 4242 4242 4242`
+with any future date and any CVC.
 
 ## The loop
 

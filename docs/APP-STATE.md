@@ -1682,6 +1682,28 @@ rebuild's log, to look things up in).
   leaves "Do not allow bypassing the above settings" unticked, so the night's pushes
   still go through as Aidan: a direct push from this Mac was accepted that evening (the
   switch's deploy). Anyone else needs a pull request and Aidan's approval.
+- **2026-12-18: the dev site takes Stripe's test events.** Stripe's test mode has a
+  webhook endpoint for `https://dev.kosyachts.com/api/webhook/stripe` with the eleven
+  platform events of BACKLOG section 1, and its signing secret is the Preview
+  `STRIPE_WEBHOOK_SECRET` of branch `redesign`. Vercel's sign-in answers Stripe 401, so
+  the endpoint's address carries the project's automation bypass key
+  (`?x-vercel-protection-bypass=…`, Vercel's own way for webhooks); Aidan agreed to
+  that. Whoever can read the Stripe account's test-mode webhooks can read the key. To
+  undo: delete the endpoint in Stripe and regenerate the key in Vercel (Settings,
+  Deployment Protection); a regenerated key has to go into the endpoint's address too.
+  Proved with a test-mode checkout made and expired through Stripe's API: the event was
+  in `stripe_event` on the trial database within seconds, processed, no error. Three
+  things to know:
+  - A paid checkout has not been through it yet: that is 16.3 step 4's test payment, by
+    a person.
+  - Stripe renders the events at the account's default API version
+    (`2025-01-27.acacia`); the app's client is pinned to `2025-07-30.basil`. Look at
+    the live endpoint's version at 16.3 step 12.
+  - Test mode also has an endpoint from September 2025 for
+    `https://www.kosyachts.com/api/webhook/stripe`. The live site accepts a test event
+    (it tries both modes' secrets), logs it in its own `stripe_event` as ignored and
+    answers 200, in the old app and the new. So every test payment, on the dev site or
+    a laptop, leaves an "ignored" row on production. Removing that endpoint stops it.
 - **2026-12-18: `after-rebuild.ts` wrote for the first time**, in Stripe test mode on a
   kept rehearsal of the dev copy (16.3 step 6): "Filled 2." on the first run (the
   charge, fee and method of two payments), "Filled 0." on the second, then "All
