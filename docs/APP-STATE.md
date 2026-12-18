@@ -1654,13 +1654,34 @@ rebuild's log, to look things up in).
 - **A production build on this Mac picks the live Stripe keys and live mail** unless
   `VERCEL_ENV=preview` is set, because off Vercel `NODE_ENV` decides. Set it for every
   local `next build` and `next start`, in either app.
+- **2026-12-18: the maintenance switch is built in both apps, and deployed in neither.**
+  The old app's is commit `e0f512b9` on the local branch `maintenance-switch`, one
+  commit on top of `clean-branch`. `redesign` records it with an `ours` merge
+  (`6376a966`, takes none of its files), so the commit is on GitHub inside `redesign`'s
+  history and `clean-branch` still fast-forwards to `redesign` once it is deployed.
+  GitHub's `clean-branch` does not have it: deploying it is
+  `git push origin maintenance-switch:clean-branch`, a production deploy. The new app's
+  is `68309ae8` on `redesign`. Each was run on this Mac switched off, switched on, and
+  with the webhooks paused; 16.2, "As built", has what each answers. Neither has run on
+  Vercel.
+- **2026-12-18: `after-rebuild.ts` wrote for the first time**, in Stripe test mode on a
+  kept rehearsal of the dev copy (16.3 step 6): "Filled 2." on the first run (the
+  charge, fee and method of two payments), "Filled 0." on the second, then "All
+  current." The dispute update has still never run: the dev copy has no disputes.
+- **2026-12-18: the way back was practised on a copy of the dev base** (16.4 step 4
+  with `redesign-base` as the parent). With a second child in place the restore took
+  under a second, and the same connection string reached the old data again ("Last
+  applied: 0083_owner-payout-history", "nothing to apply"). **After a restore, the
+  restored branch is a child of the point it was restored from**, and the `-failed`
+  branch is that point's parent. So after a real way back, `pre-rebuild-<date>` can't be
+  deleted while production hangs off it. The practice copies were deleted in this
+  order: the restored branch, the at-0087 child, the point, the `-failed` branch.
 
 **Not built yet**
-- **The maintenance switch, in both apps.** The night depends on it and nothing of it
-  exists, on `clean-branch` or on `redesign`. The two apps have different routes, so it
-  is built twice: a merge doesn't carry it across. What it must do is in 16.2. Until
-  the new app's half is built and tested, "pause the new app" (16.6, stage 4) is not
-  available.
+- **The maintenance switch has not run on Vercel** (it is built: see Done,
+  2026-12-18). Still to do: try each app's switched on at a Vercel preview (16.2 and
+  16.3 step 4), then deploy the old app's to production switched off. Until the new
+  app's has been tried on a preview, "pause the new app" (16.6, stage 4) is untested.
 - **Nothing pauses one scheduled job.** So the hour of the promote is the only control
   over the first guest emails (16.5 step 19), and owner statements go out by themselves
   on the 1st to the 3rd.
@@ -1688,8 +1709,8 @@ rebuild's log, to look things up in).
 - **Bank debit at launch:** on or off in the payment method configuration.
 - **The one login that isn't ACTIVE:** deactivate it or activate it (the pre-drop fix
   refuses without the choice).
-- **The GitHub repo:** private before the push, or not. The push publishes the internal
-  docs.
+- **The GitHub repo:** decided 2026-12-17. It stays public and `redesign` is pushed, so
+  the internal docs are public. Every commit is scanned for secrets before a push.
 - **The database password.** The one in old git history is still to rotate. On
   2026-12-13 the password of the `neondb_owner` role was also printed in a coding
   session's output; Neon copies role passwords to branches, so treat it as the same
@@ -1705,13 +1726,15 @@ rebuild's log, to look things up in).
 - The new code has never run on Vercel (16.3 step 4).
 - `after-rebuild.ts --live` has never met live Stripe data. Its first real run is the
   night. It only fills gaps and is safe to repeat.
-- **`after-rebuild.ts` has never written a row anywhere.** Every rehearsal runs it with
-  `--no-stripe`, which stops before any change. Its two updates (a dispute, a payment)
-  run for the first time in 16.3 step 6, in Stripe test mode on the dev copy.
+- **`after-rebuild.ts` has never re-synced a dispute.** Every rehearsal runs it with
+  `--no-stripe`, which stops before any change. Its payment update ran once, in Stripe
+  test mode on the dev copy (Done, 2026-12-18). Its dispute update has not: no copy so
+  far holds a dispute.
 - The rehearsal has passed only on the dev copy (5 trips, no disputes). The saved output
   is `go-live-audit-2026-12-09/rehearsal-2026-12-13.txt`; that folder is ignored by git
   because the output names people.
-- `neon branches restore` has only been read in the CLI's help.
+- `neon branches restore` has run once, on a copy of the dev base (Done, 2026-12-18),
+  and never on a copy of production.
 - Nobody has walked a paid booking through the code that ships, with Stripe really
   delivering events.
 
@@ -1757,6 +1780,32 @@ so the check goes inside its own handlers:
 - Test it switched on in the preview of 16.3 step 4, with the same list: a sign-in, a
   cron path, an upload, the inbound email path, the phone app's `/api/v1/me`, and all
   three webhooks. Then leave it switched off.
+
+**As built (2026-12-18).** In both apps the proxy sees more than the lists above
+assume: everything except `/api/auth/*`, `/api/webhook/*`,
+`/api/boats/[id]/availability`, `/api/boats/[id]/calendar` and the static files. So the
+proxy itself refuses the crons, the inbound email, uploads, the admin API, the phone
+app's API and server actions, and only the routes it skips carry their own check: in
+the old app the auth route, the Resend and Stripe webhooks and the two boat routes; in
+the new app the same plus the Twilio webhook. The new app's `proxy.test.ts` fails when
+a page or route is neither seen by the proxy nor checking for itself.
+- `MAINTENANCE_WEBHOOKS=1` works by itself in both apps: the site stays open and only
+  the Stripe webhook answers 503. **Unset it after the night**, or live payments are
+  taken and not recorded until someone does.
+- Only the value `1` switches either variable on. Both are read on every request, so a
+  build made without them obeys them when it is started with them.
+- Still served while dark: `/_next/static`, `/_next/image`, the files in `public/`, the
+  icons, `robots.txt` and the sitemaps. A new top-level folder in `public/` has to be
+  added to the list in `shared/lib/maintenance.ts`.
+- A method a skipped route doesn't have answers 405, not 503. So check the Resend and
+  Twilio webhooks with a POST, never a GET.
+- A guest who pays on Stripe's page during the window lands on "back shortly"; the
+  webhook records the payment. Someone coming back from Google sign-in mid-flow sees
+  the JSON answer, not the page.
+- The new app's JSON answer carries `"code": "MAINTENANCE"`, for the phone app.
+- Requests already running when the switch flips finish (a cron run can take 5
+  minutes). Vercel does not run a refused cron again later.
+- Twilio may not retry a text it got a 503 for; that was not checked.
 
 ### 16.3 Before (days ahead)
 
@@ -1846,7 +1895,9 @@ works without it), moving boats to their real owners, sales tax, error monitorin
 
 This is the first time anyone reads production data, so it needs Aidan's OK and Aidan
 there. The copies hold real customer data: delete each one the day it's read. Run with
-the folder on `redesign`.
+the folder on `redesign`. On 2026-12-18 the coding agent started step 1 without that OK
+and the app's own safety check refused it before any copy was made: Aidan has to say
+yes to it in the session, in so many words, or run the command himself.
 
 **1. The chain, in one command.**
 
