@@ -1654,19 +1654,19 @@ rebuild's log, to look things up in).
 - **A production build on this Mac picks the live Stripe keys and live mail** unless
   `VERCEL_ENV=preview` is set, because off Vercel `NODE_ENV` decides. Set it for every
   local `next build` and `next start`, in either app.
-- **2026-12-18: the maintenance switch is built in both apps, and deployed in neither.**
-  The old app's is commit `e0f512b9` on the local branch `maintenance-switch`, one
-  commit on top of `clean-branch`. `redesign` records it with an `ours` merge
-  (`6376a966`, takes none of its files), so the commit is on GitHub inside `redesign`'s
-  history and `clean-branch` still fast-forwards to `redesign` once it is deployed.
-  GitHub's `clean-branch` does not have it: deploying it is
-  `git push origin maintenance-switch:clean-branch`, a production deploy. The new app's
-  is `68309ae8` on `redesign`. Each was run on this Mac switched off, switched on, and
-  with the webhooks paused; 16.2, "As built", has what each answers. Both have run on
-  Vercel since (next bullet).
+- **2026-12-18: the maintenance switch is built in both apps, and the old app's is on
+  the live site, switched off.** The old app's is commit `e0f512b9`, pushed to
+  `clean-branch` that evening after both were tried on Vercel (next bullet). 24
+  read-only requests to the live site (pages, redirects to sign-in, refusals for
+  strangers) answered the same before and after. `redesign` records the commit with an
+  `ours` merge (`6376a966`, takes none of its files), so `clean-branch` still
+  fast-forwards to `redesign`. The new app's is `68309ae8` on `redesign`. Each was run
+  on this Mac switched off, switched on, and with the webhooks paused; 16.2, "As
+  built", has what each answers.
 - **2026-12-18: both switches were tried on Vercel, switched on.** The new app's on the
-  `redesign` preview, the old app's on a throwaway branch built from `maintenance-switch`
-  with Preview settings of its own (the old development database, Stripe test keys).
+  `redesign` preview, the old app's on a throwaway branch built from that commit
+  with Preview settings of its own (the old development database, Stripe test keys);
+  that branch, its settings and its builds are deleted.
   With `MAINTENANCE=1` each answered 503 for the home, search, sign-in and admin pages,
   a sign-in, a Google sign-in start, every cron path, an upload, the inbound email path
   and the Resend webhook; the new app also for the phone app's `/api/v1/me` and the
@@ -1679,10 +1679,9 @@ rebuild's log, to look things up in).
 - **2026-12-18: GitHub's default branch is `redesign`, and `clean-branch` has a
   protection rule** (a pull request with one approval). Aidan set both. Vercel's
   production branch is a setting of its own and is still `clean-branch`. The rule is
-  meant to leave "Do not allow bypassing the above settings" unticked, so the night's
-  pushes still go through as Aidan, with a "Bypassed rule violations" line in the
-  answer; nobody has pushed to `clean-branch` since the rule, so that is unproven. If
-  the first push is refused, untick that box and push again: nothing is lost.
+  leaves "Do not allow bypassing the above settings" unticked, so the night's pushes
+  still go through as Aidan: a direct push from this Mac was accepted that evening (the
+  switch's deploy). Anyone else needs a pull request and Aidan's approval.
 - **2026-12-18: `after-rebuild.ts` wrote for the first time**, in Stripe test mode on a
   kept rehearsal of the dev copy (16.3 step 6): "Filled 2." on the first run (the
   charge, fee and method of two payments), "Filled 0." on the second, then "All
@@ -1770,7 +1769,7 @@ numbers are there and not here: this repo is public.**
   on). A branch cut from `redesign` carries that file, so pushing it builds nothing.
   Proved with two throwaway branches that held only a `vercel.json`: the one with the
   guard got no build, the one without was built. Two limits. A branch cut from the old
-  code (`clean-branch`, `maintenance-switch`) has no guard and still builds on the
+  code (`clean-branch`) has no guard and still builds on the
   production settings. And if the production branch is ever renamed, its new name goes
   in that list first, or pushes to it stop deploying.
 - A preview is not production (`VERCEL_ENV` is `preview`): Stripe is on test keys, every
@@ -1783,10 +1782,6 @@ numbers are there and not here: this repo is public.**
   stranger to sign in. Not checked: signing in, and anything behind it.
 
 **Not built yet**
-- **The old app's maintenance switch is not on the live site.** Both switches have
-  been tried on Vercel previews (Done, 2026-12-18). Still to do: deploy the old app's
-  to production switched off, `git push origin maintenance-switch:clean-branch`, on
-  Aidan's go.
 - **Nothing pauses one scheduled job.** So the hour of the promote is the only control
   over the first guest emails (16.5 step 19), and owner statements go out by themselves
   on the 1st to the 3rd.
