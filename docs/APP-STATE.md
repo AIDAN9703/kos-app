@@ -1699,11 +1699,14 @@ rebuild's log, to look things up in).
   - Stripe renders the events at the account's default API version
     (`2025-01-27.acacia`); the app's client is pinned to `2025-07-30.basil`. Look at
     the live endpoint's version at 16.3 step 12.
-  - Test mode also has an endpoint from September 2025 for
-    `https://www.kosyachts.com/api/webhook/stripe`. The live site accepts a test event
-    (it tries both modes' secrets), logs it in its own `stripe_event` as ignored and
-    answers 200, in the old app and the new. So every test payment, on the dev site or
-    a laptop, leaves an "ignored" row on production. Removing that endpoint stops it.
+  - Test mode also had an endpoint from September 2025 for
+    `https://www.kosyachts.com/api/webhook/stripe`, removed the same evening on Aidan's
+    yes. The live site accepts a test event (it tries both modes' secrets), logs it in
+    its own `stripe_event` as ignored and answers 200, in the old app and the new, so
+    every test payment left an "ignored" row on production. The dev site's endpoint is
+    now the only one in test mode. The removed one was pinned to API version
+    `2025-08-27.basil` and still listed five `payment_intent.*` events the app doesn't
+    use; the live endpoint was probably made the same way.
 - **2026-12-18: `after-rebuild.ts` wrote for the first time**, in Stripe test mode on a
   kept rehearsal of the dev copy (16.3 step 6): "Filled 2." on the first run (the
   charge, fee and method of two payments), "Filled 0." on the second, then "All
