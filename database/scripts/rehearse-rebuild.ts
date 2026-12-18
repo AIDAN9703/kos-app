@@ -1,12 +1,13 @@
 #!/usr/bin/env tsx
 /**
  * Rehearses the whole cutover chain on a throwaway Neon branch, in the night's order
- * (SCHEMA §11 and §13): the rebuild group (0084–0087), the report, after-rebuild, the
- * pre-drop fix, the migrations after it (0088 on), and the trip figures.
+ * (SCHEMA §11 and §13): the pre-rebuild fix, the rebuild group (0084–0087), the report,
+ * after-rebuild, the pre-drop fix, the migrations after it (0088 on), and the trip figures.
  *
  *   npm run db:rehearse -- [--fixtures] [--overlap] [--keep] [--name <branch>]
- *                          [--parent <neon branch>] [--inactive-logins=deactivate|activate]
- *                          [--delete-reviews] [--fix-out <folder>]
+ *                          [--parent <neon branch>] [--orphan-payments=remove]
+ *                          [--inactive-logins=deactivate|activate] [--delete-reviews]
+ *                          [--fix-out <folder>]
  *   npm run db:rehearse -- --report <ENV_NAME>        print rebuild-report.sql, nothing else
  *   npm run db:rehearse -- --checks <ENV_NAME>        print the cutover checks, nothing else
  *
@@ -23,32 +24,36 @@
  *    of these checks is named with its id and left for a person to delete.
  * 3. Loads rebuild-fixtures.sql (--fixtures) and rebuild-fixtures-overlap.sql (--overlap).
  *    Both are written for redesign-base, so they are refused with another --parent.
- * 4. Runs the migration runner on it with --url-env REHEARSAL_DATABASE_URL, through 0087
+ * 4. Runs pre-rebuild-fix.ts, which exports and removes the old payment rows that pay for
+ *    a booking that is gone: 0087 carries them nowhere, and its V4 checks refuse.
+ *    --orphan-payments is passed on to it; it refuses, and so does the rehearsal, when
+ *    there are such rows and it wasn't given. Its export goes where step 9's does.
+ * 5. Runs the migration runner on it with --url-env REHEARSAL_DATABASE_URL, through 0087
  *    only, and checks that 0087 was recorded.
- * 5. Prints rebuild-report.sql, then cutover-checks-0087.sql: what the migrations after the
+ * 6. Prints rebuild-report.sql, then cutover-checks-0087.sql: what the migrations after the
  *    rebuild drop or rewrite without asking, counted while it is still there.
- * 6. With --fixtures, runs rebuild-fixtures-expect.sql, which RAISEs on the first outcome
+ * 7. With --fixtures, runs rebuild-fixtures-expect.sql, which RAISEs on the first outcome
  *    that isn't what the fixtures must produce (SCHEMA §11).
- * 7. Runs after-rebuild.ts with --no-stripe: every query it makes at 0087, and no call to
+ * 8. Runs after-rebuild.ts with --no-stripe: every query it makes at 0087, and no call to
  *    Stripe. Its real run against Stripe is the night's.
- * 8. Runs pre-drop-fix.ts, which exports and clears what 0088's, 0100's and 0102's guards
+ * 9. Runs pre-drop-fix.ts, which exports and clears what 0088's, 0100's and 0102's guards
  *    refuse on. --inactive-logins and --delete-reviews are passed on to it; it refuses,
  *    and so does the rehearsal, when one is needed and wasn't given. Its export goes to a
  *    temporary folder that is removed at the end, or to --fix-out, where it is kept (to
  *    read what the fix would clear on a copy of production: it holds personal details).
- * 9. Runs the runner again for the rest (0088 drops the legacy tables steps 5 to 7 read),
+ * 10. Runs the runner again for the rest (0088 drops the legacy tables steps 6 to 8 read),
  *    and checks that the journal's last migration was recorded.
- * 10. Fills every trip's stored figures with trip-figures.ts, then runs it with --check,
+ * 11. Fills every trip's stored figures with trip-figures.ts, then runs it with --check,
  *    which must end "All current." Then prints cutover-checks-0107.sql: who the first
  *    scheduled runs would write to, what the first owner-payouts run would pull back, and
  *    the boats the new rules refuse.
- * 11. Deletes the branch unless --keep, by the id it was created with, and checks it is
+ * 12. Deletes the branch unless --keep, by the id it was created with, and checks it is
  *    gone. If the delete fails, the last lines say the branch was not deleted, never
  *    "Rehearsal passed."
  *
  * Each step prints how long it took: 0087's time on a copy of production sets the length
  * of the maintenance window. It exits non-zero on any failure, and with --overlap when
- * the rebuild did not RAISE on the overlap (it stops after step 4 then). `--report` runs
+ * the rebuild did not RAISE on the overlap (it stops after step 5 then). `--report` runs
  * the report on a session that can't write, against the database the named variable
  * points at (a kept rehearsal, redesign, or prod at cutover). `--checks` does the same with
  * the cutover checks: the 0087 file where the rebuild's log is still there, the 0107 file
@@ -446,10 +451,22 @@ type Options = {
   keep: boolean;
   name: string;
   parent: string;
+  orphanPayments: string | undefined;
   inactiveLogins: string | undefined;
   deleteReviews: boolean;
   fixOut: string | undefined;
 };
+
+/** The pre-rebuild fix's flags: the decision passed on, and where its export goes. */
+function preRebuildFixArgs(options: Options, out: string): string[] {
+  return [
+    "--out",
+    out,
+    ...(options.orphanPayments === undefined
+      ? []
+      : [`--orphan-payments=${options.orphanPayments}`]),
+  ];
+}
 
 /** The pre-drop fix's flags: the two decisions passed on, and where its export goes. */
 function fixArgs(options: Options, out: string): string[] {
@@ -472,9 +489,10 @@ async function rehearse(options: Options) {
   }
   console.log(`Creating branch ${name} from ${parent}`);
   const branch = createThrowaway(name, parent);
-  // The fix's export: kept only where --fix-out says.
+  // The two fixes' exports: kept only where --fix-out says.
   const scratch =
     options.fixOut === undefined ? mkdtempSync(join(tmpdir(), "kos-rehearse-")) : null;
+  const fixOut = resolve(options.fixOut ?? scratch ?? "");
   let failed = true;
   try {
     const { connectionString } = branch;
@@ -483,6 +501,13 @@ async function rehearse(options: Options) {
     await assertBeforeRebuild(connectionString, parent);
     if (options.fixtures) await loadFixtures(connectionString, "rebuild-fixtures.sql");
     if (options.overlap) await loadFixtures(connectionString, "rebuild-fixtures-overlap.sql");
+
+    // On the old tables, last before the rebuild, as on the night: 0087 carries a payment
+    // by its booking, so one whose booking is gone stops the whole group at V4.
+    await timed("The pre-rebuild fix", () => {
+      if (!runScript(connectionString, "pre-rebuild-fix.ts", preRebuildFixArgs(options, fixOut)).ok)
+        throw new Error("The pre-rebuild fix failed or refused.");
+    });
 
     // Through the rebuild group only: the report, the fixture checks and after-rebuild
     // read the legacy tables and the log, which 0088 drops.
@@ -510,8 +535,7 @@ async function rehearse(options: Options) {
         });
 
         await timed("The pre-drop fix", () => {
-          const out = resolve(options.fixOut ?? scratch ?? "");
-          if (!runScript(connectionString, "pre-drop-fix.ts", fixArgs(options, out)).ok)
+          if (!runScript(connectionString, "pre-drop-fix.ts", fixArgs(options, fixOut)).ok)
             throw new Error("The pre-drop fix failed or refused.");
         });
 
@@ -561,6 +585,7 @@ async function main() {
       keep: { type: "boolean", default: false },
       name: { type: "string" },
       parent: { type: "string", default: DEFAULT_PARENT },
+      "orphan-payments": { type: "string" },
       "inactive-logins": { type: "string" },
       "delete-reviews": { type: "boolean", default: false },
       "fix-out": { type: "string" },
@@ -596,6 +621,7 @@ async function main() {
     keep: values.keep,
     name,
     parent: values.parent,
+    orphanPayments: values["orphan-payments"],
     inactiveLogins: values["inactive-logins"],
     deleteReviews: values["delete-reviews"],
     fixOut: values["fix-out"],

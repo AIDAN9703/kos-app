@@ -13,6 +13,7 @@
     "db:schema-check": "tsx database/scripts/schema-sync.ts check && tsx database/scripts/schema-sync.ts drift",
     "db:rehearse": "tsx database/scripts/rehearse-rebuild.ts",
     "db:figures": "tsx database/scripts/trip-figures.ts",
+    "db:pre-rebuild-fix": "tsx database/scripts/pre-rebuild-fix.ts",
     "db:pre-drop-fix": "tsx database/scripts/pre-drop-fix.ts",
     "db:studio": "drizzle-kit studio",
     "lint": "eslint .",
