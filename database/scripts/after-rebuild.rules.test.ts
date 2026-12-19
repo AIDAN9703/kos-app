@@ -58,8 +58,8 @@ describe("resolveTarget with --live", () => {
 
   it("refuses from any branch but the release branch, and names it", () => {
     expect(() =>
-      resolveTarget({ ...live, confirmProd: PROD_HOST, branch: () => "redesign" })
-    ).toThrow("Prod is changed from clean-branch only (this is redesign).");
+      resolveTarget({ ...live, confirmProd: PROD_HOST, branch: () => "dev" })
+    ).toThrow("Prod is changed from main only (this is dev).");
   });
 
   it("refuses --no-stripe and --url-env", () => {

@@ -121,8 +121,8 @@ describe("resolveTarget with --prod", () => {
 
   it("refuses from any branch but the release branch, and names it", () => {
     expect(() =>
-      resolveTarget({ prod: true, confirmProd: PROD_HOST, env, branch: () => "redesign" })
-    ).toThrow("Prod is changed from clean-branch only (this is redesign).");
+      resolveTarget({ prod: true, confirmProd: PROD_HOST, env, branch: () => "dev" })
+    ).toThrow("Prod is changed from main only (this is dev).");
   });
 
   it("refuses when PROD_DATABASE_URL is unset", () => {

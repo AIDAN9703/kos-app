@@ -1,15 +1,15 @@
 # Working on the app together
 
 For Aidan and Luke, and for the coding assistants each of you works with. It covers the
-rebuilt app on branch `redesign`. `README.md` has the commands; this file has the habits.
+rebuilt app on branch `dev`. `README.md` has the commands; this file has the habits.
 
 ## Three places
 
-| Where               | What it shows                   | How it changes                        |
-| ------------------- | ------------------------------- | ------------------------------------- |
-| Your own machine    | Your work in progress           | As you edit (`npm run dev`)           |
-| `dev.kosyachts.com` | What is on `redesign` on GitHub | About two minutes after anyone pushes |
-| `www.kosyachts.com` | The live site                   | Only by the runbook, never by a push  |
+| Where               | What it shows              | How it changes                        |
+| ------------------- | -------------------------- | ------------------------------------- |
+| Your own machine    | Your work in progress      | As you edit (`npm run dev`)           |
+| `dev.kosyachts.com` | What is on `dev` on GitHub | About two minutes after anyone pushes |
+| `www.kosyachts.com` | The live site              | Only by the runbook, never by a push  |
 
 Your machine and the dev site use the same trial database: test trips and test guests,
 Stripe's test mode, and no real email or texts. Nothing you do there reaches a real guest
@@ -29,9 +29,9 @@ with any future date and any CVC.
 
 ## The rules
 
-- **One branch, `redesign`.** No other branches on GitHub. Vercel builds only `redesign`
-  and `clean-branch`, on purpose (README, "Two branches").
-- **Never push to `clean-branch`.** It is the live site, and a push to it is a production
+- **One branch, `dev`.** No other branches on GitHub. Vercel builds only `dev`
+  and `main`, on purpose (README, "Two branches").
+- **Never push to `main`.** It is the live site, and a push to it is a production
   deploy. It changes only by the runbook (`APP-STATE.md` section 16).
 - **Never force-push.** If your push is refused, the other person pushed first: pull with
   `--rebase`, run the check again, push.
@@ -79,7 +79,7 @@ a different one. Finished work comes off the list in the same commit.
 
 1. Access, all from Aidan: a collaborator on the GitHub repository, a member of the
    Vercel team (the dev site sits behind Vercel's sign-in), and the trial settings file.
-2. `git clone` the repository. It opens on `redesign`. `clean-branch` is the old app
+2. `git clone` the repository. It opens on `dev`. `main` is the old app
    and the live site: never work there.
 3. `npm ci`
 4. Put the trial settings file in the folder as `.env.local`. It is sent privately and is
@@ -87,5 +87,5 @@ a different one. Finished work comes off the list in the same commit.
 5. `npm run dev`, open `http://localhost:3000`, and sign in with a trial account.
 
 Two settings on GitHub keep the live site safe, both in place since 2026-12-18:
-`redesign` is the repository's default branch, so a new clone opens on the right code,
-and `clean-branch` has a protection rule, so nobody pushes to the live site by accident.
+`dev` is the repository's default branch, so a new clone opens on the right code,
+and `main` has a protection rule, so nobody pushes to the live site by accident.

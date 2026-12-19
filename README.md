@@ -9,17 +9,17 @@ Stripe, Resend and Twilio, hosted on Vercel.
 
 ## Two branches
 
-| Branch         | What it is                                                | Where it runs                                                                |
-| -------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `redesign`     | The rebuilt app. **All new work goes here.**              | Every push rebuilds the dev site, `dev.kosyachts.com`, on the trial database |
-| `clean-branch` | The app that is live today (the old code). Security fixes | Every push is a production deploy to `www.kosyachts.com`                     |
+| Branch | What it is                                                | Where it runs                                                                |
+| ------ | --------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `dev`  | The rebuilt app. **All new work goes here.**              | Every push rebuilds the dev site, `dev.kosyachts.com`, on the trial database |
+| `main` | The app that is live today (the old code). Security fixes | Every push is a production deploy to `www.kosyachts.com`                     |
 
 The rebuilt app replaces the live one in one planned night (`docs/APP-STATE.md`,
 section 16). Until then the two branches are different apps on different database
 shapes, so never merge one into the other by hand.
 
-The names are leftovers. After that night they become `main` (the live site) and `dev`
-(the shared work), in the order `docs/APP-STATE.md` 16.7 gives.
+Until 2026-12-18 `main` was called `clean-branch` and `dev` was called `redesign`.
+Commit messages from before that day use the old names.
 
 Vercel builds only these two branches (`git.deploymentEnabled` in `vercel.json`). That
 is on purpose: the Vercel project's shared settings are production's, so a third
@@ -52,7 +52,7 @@ npm run check
 ```
 
 It runs the type check, lint and the unit tests. GitHub runs the same three on every
-push to `redesign` (`.github/workflows/checks.yml`).
+push to `dev` (`.github/workflows/checks.yml`).
 
 - `npm run test:db` runs the database tests on a throwaway copy of the trial database.
   A full run takes about 80 minutes; the top of `test/db/setup.ts` says how to start

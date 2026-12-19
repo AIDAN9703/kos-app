@@ -3,7 +3,7 @@
  * Applies pending migrations, one transaction per file (ARCHITECTURE 12.1).
  *
  *   npm run db:migrate:dev                                   DATABASE_URL; never the prod host
- *   npm run db:migrate:prod -- --confirm-prod=<prod host>    PROD_DATABASE_URL, from clean-branch
+ *   npm run db:migrate:prod -- --confirm-prod=<prod host>    PROD_DATABASE_URL, from main
  *   npx tsx database/scripts/migrate.ts --url-env <NAME>     another env var (rehearsals)
  *
  * `--through <tag>` (any target) stops after that file, e.g. `--through 0087_rebuild-data`
@@ -97,7 +97,7 @@ function readCli(argv: string[]): Cli {
 
 /**
  * Where the run goes. With PROD_DATABASE_URL unset the prod host can't be ruled out, so
- * nothing is migrated. The prod host under any name needs --confirm-prod and clean-branch.
+ * nothing is migrated. The prod host under any name needs --confirm-prod and main.
  */
 function resolveTarget(
   positionals: string[],

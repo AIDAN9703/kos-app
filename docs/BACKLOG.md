@@ -6,7 +6,7 @@ items; the rest is as of 2026-11-18), after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
 pass, the People and sign-in pass, brokers and their clients, signing in, messages
 on trips, owner setup and invites, what owners see of the guest, every booking
-asking the owner, and Financials with the stored trip figures on branch `redesign`. Items the rebuild finished are listed at the end.
+asking the owner, and Financials with the stored trip figures on branch `dev`. Items the rebuild finished are listed at the end.
 
 ---
 
@@ -28,17 +28,15 @@ One line of work at a time, in this order. The detail of each step is where it p
      him his own number.
    - Pick the night: not the 1st to the 3rd of a month, with Luke free the next morning.
 
-   Building goes on meanwhile. New work lands on `redesign` and shows on
-   dev.kosyachts.com; the night takes `redesign` as it is that day. A new migration
+   Building goes on meanwhile. New work lands on `dev` and shows on
+   dev.kosyachts.com; the night takes `dev` as it is that day. A new migration
    changes the night's steps (they name 0107 as the last one), so after one the
    rehearsal is run again before the night (`docs/WORKING-TOGETHER.md`).
-2. **The night** (APP-STATE 16.5). `clean-branch` becomes the rebuilt app.
+2. **The night** (APP-STATE 16.5). `main` becomes the rebuilt app.
 3. **The week after** (APP-STATE 16.7). What only production can show, error monitoring,
    each boat to its owner and its region. Then the tidy: the trial database branches
-   go, local development gets a fresh branch from the new production, the Vercel
-   project's Preview settings stop being production's, and the branches get their
-   lasting names: `main` for the live site and `dev` for the shared work (APP-STATE
-   16.7 has the order).
+   go, local development gets a fresh branch from the new production, and the Vercel
+   project's Preview settings stop being production's.
 4. **Then the back office Luke runs the business with**, a piece at a time, each one
    usable by itself. Drafted 2026-12-13 from a read of KOSi; it waits on Luke's answers,
    and the full design is kept outside this public repository.
@@ -71,7 +69,7 @@ build, so nothing is blocked.
     committed version back.
   - **Bank debit at launch:** on. The live payment method configuration has it on
     (2026-12-18); switching it off is one change in Stripe.
-  - **The repo:** decided on 2026-12-17: it stays public, and `redesign` is pushed.
+  - **The repo:** decided on 2026-12-17: it stays public, and `dev` is pushed.
   - **The database password.** The one in old git history is still to rotate. On
     2026-12-13 a coding session also printed the `neondb_owner` password of a throwaway
     branch in its own output (it went nowhere else). Neon copies role passwords to
@@ -261,7 +259,7 @@ build, so nothing is blocked.
     setting it up. KOS doesn't use it (KOS runs its own Better Auth), but it added a
     separate `neon_auth` set of tables (0 users) and a public sign-up address anyone
     could use. It's linked to nothing in KOS.
-    - Trial: run `neon neon-auth disable --branch redesign --delete-data` (the Neon CLI
+    - Trial: run `neon neon-auth disable --branch dev --delete-data` (the Neon CLI
       in `~/kos-app` is already linked to the project).
     - Production and development: in the Neon console, open the project, pick the
       branch, and open its Auth page. If it shows an Auth URL, it's on: turn it off and
@@ -570,7 +568,7 @@ build, so nothing is blocked.
 
 ## 1. Next: try the rebuild, then move prod over
 
-The rebuild is complete on `redesign`, but nobody has clicked through it, and prod still
+The rebuild is complete on `dev`, but nobody has clicked through it, and prod still
 runs the old app. The full cutover steps are in APP-STATE section 16 and SCHEMA
 section 13.
 
@@ -578,8 +576,8 @@ section 13.
 - **The walk-through is `docs/TRIAL-GUIDE.md`:** how to run it, sign in, and what to try
   on each page.
 - **Repoint Stripe's test-mode webhook first** (section 2). Today it sends to the live
-  site, so test payments on `redesign` would never reach it.
-- **The smoke pass**, in Stripe test mode on `redesign`:
+  site, so test payments on `dev` would never reach it.
+- **The smoke pass**, in Stripe test mode on `dev`:
   1. a quote from creation to paid and confirmed
   2. one Instant Book
   3. one Zelle payment
@@ -593,15 +591,15 @@ section 13.
 ### Before the cutover
 The order, who does what, and what is and isn't built are in APP-STATE 16.1 to 16.3.
 What's left to build or do:
-- **Build the maintenance switch on `clean-branch`. Not started; the night depends on
+- **Build the maintenance switch on `main`. Not started; the night depends on
   it.** Deny by default: with `MAINTENANCE=1` every request gets the "back shortly" page
   with 503 except static files and the Stripe webhook, and that has to include the
   routes the old proxy never sees (`/api/auth/*`, `/api/inbound-email`,
   `/api/webhook/resend`, `/api/cron/*`, `/api/upload`, `/api/admin/*`,
   `/api/stripe/verify`). `MAINTENANCE_WEBHOOKS=1` makes the Stripe webhook answer 503
-  too. Test each path, deploy it switched off, then merge it into `redesign`
+  too. Test each path, deploy it switched off, then merge it into `dev`
   (APP-STATE 16.2).
-- **Commit and push `redesign`.** Everything since the last commit is on one laptop.
+- **Commit and push `dev`.** Everything since the last commit is on one laptop.
   The push is also the new code's first run on Vercel: a preview on the trial database,
   with Fluid compute on and Production's `DATABASE_URL` checked to be the `-pooler` host
   (the new app keeps a connection pool; the old one didn't).
@@ -663,14 +661,14 @@ What's left to build or do:
   statements); set up error monitoring; decide on one small real payment and refund.
 
 ### Left open by wave 0 (2026-10-26)
-- **Trip 1005's live test on `redesign`.** Nothing calls the crons locally, so:
+- **Trip 1005's live test on `dev`.** Nothing calls the crons locally, so:
   - Call `/api/cron/tick` twice between 9 AM Mon Oct 26 and 9 AM Wed Oct 28 (Eastern).
     The not-confirmed alert should show `redirected`, then `duplicate`.
   - Call `/api/cron/owner-payouts` on Thu Oct 29, 11 AM Eastern or later. It should
     release the $3,913 in Stripe test mode and email `owner.paid` to the test inbox.
 - **Trips stuck at Reserved, at the cutover.** Since wave 0 a payment confirms a trip
   whose boats all have the owner's OK and a captain. A trip that was already Reserved
-  that way stays stuck until staff touch an OK or a captain. `redesign` has none. On
+  that way stays stuck until staff touch an OK or a captain. `dev` has none. On
   prod, after the cutover, re-save one owner OK on each trip the checks list under
   "Trips stuck at Reserved" (`npm run db:rehearse -- --checks PROD_DATABASE_URL`,
   APP-STATE 16.5 step 23). It is this query:
@@ -708,7 +706,7 @@ What's left to build or do:
   - Calendar at 1280 and `md`, with Find on, and the phone's list by day
   - the captain picker
   - Cancel and refund, with the owners' pay fields
-- **Two KOS fleet trip boats on `redesign` carry owner pay.** The money rules ignore it
+- **Two KOS fleet trip boats on `dev` carry owner pay.** The money rules ignore it
   for the fleet. Clear it in a data fix.
 - **Docs still to update:** BUSINESS-RULES 2.6 and 15.2, and DATA-MODEL (the money
   diagram and its table), still say "KOS revenue" and "What KOS keeps" (PORTALS 12.6).
@@ -977,7 +975,7 @@ thread and an email when something waits (`docs/PORTALS.md` 3.6, ARCHITECTURE 7.
     after the beta isn't known.
 
 ### Check on prod after the cutover
-Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand
+Wave 0's proof ran every job and the webhook on `dev`, in Stripe test mode, by hand
 (APP-STATE section 9). These parts only production can show:
 - **The crons fire on their own.** Vercel runs them only on production. Look for a
   `job_run` row from each job on its schedule: `tick` every 15 minutes, `daily` at 13:00
@@ -1008,10 +1006,10 @@ webhook and a test-mode webhook send to the same address, `www.kosyachts.com`. S
 whenever anyone makes a test payment, Stripe also tells the live site about it.
 
 - The live site recognises them as test messages, logs them and ignores them, so this
-  isn't dangerous. But test payments on `redesign` never reach the rebuild.
+  isn't dangerous. But test payments on `dev` never reach the rebuild.
 
 **What to do:** in the Stripe Dashboard, switch to **test mode** → Developers →
-Webhooks, and point the endpoint at the `redesign` deployment (or delete it).
+Webhooks, and point the endpoint at the `dev` deployment (or delete it).
 
 **For testing locally:** the Stripe CLI is the tool:
 
@@ -1157,7 +1155,7 @@ variables.
 
 ## 8. Safety nets
 - **The database tests on a schedule.** GitHub runs the type check, lint and the unit
-  tests on every push to `redesign` (done 2026-12-18, `.github/workflows/checks.yml`). The
+  tests on every push to `dev` (done 2026-12-18, `.github/workflows/checks.yml`). The
   database tests still run only by hand: they take about 80 minutes and need a throwaway
   copy of the trial database.
 - **Automated access tests:** every role against every door.
@@ -1219,18 +1217,18 @@ The proper build, when it's worth it:
 
 It needs a schema change, so it waits for a go-ahead.
 
-## Done by the rebuild (on `redesign`, live at the cutover)
+## Done by the rebuild (on `dev`, live at the cutover)
 - **The cutover's scripts and runbook (2026-12-13).** One night instead of two releases
   (APP-STATE section 16, SCHEMA section 13). `npm run db:rehearse` runs the whole chain
   to 0107 and passes on the dev copy, and takes `--parent` for a copy of production.
   `after-rebuild.ts` exits 0 at 0087 and has `--no-stripe`; its `--live` needs
-  `--confirm-prod` and `clean-branch`. On prod the runner refuses to apply 0088 without
+  `--confirm-prod` and `main`. On prod the runner refuses to apply 0088 without
   `--include-drop`. `set-super-admin.ts` has a
   production mode. The pre-drop fix exports, then clears, what 0088, 0100 and 0102 refuse on.
   `npm run db:rehearse -- --checks <ENV_NAME>` prints, read-only, who the first
   scheduled runs would write to, what the first owner-payouts run would pull back, boats
   with expired insurance and guests who can't sign in on their own. Production's two
-  newer commits are merged into `redesign`.
+  newer commits are merged into `dev`.
 - **Money in SQL (2026-11-18).** Each trip's figures are kept in `trip_figures`, worked
   out again after every money change, so reports, To collect, the Trips list's money and
   search by amount add trips up in the database (ARCHITECTURE section 2). The rules stay

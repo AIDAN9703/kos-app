@@ -7,7 +7,7 @@
  *   npx tsx database/scripts/after-rebuild.ts --url-env <NAME>   test mode on another database (a rehearsal)
  *   npx tsx database/scripts/after-rebuild.ts --live --confirm-prod=<prod host>
  *                                                                live mode: PROD_DATABASE_URL, STRIPE_LIVE_SECRET_KEY,
- *                                                                from clean-branch
+ *                                                                from main
  *   npx tsx database/scripts/after-rebuild.ts --url-env <NAME> --no-stripe
  *                                                                a rehearsal: every query runs, Stripe is never asked
  *
@@ -39,7 +39,7 @@
  * that Stripe's answers fit, and not that the writes go through. It is refused with --live.
  *
  * --live writes to prod, so it needs what every prod-writing script here needs: the prod
- * host typed back with --confirm-prod, and clean-branch checked out. Without --live the
+ * host typed back with --confirm-prod, and main checked out. Without --live the
  * prod host is refused, and so is a run with PROD_DATABASE_URL unset, since the prod host
  * can't be ruled out then (target.rules.ts).
  *

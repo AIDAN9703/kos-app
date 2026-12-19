@@ -7,7 +7,7 @@
 const NEON_DOMAIN = ".neon.tech";
 
 /** Prod is changed from the release branch only. */
-export const PROD_BRANCH = "clean-branch";
+export const PROD_BRANCH = "main";
 
 export class Refusal extends Error {}
 

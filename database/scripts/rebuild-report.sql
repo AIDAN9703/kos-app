@@ -1,5 +1,5 @@
 -- The rebuild report (SCHEMA §10). Read-only: run it after 0087 on a rehearsal branch, on
--- redesign, or on prod at cutover, before 0088 drops the legacy tables it compares with.
+-- dev, or on prod at cutover, before 0088 drops the legacy tables it compares with.
 -- `npm run db:rehearse -- --report <ENV_NAME>` prints it; any SQL client runs it too.
 -- Each section starts with a "-- # " line.
 

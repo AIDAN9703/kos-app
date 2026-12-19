@@ -5,7 +5,7 @@
  * the migration through 0087 (SCHEMA §13).
  *
  *   npm run db:pre-rebuild-fix -- --url-env <NAME> [flags]                another database (a rehearsal)
- *   npm run db:pre-rebuild-fix -- --prod --confirm-prod=<host> [flags]    PROD_DATABASE_URL, from clean-branch
+ *   npm run db:pre-rebuild-fix -- --prod --confirm-prod=<host> [flags]    PROD_DATABASE_URL, from main
  *
  * One of the two must be given: there is no default database, so a run that names none is
  * refused (DATABASE_URL is the trial or a development database, and this script deletes).

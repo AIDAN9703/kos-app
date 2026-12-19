@@ -2,14 +2,14 @@
  * Setup for the DB tests (`npm run test:db`, ARCHITECTURE 12, W2-9).
  *
  * They run the real use cases and flows against a real Postgres: a throwaway
- * Neon branch made from `redesign`, given as DATABASE_URL in the process
+ * Neon branch made from `dev`, given as DATABASE_URL in the process
  * environment. What they test is ours: transactions, locks, the busy_time
  * constraint and the business rules. Everything outside is stubbed here:
  * Stripe (an in-memory fake of the few calls the flows make, Connect's
  * transfers and bank deposits included), Resend and Twilio (an outbox), and
  * fetch.
  *
- *   neon branches create --project-id plain-base-30929906 --name w2-dbtests-1 --parent redesign
+ *   neon branches create --project-id plain-base-30929906 --name w2-dbtests-1 --parent dev
  *   DB_TEST_BRANCH=w2-dbtests-1 \
  *   DATABASE_URL="$(neon connection-string w2-dbtests-1 --project-id plain-base-30929906 \
  *     --database-name neondb --role-name neondb_owner --pooled)" npm run test:db
@@ -66,11 +66,11 @@ import { inTransaction, runUseCase } from "@/shared/lib/use-case";
  * 1. DB_TEST_BRANCH names a throwaway branch ("<…>dbtests-<n>"), on purpose.
  * 2. DATABASE_URL's database is none of the databases any .env* file of any
  *    worktree of this repo names (whatever the key), nor any other database
- *    URL in the environment. So `redesign`, `development` and production are
+ *    URL in the environment. So `dev`, `development` and production are
  *    refused from whichever checkout the suite runs in.
  * 3. Neon confirms it: DATABASE_URL's endpoint belongs to the branch
  *    DB_TEST_BRANCH names, which isn't the default or a protected branch.
- *    No long-lived branch (production, development, redesign, redesign-base,
+ *    No long-lived branch (production, development, dev, redesign-base,
  *    redesign-pre-final-0087) has a name of that shape, and no host is
  *    written down here (the repo is public).
  * Neon's pooled host is the endpoint's with "-pooler", so both spellings
@@ -97,7 +97,7 @@ await vi.hoisted(async () => {
   const refuse = (why: string): never => {
     throw new Error(
       `test/db/setup.ts refused to run: ${why}. Point DATABASE_URL at a throwaway Neon branch ` +
-        `made from "redesign" and name it in DB_TEST_BRANCH (see the top of test/db/setup.ts).`
+        `made from "dev" and name it in DB_TEST_BRANCH (see the top of test/db/setup.ts).`
     );
   };
 
@@ -504,7 +504,7 @@ export const outside = stubs;
 
 /**
  * The payment terms every fixture trip is priced with. They live in
- * app_setting, which staff may change on `redesign` (rule 8.1's deposit and
+ * app_setting, which staff may change on `dev` (rule 8.1's deposit and
  * due date are still open questions), so each test file pins them on the
  * throwaway branch before it starts. Each trip snapshots them when it's made.
  */

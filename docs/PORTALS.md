@@ -1,7 +1,7 @@
 # KOS admin, owner and broker portals
 
 _Status: **Approved** (Aidan, 2026-10-25), with the default for each question in section
-14. **Waves 0 to 5 are built** on `redesign` (2026-10-26 to 2026-10-27, see 13.1 and
+14. **Waves 0 to 5 are built** on `dev` (2026-10-26 to 2026-10-27, see 13.1 and
 13.3 to 13.7). They aren't live: prod moves over at the cutover._
 
 **How to read it**
@@ -10,7 +10,7 @@ _Status: **Approved** (Aidan, 2026-10-25), with the default for each question in
   section 16.
 - Sample names, boats and amounts are made up. Dates are late 2026.
 - It's written from three competing designs, the judges' scores, and the audits of the
-  `redesign` branch. Where this differs from a design you saw, this wins.
+  `dev` branch. Where this differs from a design you saw, this wins.
 
 ---
 
@@ -381,7 +381,7 @@ clients: an admin who opens `/brokers` sees three.
 
 ## 6. The flows, before and after
 
-Clicks are clicks or taps, not keystrokes. "Before" is the `redesign` branch today, as
+Clicks are clicks or taps, not keystrokes. "Before" is the `dev` branch today, as
 traced in the admin audit.
 
 ### 6.1 Staff jobs
@@ -1776,7 +1776,7 @@ become cards.
 ### 10.6 Prove it before calling it done
 _Done in wave 0, except the live test, which waits for the clock (13.1)._
 
-`job_run` and `stripe_event` were both 0 on the `redesign` database, so **no automation
+`job_run` and `stripe_event` were both 0 on the `dev` database, so **no automation
 had ever run against this data**. Vercel runs crons only on production deployments.
 - Call each `/api/cron/[job]` by hand with the secret: tick, daily, calendar-sync,
   marketing-sync, owner-payouts.
@@ -1980,7 +1980,7 @@ way.
 
 | Wave | Delivers | Deletes | Size |
 |---|---|---|---|
-| **0. Quick fixes and proof** (built 2026-10-26, 13.1) | <ul><li>`reserveIfPaid` calls `confirmIfReady` (the dead end)</li><li>`autoPayoutDate` and the payout cutoff use the local day after the trip (8.6)</li><li>Staff "Owner" becomes **Assigned** on the board, inquiries, the Log sheet and the filters</li><li>Pills always labelled</li><li>New boat requires an owner</li><li>The data fixes in 12.5 (except the owner list)</li><li>Every cron step and the Stripe webhook run against the redesign database; trip 1005 as the live test (10.6)</li></ul> | <ul><li>The greeting emoji, Total users and Total boats</li><li>The KOS Yachts default in `admin-create-edit-boat-form`</li><li>The `'booking'` leftovers: kbar `SearchResult.type`, `/api/admin/calendar-events` `extendedProps.type` and `bookingId`, BoatShowcase `proposed`</li><li>The stale `DeskCalendar` comment</li></ul> | 2–3 days |
+| **0. Quick fixes and proof** (built 2026-10-26, 13.1) | <ul><li>`reserveIfPaid` calls `confirmIfReady` (the dead end)</li><li>`autoPayoutDate` and the payout cutoff use the local day after the trip (8.6)</li><li>Staff "Owner" becomes **Assigned** on the board, inquiries, the Log sheet and the filters</li><li>Pills always labelled</li><li>New boat requires an owner</li><li>The data fixes in 12.5 (except the owner list)</li><li>Every cron step and the Stripe webhook run against the dev database; trip 1005 as the live test (10.6)</li></ul> | <ul><li>The greeting emoji, Total users and Total boats</li><li>The KOS Yachts default in `admin-create-edit-boat-form`</li><li>The `'booking'` leftovers: kbar `SearchResult.type`, `/api/admin/calendar-events` `extendedProps.type` and `bookingId`, BoatShowcase `proposed`</li><li>The stale `DeskCalendar` comment</li></ul> | 2–3 days |
 | **1. Shell, Today, People** (built 2026-10-26, 13.3) | <ul><li>Six labelled pills, the gear's Settings tabs, the + menu, search with one hit per person and Ask KOS, the bell</li><li>Today: the hero kept, Needs you, Next 7 days, Recent money</li><li>People list, person page, owner face at `/admin/people/owners/[id]`</li><li>Brokers without a login; the broker % row</li><li>All the redirects in 3.4</li></ul> | <ul><li>`/admin/customers/**`, `/admin/users/**`, `/admin/owners/**` pages (redirects stay); the Boats "Owners" button</li><li>The Inquiries, Customers, Users, Add-ons, Blog Posts, Marketing and Assistant pills</li><li>Marketing > Contacts</li><li>`CustomerDetailsCard` / `UserDetailsCard` and `CustomerTrips` / `UserRecords` duplicates</li><li>`DeskCalendar`, the hero's region pills, `NeedsAttention`</li><li>The Owners page paragraph about the Stripe balance</li><li>Filler eyebrows ("Customer", "Boats", "House account", "Inquiry")</li></ul> | About 1 week |
 | **2. Trips, the trip page, the money card, Calendar** (built 2026-10-26, 13.4) | <ul><li>Trips over leads and trips, with lanes and the Next column</li><li>The lead face; one New door; in-app Reply (email, text)</li><li>The trip header with the gold button; the owner line with phone and link</li><li>**The money card**, with the label rename done everywhere at once (screens, `reports.data.ts`, `report-figures.ts`, `dashboard.reads.ts`, the assistant's tools, the CSV export, the docs) and the code rename in 2.2</li><li>Commission computed (BROUGHT only) on the card</li><li>Send the balance link; one Cancel and refund dialog</li><li>The Calendar pill and Find a free boat, shared with the composer's Free boats; the 8% warning</li><li>A captain picker that shows who's free; captain notices</li></ul> | <ul><li>`InquiriesScreen`, `InquiryScreen`, `LogInquirySheet`, "Log a reply"</li><li>`EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `SendToGuest` as separate cards</li><li>The text-only `StatusLine` "Next:"</li><li>The Trips board calendar view</li><li>"Who brought it" in ⋯</li><li>Per-payment refunds on cancel; the "Lowers the price by" field (it becomes a closed "Why" choice)</li><li>The "Charter value" label</li></ul> | About 2 weeks |
 | **3. Boats on one page, and the owner move** (built 2026-10-27 except the data move, 13.5) | <ul><li>First: how its migration reaches prod (13.2)</li><li>Migration 0091 (12.1)</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** Luke's list applied with the sheet (the rename to KOS fleet was done in wave 0); invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
@@ -1989,7 +1989,7 @@ way.
 | **Later** | Everything in 10.5 | — | — |
 
 ### 13.1 Wave 0, built (2026-10-26)
-On `redesign`, not live. The gate is green: typecheck, lint with no errors, 1,236 unit
+On `dev`, not live. The gate is green: typecheck, lint with no errors, 1,236 unit
 tests in 86 files, and the 14 database tests on a throwaway copy.
 
 **What was done**
@@ -2039,7 +2039,7 @@ tests in 86 files, and the 14 database tests on a throwaway copy.
 - **To wave 4:** the general "the day after the trip" sentences (8.6).
 
 **The proof (10.6).** Just after midnight on Mon Oct 26, every cron job (tick, daily,
-calendar-sync, marketing-sync, owner-payouts) answered 200 against `redesign` and wrote
+calendar-sync, marketing-sync, owner-payouts) answered 200 against `dev` and wrote
 its `job_run` row, and a missing or wrong secret got 401. The Stripe webhook refused bad
 signatures, recorded each test event once, ignored a live-mode event, and kept a failing
 one for retry. Nothing was due yet, so trip 1005's alert and payout couldn't fire live.
@@ -2048,7 +2048,7 @@ its 48-hour window opened (9 AM Mon) and wasn't sent twice, the trip completed a
 ended, and the $3,913 payout was released by the Thu Oct 29 run, not on the Wednesday
 night. The one bug found, a job counting an alert it hadn't sent, is fixed.
 
-**Left of the proof:** the live test on `redesign` itself. Nothing calls the crons
+**Left of the proof:** the live test on `dev` itself. Nothing calls the crons
 locally, so someone has to:
 - call `/api/cron/tick` twice between 9 AM Mon Oct 26 and 9 AM Wed Oct 28 (Eastern). The
   first shows `redirected`, the second `duplicate`, under not-confirmed-alerts.
@@ -2070,10 +2070,10 @@ run that applies 0088 and drops the old tables (APP-STATE section 16).
     `--include-drop`, and with it, that's release B anyway.
   - Applying 0091 by hand makes it the newest row. Then 0088 to 0090 never look pending
     again, and release B quietly prints "nothing to apply".
-- **When it bites.** Only if release A merges `redesign` after wave 3 has landed: the
+- **When it bites.** Only if release A merges `dev` after wave 3 has landed: the
   code would read the new owner-answer columns while 0091 is held back.
 - **Fix A, no code.** Finish release B before wave 3's code ships. If wave 3 is already
-  on `redesign` at the cutover, run release B straight after release A in the same
+  on `dev` at the cutover, run release B straight after release A in the same
   session, making its pre-drop branch first.
 - **Fix B, a runner change** (about 20 lines in `database/scripts/migrate.ts`, not
   built):
@@ -2099,7 +2099,7 @@ run that applies 0088 and drops the old tables (APP-STATE section 16).
 Decide between A and B before wave 3 starts.
 
 ### 13.3 Wave 1, built (2026-10-26)
-On `redesign`, not live. The gate is green: typecheck, lint with no errors (the same 3
+On `dev`, not live. The gate is green: typecheck, lint with no errors (the same 3
 warnings), 1,401 unit tests in 101 files, and all 16 database tests. One thing hasn't happened yet,
 and BACKLOG section 1 lists it:
 - Nobody has opened the new screens in a browser. There was no admin session.
@@ -2313,7 +2313,7 @@ and BACKLOG section 1 lists it:
 - **In no wave yet:** Open as owner (BACKLOG).
 
 ### 13.4 Wave 2, built (2026-10-26)
-On `redesign`, not live. The gate is green: typecheck, lint with no errors (the same 3
+On `dev`, not live. The gate is green: typecheck, lint with no errors (the same 3
 warnings), 1,638 unit tests in 123 files, and all 36 database tests in 15 files on a
 throwaway copy. No migration was needed: `inquiries.first_replied_at` was already there.
 One thing hasn't happened yet, and BACKLOG section 1 lists it:
@@ -2574,9 +2574,9 @@ One thing hasn't happened yet, and BACKLOG section 1 lists it:
     (a lead closed after 21 days with no activity).
 
 ### 13.5 Wave 3, built (2026-10-27)
-On `redesign`, not live. The gate is green: typecheck, lint with no errors (the same 3
+On `dev`, not live. The gate is green: typecheck, lint with no errors (the same 3
 warnings), 1,667 unit tests in 125 files, the build, and all 43 database tests in 16
-files on a throwaway copy. 0091 is applied to the `redesign` database, and the fixture
+files on a throwaway copy. 0091 is applied to the `dev` database, and the fixture
 rehearsal runs through it. Two things haven't happened yet, and BACKLOG section 1 lists
 them:
 - Nobody has opened the new screens in a browser. There was no admin session.
@@ -2589,7 +2589,7 @@ them:
     - the OKs already recorded become `PHONE`
     - KOS fleet and Instant Book boats become `PRE_APPROVED`
   - Every other boat asks, the column's default.
-  - On `redesign` there were 3 recorded OKs, not 2, and all 3 are `PHONE` now. Of 224
+  - On `dev` there were 3 recorded OKs, not 2, and all 3 are `PHONE` now. Of 224
     boats, 223 are Pre-approved and 1 asks.
 - **Answer for the owner records how they answered.** By phone and By text pills save
   `owner_answered_via`, and the note is optional. The owner line reads "by phone" or "by
@@ -2728,9 +2728,9 @@ them:
     fleet that way can keep Ask. It's harmless until wave 4 asks owners.
 
 ### 13.6 Wave 4, built (2026-10-27)
-On `redesign`, not live. The gate is green: typecheck, lint with no errors (the same 3
+On `dev`, not live. The gate is green: typecheck, lint with no errors (the same 3
 warnings), 1,789 unit tests in 134 files, the build, and all 67 database tests in 19
-files on a throwaway copy. Migration 0092 is applied to the `redesign` database, and the
+files on a throwaway copy. Migration 0092 is applied to the `dev` database, and the
 fixture rehearsal runs through it. Two things haven't happened, and BACKLOG section 1
 lists them:
 - Nobody has opened the new screens in a browser. There was no admin or owner session.
@@ -2861,7 +2861,7 @@ lists them:
 | The spec | Wave 4 | Until |
 |---|---|---|
 | Who an ask goes to (7.3) | One function, `ownerRecipients`. The contact model is unchanged. | Aidan decides whether the contact follows the main owner |
-| KOS fleet AUTO only after the owner move (7.12) | On now. 223 of 224 boats on `redesign` are KOS fleet, so they never ask. | Luke's list |
+| KOS fleet AUTO only after the owner move (7.12) | On now. 223 of 224 boats on `dev` are KOS fleet, so they never ask. | Luke's list |
 | Prove it (10.6) | Database tests on throwaway copies only. No real text, no cron call. | A smoke pass |
 | Migrations | One, 0092, for the insurance document | — |
 | Out of scope | Luke's list and moving boats; + → New owner; Fill nets' "Set by hand"; the money tabs, commissions and the broker portal (wave 5) | Aidan, Luke, wave 5 |
@@ -2931,11 +2931,11 @@ lists them:
   a shared link turns texts on for the account's contact phone.
 
 ### 13.7 Wave 5, built (2026-10-27)
-On `redesign`, not live. Wave 5 also closed most of what waves 0 to 4 left. What's still
+On `dev`, not live. Wave 5 also closed most of what waves 0 to 4 left. What's still
 open, and every decision Aidan owes, is in BACKLOG. The gate is green: typecheck, lint
 with no errors (the same 3 warnings), 1,917 unit tests in 150 files, the build, and all
 124 database tests in 28 files on a throwaway copy. Migration 0093 is applied to the
-`redesign` database, and the fixture rehearsal runs through it. As before:
+`dev` database, and the fixture rehearsal runs through it. As before:
 - Nobody has opened the new screens in a browser. There was no admin, broker or owner
   session.
 - **Nobody real was messaged.** `ALLOW_REAL_SMS` was never set and no cron endpoint was

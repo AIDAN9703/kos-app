@@ -1,7 +1,7 @@
 # KOS Yachts schema and data migration
 
-_Status: **Built (rebuild complete on branch redesign, 2026-10-23)**. 0084–0089 are
-applied to the Neon `redesign` branch. On prod they go in one night, one release
+_Status: **Built (rebuild complete on branch dev, 2026-10-23)**. 0084–0089 are
+applied to the Neon `dev` branch. On prod they go in one night, one release
 (section 13): the cutover applies through 0087, reads the report, and goes on through
 0088 (section 12, the drop) to 0107 in the same window. Prod hasn't run any of them yet.
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
@@ -1024,10 +1024,10 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0095_customer_broker.sql` | generated, backfills added by hand | Batch 3 | (none) | Each client belongs to their broker: `customer.broker_id` (FK `broker` restrict, null = KOS's own guest) with the partial `customer_broker_idx`, and `trip.brought_by_broker_id` is dropped with its FK (a trip's commission follows who it is assigned to). A broker here is an outside record whose login isn't an admin's: the team, admins included, never earns. Between the column and its FK and index, in order: (1) who brought a trip stays in its history: each trip with a broker in that column and no `trip.brought_by_set` event naming them gets one (SYSTEM, "Brought in by <broker>", dated when the trip was made); (2) a guest is linked when exactly one broker's work names them (trips that broker brought, leads their login logged) and that broker has a login and isn't the guest. Only outside records whose login isn't an admin's count, on both trips and leads, so what the KOS team brought or logged never blocks a broker's client. An outside agent with no login still counts: they can't be linked, so a guest they also served stays KOS's. A broker who is no longer active keeps their clients; (3) a client's trips their broker brought, and the leads their login logged, are assigned to that broker; (4) any trip or lead assigned to someone who isn't an admin and isn't the guest's own broker becomes Unassigned, and so does a client's trip their broker didn't bring (KOS's older trips stay KOS's); (5) an OWED commission is cancelled when it is the team's (a team record, or a record whose login is an admin's), noted "Cancelled: the KOS team doesn't earn commission", or when the trip isn't assigned to that broker, noted "Cancelled: the trip isn't assigned to this broker". A PAID one is never touched, and nor is a fixed amount (`rate_bps` null: only the old spreadsheet wrote them): it stays owed, and the app locks it when its trip closes so staff can mark it paid. Together, (2), (4) and (5) mean a guest whose trips or leads name more than one broker stays KOS's: the trips each of those brokers brought become Unassigned and their unpaid commission is cancelled. A super admin can give such a trip back to a broker who still takes work: link the guest to them, then assign them the trip, and its commission comes back at the rate frozen on it. Apart from those events it logs nothing, as 0091 and 0093. Each step finds its rows by data and is safe to run again. Snapshot rebaselined with `schema-sync rebaseline 0095_customer_broker`. |
 | `0096_first_signed_in.sql` | generated, a backfill added by hand | Batch 5 | (none) | A login's first sign-in, kept for good: `user.first_signed_in_at` (timestamptz, null). The app writes it once, when Better Auth makes a login's first session any way in (`markFirstSignInHook` in `auth.ts`, skipped for an impersonated session), and nothing clears it; `features/users/sign-in-state.ts` reads it first, so a code-only guest whose confirmed email or phone is changed, with no session left, doesn't read "never signed in" again. It's kept out of Better Auth's `additionalFields`, so Better Auth's schema check, its sign-in answers and the iPhone app don't change. The backfill marks every login that reads today as having signed in (an account row of any kind, a confirmed email or phone, or a session), dated by its first session, else when it was made (a guess), so no login reads differently afterwards: on a branch of the trial, 288 logins, all marked, 0 changed. The trial has no login marked only by a confirmed phone or a session, so `test/db/first-sign-in-backfill.test.ts` runs the UPDATE as written on one login per mark (an account row, a confirmed email, a confirmed phone, a session, none) and one already marked, and rolls it back. Safe to run again. |
 | `0097_chat.sql` | generated | trip messaging (2026-11-07) | (none) | Messages on a trip (§14, ARCHITECTURE 7.1): `chat_conversation` (one per trip for now: `trip_id` unique, FK cascade; `created_at`, `last_message_at`; each side's read mark, `guest_read_at` and the team's shared `team_read_at`; and when each side was last emailed, `guest_nudged_at` and `team_nudged_at`) and `chat_message` (`conversation_id` FK cascade; `sender` GUEST, TEAM or UPDATE with the CHECK `chat_message_sender_valid`; `author_user_id` FK `user` set null, none on an update; `body` with the CHECK `chat_message_body_length` 1 to 4,000 characters; `created_at`; index `chat_message_conversation_idx` on (conversation_id, created_at)). New tables only: no backfill, nothing else changes. Every table has a primary key, which is all Neon Realtime needs. Deleting a trip deletes its conversation and lines; deleting a login keeps its messages with no author. |
-| `0098_no_pre_approved.sql` | generated | Batch 8 (2026-11-10) | (none) | Every booking asks the owner (BUSINESS-RULES 6.3, Luke's B21, B22, B33, B36): drops `boat.owner_approval` with its checks `boat_owner_approval_valid` and `boat_instant_book_pre_approved`. No data moves: owner answers already on trips stay, `trip_boat.owner_answered_via = 'AUTO'` included (two trial trips, KOS-1006 and KOS-1007). Applied to the trial (`redesign`) 2026-11-10. |
-| `0099_payout_release.sql` | generated, the basis default set by hand | Batch 9 (2026-11-10) | (none) | Money out waits for a super admin (BUSINESS-RULES 2.6, 11.2, 11.9; Luke's B37, B39, B42). `trip_boat.owner_pay_released_at` (timestamptz) and `owner_pay_released_by_user_id` (FK `user` set null): a super admin's Release, which stands while `owner_pay_set_at` isn't later. `owner_account.approved_zelle_contact`, `approved_stripe_account_id`, `approved_bank_last4` (text), `payout_approved_at` (timestamptz) and `payout_approved_by_user_id` (FK `user` set null): what a super admin approved last; a Zelle or bank that differs waits. `commission.basis` (text NOT NULL, `TRIP_PRICE` or `KOS_KEEPS`, CHECK `commission_basis_valid`): what the rate is a share of. The column is added with default `KOS_KEEPS`, so every row already written keeps its basis, then the default becomes `TRIP_PRICE`. Nothing is released or approved by it. On a branch of the trial: the one commission row (cancelled) is `KOS_KEEPS`; `db:schema-check` no diff, no drift. Applied to the trial (`redesign`) 2026-11-10. |
-| `0100_unused_schema.sql` | generated, a data guard added by hand | the clean-up after the people and roles plan (2026-11-10) | (none) | Schema nothing reads or writes (SCHEMA-REVIEW section 5, "Your call"; Aidan's "get rid of ... any schema", 2026-11-09): the `review` table (without CASCADE), `boat.average_rating` and `total_reviews`, `user.terms_accepted_at` and `privacy_policy_accepted_at`, and the captain profile's wish-list fields with `captain_profile_location_idx` (§5). Its first statement refuses the whole run when any of them holds data (a review, a rating, a terms date, a captain detail), so a database with real data keeps it until someone decides. On the trial all of them were empty. Applied to the trial (`redesign`) 2026-11-10. |
-| `0101_terms_accepted.sql` | generated | terms acceptance (2026-11-10) | (none) | Agreeing to the terms is recorded per trip (SCHEMA-REVIEW 4.9, BUSINESS-RULES 8.7): `trip.terms_accepted_at` (timestamptz), `terms_version` (text: `TERMS_VERSION` in `shared/domain/terms.ts`, the terms page's effective date, `2025-05-22` today), `terms_accepted_by_user_id` (FK `user` set null), `terms_accepted_ip` and `terms_accepted_user_agent` (text, null when the request didn't carry them), with CHECK `trip_terms_pair` (a time has a version, and the other way round). Written once per trip by `recordTermsAccepted`, never overwritten. No backfill: no tick was ever kept, so existing trips stay empty and their guest is asked at the next payment. On a branch of the trial: `db:schema-check` no diff. Applied to the trial (`redesign`) 2026-11-10. |
+| `0098_no_pre_approved.sql` | generated | Batch 8 (2026-11-10) | (none) | Every booking asks the owner (BUSINESS-RULES 6.3, Luke's B21, B22, B33, B36): drops `boat.owner_approval` with its checks `boat_owner_approval_valid` and `boat_instant_book_pre_approved`. No data moves: owner answers already on trips stay, `trip_boat.owner_answered_via = 'AUTO'` included (two trial trips, KOS-1006 and KOS-1007). Applied to the trial (`dev`) 2026-11-10. |
+| `0099_payout_release.sql` | generated, the basis default set by hand | Batch 9 (2026-11-10) | (none) | Money out waits for a super admin (BUSINESS-RULES 2.6, 11.2, 11.9; Luke's B37, B39, B42). `trip_boat.owner_pay_released_at` (timestamptz) and `owner_pay_released_by_user_id` (FK `user` set null): a super admin's Release, which stands while `owner_pay_set_at` isn't later. `owner_account.approved_zelle_contact`, `approved_stripe_account_id`, `approved_bank_last4` (text), `payout_approved_at` (timestamptz) and `payout_approved_by_user_id` (FK `user` set null): what a super admin approved last; a Zelle or bank that differs waits. `commission.basis` (text NOT NULL, `TRIP_PRICE` or `KOS_KEEPS`, CHECK `commission_basis_valid`): what the rate is a share of. The column is added with default `KOS_KEEPS`, so every row already written keeps its basis, then the default becomes `TRIP_PRICE`. Nothing is released or approved by it. On a branch of the trial: the one commission row (cancelled) is `KOS_KEEPS`; `db:schema-check` no diff, no drift. Applied to the trial (`dev`) 2026-11-10. |
+| `0100_unused_schema.sql` | generated, a data guard added by hand | the clean-up after the people and roles plan (2026-11-10) | (none) | Schema nothing reads or writes (SCHEMA-REVIEW section 5, "Your call"; Aidan's "get rid of ... any schema", 2026-11-09): the `review` table (without CASCADE), `boat.average_rating` and `total_reviews`, `user.terms_accepted_at` and `privacy_policy_accepted_at`, and the captain profile's wish-list fields with `captain_profile_location_idx` (§5). Its first statement refuses the whole run when any of them holds data (a review, a rating, a terms date, a captain detail), so a database with real data keeps it until someone decides. On the trial all of them were empty. Applied to the trial (`dev`) 2026-11-10. |
+| `0101_terms_accepted.sql` | generated | terms acceptance (2026-11-10) | (none) | Agreeing to the terms is recorded per trip (SCHEMA-REVIEW 4.9, BUSINESS-RULES 8.7): `trip.terms_accepted_at` (timestamptz), `terms_version` (text: `TERMS_VERSION` in `shared/domain/terms.ts`, the terms page's effective date, `2025-05-22` today), `terms_accepted_by_user_id` (FK `user` set null), `terms_accepted_ip` and `terms_accepted_user_agent` (text, null when the request didn't carry them), with CHECK `trip_terms_pair` (a time has a version, and the other way round). Written once per trip by `recordTermsAccepted`, never overwritten. No backfill: no tick was ever kept, so existing trips stay empty and their guest is asked at the next payment. On a branch of the trial: `db:schema-check` no diff. Applied to the trial (`dev`) 2026-11-10. |
 | `0102_unused_values.sql` | generated, a data guard added by hand | clean-up (2026-11-10) | (none) | Values and indexes nothing uses (SCHEMA-REVIEW 4.6 and section 5): `user.status` with `status_idx` and the `UserStatus` enum; the campaign status `CANCELLED` and the owner payout method `OUTSIDE_APP` (both pg enums rebuilt without them); the commission role `WORKED` (`commission_role_valid` becomes `BROUGHT` only); the indexes `boat_rate_boat_idx`, `boat_add_on_boat_idx` and `boat_model_make_idx` (each a unique key's leading column), and `stripe_event_type_idx`, `inbound_email_parse_status_idx` and `captain_profile_license_expiry_idx` (no query filters or sorts on them). The first statement refuses the run if any row holds a value that goes (prod's one INACTIVE login, for one). |
 | `0103_trip_booked_at.sql` | generated, a backfill added by hand | finance clean-up (2026-11-17) | (none) | When a trip was booked: `trip.booked_at` (timestamptz, null), the moment it last became Reserved from a request or a quote. `reserveIfPaid` writes it and reopening clears it; until now it was only in the `trip.stage_changed` event's JSON. With `trip_booked_idx` and two CHECKs: `trip_booked_at` (a Reserved, Confirmed or Completed trip has one) and `trip_not_booked_yet` (a Requested or Quoted trip has none; Lost and Cancelled may hold either). The backfill sits between the column and the CHECKs. A booked trip takes, in order: its last move into Reserved from an open stage after its last reopen, the old app's first `legacy.status_changed` to `BOOKED`, its first succeeded payment, its pay-later time, its `created_at`. A lost or cancelled trip takes only the first two and may stay empty. Also drops `trip.channel`'s default `'OTHER'`: every writer names the channel. |
 | `0104_small_constraints.sql` | generated, a data guard and a backfill added by hand | finance clean-up (2026-11-17) | (none) | Three small things the schema's own rules already say (SCHEMA-REVIEW section 5): `boat.featured` becomes `NOT NULL` (an empty one is set to false first); `boat_markup_range` loses its `IS NULL OR` on a NOT NULL column; `add_on_default_price` and `boat_add_on_price` hold the two add-on prices at ≥ 0, as their cost columns are. The first statement refuses the run if an add-on price is below zero. |
@@ -1037,7 +1037,7 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it
-lands whole or not at all. On `redesign`, W1-B applies the group once, at the end of
+lands whole or not at all. On `dev`, W1-B applies the group once, at the end of
 wave 1. Until then every run is on a throwaway branch.
 
 **0089.** 0000 made `boat.location` `geometry(point)`, which is SRID 0 and takes a point
@@ -1094,7 +1094,7 @@ other database a run without `--through` goes to the end, which the rehearsal us
    - push compares CHECKs by name only, so drift compares their bodies itself and lists
      any that differ. Anything else is a bug.
    - So after 0089, drift on a migrated database prints nothing real: the noise lines,
-     then "No drift." That's what `redesign` printed on 2026-10-23. Before 0089 the
+     then "No drift." That's what `dev` printed on 2026-10-23. Before 0089 the
      column is `geometry(point)`, and the location line shows as drift.
 7. **If `generate` still prompts:** stop, re-baseline the previous snapshot from the TS
    state it should have had, and generate again.
@@ -1105,11 +1105,11 @@ other database a run without `--through` goes to the end, which the rehearsal us
    (an `additionalFields` entry or a create hook) leaves `auth.ts` and the table in the
    same change, shipped with its migration, as `username` did in 0094.
 9. **Testing a file that isn't applied yet.** The DB tests run on a throwaway branch made
-   from `redesign`, which doesn't have the new file. Apply it to that branch first:
+   from `dev`, which doesn't have the new file. Apply it to that branch first:
    `npx tsx database/scripts/migrate.ts --url-env <NAME>` with the branch's connection
    string in `<NAME>`, then `schema-sync drift --url-env <NAME>`, then `npm run test:db`
    with `<NAME>` unset: the tests refuse a database that a second variable names.
-   Only after that does `npm run db:migrate:dev` put it on `redesign`.
+   Only after that does `npm run db:migrate:dev` put it on `dev`.
 10. **A data migration that changes a money input stamps the trips it touches.** A trip's
     stored figures (`trip_figures`, ARCHITECTURE section 2) are worked out again only
     when `trip.figures_stale_at` is set, and `lockTrip` is what sets it in the app. So a
@@ -1818,7 +1818,7 @@ added while building 0087 and weren't in the first draft of this file.
 | `inbound_email_unlinked` | R13 | An inbound email whose old deal didn't map to an inquiry | Review |
 | `review_unlinked` **(new)** | R13 | A review whose booking didn't become a trip | Review |
 
-On the `redesign` branch (2026-10-23), before 0088 dropped it, the log held only
+On the `dev` branch (2026-10-23), before 0088 dropped it, the log held only
 `boat_region` (224), `boat_deactivated_no_region` (42), `history_fill_open_payment`,
 `history_payment_added` and `ops_paid_mismatch` (1 each).
 
@@ -1955,7 +1955,7 @@ the `pre-rebuild` branch, so that branch keeps the row):
   that isn't ignored is refused. A second run finds nothing, writes no file and exits 0.
   Where the rebuild has already run it says so and exits 0.
 - Targets and `--dry-run` as the pre-drop fix: `--url-env <NAME>`, or `--prod
-  --confirm-prod=<prod host>` from `clean-branch`, and no default. It prints counts,
+  --confirm-prod=<prod host>` from `main`, and no default. It prints counts,
   sums and the host, never a value of a row.
 
 The condition, the refusals and the export's shape are in `pre-rebuild-fix.rules.ts`,
@@ -1988,7 +1988,7 @@ keeps the originals):
   pass), write and sync the file, commit. A second run finds nothing and writes no
   file. Where 0088, 0100 or 0102 has already run, that part is skipped and said.
 - Targets: `--url-env <NAME>`, or `--prod --confirm-prod=<prod host>` from
-  `clean-branch`. One of the two must be given: unlike `db:figures` it has no default,
+  `main`. One of the two must be given: unlike `db:figures` it has no default,
   so a run that names no database clears nothing. `--dry-run` prints the counts and
   changes nothing. It prints counts and the host, never a value.
 
@@ -1997,7 +1997,7 @@ The guard conditions, the list of columns and the refusals are in
 
 **After applying** (`database/scripts/after-rebuild.ts`, test or live mode by
 deployment; `--live` writes to prod, so it needs `--confirm-prod=<prod host>` and
-`clean-branch`, as the runner does; `--no-stripe` in a rehearsal, which runs every
+`main`, as the runner does; `--no-stripe` in a rehearsal, which runs every
 query, asks Stripe nothing and writes nothing at all, the stamp below included):
 - re-sync disputes logged `dispute_legacy_id` or `dispute_payment_guessed` from Stripe
 - backfill `stripe_fee_cents`, `stripe_charge_id`, `stripe_method_type` and `method`
@@ -2106,8 +2106,8 @@ after 0088 in the journal and the runner applies in journal order, so nothing re
 first, and the trial database has recorded this order. The week of old tables to compare
 against is two kept Neon branches instead.
 
-**Where prod stands.** At 0080 by the repo: `clean-branch`'s journal ends at
-`0080_direct-deposit-since`, and the runner migrates prod from `clean-branch` only.
+**Where prod stands.** At 0080 by the repo: `main`'s journal ends at
+`0080_direct-deposit-since`, and the runner migrates prod from `main` only.
 Nobody has read it from the database. The runner's "Last applied:" line settles it, and
 the same commands work from 0080 or 0083: 0081 to 0083 run one file each, ahead of the
 rebuild group.
@@ -2130,7 +2130,7 @@ rebuild group.
 | 14 | 0107 | `set-super-admin.ts <email> --prod --confirm-prod=<prod host>` | No migration makes a super admin, and refunds, owner pay, settings and the team each need one. It writes an `event` row, which needs 0085. |
 | 15 | 0107 | `npm run db:rehearse -- --checks PROD_DATABASE_URL` | The two sets the first owner-payouts run would reverse, read from production itself before anything can run. |
 | 17 | 0107 | Both maintenance variables removed from Vercel; nothing redeployed | A deployment keeps the variables it was built with. The old deployment stays dark; the build made next comes up without them. Built with them, the new build would be born in maintenance and a promote would put a dark site live. |
-| 18 | 0107 | `git push origin clean-branch`; Vercel builds, not promoted | The build reads the database (the featured boat pages are built ahead of time), so it comes after 0107. It also means a failed night leaves GitHub untouched. |
+| 18 | 0107 | `git push origin main`; Vercel builds, not promoted | The build reads the database (the featured boat pages are built ahead of time), so it comes after 0107. It also means a failed night leaves GitHub untouched. |
 | 19 | 0107 | Promote, between 0:00 and 9:00 local in every region with trips | The first `tick` is within 15 minutes. Its guest emails have a "from 9:00" or "from 10:00 local" gate and no upper bound, and their dedupe keys are new, so nothing the old app sent holds them back. |
 | 20 | 0107, new build live | `npm run db:figures -- --prod --confirm-prod=<prod host>`, then with `--check` | Only once the build that stamps trips is live: an older build doesn't mark what it changes, so a row filled before could go wrong with no flag (`--all` repairs that). |
 
@@ -2143,13 +2143,13 @@ from 0087 on and skips what 0088, 0100 or 0102 has already dropped. `trip-figure
 
 **Where each runs from.** `migrate.ts`, `trip-figures.ts`, `pre-rebuild-fix.ts`,
 `pre-drop-fix.ts`, `set-super-admin.ts` and `after-rebuild.ts --live` refuse production unless
-`clean-branch` is checked out and the host is typed back in `--confirm-prod`; they share
+`main` is checked out and the host is typed back in `--confirm-prod`; they share
 one rule (`database/scripts/target.rules.ts`), which also refuses every other run while
 `PROD_DATABASE_URL` is unset, since the prod host can't be ruled out then.
 `cutover-stripe.ts --live` and `after-rebuild.ts --live` pair the live Stripe key with
 `PROD_DATABASE_URL` and nothing else. `--report` and `--checks` take the name of an env
 var and open a session that can't write. So the night runs with the one
-folder switched to `clean-branch`, fast-forwarded to `redesign` and not pushed.
+folder switched to `main`, fast-forwarded to `dev` and not pushed.
 
 ### 13.2 What can stop a migration, and what it leaves
 
@@ -2243,9 +2243,9 @@ another way back before a night is picked.
 ### 13.5 Going back
 
 - **Dark, nothing migrated (steps 1 to 7):** remove the variables and redeploy the old
-  deployment. Then, in the folder and still on `clean-branch`, `git reset --hard
-  origin/clean-branch` (`git status`: "up to date with 'origin/clean-branch'") and `git
-  switch redesign`: step 1 fast-forwarded the local `clean-branch` to the new code
+  deployment. Then, in the folder and still on `main`, `git reset --hard
+  origin/main` (`git status`: "up to date with 'origin/main'") and `git
+  switch dev`: step 1 fast-forwarded the local `main` to the new code
   without pushing, and a later push of it would put the new app on the old database.
   Expired checkouts stay expired; Payment Links can be switched on again by hand. Fixes
   run at step 5 stay unless prod is restored from `pre-fix-<date>`.

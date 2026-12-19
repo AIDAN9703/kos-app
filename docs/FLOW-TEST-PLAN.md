@@ -2,7 +2,7 @@
 
 Every way a booking can be made, and everything that can happen to it afterwards, as a
 walk-through to tick off before showing the redesign to Luke. It runs on the trial copy
-only (`~/kos-app`, branch `redesign`, the trial database). Written 2026-11-11
+only (`~/kos-app`, branch `dev`, the trial database). Written 2026-11-11
 from a read of the code; section 5 lists what that read found, so you know what to
 expect when you reach it.
 

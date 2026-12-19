@@ -7,7 +7,7 @@
  *
  *   npx tsx database/scripts/set-super-admin.ts <email>                                 DATABASE_URL; never the prod host
  *   npx tsx database/scripts/set-super-admin.ts <email> --remove                        takes super admin away (admin stays)
- *   npx tsx database/scripts/set-super-admin.ts <email> --prod --confirm-prod=<host>    PROD_DATABASE_URL, from clean-branch
+ *   npx tsx database/scripts/set-super-admin.ts <email> --prod --confirm-prod=<host>    PROD_DATABASE_URL, from main
  *   ... --dry-run                                                                       shows who would change, changes nothing
  *
  * A super admin is stored with admin ("admin,superadmin"), so giving it adds
@@ -22,7 +22,7 @@
  *
  * Without --prod it refuses the prod host, and with PROD_DATABASE_URL unset it
  * can't tell, so it refuses then too. Prod needs --prod, its host typed back
- * and clean-branch checked out, as db:migrate:prod and db:figures. It prints
+ * and main checked out, as db:migrate:prod and db:figures. It prints
  * the host only, never the URL.
  */
 

@@ -102,8 +102,8 @@ describe("resolveTarget", () => {
       })
     ).toThrow(/doesn't match/);
     expect(() =>
-      resolveTarget({ prod: true, confirmProd: PROD_HOST, env, branch: () => "redesign" })
-    ).toThrow(/from clean-branch only \(this is redesign\)/);
+      resolveTarget({ prod: true, confirmProd: PROD_HOST, env, branch: () => "dev" })
+    ).toThrow(/from main only \(this is dev\)/);
   });
 
   it("prod: refuses --url-env, and a missing PROD_DATABASE_URL", () => {

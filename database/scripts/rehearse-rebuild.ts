@@ -55,7 +55,7 @@
  * of the maintenance window. It exits non-zero on any failure, and with --overlap when
  * the rebuild did not RAISE on the overlap (it stops after step 5 then). `--report` runs
  * the report on a session that can't write, against the database the named variable
- * points at (a kept rehearsal, redesign, or prod at cutover). `--checks` does the same with
+ * points at (a kept rehearsal, dev, or prod at cutover). `--checks` does the same with
  * the cutover checks: the 0087 file where the rebuild's log is still there, the 0107 file
  * where the whole chain has run, and a refusal anywhere else.
  *

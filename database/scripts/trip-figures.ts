@@ -7,7 +7,7 @@
  *   npm run db:figures -- --all                           every trip: repair what differs, name it
  *   npm run db:figures -- --check                         as --all, but every page is rolled back
  *   npm run db:figures -- --url-env <NAME>                another database (a test branch, a rehearsal)
- *   npm run db:figures -- --prod --confirm-prod=<host>    PROD_DATABASE_URL, from clean-branch
+ *   npm run db:figures -- --prod --confirm-prod=<host>    PROD_DATABASE_URL, from main
  *
  * It exits non-zero when a trip couldn't be worked out or is still behind at the end. --all
  * also when an unmarked trip differed (drift: something changed its money without lockTrip);

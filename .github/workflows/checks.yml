@@ -4,7 +4,7 @@ name: Checks
 
 on:
   push:
-    branches: [redesign]
+    branches: [dev]
 
 permissions:
   contents: read

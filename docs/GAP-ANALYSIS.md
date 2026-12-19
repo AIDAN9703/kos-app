@@ -1,14 +1,14 @@
 # KOS Yachts gap analysis
 
-> **Status note (2026-10-23): the gaps are closed on branch `redesign`.**
+> **Status note (2026-10-23): the gaps are closed on branch `dev`.**
 > - **How it was done.** Not in steps, as section 1 planned. On 2026-10-22 the whole core
->   was rebuilt at once on the `redesign` branch, to `docs/ARCHITECTURE.md` and
+>   was rebuilt at once on the `dev` branch, to `docs/ARCHITECTURE.md` and
 >   `docs/SCHEMA.md`. Prod moves over in one cutover (APP-STATE section 16). So there is
 >   a switch-over night after all, rehearsed first on a copy of prod.
 > - **What's built.** Every row in sections 2 to 5, except CI and error monitoring
 >   (section 5), which are still in the backlog. Everything in section 11 is deleted:
 >   the code by wave 4, the old tables by migration 0088 (the same night as the cutover:
->   one release, through 0107). Phase 0's fixes (sections 6 and 7) are on `redesign` too, and ship
+>   one release, through 0107). Phase 0's fixes (sections 6 and 7) are on `dev` too, and ship
 >   with the merge.
 > - **Data still to come:** moving each boat to its real owner (Luke's list), regions
 >   for the boats that have none, and owner nets on the rates.
@@ -139,9 +139,9 @@ migrations set the pace.
 ## 6. Fix now
 These problems are live today and small, and they don't need to wait for the redesign.
 
-_Progress (2026-10-21):_ coded on the `redesign` branch, one commit per fix, with
+_Progress (2026-10-21):_ coded on the `dev` branch, one commit per fix, with
 section 7's two reworks done. They pass typecheck and lint. They were tested on the
-Neon `redesign` branch, each fix area on its own throwaway copy: the original suites
+Neon `dev` branch, each fix area on its own throwaway copy: the original suites
 (63 checks), a test-card payment in the browser, and new tests for every fix. The bugs
 those tests found are fixed in follow-up commits. Moved to phase 3: the "Card processing fee" wording, which only holds up
 once the Zelle waiver goes too (33 files). Still open: calendar feed links never

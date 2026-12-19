@@ -1,6 +1,6 @@
 # KOS Yachts architecture
 
-_Status: **Built (rebuild complete on branch redesign, 2026-10-23)**. It began as the
+_Status: **Built (rebuild complete on branch dev, 2026-10-23)**. It began as the
 DRAFT of 2026-10-22, which replaced the ON HOLD plan of 2026-10-21. It follows
 `docs/BUSINESS-RULES.md` (with the defaults in its section 16), `docs/DATA-MODEL.md` and
 `docs/GAP-ANALYSIS.md`. The exact tables, constraints and the data migration are in
@@ -20,8 +20,8 @@ old app until the cutover (SCHEMA §13)._
   `docs/SCHEMA.md` section 4.
 
 **Where it runs**
-- The folder `/Users/aidan/kos-app`, branch `redesign`.
-- Its `.env.local` `DATABASE_URL` is the Neon `redesign` branch (host
+- The folder `/Users/aidan/kos-app`, branch `dev`.
+- Its `.env.local` `DATABASE_URL` is the Neon `dev` branch (host
   `ep-bold-brook-a49hyug4-pooler`). That was checked on 2026-10-22: its host differs
   from `PROD_DATABASE_URL`, which is also in that file. The runner's guard (12.1) exists
   because of that second line.
@@ -1313,7 +1313,7 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
   admin is always left. The first ones come from
   `database/scripts/set-super-admin.ts <email>` (`--remove` takes it away and refuses the
   last super admin; `--dry-run` shows who would change). It refuses the prod host unless
-  run with `--prod --confirm-prod=<prod host>` from `clean-branch`, as `db:figures`.
+  run with `--prod --confirm-prod=<prod host>` from `main`, as `db:figures`.
 - The screens follow the doors: Needs you's refund and owner payout rows read "Waiting
   for a super admin" with no button (`waitingForSuperAdmin`); Money's To pay reads "A
   super admin sends it" in place of Mark sent; Commissions has no Mark paid, Settings
@@ -3500,7 +3500,7 @@ export function getRealtime(): { url: string; server: RealtimeServer } | null;
 
 ## 12. Build plan
 
-_Status (2026-10-23): waves 0–4 are committed on `redesign` (8c4e6e9..fab5809). W4-1
+_Status (2026-10-23): waves 0–4 are committed on `dev` (8c4e6e9..fab5809). W4-1
 deleted the old code, W4-2 wrote 0088 and the runner's `--through`, and W4-3 brought
 these docs up to date. Then came a cleanup after wave 4, and 0089. The cleanup deleted
 unused code (11, "Removed in the cleanup") and moved the last doors' outside calls into
@@ -3537,7 +3537,7 @@ also run `npm run db:schema-check`.
 
 | Owns | Work | Done when |
 |---|---|---|
-| <ul><li>`database/scripts/migrate.ts`</li><li>`package.json`, `package-lock.json`</li><li>`vitest.config.ts`</li><li>`test/server-only.ts`</li><li>`shared/domain/values.ts`</li></ul> | <ol><li>Rewrite the runner (12.1).</li><li>Add Vitest (`vitest`, `@vitest/coverage-v8`) with the `@` alias and a `server-only` stub alias.</li><li>Scripts: `test`, `test:watch`, `test:db`, `db:migrate:dev`, `db:migrate:prod` (no `both`), `db:schema-check`, `db:rehearse`.</li><li>Write `shared/domain/values.ts` exactly as SCHEMA §2.</li><li>Create the Neon branch `redesign-base` from `redesign` at 0083: `neon branches create --project-id plain-base-30929906 --name redesign-base --parent redesign`. It is never migrated.</li></ol> | Gate green. `db:migrate:dev` against `redesign` prints "nothing to apply". |
+| <ul><li>`database/scripts/migrate.ts`</li><li>`package.json`, `package-lock.json`</li><li>`vitest.config.ts`</li><li>`test/server-only.ts`</li><li>`shared/domain/values.ts`</li></ul> | <ol><li>Rewrite the runner (12.1).</li><li>Add Vitest (`vitest`, `@vitest/coverage-v8`) with the `@` alias and a `server-only` stub alias.</li><li>Scripts: `test`, `test:watch`, `test:db`, `db:migrate:dev`, `db:migrate:prod` (no `both`), `db:schema-check`, `db:rehearse`.</li><li>Write `shared/domain/values.ts` exactly as SCHEMA §2.</li><li>Create the Neon branch `redesign-base` from `dev` at 0083: `neon branches create --project-id plain-base-30929906 --name redesign-base --parent dev`. It is never migrated.</li></ol> | Gate green. `db:migrate:dev` against `dev` prints "nothing to apply". |
 
 ### 12.1 The migration runner (W0)
 - **Connection.** `pg` `Client` on `DATABASE_URL_UNPOOLED`, else `DATABASE_URL` with
@@ -3557,7 +3557,7 @@ also run `npm run db:schema-check`.
   transaction.
 - **Targets.**
   - `dev`: refuses if `DATABASE_URL`'s host equals `PROD_DATABASE_URL`'s host.
-  - `prod`: requires `--confirm-prod=<prod host>` and the git branch `clean-branch`.
+  - `prod`: requires `--confirm-prod=<prod host>` and the git branch `main`.
   - `--url-env <NAME>`: runs against another env var (rehearsals). It refuses the prod
     host unless `--confirm-prod`.
   - `both` is removed.
@@ -3573,7 +3573,7 @@ also run `npm run db:schema-check`.
 - **One rule for where a script may write** (`database/scripts/target.rules.ts`): the
   runner, `trip-figures.ts`, `after-rebuild.ts`, `pre-drop-fix.ts` and
   `set-super-admin.ts` all need the prod flag, `--confirm-prod=<prod host>` and
-  `clean-branch` for prod, and refuse any other run while `PROD_DATABASE_URL` is unset.
+  `main` for prod, and refuse any other run while `PROD_DATABASE_URL` is unset.
 - **A part-applied group.** A run that would finish a tx-group whose first files are
   already in is refused, unless `--continue-group` says that's meant.
 - **Output.** It prints the host only, never the URL.
@@ -3582,8 +3582,8 @@ also run `npm run db:schema-check`.
 
 | Item | Owns (exact) | Work | Done when |
 |---|---|---|---|
-| **W1-A Schema** | <ul><li>`database/schema/columns.ts`</li><li>new `database/schema/tables/{regions,customers,brokers,inquiries,trips,tripBoats,tripBoatCrew,tripLines,tripCosts,payments,refunds,disputes,ownerPayouts,commissions,busyTimes,boatRates,events,messages,jobRuns,legacyQuoteLinks,twoFactors}.table.ts`</li><li>`git mv` `payments.table.ts` → `legacyPayments.table.ts` and `ownerPayouts.table.ts` → `legacyOwnerPayouts.table.ts` (SQL names `legacy_payment`, `legacy_owner_payout`; identifiers `legacyPayments`, `legacyOwnerPayouts`; every index, constraint and FK name prefixed `legacy_`, with explicit `foreignKey({ name })`)</li><li>edits to `tables/{boats,appSettings,addOns,boatAddOns,captainProfiles,reviews,inboundEmails,users,auth,index}.table.ts`</li><li>`database/schema/relations/**` (`payments.relations.ts` → `legacyPayments.relations.ts`; relations for every new table; `ownerAccounts.relations.ts` → the new `ownerPayouts`)</li><li>`database/types.ts` (legacy types now from the legacy tables)</li><li>**codemod only:** `features/payments/{payment,stripe-settlement}.service.ts`, `features/bookings/services/{booking,confirm-paid-booking}.service.ts`, `features/admin/dashboard.service.ts`, `features/profile/profile.service.ts`, `features/owner-accounts/owner-payouts.service.ts`. Imports become `legacyPayments as payments` and `legacyOwnerPayouts as ownerPayouts`. Raw `FROM payment p` becomes `FROM legacy_payment p` at `payment.service.ts:70`, `booking.service.ts` (9 places) and `owner-payouts.service.ts:294`.</li><li>`database/migrations/0084_legacy-rename.sql`, `0085_trip-core.sql`, `0086_trip-core-custom.sql` and their `meta/*` entries</li><li>`database/scripts/schema-sync.ts`</li></ul> | SCHEMA §1–§7, in this order:<ol><li>TS rename only → `drizzle-kit generate --custom --name legacy-rename` → write the DO block → `schema-sync rebaseline 0084`.</li><li>Add the new tables and columns (no removals; nothing that existing rows would fail) → `drizzle-kit generate --name trip-core` → prepend the tx-group header.</li><li>`generate --custom --name trip-core-custom` → write the SQL → `schema-sync rebaseline 0086`.</li><li>Leave the late constraints (SCHEMA §7.2) out of the TS. W1-B adds them.</li></ol> | <ul><li>0084–0086 apply on a fresh branch from `redesign-base` (never on `redesign` itself)</li><li>`schema-sync check` reports no diff</li><li>the gate is green</li><li>`rg "FROM payment p" features` is empty</li></ul> |
-| **W1-B Data** (starts once W1-A is merged) | <ul><li>`database/migrations/0087_rebuild-data.sql` and its meta</li><li>`database/scripts/{rebuild-fixtures.sql, rebuild-fixtures-overlap.sql, rebuild-report.sql, rehearse-rebuild.ts, after-rebuild.ts, cutover-stripe.ts}`</li><li>handed over from W1-A: the two late-constraint lines in `database/schema/tables/boats.table.ts`</li></ul> | <ul><li>SCHEMA §8–§11. Iterate with `npm run db:rehearse` on throwaway branches from `redesign-base`, with fixtures and without.</li><li>Then add the late constraints to the TS and run `schema-sync rebaseline 0087`.</li><li>When it's clean, apply the whole group to `redesign` (`db:migrate:dev`), run `rebuild-report.sql` and `after-rebuild.ts`, and paste the report into the commit message.</li></ul> | <ul><li>Rehearsal green with and without fixtures. The overlap variant must RAISE.</li><li>Applied to `redesign`.</li><li>`schema-sync check` clean.</li></ul> |
+| **W1-A Schema** | <ul><li>`database/schema/columns.ts`</li><li>new `database/schema/tables/{regions,customers,brokers,inquiries,trips,tripBoats,tripBoatCrew,tripLines,tripCosts,payments,refunds,disputes,ownerPayouts,commissions,busyTimes,boatRates,events,messages,jobRuns,legacyQuoteLinks,twoFactors}.table.ts`</li><li>`git mv` `payments.table.ts` → `legacyPayments.table.ts` and `ownerPayouts.table.ts` → `legacyOwnerPayouts.table.ts` (SQL names `legacy_payment`, `legacy_owner_payout`; identifiers `legacyPayments`, `legacyOwnerPayouts`; every index, constraint and FK name prefixed `legacy_`, with explicit `foreignKey({ name })`)</li><li>edits to `tables/{boats,appSettings,addOns,boatAddOns,captainProfiles,reviews,inboundEmails,users,auth,index}.table.ts`</li><li>`database/schema/relations/**` (`payments.relations.ts` → `legacyPayments.relations.ts`; relations for every new table; `ownerAccounts.relations.ts` → the new `ownerPayouts`)</li><li>`database/types.ts` (legacy types now from the legacy tables)</li><li>**codemod only:** `features/payments/{payment,stripe-settlement}.service.ts`, `features/bookings/services/{booking,confirm-paid-booking}.service.ts`, `features/admin/dashboard.service.ts`, `features/profile/profile.service.ts`, `features/owner-accounts/owner-payouts.service.ts`. Imports become `legacyPayments as payments` and `legacyOwnerPayouts as ownerPayouts`. Raw `FROM payment p` becomes `FROM legacy_payment p` at `payment.service.ts:70`, `booking.service.ts` (9 places) and `owner-payouts.service.ts:294`.</li><li>`database/migrations/0084_legacy-rename.sql`, `0085_trip-core.sql`, `0086_trip-core-custom.sql` and their `meta/*` entries</li><li>`database/scripts/schema-sync.ts`</li></ul> | SCHEMA §1–§7, in this order:<ol><li>TS rename only → `drizzle-kit generate --custom --name legacy-rename` → write the DO block → `schema-sync rebaseline 0084`.</li><li>Add the new tables and columns (no removals; nothing that existing rows would fail) → `drizzle-kit generate --name trip-core` → prepend the tx-group header.</li><li>`generate --custom --name trip-core-custom` → write the SQL → `schema-sync rebaseline 0086`.</li><li>Leave the late constraints (SCHEMA §7.2) out of the TS. W1-B adds them.</li></ol> | <ul><li>0084–0086 apply on a fresh branch from `redesign-base` (never on `dev` itself)</li><li>`schema-sync check` reports no diff</li><li>the gate is green</li><li>`rg "FROM payment p" features` is empty</li></ul> |
+| **W1-B Data** (starts once W1-A is merged) | <ul><li>`database/migrations/0087_rebuild-data.sql` and its meta</li><li>`database/scripts/{rebuild-fixtures.sql, rebuild-fixtures-overlap.sql, rebuild-report.sql, rehearse-rebuild.ts, after-rebuild.ts, cutover-stripe.ts}`</li><li>handed over from W1-A: the two late-constraint lines in `database/schema/tables/boats.table.ts`</li></ul> | <ul><li>SCHEMA §8–§11. Iterate with `npm run db:rehearse` on throwaway branches from `redesign-base`, with fixtures and without.</li><li>Then add the late constraints to the TS and run `schema-sync rebaseline 0087`.</li><li>When it's clean, apply the whole group to `dev` (`db:migrate:dev`), run `rebuild-report.sql` and `after-rebuild.ts`, and paste the report into the commit message.</li></ul> | <ul><li>Rehearsal green with and without fixtures. The overlap variant must RAISE.</li><li>Applied to `dev`.</li><li>`schema-sync check` clean.</li></ul> |
 | **W1-C Money and rules** | <ul><li>`shared/money/**`</li><li>`shared/domain/{policy,local-time,contact,trip-ref,event-types}.ts` and their `*.test.ts`</li><li>`features/trips/domain/**`</li><li>`features/availability/domain/**`</li><li>`features/inquiries/domain/**`</li></ul> | 11.1, 11.3 and 11.4, with tests. Must cover:<ul><li>fee rounding and the fee base after a discount</li><li>the deposit inside and outside the window</li><li>the due date across a DST change</li><li>paid with a pending refund, an open dispute and a lost dispute</li><li>every payment status</li><li>owner shares across 2 boats, capped by the charge</li><li>every `payoutHold` branch</li><li>the cancellation suggestion</li><li>KOS keeps on a cancelled trip</li><li>`guestPriceFromNet` boundaries</li><li>every stage move</li><li>every `checkBoatWindow` code</li></ul> | `npm test` green, with 100% branch coverage on `owner.ts`, `schedule.ts` and `paid.ts` |
 | **W1-D Infrastructure** | <ul><li>`database/client.ts`</li><li>`database/db.ts` (import `pool` from `./client`; nothing else changes)</li><li>`shared/lib/use-case.ts`</li><li>`shared/lib/auth/actor.ts`</li><li>`shared/lib/errors.ts`</li><li>`shared/lib/auth/permissions.ts` (additive)</li><li>`eslint.config.mjs`</li></ul> | Sections 1.5, 2, 9 and 11.2 | Gate green. Lint passes on the empty new folders. |
 
@@ -3609,7 +3609,7 @@ The gate is green before fan-out. Then, in parallel:
 | **W2-6 History, messaging, settings** | <ul><li>`features/history/**`</li><li>`features/messaging/**` (templates as plain-text renderers, with the layout and HTML left to W3-8)</li><li>`shared/lib/services/email-transport.ts`</li><li>`features/app-settings/{queries,use-cases}/**`</li></ul> | Sections 6 and 7 |
 | **W2-7 Reports, boats, commissions** | `features/reports/queries/**`, `features/boats/{queries,use-cases}/**`, `features/commissions/{queries,use-cases}/**` | 11.13 |
 | **W2-8 Jobs** | `features/jobs/{registry,run-job}.ts`, `features/jobs/jobs/**` | Section 8. The marketing step calls the W3-10 stub. |
-| **W2-9 DB tests** (after W2-1–W2-8) | `test/db/{setup,fulfill-twice,double-reserve,instant-book-expiry,refund-credit-fails,manual-below-deposit,owner-pay-hold}.test.ts` | <ul><li>Runs with `npm run test:db` on a throwaway branch from `redesign`.</li><li>`setup.ts` refuses to run unless the host differs from both `DATABASE_URL` and prod.</li><li>Covers: fulfill twice (recorded once, one receipt); two reserves on one slot (one gets `slot_taken`); Instant Book expiry (trip deleted); a refund failing (its credit line goes); a manual payment below the deposit (not reserved); a cancellation, then an owner pay decision (the hold lifts).</li></ul> |
+| **W2-9 DB tests** (after W2-1–W2-8) | `test/db/{setup,fulfill-twice,double-reserve,instant-book-expiry,refund-credit-fails,manual-below-deposit,owner-pay-hold}.test.ts` | <ul><li>Runs with `npm run test:db` on a throwaway branch from `dev`.</li><li>`setup.ts` refuses to run unless the host differs from both `DATABASE_URL` and prod.</li><li>Covers: fulfill twice (recorded once, one receipt); two reserves on one slot (one gets `slot_taken`); Instant Book expiry (trip deleted); a refund failing (its credit line goes); a manual payment below the deposit (not reserved); a cancellation, then an owner pay decision (the hold lifts).</li></ul> |
 
 Wave 2 ends when every `notImplemented` outside the doors and the W3-10 marketing stub
 is gone, and the gate and `test:db` are green.
@@ -3629,7 +3629,7 @@ is gone, and the gate and `test:db` are green.
 | **W3-9 Admin two-factor** (removed 2026-11-02, section 9) | `app/(protected)/admin/two-factor/page.tsx`, `features/auth/two-factor.data.ts`, `features/auth/two-factor.actions.ts`, `features/auth/components/two-factor/**`, `shared/lib/utils/auth-utils.ts`, `database/scripts/reset-admin-2fa.ts` | Enroll (QR, backup codes) and verify. The step-up in `requireAdmin` and `assertCan` (section 9). |
 | **W3-10 Marketing on customers** | `features/marketing/**`, `app/(protected)/admin/marketing/**`, `app/api/webhook/resend/route.ts` | Contacts read and write `customer`. `resend-sync.flow.ts`. The Resend unsubscribe webhook → `recordMarketingUnsubscribe`. Nothing is added automatically. Imports set `source = 'import:<name>'`, with consent "when and how". |
 
-**Smoke pass** (the lead, once, at the end of W3), in Stripe test mode on `redesign`:
+**Smoke pass** (the lead, once, at the end of W3), in Stripe test mode on `dev`:
 1. A quote from creation to paid and confirmed.
 2. One Instant Book.
 3. One Zelle payment.
@@ -3641,7 +3641,7 @@ Nothing else: the user tries the rest.
 | Item | Owns | Work | Done when |
 |---|---|---|---|
 | **W4-1 Code** (alone) | <ul><li>**Delete:** `features/bookings/**`, `features/booking-groups/**`, `features/payments/{payment.service,stripe-settlement.service,refund-allocation,stripe-event.service,payments.data}.ts`, `features/owner-accounts/{owner-payouts.service,owner-payouts.data}.ts`, `features/availability/services/**`, `features/users/claim-guest-bookings.service.ts`, `shared/lib/utils/{ops-revenue,payment-display,pricing-utils}.ts`, `shared/lib/services/email.service.ts`, `database/transaction.ts`, `database/db.ts`, `@neondatabase/serverless` in `package.json`</li><li>**Edit:** every remaining `@/database/db` importer → `@/database/client` (the kept CRUD services), `shared/lib/utils/date-helpers.ts` (`timezone` type → `string`), `shared/lib/auth/permissions.ts` (`booking` removed), `shared/lib/services/stripe.service.ts` (`getOrCreateStripeCustomer` removed), `eslint.config.mjs` (final, as in 1.5), `database/types.ts` (legacy types removed)</li></ul> | The deletes and edits listed | Gate green. `rg "withTransaction\|withSavepoint\|@/database/db\"\|features/bookings\|booking_group\|legacyPayments" app features shared` is empty. |
-| **W4-2 Drop** (after W4-1) | `database/schema/**` (delete the legacy tables, columns and enums), `database/migrations/0088_drop-legacy.sql` and its meta | SCHEMA §12. `--custom`, then `schema-sync rebaseline 0088`. | It applies on a fresh branch from `redesign-base` with 0084–0088 in order, and on `redesign`. `schema-sync check` clean. `drizzle-kit generate` reports no changes. |
+| **W4-2 Drop** (after W4-1) | `database/schema/**` (delete the legacy tables, columns and enums), `database/migrations/0088_drop-legacy.sql` and its meta | SCHEMA §12. `--custom`, then `schema-sync rebaseline 0088`. | It applies on a fresh branch from `redesign-base` with 0084–0088 in order, and on `dev`. `schema-sync check` clean. `drizzle-kit generate` reports no changes. |
 | **W4-3 Docs** (parallel with W4-2) | `docs/APP-STATE.md`, `docs/BACKLOG.md`, `docs/GAP-ANALYSIS.md` (status note), `docs/ARCHITECTURE.md`, `docs/SCHEMA.md` | Describe the new state. Fix where the plan and the build disagree: sections 1.5, 4.8, 5.6, 8 and 11 here, and SCHEMA §8 and §10 (the log kinds 0087 writes). | — |
 
 ---

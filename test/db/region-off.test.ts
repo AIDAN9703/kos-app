@@ -15,7 +15,7 @@ import { houseOwnerAccountId, makeBoat, makeStaff, tripWindow, unique } from "./
 /**
  * Settings > Regions: a switched-off region refuses new trips, leads and
  * boats, server-side (wave 5). Records already there are untouched. Greece
- * holds no boats on `redesign`, so the test turns it off on the throwaway
+ * holds no boats on `dev`, so the test turns it off on the throwaway
  * branch, and back on at the end.
  */
 

@@ -2,8 +2,8 @@
   "git": {
     "deploymentEnabled": {
       "**": false,
-      "redesign": true,
-      "clean-branch": true
+      "dev": true,
+      "main": true
     }
   },
   "crons": [

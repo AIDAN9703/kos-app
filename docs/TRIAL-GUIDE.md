@@ -1,7 +1,7 @@
 # Trying the new KOS app
 
 A walk-through for Aidan and Luke, to try the redesign and write down what to change.
-It runs on its own copy: branch `redesign` (the folder `~/kos-app`) and its own
+It runs on its own copy: branch `dev` (the folder `~/kos-app`) and its own
 test database. Nothing here touches the live site, real guests or real owners.
 
 - **Email** goes to Resend's test inbox, never to the person. The dev server also

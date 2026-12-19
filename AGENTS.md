@@ -1,6 +1,6 @@
 ## KOS Yachts: rules for this repository
 
-- Work on branch `redesign`. Never commit to, merge into or push `clean-branch`: it is the live site, and a push to it is a production deploy.
+- Work on branch `dev`. Never commit to, merge into or push `main`: it is the live site, and a push to it is a production deploy.
 - Before you commit, run `npm run check` (type check, lint, unit tests). All three must pass.
 - Stage files by name. Never `git add -A` or `git add .`. Never force-push. Pull with `--rebase` before you push.
 - This repository is public. Never write a key, password, database address or a customer's details into code, docs, tests or commit messages. Settings live in `.env.local`, which is not in git.
