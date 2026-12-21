@@ -235,7 +235,7 @@ describe("changing a boat's margin without boat:edit-rates", () => {
     expect((await boatRow(boatId)).turnaroundMinutes).toBe(45);
   });
 
-  it("a boat save keeps each offered add-on's stored cost, and changes the rest", async () => {
+  it("a boat save keeps each offered add-on's stored price, Included and cost, and changes the rest", async () => {
     const { boatId } = await makeBoat();
     const { addOnId, boatAddOnId } = await offered(boatId);
 
@@ -245,15 +245,21 @@ describe("changing a boat's margin without boat:edit-rates", () => {
         {
           id: boatAddOnId,
           addOnId,
-          priceCents: 6_000,
+          priceCents: 1_000,
           costCents: null,
-          isComplimentary: false,
-          isActive: true,
+          isComplimentary: true,
+          isActive: false,
         },
       ],
     });
     const [row] = await db.select().from(boatAddOns).where(eq(boatAddOns.id, boatAddOnId));
-    expect(row).toMatchObject({ priceCents: 6_000, costCents: 2_500 });
+    // The guest price is the rate card: lowering it, or Included at no charge, is boat:edit-rates'.
+    expect(row).toMatchObject({
+      priceCents: 5_000,
+      isComplimentary: false,
+      costCents: 2_500,
+      isActive: false,
+    });
 
     // An admin changes it.
     await signIn();
@@ -270,7 +276,28 @@ describe("changing a boat's margin without boat:edit-rates", () => {
       ],
     });
     const [changed] = await db.select().from(boatAddOns).where(eq(boatAddOns.id, boatAddOnId));
-    expect(changed.costCents).toBe(3_000);
+    expect(changed).toMatchObject({ priceCents: 6_000, costCents: 3_000 });
+  });
+
+  it("a boat save without boat:edit-rates offers a new add-on at the catalog's price, charged", async () => {
+    const { boatId } = await makeBoat();
+    const { addOnId, boatAddOnId } = await offered(boatId);
+    // Not offered on the boat yet.
+    await inTransaction((tx) => tx.delete(boatAddOns).where(eq(boatAddOns.id, boatAddOnId)));
+
+    await signIn(NO_EDIT_RATES);
+    await boatDoor.updateBoat(boatId, {
+      boatAddOns: [
+        { addOnId, priceCents: 0, costCents: null, isComplimentary: true, isActive: true },
+      ],
+    });
+    const [row] = await db.select().from(boatAddOns).where(eq(boatAddOns.boatId, boatId));
+    expect(row).toMatchObject({
+      addOnId,
+      priceCents: null,
+      isComplimentary: false,
+      costCents: null,
+    });
   });
 
   it("Set owner keeps the boat's nets", async () => {
@@ -334,21 +361,40 @@ describe("the add-on catalog", () => {
     const { addOnId } = await offered(boatId);
 
     await signIn(NO_EDIT_RATES);
-    const answer = await addOnDoor.updateAddOn(addOnId, { defaultCostCents: 1, vendor: "Other" });
-    expect(answer).toMatchObject({ defaultCostCents: 2_000, vendor: "Ice Co" });
-    expect((await addOnDoor.listAddOns()).canEditCosts).toBe(false);
+    const answer = await addOnDoor.updateAddOn(addOnId, {
+      defaultPriceCents: 500,
+      defaultCostCents: 1,
+      vendor: "Other",
+    });
+    // The guest price is the rate card: it stays too.
+    expect(answer).toMatchObject({
+      defaultPriceCents: 4_500,
+      defaultCostCents: 2_000,
+      vendor: "Ice Co",
+    });
+    expect(await addOnDoor.listAddOns()).toMatchObject({
+      canEditCosts: false,
+      canEditPrices: false,
+    });
 
     const made = await addOnDoor.createAddOn({
       name: unique("Paddleboard"),
+      defaultPriceCents: 100,
       defaultCostCents: 900,
       vendor: "Board Co",
     });
-    expect(made).toMatchObject({ defaultCostCents: null, vendor: null });
+    expect(made).toMatchObject({ defaultPriceCents: null, defaultCostCents: null, vendor: null });
 
     await signIn();
-    expect((await addOnDoor.listAddOns()).canEditCosts).toBe(true);
-    const changed = await addOnDoor.updateAddOn(addOnId, { defaultCostCents: 2_200 });
-    expect(changed.defaultCostCents).toBe(2_200);
+    expect(await addOnDoor.listAddOns()).toMatchObject({
+      canEditCosts: true,
+      canEditPrices: true,
+    });
+    const changed = await addOnDoor.updateAddOn(addOnId, {
+      defaultPriceCents: 5_000,
+      defaultCostCents: 2_200,
+    });
+    expect(changed).toMatchObject({ defaultPriceCents: 5_000, defaultCostCents: 2_200 });
   });
 });
 

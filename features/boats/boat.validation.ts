@@ -150,3 +150,16 @@ export interface BoatFilterInput {
 
 export type CreateBoatInput = z.infer<typeof createBoatSchema>;
 export type UpdateBoatInput = z.infer<typeof updateBoatSchema>;
+
+type OfferedMoney = "priceCents" | "isComplimentary" | "costCents";
+
+/**
+ * An offered add-on as the boat door saves it: its own price, Included at no
+ * charge and cost are left out for a viewer who may not change them
+ * (offeredSaveFor), and then it keeps what it has.
+ */
+export type BoatAddOnSave = Omit<BoatAddOnAssignmentInput, OfferedMoney> &
+  Partial<Pick<BoatAddOnAssignmentInput, OfferedMoney>>;
+
+/** A boat's listing save as the door passes it on (boatService.updateBoat). */
+export type BoatSave = Omit<UpdateBoatInput, "boatAddOns"> & { boatAddOns?: BoatAddOnSave[] };

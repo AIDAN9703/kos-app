@@ -21,6 +21,7 @@ import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import {
   dashboardTotals,
   fillSlots,
+  fromTeamToday,
   paymentsSplit,
   periodTrips,
   seriesSlots,
@@ -239,8 +240,9 @@ const upcoming = cache(async (span: number): Promise<UpcomingVM> => {
   const now = new Date();
   const { from, to } = departureWindow(now, span);
   const rows = await departures(db, from, to, now);
-  const days = departureDays(rows, now, span, { amounts: shown });
   const today = teamToday(now);
+  // From the team's today: a zone still on its yesterday dates none before it (PORTALS 9.1).
+  const days = fromTeamToday(departureDays(rows, now, span, { amounts: shown }), today);
   return {
     span,
     trips: tripsIn(days),

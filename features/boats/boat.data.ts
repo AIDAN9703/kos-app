@@ -19,7 +19,7 @@ import type {
   PaginatedBoatsResponse,
   PublicBoat,
 } from "@/features/boats/boat.types";
-import { EDIT_MARGIN, SEE_ECONOMICS } from "@/shared/lib/auth/money-access";
+import { EDIT_MARGIN, EDIT_RATES, SEE_ECONOMICS } from "@/shared/lib/auth/money-access";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { cachedFetch, isUuid } from "@/shared/lib/utils/general-utils";
@@ -135,8 +135,9 @@ export async function createBoat(raw: unknown): Promise<{ id: string }> {
 
 /**
  * The boat's listing details and add-ons. Without EDIT_MARGIN each offered
- * add-on's cost is left out of the save: one already offered keeps its own,
- * a new one takes the catalog's.
+ * add-on's cost is left out of the save, and without EDIT_RATES its own
+ * guest price and "Included at no charge" (the rate card): one already
+ * offered keeps its own, a new one takes the catalog's, charged.
  */
 export async function updateBoat(id: string, raw: unknown): Promise<void> {
   const me = await assertCan({ boat: ["edit"] });
@@ -147,7 +148,13 @@ export async function updateBoat(id: string, raw: unknown): Promise<void> {
     id,
     boatAddOns === undefined
       ? input
-      : { ...input, boatAddOns: offeredSaveFor(boatAddOns, can(me, EDIT_MARGIN)) }
+      : {
+          ...input,
+          boatAddOns: offeredSaveFor(boatAddOns, {
+            prices: can(me, EDIT_RATES),
+            costs: can(me, EDIT_MARGIN),
+          }),
+        }
   );
 }
 

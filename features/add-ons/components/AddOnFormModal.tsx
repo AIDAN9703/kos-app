@@ -41,11 +41,22 @@ interface AddOnFormModalProps {
    * sees them). Without it they aren't shown, and the door keeps the stored ones.
    */
   costs?: boolean;
+  /**
+   * Change the guest price (boat:edit-rates: it's the rate card). Without it
+   * the price shows but can't be changed, and the door keeps the stored one.
+   */
+  prices?: boolean;
 }
 
 const CATEGORIES = addOnCategoryEnum.enumValues as readonly AddOnCategory[];
 
-export function AddOnFormModal({ open, onOpenChange, addOn, costs = true }: AddOnFormModalProps) {
+export function AddOnFormModal({
+  open,
+  onOpenChange,
+  addOn,
+  costs = true,
+  prices = true,
+}: AddOnFormModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -61,6 +72,7 @@ export function AddOnFormModal({ open, onOpenChange, addOn, costs = true }: AddO
           key={addOn?.id ?? "new"}
           addOn={addOn ?? null}
           costs={costs}
+          prices={prices}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>
@@ -74,10 +86,12 @@ const badAmount = (value: string) => value.trim() !== "" && !(Number(value.trim(
 function AddOnForm({
   addOn,
   costs,
+  prices,
   onClose,
 }: {
   addOn: AddOnListItem | null;
   costs: boolean;
+  prices: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -138,8 +152,10 @@ function AddOnForm({
       name: name.trim(),
       category,
       description: description.trim() || null,
-      defaultPriceCents: trimmedPrice === "" ? null : dollarsToCents(Number(trimmedPrice)),
-      // Left out without `costs`: the door keeps the stored ones.
+      // Left out without `prices` or `costs`: the door keeps the stored ones.
+      ...(prices
+        ? { defaultPriceCents: trimmedPrice === "" ? null : dollarsToCents(Number(trimmedPrice)) }
+        : {}),
       ...(costs
         ? {
             defaultCostCents: trimmedCost === "" ? null : dollarsToCents(Number(trimmedCost)),
@@ -215,15 +231,22 @@ function AddOnForm({
         }
       >
         <div className={costs ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
-          <Field label="Suggested price" htmlFor="addon-price" optional error={priceError}>
+          <Field
+            label="Suggested price"
+            htmlFor="addon-price"
+            optional
+            error={priceError}
+            hint={prices ? undefined : "An admin sets the price."}
+          >
             <MoneyInput
               id="addon-price"
               type="number"
               min="0"
               step="0.01"
               value={priceDollars}
+              disabled={!prices}
               onChange={(e) => setPriceDollars(e.target.value)}
-              placeholder="45"
+              placeholder={prices ? "45" : undefined}
               aria-invalid={!!priceError}
             />
           </Field>

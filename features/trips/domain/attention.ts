@@ -32,6 +32,19 @@ export function attentionFlagsFor(canSeeEconomics: boolean): AttentionFlag[] {
     : ATTENTION_FLAGS.filter((f) => !ECONOMICS_FLAGS.includes(f));
 }
 
+/**
+ * A trip's flags as this viewer may see them (attentionFlagsFor): without
+ * trip:view-economics, no owner-pay flag. Every page that sends a trip's
+ * flags to the browser (the trip page, the person page) puts them through it.
+ */
+export function flagsForViewer(
+  flags: readonly AttentionFlag[],
+  canSeeEconomics: boolean
+): AttentionFlag[] {
+  const allowed = attentionFlagsFor(canSeeEconomics);
+  return flags.filter((f) => allowed.includes(f));
+}
+
 /** A quote's hold is "expiring" in its last 12 hours. */
 const HOLD_EXPIRING_HOURS = 12;
 const HOUR_MS = 3_600_000;

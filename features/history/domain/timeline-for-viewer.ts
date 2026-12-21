@@ -1,7 +1,7 @@
 import type { TimelineItem } from "@/features/history/queries/events.reads";
-import { scrubAmounts } from "@/features/messaging/alert-figures";
 import type { TemplateName } from "@/features/messaging/templates";
 import { DECLINE_REASON_STAFF } from "@/features/trips/domain/owner-ask";
+import { ownerWordsFor } from "@/features/trips/domain/owner-words";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { MoneyLens } from "@/shared/lib/auth/money-access";
 
@@ -280,17 +280,19 @@ const PRICE_DECLINE = `: ${DECLINE_REASON_STAFF.PRICE}`;
 
 /**
  * An event's note as this viewer reads it: an owner-pay note only with the
- * economics (and none on this path), and an owner's own words without the
- * economics scrubbed of figures, or gone when they said no for the price.
+ * economics (and none on this path), and an owner's own words as the trip
+ * page's owner line reads them (ownerWordsFor): without the economics
+ * scrubbed of figures, or gone when they said no for the price.
  */
 function contentFor(item: TimelineItem, money: MoneyLens): string | null {
   if (item.content === null || item.kind !== "event") return item.content;
   if (item.type === EVENT_TYPES.OWNER_PAY_SET) return null;
-  if (!OWNER_WORDS.has(item.type) || money.economics) return item.content;
-  if (item.type === EVENT_TYPES.OWNER_DECLINED && item.summary.includes(PRICE_DECLINE)) {
-    return null;
-  }
-  return scrubAmounts(item.content);
+  if (!OWNER_WORDS.has(item.type)) return item.content;
+  return ownerWordsFor(item.content, {
+    economics: money.economics,
+    declinedForPrice:
+      item.type === EVENT_TYPES.OWNER_DECLINED && item.summary.includes(PRICE_DECLINE),
+  });
 }
 
 /** A line as a money-free viewer reads it: no raw data, no owner-pay note, owner mail by its label. */

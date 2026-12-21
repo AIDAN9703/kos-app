@@ -69,7 +69,7 @@ import {
   type RateFact,
 } from "@/shared/money";
 import { refundablePayments } from "@/shared/money/refund-split";
-import { attentionFlags, attentionFlagsFor, DECISION_HOLDS } from "./domain/attention";
+import { attentionFlags, DECISION_HOLDS, flagsForViewer } from "./domain/attention";
 import { checkBoatWindow } from "./domain/boat-rules";
 import { confirmationGaps } from "./domain/confirmation";
 import { canTextGuest } from "./domain/guest-channels";
@@ -77,6 +77,7 @@ import { hideOtherBrokers } from "./domain/hide-brokers";
 import { hideOwnerNames } from "./domain/hide-owners";
 import { hideTripRefsInText, ownTripsOnly } from "./domain/hide-trip-refs";
 import { ownerJob, ownerLineWords } from "./domain/owner-job";
+import { ownerWordsFor } from "./domain/owner-words";
 import { moneyCardFacts } from "./domain/money-card-facts";
 import {
   charterUnderRate,
@@ -306,7 +307,7 @@ function buildTripPage(
       dueDate: money.dueDate,
       holdExpiresAt,
       // A broker never sees owner pay (section 9): the list's rule, attentionFlagsFor.
-      flags: attention.filter((f) => attentionFlagsFor(econ).includes(f)),
+      flags: flagsForViewer(attention, econ),
       boats: [...active]
         .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
         .map((b) => ({
@@ -419,7 +420,7 @@ function buildTripPage(
     bookedVia: trip.bookedVia,
     source: trip.source,
     next,
-    attention,
+    attention: flagsForViewer(attention, econ),
     customer: {
       id: data.customer.id,
       name: data.customer.name,
@@ -478,7 +479,11 @@ function buildTripPage(
         crew: b.crew,
         ownerConfirmedAt: b.ownerConfirmedAt,
         ownerAnsweredVia: b.ownerAnsweredVia,
-        ownerConfirmationNote: b.ownerConfirmationNote,
+        // The owner's own words: figures and a no for the price stay with the economics.
+        ownerConfirmationNote: ownerWordsFor(b.ownerConfirmationNote, {
+          economics: econ,
+          declinedForPrice: b.ownerDeclinedAt !== null && b.ownerDeclineReason === "PRICE",
+        }),
         ownerJob: job.kind,
         ownerDeclineReason: b.ownerDeclinedAt ? b.ownerDeclineReason : null,
         ownerStatus: ownerLineWords({

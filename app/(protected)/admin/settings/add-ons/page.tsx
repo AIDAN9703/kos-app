@@ -37,7 +37,9 @@ export default async function AddOnsPage({
         toolbar={
           <>
             <GlassHeader title="Settings" />
-            <SettingsTabs action={<NewAddOnButton costs={result.canEditCosts} />} />
+            <SettingsTabs
+              action={<NewAddOnButton costs={result.canEditCosts} prices={result.canEditPrices} />}
+            />
             <AdminAddOnFilter />
           </>
         }
@@ -50,7 +52,11 @@ export default async function AddOnsPage({
           />
         }
       >
-        <AdminAddOnsTable addOns={result.addOns} costs={result.canEditCosts} />
+        <AdminAddOnsTable
+          addOns={result.addOns}
+          costs={result.canEditCosts}
+          prices={result.canEditPrices}
+        />
       </AdminListShell>
     </GlassPage>
   );

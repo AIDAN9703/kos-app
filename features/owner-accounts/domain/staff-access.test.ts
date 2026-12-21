@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rolesCan, type Role } from "@/shared/lib/auth/permissions";
 import {
-  carriesOwnerPay,
   contactGetsOwnerPay,
   memberChangeNeedsOwnerMembers,
   membershipNeedsOwnerMembers,
@@ -147,15 +146,15 @@ describe("moving boats between owners", () => {
     expect(rolesCan(BROKER, MOVE_OWNER_PAY)).toBe(false);
   });
 
+  it("is never Operations', Finance's or Marketing's, whatever the trips carry", () => {
+    for (const role of ["ops", "finance", "marketing"] as const) {
+      expect(rolesCan([role], MOVE_BOATS)).toBe(false);
+      expect(rolesCan([role], MOVE_OWNER_PAY)).toBe(false);
+    }
+  });
+
   it("asks for owner:move-boats, not owner:edit alone or a super admin's payout:manage", () => {
     expect(MOVE_OWNER_PAY).toEqual({ owner: ["move-boats"] });
     expect(MOVE_BOATS).toEqual({ owner: ["edit", "move-boats"] });
-  });
-
-  it("counts a trip boat as carrying owner pay only with an amount set", () => {
-    expect(carriesOwnerPay({ ownerPayCents: 85_000 })).toBe(true);
-    expect(carriesOwnerPay({ ownerPayCents: 1 })).toBe(true);
-    expect(carriesOwnerPay({ ownerPayCents: 0 })).toBe(false);
-    expect(carriesOwnerPay({ ownerPayCents: null })).toBe(false);
   });
 });

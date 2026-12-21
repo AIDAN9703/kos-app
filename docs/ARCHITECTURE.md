@@ -719,8 +719,8 @@ What changes:
   trip boats. `correctBoatOwner` (a correction) moves every trip boat. Both then call
   `reclaimFromPreviousOwnersFlow`. A moved trip boat loses its Release (`NO_RELEASE`), as
   a swap to another owner's boat does: the new owner waits for their own. Since it moves
-  who is paid, a correction, and a sale that carries a trip boat with owner pay, need
-  `owner:move-boats` (admins and super admins; section 9).
+  who is asked and paid, every move, a sale or a correction, needs `owner:move-boats`
+  (admins and super admins; section 9).
 - **Released by a super admin (B37, Batch 9, 0099).** `trip_boat.owner_pay_released_at`
   and `_by_user_id` record the Release (`releaseOwnerPay`). It stands while
   `owner_pay_set_at` isn't later (`standingRelease`), so any later decision on owner pay
@@ -1276,10 +1276,10 @@ export const statement = {
   payment: ["record-manual", "refund", "correct"],
   payout: ["view", "manage"],
   owner: ["view", "edit", "members",   // members: who is on an owner's team (invite, role, remove), a staff login on one
-          "move-boats"],   // move boats between owners when who is paid moves with them
+          "move-boats"],   // move boats between owners (who is asked and paid moves with them)
   commission: ["view-own", "view-all", "manage"],
   boat: ["view", "edit", "delete", "block",
-         "edit-rates"],   // what sets KOS's margin: rates and nets, markup, cleaning fee, add-on costs and vendors
+         "edit-rates"],   // what sets KOS's margin and the rate card: rates and nets, markup, cleaning fee, add-on prices, costs and vendors
   blog: ["edit"], marketing: ["send"], settings: ["view", "edit"],
   team: ["manage"],   // who holds a staff role or broker, and changes to those logins
   company: ["view", "manage"],   // money not tied to a trip (other income, overhead) and the company take
@@ -1349,8 +1349,8 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   `useAdminCan()` lets client parts (pills, +, the command bar, Settings' tabs, People's
   pills, New owner, Set owner, a boat's ⋯) ask the same table. A button that would only
   be refused is hidden this way or by a flag from its door (`startsTrips` on the
-  Calendar, `canCreate` on Trips, `canBuild` on a lead, `saleMovesOwnerPay` on the boat
-  page).
+  Calendar, `canCreate` on Trips, `canBuild` on a lead, `canEditPrices` on the add-on
+  catalog).
 - **Landing per role:** `adminHomeFor(may)` is the Dashboard when the role opens it
   (`ADMIN_PAGE_ACCESS.dashboard`, `trip:view-all`), else its first pill or settings tab
   (Marketing: Campaigns). `staffHomeHref(roles)` (`features/auth/landing.ts`) gives
@@ -1430,10 +1430,11 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
     owner (`recordOwnerContactChange`: `owner_account.contact_changed`). A new owner's
     Zelle in those two doors is saved only with `payout:view`, as in
     `updateOwnerAccount`.
-  - Moving boats between owners when who is paid moves needs `owner:move-boats`
-    (admins and super admins): every move from the owner page (`moveBoatsToOwner`,
-    `MOVE_BOATS`), and in `moveBoats` (the Set owner sheet too) a correction and any
-    move that carries a trip boat with owner pay (`carriesOwnerPay`, `MOVE_OWNER_PAY`).
+  - Moving boats between owners needs `owner:move-boats` (admins and super admins), every
+    move, whatever its trips carry (since 2026-12-21; BUSINESS-RULES 13.10): the owner
+    page's `moveBoatsToOwner` and the boat page's `setBoatOwner` (`MOVE_BOATS`), and in
+    the use cases `requireMayMoveBoats` (`moveBoats`, and `setBoatOwner` before it makes
+    a new owner).
   - A new email to sign in with needs `user:set-email` as well as `user:update`
     (`updateUserDetails`; the person page's `editLoginEmail`).
   - Deleting a guest record needs `customer:delete` (`deleteGuest`, door and use case).
@@ -1453,9 +1454,13 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
       (`touchesRateSettings`). Without `EDIT_MARGIN`, `updateBoat` leaves each offered
       add-on's cost out (`offeredSaveFor`; the service keeps the stored one), the catalog's
       `createAddOn`/`updateAddOn` leave the cost and vendor out (`catalogSaveFor`), and
-      `setBoatOwner` sends no nets.
+      `setBoatOwner` sends no nets. An add-on's guest price is the rate card the floor
+      checks against (`resolveAddOns`), so without `EDIT_RATES` the same helpers leave out
+      the catalog's `defaultPriceCents` and an offer's `priceCents` and `isComplimentary`
+      (kept on an update; a new offer is the catalog's price, charged).
     - Add-ons: `listAddOns`, `listActiveAddOns`, `createAddOn` and `updateAddOn` answer
-      with costs blank without the economics (`addOnFor`); `canEditCosts` tells the form.
+      with costs blank without the economics (`addOnFor`); `canEditCosts` and
+      `canEditPrices` tell the form.
     - A captain's usual trip cost: blank on the person page without the economics
       (`captainTripCost`, `PersonCaptain.tripCost`), and `updateCaptainDetails` refuses
       it without `EDIT_CAPTAIN_COST` (`trip:edit` and `trip:view-economics`, as
@@ -1464,7 +1469,8 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
       page's Broker panel's rate, Zelle, owed and paid (`brokerPanelFor`, `money: false`)
       need `commission:view-all`; `features/people/domain/people-money.ts`.
     - Owners: `getOwnerAccount`'s `payoutSetup` (how they're paid, the Zelle, bank last 4,
-      what waits for approval) is null without `payout:view`; `updateOwnerAccount` then
+      what waits for approval), and People's Owners pill's `ownerInfo.paidBy`, are null
+      without `payout:view`; `updateOwnerAccount` then
       leaves the Zelle out; `refreshOwnerDirectDeposit` needs `payout:view` and answers
       only `stripeReady`. The owner page loads its payouts (`getOwnerPayouts`) and Kept by
       KOS (`getKeptByKosThisMonth`) only with their permissions, so a missing one leaves
@@ -1487,9 +1493,10 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
       `team.alert`, an old-app "Financials captured" row. On it, the data goes (a message
       keeps its channel), an owner-pay note goes, an owner's own words
       (`trip.owner_confirmed`, `trip.owner_declined`, `trip.owner_reported_problem`) lose their dollar
-      figures without the economics (`scrubAmounts`) and a no for the price loses its
-      note, and a message to an owner reads as its template's label ("Email to sam@…:
-      Their pay was sent"). The trip page's
+      figures without the economics and a no for the price loses its note
+      (`ownerWordsFor`, `features/trips/domain/owner-words.ts`, which the trip page's
+      owner line uses on `ownerConfirmationNote` too), and a message to an owner reads as
+      its template's label ("Email to sam@…: Their pay was sent"). The trip page's
       `forViewer` (owner names, other brokers, other trips) runs after it. No boat
       timeline exists yet; one would use the same helper.
     - Money: each tab loads, and shows, only with its door's permission
@@ -1510,7 +1517,9 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
       removes money, and `/api/admin/assistant` never receives it.
     - Warnings and flags a money-free viewer sees name the problem without amounts: the
       trip page and Needs you already drop the owner-pay flags and "Use $480" without the
-      economics, and the boat page's rate notices count, never price.
+      economics, and the boat page's rate notices count, never price. A trip's flags sent
+      to the browser (the trip page's `attention`, the person page's trips and assigned
+      trips) go through `flagsForViewer` (`features/trips/domain/attention.ts`).
 **Operations, Finance and Marketing (2026-12-21, staff roles spec "The roles")**
 - Three department roles, `ops`, `finance` and `marketing`, written out in full in
   `permissions.ts` (above; never a spread of the admin's). None holds `owner:members`,
@@ -3213,7 +3222,7 @@ export function startDirectDepositFlow(ownerAccountId: string, email: string): P
 export function listOwnerPayouts(q: Queryable, ownerAccountId: string, now: Date): Promise<OwnerPayouts>; // reads helper
 
 // features/owner-accounts/use-cases/move-boats.ts (11.8)
-export const changeBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;   // upcoming open trip boats; owner:move-boats when one has owner pay; after: reclaim
+export const changeBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;   // upcoming open trip boats; owner:move-boats; after: reclaim
 export const correctBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;  // every trip boat; owner:move-boats; after: reclaim
 export const recordOwnerTeamChange: UseCase<{ ownerAccountId: string; change: OwnerTeamChange; needsMembers: boolean }, { logged: boolean }>;  // a staff invite or role change, or a staff login joining: on the owner
 // features/owner-accounts/use-cases/set-boat-owner.ts (PORTALS 9.8, wave 3): the Set owner sheet's one save

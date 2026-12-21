@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_POLICY } from "@/shared/domain/policy";
 import type { TripStage } from "@/shared/domain/values";
 import type { TripMoney } from "@/shared/money/trip-money";
-import { ATTENTION_FLAGS, attentionFlags, attentionFlagsFor } from "./attention";
+import { ATTENTION_FLAGS, attentionFlags, attentionFlagsFor, flagsForViewer } from "./attention";
 
 const money = (m: Partial<TripMoney> = {}): TripMoney => ({
   totalCents: 200_000,
@@ -267,5 +267,20 @@ describe("attentionFlagsFor", () => {
     expect(broker).not.toContain("OWNER_PAY_MISSING");
     expect(broker).not.toContain("OWNER_PAY_DECISION");
     expect(broker).toHaveLength(ATTENTION_FLAGS.length - 2);
+  });
+});
+
+describe("flagsForViewer", () => {
+  it("takes the owner-pay flags off a trip's for a viewer without the economics, in order", () => {
+    const flags = [
+      "BALANCE_OVERDUE",
+      "OWNER_PAY_MISSING",
+      "OWNER_PAY_DECISION",
+      "DISPUTE_OPEN",
+    ] as const;
+    expect(flagsForViewer(flags, true)).toEqual([...flags]);
+    expect(flagsForViewer(flags, false)).toEqual(["BALANCE_OVERDUE", "DISPUTE_OPEN"]);
+    expect(flagsForViewer(["OWNER_PAY_MISSING"], false)).toEqual([]);
+    expect(flagsForViewer([], false)).toEqual([]);
   });
 });

@@ -1,17 +1,11 @@
-import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { db } from "@/database/client";
-import { tripBoats } from "@/database/schema";
-import { saleMovesOwnerPay } from "@/features/boats/queries/boat-page.reads";
 import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
-import { inTransaction } from "@/shared/lib/use-case";
 import {
   makeBoat,
-  makeOwner,
   makeQuotedTrip,
   makeStaff,
   newPhone,
@@ -30,9 +24,6 @@ import {
  *   answers everyone the Calendar opens for, Finance included (only its
  *   New trip is trip:create's); Marketing is refused.
  * - A lead's Build the trip is offered only to a role that starts trips.
- * - The boat page says whether a sale would move owner pay (a yes or no),
- *   so Set owner is offered to a role without owner:move-boats only when it
- *   wouldn't.
  * Written against the fixtures in ./setup and not yet run (npm run test:db).
  */
 
@@ -74,7 +65,6 @@ const { getFleetCalendar } = await import("@/features/availability/fleet-calenda
 const { findFreeBoats } = await import("@/features/availability/free-boats.data");
 const { getPipeline } = await import("@/features/pipeline/pipeline.data");
 const { getInquiryPage, saveLead } = await import("@/features/inquiries/inquiries.data");
-const { getBoatPageExtras } = await import("@/features/boats/boat-page.data");
 
 const MIAMI = "America/New_York";
 
@@ -210,44 +200,5 @@ describe("starting trips from the Calendar and Trips", () => {
     expect((await getInquiryPage(lead.inquiryId)).canBuild).toBe(true);
     await signInAs(["finance"]);
     expect((await getInquiryPage(lead.inquiryId)).canBuild).toBe(false);
-  });
-});
-
-describe("whether selling a boat would move owner pay", () => {
-  /** Sets (or clears) a trip boat's owner pay, as a decision staff made. */
-  async function setOwnerPay(tripBoatId: string, cents: number | null) {
-    await inTransaction((tx) =>
-      tx
-        .update(tripBoats)
-        .set({ ownerPayCents: cents, ownerPaySetAt: cents === null ? null : new Date() })
-        .where(eq(tripBoats.id, tripBoatId))
-    );
-  }
-
-  it("says yes only while an open trip still to start has owner pay on the boat", async () => {
-    const admin = await makeStaff();
-    const { ownerAccountId } = await makeOwner();
-    const { boatId } = await makeBoat({ ownerAccountId });
-    const empty = await makeBoat({ ownerAccountId });
-    const trip = await makeQuotedTrip(admin.actor, boatId);
-    const now = new Date();
-
-    await setOwnerPay(trip.tripBoatId, 70_000);
-    expect(await saleMovesOwnerPay(db, boatId, now)).toBe(true);
-    // Once the trip has started, a sale leaves it with the old owner.
-    expect(await saleMovesOwnerPay(db, boatId, tripWindow(31).startsAt)).toBe(false);
-
-    await setOwnerPay(trip.tripBoatId, 0);
-    expect(await saleMovesOwnerPay(db, boatId, now)).toBe(false);
-    await setOwnerPay(trip.tripBoatId, null);
-    expect(await saleMovesOwnerPay(db, boatId, now)).toBe(false);
-    expect(await saleMovesOwnerPay(db, empty.boatId, now)).toBe(false);
-
-    // The boat page carries the yes or no (never an amount).
-    await setOwnerPay(trip.tripBoatId, 70_000);
-    request.user = sessionOf(admin.userId, ["admin"]);
-    const extras = await getBoatPageExtras(boatId, MIAMI);
-    expect(extras.saleMovesOwnerPay).toBe(true);
-    expect((await getBoatPageExtras(empty.boatId, MIAMI)).saleMovesOwnerPay).toBe(false);
   });
 });

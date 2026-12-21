@@ -8,36 +8,43 @@ import { lockTripBoat, updateTripBoat } from "@/features/trips/queries/trip-boat
 import { lockTrip } from "@/features/trips/queries/trips.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { OPEN_STAGES, type TripStage } from "@/shared/domain/values";
-import { requireActorCan } from "@/shared/lib/auth/actor";
+import { requireActorCan, type Actor } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
-import { carriesOwnerPay, MOVE_OWNER_PAY } from "../domain/staff-access";
+import { MOVE_OWNER_PAY } from "../domain/staff-access";
 
 type MoveInput = { boatIds: string[]; toOwnerAccountId: string };
 type MoveOutput = { movedTripBoatIds: string[] };
+export type MoveMode = "sale" | "correction";
+
+/** What a role without owner:move-boats is told, by why the boat moves. */
+const MOVE_REFUSED: Record<MoveMode, string> = {
+  sale: "Only an admin can move a boat to another owner: who is asked and paid for its trips moves with it.",
+  correction:
+    "Only an admin can move a boat filed under the wrong owner: its past trips and their pay move too.",
+};
+
+/**
+ * Moving a boat to another owner moves who is asked and paid for its trips,
+ * so it needs owner:edit and owner:move-boats (admins and super admins),
+ * whichever trips it carries (BUSINESS-RULES 13.10: Operations don't move
+ * boats between owners). Set owner checks it before it makes a new owner.
+ */
+export function requireMayMoveBoats(actor: Actor, mode: MoveMode): void {
+  requireActorCan(actor, { owner: ["edit"] });
+  requireActorCan(actor, MOVE_OWNER_PAY, MOVE_REFUSED[mode]);
+}
 
 /**
  * Moves boats, and some of their trip boats, to another owner (rule 11.8).
  * A trip boat keeps the owner it had at the time, so who is paid for it moves
  * only with it. Lock order: the trips, then their trip boats, in id order.
  * After commit, money the old owners still hold for the moved trip boats is
- * pulled back, so the new owner is paid instead. Who is paid is money, so a
- * correction, and any move that carries a trip boat with owner pay, needs
- * owner:move-boats (admins and super admins) as well as owner:edit.
+ * pulled back, so the new owner is paid instead. Needs owner:move-boats
+ * (requireMayMoveBoats).
  */
-async function moveBoats(
-  ctx: Ctx,
-  input: MoveInput,
-  mode: "sale" | "correction"
-): Promise<MoveOutput> {
-  requireActorCan(ctx.actor, { owner: ["edit"] });
-  if (mode === "correction") {
-    requireActorCan(
-      ctx.actor,
-      MOVE_OWNER_PAY,
-      "Only an admin can move a boat filed under the wrong owner: its past trips and their pay move too."
-    );
-  }
+async function moveBoats(ctx: Ctx, input: MoveInput, mode: MoveMode): Promise<MoveOutput> {
+  requireMayMoveBoats(ctx.actor, mode);
   const boatIds = [...new Set(input.boatIds)].sort();
   if (boatIds.length === 0) return { movedTripBoatIds: [] };
   const target = await getPayoutAccount(ctx.tx, input.toOwnerAccountId);
@@ -73,13 +80,6 @@ async function moveBoats(
         stage !== undefined &&
         OPEN_STAGES.includes(stage);
       if (!upcomingOpen) continue;
-    }
-    if (carriesOwnerPay(locked)) {
-      requireActorCan(
-        ctx.actor,
-        MOVE_OWNER_PAY,
-        "Only an admin can move a boat whose trips have owner pay set."
-      );
     }
     await updateTripBoat(ctx.tx, locked.id, {
       ownerAccountId: target.id,
@@ -139,9 +139,8 @@ async function moveBoats(
 
 /**
  * A sale: the boats' upcoming trip boats on open trips move to the new owner;
- * past trips stay with the old one. Needs owner:edit, and owner:move-boats
- * when a trip boat that moves has owner pay. After commit, money the old owner
- * holds for the moved ones is reclaimed.
+ * past trips stay with the old one. Needs owner:edit and owner:move-boats.
+ * After commit, money the old owner holds for the moved ones is reclaimed.
  */
 export const changeBoatOwner: UseCase<MoveInput, MoveOutput> = (ctx, input) =>
   moveBoats(ctx, input, "sale");

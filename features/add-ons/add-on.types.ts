@@ -61,4 +61,6 @@ export interface PaginatedAddOnsResponse {
   totalPages: number;
   /** The viewer may change costs and vendors (boat:edit-rates, seeing them: EDIT_MARGIN). */
   canEditCosts: boolean;
+  /** The viewer may change guest prices (boat:edit-rates: EDIT_RATES). */
+  canEditPrices: boolean;
 }

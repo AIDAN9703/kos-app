@@ -251,11 +251,23 @@ export interface DayCount {
 }
 
 /**
+ * The departure days from the team's today on: Upcoming runs from today, and
+ * Today is always first (PORTALS 9.1). Each departure is dated in its own
+ * zone (departureDays), so for an hour a night a zone still on its yesterday
+ * (Chicago at half past midnight in New York) dates a trip before the team's
+ * today; the Dashboard leaves that day out of its list, its strip and every
+ * count.
+ */
+export function fromTeamToday(days: readonly DepartureDay[], today: LocalDate): DepartureDay[] {
+  return days.filter((d) => d.date >= today);
+}
+
+/**
  * The `count` days from `today` (the team's), each with the trips leaving
  * on it, zeros included. Each departure is dated in its own zone, so a day
- * just outside them (Athens already on the team's tomorrow, Chicago still
- * on its yesterday) widens the strip by that day, and every listed day has
- * a column.
+ * just outside them (Athens already on the team's tomorrow) widens the strip
+ * by that day, and every listed day has a column. The Dashboard passes only
+ * days from today (fromTeamToday).
  */
 export function tripsPerDay(
   days: readonly DepartureDay[],
@@ -305,8 +317,7 @@ export function stripDays(tab: UpcomingTab): number {
 /**
  * Whether a boat leaving on `dayDate` is listed under `tab`. The upcoming
  * list holds the 30 days, so Next 30 days lists every row; Next 7 days the
- * team's today and the six days after (a day just before, in a zone still on
- * its yesterday, too); Not ready a row whose owner or captain chip is amber
+ * team's today and the six days after; Not ready a row whose owner or captain chip is amber
  * (Waiting on owner, KOS fleet with no OK, No captain); Balance overdue a row
  * whose money chip is. Every amber chip is counted under one of the last two.
  */
@@ -320,7 +331,7 @@ export function inTab(
     case "next30":
       return true;
     case "next7":
-      return dayDate <= addDays(today, 6);
+      return dayDate >= today && dayDate <= addDays(today, 6);
     case "notReady":
       return row.chips.some((c) => (c.kind === "owner" || c.kind === "captain") && c.missing);
     case "overdue":
@@ -341,15 +352,14 @@ export function tabDays(
 }
 
 /**
- * The days with today among them, so the list always has a Today: as they
- * are when something sails today, or with an empty Today in its place (by
- * date, so a day just before it, in a zone still on its yesterday, stays
- * first).
+ * The days from today, with Today first, so the list always has one: as
+ * they are when something sails today, or with an empty Today ahead of them.
+ * A day before the team's today isn't listed (fromTeamToday).
  */
 export function withToday(days: readonly DepartureDay[], today: LocalDate): DepartureDay[] {
-  if (days.some((d) => d.date === today)) return [...days];
-  const empty: DepartureDay = { date: today, label: shortDayWords(today), rows: [] };
-  return [...days.filter((d) => d.date < today), empty, ...days.filter((d) => d.date > today)];
+  const ahead = fromTeamToday(days, today);
+  if (ahead.some((d) => d.date === today)) return ahead;
+  return [{ date: today, label: shortDayWords(today), rows: [] }, ...ahead];
 }
 
 export type UpcomingCounts = Record<UpcomingTab, number>;

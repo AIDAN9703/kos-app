@@ -40,10 +40,10 @@ import {
   type PublicBoatAddOn,
 } from "@/features/boats/boat.types";
 import {
-  type BoatAddOnAssignmentInput,
+  type BoatAddOnSave,
   type BoatFilterInput,
+  type BoatSave,
   type CreateBoatInput,
-  type UpdateBoatInput,
 } from "@/features/boats/boat.validation";
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
 import type { RegionId } from "@/shared/domain/values";
@@ -507,8 +507,12 @@ class BoatService {
     });
   }
 
-  /** The boat's listing details and add-ons (one transaction). */
-  async updateBoat(id: string, input: UpdateBoatInput): Promise<void> {
+  /**
+   * The boat's listing details and add-ons (one transaction). An offered
+   * add-on's price, Included at no charge and cost left out (offeredSaveFor)
+   * keep what it has, or a new one starts with the catalog's, charged.
+   */
+  async updateBoat(id: string, input: BoatSave): Promise<void> {
     const { boatAddOns: addOnAssignments, locationCoordinates, make, model, ...values } = input;
     // The form always sends both; resolve them only when it does.
     const catalog =
@@ -619,7 +623,7 @@ class BoatService {
   private async updateBoatAddOns(
     tx: Tx,
     boatId: string,
-    assignments: BoatAddOnAssignmentInput[]
+    assignments: BoatAddOnSave[]
   ): Promise<void> {
     const existing = await tx
       .select({ id: boatAddOns.id })
@@ -629,22 +633,27 @@ class BoatService {
 
     for (const [index, a] of assignments.entries()) {
       const values = {
-        priceCents: a.priceCents ?? null,
-        isComplimentary: a.isComplimentary,
         isActive: a.isActive,
         sortOrder: index,
         updatedAt: new Date(),
       };
-      // Left out: the stored cost stays (an update), or there's none yet (an insert).
-      const cost = a.costCents === undefined ? {} : { costCents: a.costCents };
+      // Left out: the stored price, Included and cost stay (an update), or it starts with the
+      // catalog's price and cost, charged (an insert).
+      const money = {
+        ...(a.priceCents === undefined ? {} : { priceCents: a.priceCents }),
+        ...(a.isComplimentary === undefined ? {} : { isComplimentary: a.isComplimentary }),
+        ...(a.costCents === undefined ? {} : { costCents: a.costCents }),
+      };
       if (a.id) {
         await tx
           .update(boatAddOns)
-          .set({ ...values, ...cost })
+          .set({ ...values, ...money })
           .where(and(eq(boatAddOns.id, a.id), eq(boatAddOns.boatId, boatId)));
       } else {
         await tx.insert(boatAddOns).values({
           ...values,
+          priceCents: a.priceCents ?? null,
+          isComplimentary: a.isComplimentary ?? false,
           costCents: a.costCents ?? null,
           boatId,
           addOnId: a.addOnId,

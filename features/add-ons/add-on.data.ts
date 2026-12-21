@@ -8,7 +8,8 @@ import type {
   PaginatedAddOnsResponse,
 } from "@/features/add-ons/add-on.types";
 import { createAddOnSchema, updateAddOnSchema } from "@/features/add-ons/add-on.validation";
-import { EDIT_MARGIN, SEE_ECONOMICS } from "@/shared/lib/auth/money-access";
+import { EDIT_MARGIN, EDIT_RATES, SEE_ECONOMICS } from "@/shared/lib/auth/money-access";
+import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { UserFacingError } from "@/shared/lib/errors";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
@@ -19,9 +20,17 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
  * (features/trips/use-cases/trip-pricing.ts), never from the browser.
  * What an add-on costs KOS and its vendor are blank, in every list and every
  * action's answer, for a viewer without trip:view-economics, and change only
- * with boat:edit-rates by someone who sees them (EDIT_MARGIN): anyone else's
- * save leaves them as they are.
+ * with boat:edit-rates by someone who sees them (EDIT_MARGIN). Its guest
+ * price is the rate card: it changes only with boat:edit-rates (EDIT_RATES).
+ * Anyone else's save leaves what they may not change as it is, and a new
+ * add-on of theirs starts with no price or cost.
  */
+
+/** What this viewer's add-on saves may change (catalogSaveFor). */
+const moneyEdits = (me: SessionUser) => ({
+  prices: can(me, EDIT_RATES),
+  costs: can(me, EDIT_MARGIN),
+});
 
 export async function listAddOns(
   filters?: Parameters<typeof addOnService.getAllAddOns>[0]
@@ -33,6 +42,7 @@ export async function listAddOns(
     ...page,
     addOns: page.addOns.map((a) => addOnFor(a, economics)),
     canEditCosts: can(me, EDIT_MARGIN),
+    canEditPrices: can(me, EDIT_RATES),
   };
 }
 
@@ -45,14 +55,14 @@ export async function listActiveAddOns(): Promise<AddOnListItem[]> {
 
 export async function createAddOn(raw: unknown): Promise<AddOn> {
   const me = await assertCan({ boat: ["edit"] });
-  const input = catalogSaveFor(createAddOnSchema.parse(raw), can(me, EDIT_MARGIN));
+  const input = catalogSaveFor(createAddOnSchema.parse(raw), moneyEdits(me));
   return addOnFor(await addOnService.createAddOn(input), can(me, SEE_ECONOMICS));
 }
 
 export async function updateAddOn(id: string, raw: unknown): Promise<AddOn> {
   const me = await assertCan({ boat: ["edit"] });
   if (!isUuid(id)) throw new UserFacingError("Add-on not found", 404);
-  const input = catalogSaveFor(updateAddOnSchema.parse(raw), can(me, EDIT_MARGIN));
+  const input = catalogSaveFor(updateAddOnSchema.parse(raw), moneyEdits(me));
   return addOnFor(await addOnService.updateAddOn(id, input), can(me, SEE_ECONOMICS));
 }
 

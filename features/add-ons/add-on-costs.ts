@@ -3,8 +3,20 @@
  * (staff roles spec, money behind money permissions 4 and 10): a viewer
  * without trip:view-economics gets them blank, from every door and server
  * action that returns an add-on, and a viewer without boat:edit-rates can't
- * change them. Pure: the add-on and boat doors share it.
+ * change them. Its guest price is the rate card, as a boat's rates and
+ * cleaning fee are (BUSINESS-RULES 13.7): everyone who sees the boat sees
+ * it, and only boat:edit-rates changes it (the catalog's price, a boat's own
+ * price, "Included at no charge"), so a role that can't discount can't lower
+ * the floor it quotes from. Pure: the add-on and boat doors share it.
  */
+
+/** What the viewer may change of an add-on's money: its guest price, and its cost and vendor. */
+export interface AddOnMoneyEdits {
+  /** boat:edit-rates (EDIT_RATES). */
+  prices: boolean;
+  /** boat:edit-rates, seeing them too (EDIT_MARGIN). */
+  costs: boolean;
+}
 
 /** The cost and vendor fields any add-on shape may carry. */
 interface CostFields {
@@ -30,29 +42,47 @@ export function addOnFor<T extends CostFields>(row: T, economics: boolean): T {
   return economics ? row : withoutCosts(row);
 }
 
-/**
- * A catalog add-on's save from a viewer without boat:edit-rates: its cost
- * and vendor are left out, so an edit keeps the stored ones (the form sent
- * back the blanks it was shown) and a new add-on starts with none.
- */
-export function catalogSaveFor<T extends { defaultCostCents?: unknown; vendor?: unknown }>(
-  input: T,
-  editRates: boolean
-): Omit<T, "defaultCostCents" | "vendor"> & Partial<Pick<T, "defaultCostCents" | "vendor">> {
-  if (editRates) return input;
-  const { defaultCostCents: _cost, vendor: _vendor, ...rest } = input;
-  return rest;
-}
+type CatalogMoney = "defaultPriceCents" | "defaultCostCents" | "vendor";
 
 /**
- * A boat's offered add-ons as a viewer without boat:edit-rates saves them:
- * each one's cost left out, so one already offered keeps its own cost and a
- * new one takes the catalog's (boatService.updateBoat).
+ * A catalog add-on's save as this viewer may make it: without `costs` its
+ * cost and vendor are left out, and without `prices` its guest price, so an
+ * edit keeps the stored ones (the form sent back what it was shown, or the
+ * blanks) and a new add-on starts with none (an admin prices it).
  */
-export function offeredSaveFor<T extends { costCents?: unknown }>(
+export function catalogSaveFor<
+  T extends { defaultPriceCents?: unknown; defaultCostCents?: unknown; vendor?: unknown },
+>(input: T, may: AddOnMoneyEdits): Omit<T, CatalogMoney> & Partial<Pick<T, CatalogMoney>> {
+  const { defaultPriceCents, defaultCostCents, vendor, ...rest } = input;
+  return {
+    ...rest,
+    ...(may.prices && "defaultPriceCents" in input ? { defaultPriceCents } : {}),
+    ...(may.costs && "defaultCostCents" in input ? { defaultCostCents } : {}),
+    ...(may.costs && "vendor" in input ? { vendor } : {}),
+  } as Omit<T, CatalogMoney> & Partial<Pick<T, CatalogMoney>>;
+}
+
+type OfferedMoney = "priceCents" | "isComplimentary" | "costCents";
+
+/**
+ * A boat's offered add-ons as this viewer may save them: without `costs`
+ * each one's cost is left out, and without `prices` its own guest price and
+ * "Included at no charge", so one already offered keeps what it has and a
+ * new one takes the catalog's price and cost, charged (boatService.updateBoat).
+ */
+export function offeredSaveFor<
+  T extends { priceCents?: unknown; isComplimentary?: unknown; costCents?: unknown },
+>(
   assignments: readonly T[],
-  editRates: boolean
-): (Omit<T, "costCents"> & Partial<Pick<T, "costCents">>)[] {
-  if (editRates) return [...assignments];
-  return assignments.map(({ costCents: _cost, ...rest }) => rest);
+  may: AddOnMoneyEdits
+): (Omit<T, OfferedMoney> & Partial<Pick<T, OfferedMoney>>)[] {
+  return assignments.map((a) => {
+    const { priceCents, isComplimentary, costCents, ...rest } = a;
+    return {
+      ...rest,
+      ...(may.prices && "priceCents" in a ? { priceCents } : {}),
+      ...(may.prices && "isComplimentary" in a ? { isComplimentary } : {}),
+      ...(may.costs && "costCents" in a ? { costCents } : {}),
+    } as Omit<T, OfferedMoney> & Partial<Pick<T, OfferedMoney>>;
+  });
 }

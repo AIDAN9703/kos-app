@@ -30,14 +30,20 @@ export const OPEN_AS_OWNER: PermissionRequest = {
 };
 
 /**
- * Moving who is paid for trips: a boat moved to another owner with trips
- * that carry owner pay, every move from the owner page, and any "filed under
- * the wrong owner" correction (it moves past trips and pulls back money the
- * old owner holds). owner:move-boats: admins and super admins.
+ * Moving a boat to another owner, which moves who is asked and paid for its
+ * trips: a sale (its upcoming trips move) or "filed under the wrong owner"
+ * (every trip moves, and money the old owner holds is pulled back), from the
+ * Set owner sheet or the owner page. owner:move-boats: admins and super
+ * admins. Operations (owner:edit) never move a boat; they pick a new boat's
+ * owner when they add it.
  */
 export const MOVE_OWNER_PAY: PermissionRequest = { owner: ["move-boats"] };
 
-/** The owner page's Move boats here and Move to another owner (moveBoatsToOwner). */
+/**
+ * The owner page's Move boats here and Move to another owner
+ * (moveBoatsToOwner), and the boat page's Set owner sheet (setBoatOwner,
+ * which needs boat:edit too).
+ */
 export const MOVE_BOATS: PermissionRequest = { owner: ["edit", "move-boats"] };
 
 /**
@@ -134,9 +140,4 @@ export function ownerContactChanges(
     changes.push({ field: "phone", from: stored.contactPhone, to: sent.contactPhone || null });
   }
   return changes;
-}
-
-/** A trip boat's owner pay moves with it: one that has an amount set. */
-export function carriesOwnerPay(tripBoat: { ownerPayCents: number | null }): boolean {
-  return (tripBoat.ownerPayCents ?? 0) > 0;
 }

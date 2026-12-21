@@ -5,6 +5,7 @@ import {
   aheadPeriod,
   dashboardTotals,
   fillSlots,
+  fromTeamToday,
   inTab,
   paymentsSplit,
   periodTrips,
@@ -369,8 +370,17 @@ describe("Upcoming's tabs", () => {
     expect(ids(tabDays(days, "next7", today))).toEqual(["t1-a", "t2-a", "t2-b"]);
     expect(inTab(departureRow("x"), "next7", "2026-12-27", today)).toBe(true);
     expect(inTab(departureRow("x"), "next7", "2026-12-28", today)).toBe(false);
-    // A day just before the team's today (a zone still on its yesterday) is in the week.
-    expect(inTab(departureRow("x"), "next7", "2026-12-20", today)).toBe(true);
+    // A day before the team's today (a zone still on its yesterday) isn't in the week.
+    expect(inTab(departureRow("x"), "next7", "2026-12-20", today)).toBe(false);
+  });
+
+  it("run from the team's today: a zone still on its yesterday adds no day and no count", () => {
+    const yesterday = day("2026-12-20", [departureRow("t0", "t0-a", ready)]);
+    expect(fromTeamToday([yesterday, ...days], today)).toEqual(days);
+    expect(fromTeamToday([yesterday], today)).toEqual([]);
+    expect(upcomingCounts(fromTeamToday([yesterday, ...days], today), today)).toEqual(
+      upcomingCounts(days, today)
+    );
   });
 
   it("list a boat whose owner or captain is missing as not ready, and an overdue balance apart", () => {
@@ -404,10 +414,9 @@ describe("Upcoming's tabs", () => {
       { date: today, label: "Mon, Dec 21", rows: [] },
       ...later,
     ]);
-    // A day just before today, in a zone still on its yesterday, stays first.
+    // Today is always first: a day before it, in a zone still on its yesterday, isn't listed.
     const yesterday = day("2026-12-20", [departureRow("t0")]);
     expect(withToday([yesterday, ...later], today).map((d) => d.date)).toEqual([
-      "2026-12-20",
       today,
       "2026-12-23",
     ]);

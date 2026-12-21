@@ -211,22 +211,22 @@ function columnsFor(
           meta: WIDE,
           cell: ({ row }) => <Num>{row.original.ownerInfo?.boats ?? 0}</Num>,
         }),
-        col.display({
-          id: "paidBy",
-          header: "Paid by",
-          meta: WIDE,
-          cell: ({ row }) => {
-            const info = row.original.ownerInfo;
-            if (!info || row.original.keptByKos) return <Muted>—</Muted>;
-            return (
-              <span className={cn("text-sm", PAID_BY[info.paidBy].className)}>
-                {PAID_BY[info.paidBy].label}
-              </span>
-            );
-          },
-        }),
         ...(money.payouts
           ? [
+              col.display({
+                id: "paidBy",
+                header: "Paid by",
+                meta: WIDE,
+                cell: ({ row }) => {
+                  const paid = row.original.ownerInfo?.paidBy;
+                  if (!paid || row.original.keptByKos) return <Muted>—</Muted>;
+                  return (
+                    <span className={cn("text-sm", PAID_BY[paid].className)}>
+                      {PAID_BY[paid].label}
+                    </span>
+                  );
+                },
+              }),
               col.display({
                 id: "owed",
                 header: "Owed now",

@@ -99,7 +99,8 @@ type ListingSave = (
  * fields). All photos opens them to add, reorder (the first is the cover)
  * and remove. `readOnly` (an admin's "Open as owner") shows it all without
  * pencils, and the photos don't open. `addOnCosts` shows each add-on's cost
- * to KOS (boat:edit-rates, by someone who sees costs).
+ * to KOS and lets its guest price change (boat:edit-rates, by someone who
+ * sees costs); without it the price shows but stays as it is.
  */
 export function BoatListingPanel({
   boatId,
@@ -115,7 +116,10 @@ export function BoatListingPanel({
   values: BoatListingValues;
   catalog: CatalogMake[];
   availableAddOns: AddOnListItem[];
-  /** Show and change add-ons' costs to KOS; off, the save keeps the boat's (updateBoat). */
+  /**
+   * Show and change add-ons' costs to KOS, and change their guest prices; off, the save
+   * keeps the boat's (updateBoat).
+   */
   addOnCosts?: boolean;
   saveListing?: ListingSave;
   /**
@@ -445,6 +449,7 @@ export function BoatListingPanel({
                 onChange={set}
                 availableAddOns={availableAddOns}
                 costs={addOnCosts}
+                prices={addOnCosts}
               />
             )}
           />

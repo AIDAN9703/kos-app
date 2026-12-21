@@ -7,7 +7,7 @@ import { requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { insertOwnerAccount } from "../queries/owner-accounts.writes";
-import { changeBoatOwner, correctBoatOwner } from "./move-boats";
+import { changeBoatOwner, correctBoatOwner, requireMayMoveBoats } from "./move-boats";
 
 export interface SetBoatOwnerInput {
   boatId: string;
@@ -35,8 +35,9 @@ export interface SetBoatOwnerOutput {
 
 /**
  * The Set owner sheet's one save (PORTALS 9.8, 7.1). Needs owner:edit and
- * boat:edit; a move "filed under the wrong owner", or one that carries trips
- * with owner pay, needs owner:move-boats too (moveBoats checks it).
+ * boat:edit; moving the boat to another owner (a sale or "filed under the
+ * wrong owner"), a new one included, needs owner:move-boats too, checked
+ * before anything is saved (requireMayMoveBoats; moveBoats checks it again).
  * 1. Creates the owner when it's new (their Zelle through saveZelle).
  * 2. Moves the boat with changeBoatOwner (a sale) or correctBoatOwner (filed
  *    under the wrong owner, as with boats KOS fleet only held). Same owner:
@@ -56,6 +57,19 @@ export const setBoatOwner: UseCase<SetBoatOwnerInput, SetBoatOwnerOutput> = asyn
   const boat = facts.get(input.boatId);
   if (!boat) throw new AccessDenied("That boat doesn't exist.", 404);
   const current = { id: boat.boatId, ownerAccountId: boat.ownerAccountId };
+
+  // A new owner, or another existing one: the boat moves (a pick of nobody is asked below).
+  const moving =
+    input.newOwner !== null ||
+    (input.ownerAccountId !== null && input.ownerAccountId !== current.ownerAccountId);
+  if (moving) {
+    if (input.mode === null) {
+      throw new InvalidFields({
+        mode: ["Say whether the boat was sold or filed under the wrong owner."],
+      });
+    }
+    requireMayMoveBoats(ctx.actor, input.mode);
+  }
 
   let target: { id: string; name: string; isHouse: boolean };
   if (input.newOwner) {

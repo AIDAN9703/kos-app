@@ -32,6 +32,8 @@ import { timelineForViewer } from "@/features/history/domain/timeline-for-viewer
 import { listTimeline } from "@/features/history/queries/events.reads";
 import { OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
 import { ownerBalances } from "@/features/owner-payouts/queries/payouts.reads";
+import { flagsForViewer } from "@/features/trips/domain/attention";
+import type { BoardRow } from "@/features/trips/board.types";
 import { listUpcomingJobBoats } from "@/features/trips/queries/trip-boats.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
@@ -51,6 +53,7 @@ import {
   teamToday,
 } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
+import type { Policy } from "@/shared/domain/policy";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import {
@@ -188,14 +191,15 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
       ids((r) => (r.kind === "owner" ? r.id : null)),
       now
     );
-    // Owed now is money: only for who may see payouts.
-    const balances = can(me, SEE_PAYOUTS) ? await ownerBalances(db, now) : null;
+    // How an owner is paid and what they're owed now are payouts: only for who may see them.
+    const payouts = can(me, SEE_PAYOUTS);
+    const balances = payouts ? await ownerBalances(db, now) : null;
     for (const r of items) {
       const n = numbers.get(r.id);
       if (!n) continue;
       r.ownerInfo = {
         boats: n.boats,
-        paidBy: r.keptByKos ? "NOT_SET" : paidBy(n),
+        paidBy: !payouts ? null : r.keptByKos ? "NOT_SET" : paidBy(n),
         // KOS fleet isn't paid out, so it never owes itself anything.
         owedNowCents: r.keptByKos ? 0 : (balances?.get(r.id)?.owedNowCents ?? 0),
         invited: n.openInvites > 0,
@@ -337,6 +341,15 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
 
   const now = new Date();
   const scope = { userId: me.id, viewAll: true };
+  // The trips' flags go to the browser: no owner-pay flag without the economics (flagsForViewer).
+  const economics = can(me, SEE_ECONOMICS);
+  const boardRows = async (ids: string[], policy: Policy): Promise<BoardRow[]> =>
+    ids.length === 0
+      ? []
+      : (await getBoardRows(db, ids, now, policy)).map((r) => ({
+          ...r,
+          attention: flagsForViewer(r.attention, economics),
+        }));
 
   // Who they are: the customer, the login, the broker record.
   const customer = person.kind === "customer" ? await getCustomer(db, person.id) : null;
@@ -360,7 +373,7 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
         scope
       )
     : { ids: [], total: 0 };
-  const trips = theirs.ids.length > 0 ? await getBoardRows(db, theirs.ids, now, policy) : [];
+  const trips = await boardRows(theirs.ids, policy);
   const allLeads = customer ? await listCustomerLeads(db, customer.id, LISTED) : [];
   // A converted lead is its trip, listed already.
   const leads = allLeads.filter((l) => l.status !== "CONVERTED");
@@ -385,10 +398,7 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
       )
     : null;
   const ownTrips = new Set(theirs.ids);
-  const assignedRows =
-    assignedIds && assignedIds.ids.length > 0
-      ? await getBoardRows(db, assignedIds.ids, now, policy)
-      : [];
+  const assignedRows = assignedIds ? await boardRows(assignedIds.ids, policy) : [];
   const assigned = assignedIds
     ? { rows: assignedRows.filter((r) => !ownTrips.has(r.tripId)), total: assignedIds.total }
     : null;

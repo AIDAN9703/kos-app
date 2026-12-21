@@ -19,6 +19,12 @@ interface BoatAddOnsProps {
    * the costs the boat has (updateBoat).
    */
   costs?: boolean;
+  /**
+   * Change each add-on's guest price and "Included at no charge"
+   * (boat:edit-rates: the rate card). Without it they show but can't be
+   * changed, and the save keeps the boat's (updateBoat).
+   */
+  prices?: boolean;
 }
 
 export function BoatAddOns({
@@ -26,6 +32,7 @@ export function BoatAddOns({
   onChange,
   availableAddOns,
   costs = true,
+  prices = true,
 }: BoatAddOnsProps) {
   if (availableAddOns.length === 0) {
     return (
@@ -114,7 +121,7 @@ export function BoatAddOns({
                       min="0"
                       step="0.01"
                       aria-label={`${addOn.name}: guest price`}
-                      disabled={complimentary}
+                      disabled={complimentary || !prices}
                       value={complimentary ? "" : priceDollars}
                       placeholder={complimentary ? "Included" : defaultLabel}
                       onChange={({ target: { value: text } }) =>
@@ -144,6 +151,7 @@ export function BoatAddOns({
                   <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground sm:col-span-2">
                     <Switch
                       checked={complimentary}
+                      disabled={!prices}
                       onCheckedChange={(v) =>
                         patch(addOn.id, { isComplimentary: v, ...(v ? { priceCents: null } : {}) })
                       }

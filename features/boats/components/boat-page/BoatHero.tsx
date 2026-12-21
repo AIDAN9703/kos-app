@@ -49,7 +49,8 @@ const dollars = (cents: number) =>
  * money in it (KOS keeps only for a viewer who sees the economics: the door
  * sends null otherwise), and the actions: New trip on this boat (gold),
  * Public page while it's live (in ⋯ on a phone) and ⋯ (Hide, Delete). The
- * pencil shows only when the viewer may change the owner (`setsOwner`).
+ * pencil shows only when the viewer may move the boat to another owner
+ * (`canMoveBoats`).
  */
 export function BoatHero({
   boat,
@@ -58,7 +59,6 @@ export function BoatHero({
   rates,
   owners,
   canMoveBoats,
-  setsOwner,
 }: {
   boat: BoatHeroFacts;
   /** How the owner is paid, in words (none for KOS fleet). */
@@ -66,13 +66,8 @@ export function BoatHero({
   year: { bookedCents: number; kosKeepsCents: number | null };
   rates: BoatRatesEditorVM;
   owners: OwnerAccountOption[];
-  /** owner:move-boats: the Set owner sheet offers a correction too. */
+  /** owner:edit and owner:move-boats: the pencil and its Set owner sheet (the door refuses anyone else). */
   canMoveBoats: boolean;
-  /**
-   * The pencil: anyone with owner:move-boats, and anyone else while a sale
-   * would move no owner pay (the door would refuse it otherwise).
-   */
-  setsOwner: boolean;
 }) {
   const [settingOwner, setSettingOwner] = useState(false);
   // A hidden boat's public page is a 404, so it's only offered while the boat is live.
@@ -127,7 +122,7 @@ export function BoatHero({
                 >
                   {boat.ownerName}
                 </Link>
-                {setsOwner ? (
+                {canMoveBoats ? (
                   <button
                     type="button"
                     aria-label="Change owner"
@@ -202,7 +197,7 @@ export function BoatHero({
         </div>
       </div>
 
-      {setsOwner ? (
+      {canMoveBoats ? (
         <SetOwnerSheet
           open={settingOwner}
           onOpenChange={setSettingOwner}
@@ -213,7 +208,6 @@ export function BoatHero({
           }}
           rates={rates}
           owners={owners}
-          canMoveBoats={canMoveBoats}
         />
       ) : null}
     </GlassHero>

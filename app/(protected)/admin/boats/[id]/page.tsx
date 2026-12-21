@@ -17,7 +17,7 @@ import { BoatTripsPanel } from "@/features/boats/components/boat-page/BoatTripsP
 import { GoLivePanel } from "@/features/boats/components/boat-page/GoLivePanel";
 import { boatPageMonth, goLiveSteps } from "@/features/boats/domain/boat-page";
 import { paidBy } from "@/features/owner-accounts/components/admin/OwnerFaceHeader";
-import { MOVE_OWNER_PAY } from "@/features/owner-accounts/domain/staff-access";
+import { MOVE_BOATS } from "@/features/owner-accounts/domain/staff-access";
 import {
   getOwnerAccount,
   listOwnerAccountOptions,
@@ -79,8 +79,8 @@ export default async function BoatPage({
     Boolean(p)
   );
   const awaitingSetup = !boat.active && boat.listingStatus !== "APPROVED";
-  // A correction, or a sale that moves owner pay, is owner:move-boats' (moveBoats checks it).
-  const canMoveBoats = can(user, MOVE_OWNER_PAY);
+  // Moving the boat to another owner is owner:move-boats' (setBoatOwner checks it).
+  const canMoveBoats = can(user, MOVE_BOATS);
 
   return (
     <GlassPage>
@@ -104,7 +104,6 @@ export default async function BoatPage({
           rates={rates}
           owners={owners}
           canMoveBoats={canMoveBoats}
-          setsOwner={canMoveBoats || !extras.saleMovesOwnerPay}
         />
 
         {boat.active ? null : (

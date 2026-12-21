@@ -89,12 +89,11 @@ function startingNets(rates: BoatRatesEditorVM): Record<string, string> {
  * the nets out for anyone else). One save does it all (setBoatOwner); the
  * boat page refreshes.
  *
- * What the viewer's role may do decides what's offered, as the door would
- * refuse the rest: "Filed under the wrong owner" only with `canMoveBoats`
- * (owner:move-boats; for anyone else a KOS fleet boat doesn't start on it,
- * and the boat page offers no sheet when its upcoming trips carry owner
- * pay); a new owner's email, phone and invite only with owner:members; how
- * they're paid only with payout:view.
+ * Only a role that may move boats between owners (owner:move-boats) gets
+ * the sheet (the boat page's pencil). What else the role may do decides
+ * what's offered, as the door would refuse the rest: a new owner's email,
+ * phone and invite only with owner:members; how they're paid only with
+ * payout:view.
  */
 export function SetOwnerSheet({
   open,
@@ -102,22 +101,18 @@ export function SetOwnerSheet({
   boat,
   rates,
   owners,
-  canMoveBoats,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   boat: SetOwnerBoat;
   rates: BoatRatesEditorVM;
   owners: OwnerAccountOption[];
-  /** owner:move-boats: a correction, and a move whose trips carry owner pay. */
-  canMoveBoats: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const may = useAdminCan();
   const seesPayouts = may(SEE_PAYOUTS);
   const setsContact = may(OWNER_MEMBERS);
-  const modes = canMoveBoats ? MODES : MODES.filter((m) => m.value === "sale");
   const currentIsHouse = owners.find((o) => o.id === boat.ownerAccountId)?.isHouse ?? false;
 
   const [who, setWho] = useState<Who>("existing");
@@ -149,8 +144,7 @@ export function SetOwnerSheet({
       setPaidBy(null);
       setInvite(true);
       // Boats KOS fleet only held were filed under it; any other move is the staff's call.
-      // Only for a role that may make a correction: anyone else picks Sold.
-      setMode(currentIsHouse && canMoveBoats ? "correction" : null);
+      setMode(currentIsHouse ? "correction" : null);
       setNets(startingNets(rates));
       setErrors({});
       setError(null);
@@ -355,12 +349,10 @@ export function SetOwnerSheet({
                 ? "Its upcoming trips move to the new owner; past trips stay with the old one."
                 : mode === "correction"
                   ? "Every trip on it moves to the new owner, past ones too."
-                  : canMoveBoats
-                    ? undefined
-                    : "Filed under the wrong owner? An admin moves it: its past trips move too."
+                  : undefined
             }
           >
-            <SegmentedPills label="Why it moves" options={modes} value={mode} onChange={setMode} />
+            <SegmentedPills label="Why it moves" options={MODES} value={mode} onChange={setMode} />
           </Field>
         </FieldGroup>
       ) : null}

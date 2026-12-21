@@ -43,25 +43,60 @@ describe("add-on costs by permission", () => {
     expect(addOnFor(catalog, false).defaultPriceCents).toBe(4_500);
   });
 
-  it("leaves the cost and vendor out of a catalog save without boat:edit-rates", () => {
-    const input = { name: "Cooler", defaultCostCents: null, vendor: null, isActive: true };
-    expect(catalogSaveFor(input, true)).toEqual(input);
-    expect(catalogSaveFor(input, false)).toEqual({ name: "Cooler", isActive: true });
-    expect("defaultCostCents" in catalogSaveFor(input, false)).toBe(false);
-    expect("vendor" in catalogSaveFor(input, false)).toBe(false);
+  const ALL = { prices: true, costs: true };
+  /** boat:edit-rates without seeing the costs (no role holds that today; the door asks both). */
+  const PRICES_ONLY = { prices: true, costs: false };
+  /** Operations: no boat:edit-rates. */
+  const NONE = { prices: false, costs: false };
+
+  it("leaves the cost and vendor out of a catalog save without boat:edit-rates, and the price", () => {
+    const input = {
+      name: "Cooler",
+      defaultPriceCents: 3_000,
+      defaultCostCents: null,
+      vendor: null,
+      isActive: true,
+    };
+    expect(catalogSaveFor(input, ALL)).toEqual(input);
+    expect(catalogSaveFor(input, PRICES_ONLY)).toEqual({
+      name: "Cooler",
+      defaultPriceCents: 3_000,
+      isActive: true,
+    });
+    const saved = catalogSaveFor(input, NONE);
+    expect(saved).toEqual({ name: "Cooler", isActive: true });
+    for (const key of ["defaultPriceCents", "defaultCostCents", "vendor"]) {
+      expect(key in saved).toBe(false);
+    }
+    // A field the form left out isn't added.
+    const patch: { name: string; defaultPriceCents?: number } = { name: "Cooler" };
+    expect("defaultPriceCents" in catalogSaveFor(patch, ALL)).toBe(false);
   });
 
-  it("leaves each offered add-on's cost out of a boat save without boat:edit-rates", () => {
+  it("leaves each offered add-on's cost, and without boat:edit-rates its price, out of a boat save", () => {
     const assignments = [
-      { id: "ba1", addOnId: "a1", priceCents: 4_500, costCents: null, isActive: true },
-      { addOnId: "a2", priceCents: null, costCents: 900, isActive: true },
+      {
+        id: "ba1",
+        addOnId: "a1",
+        priceCents: 4_500,
+        costCents: null,
+        isComplimentary: false,
+        isActive: true,
+      },
+      { addOnId: "a2", priceCents: null, costCents: 900, isComplimentary: true, isActive: true },
     ];
-    expect(offeredSaveFor(assignments, true)).toEqual(assignments);
-    const saved = offeredSaveFor(assignments, false);
-    expect(saved).toEqual([
-      { id: "ba1", addOnId: "a1", priceCents: 4_500, isActive: true },
-      { addOnId: "a2", priceCents: null, isActive: true },
+    expect(offeredSaveFor(assignments, ALL)).toEqual(assignments);
+    expect(offeredSaveFor(assignments, PRICES_ONLY)).toEqual([
+      { id: "ba1", addOnId: "a1", priceCents: 4_500, isComplimentary: false, isActive: true },
+      { addOnId: "a2", priceCents: null, isComplimentary: true, isActive: true },
     ]);
-    expect(saved.some((a) => "costCents" in a)).toBe(false);
+    const saved = offeredSaveFor(assignments, NONE);
+    expect(saved).toEqual([
+      { id: "ba1", addOnId: "a1", isActive: true },
+      { addOnId: "a2", isActive: true },
+    ]);
+    expect(saved.some((a) => "priceCents" in a || "isComplimentary" in a || "costCents" in a)).toBe(
+      false
+    );
   });
 });

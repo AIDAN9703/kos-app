@@ -404,14 +404,14 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | A boat's details and blocked dates (not what sets KOS's margin) | | ✓ | | | ✓ | ✓ |
 | Who is on an owner's team: invite anyone, change a member's role, take one out, delete an owner; put a KOS team login on an owner's team | | | | | ✓ | ✓ |
 | "Open as owner": an owner's portal as its Owner sees it, money included | | | ✓ | | ✓ | ✓ |
-| Move a boat to another owner when trips with owner pay move with it, from the owner page, or as "filed under the wrong owner" | | | | | ✓ | ✓ |
+| Move a boat to another owner (sold, or "filed under the wrong owner"), from its page or the owner page | | | | | ✓ | ✓ |
 | Change an owner's contact email or phone, or turn its texts on, while nobody is in its Owner role (the contact then gets the owner's pay) | | | | | ✓ | ✓ |
 | Delete a guest record or a login added by mistake (nothing on it: no trips, leads, messages, list consent or history) | | | | | ✓ | ✓ (also a broker's client, and a staff or broker login) |
 | Read the settings | | ✓ | ✓ | | ✓ | ✓ |
 | Refunds | | | | | | ✓ |
 | Enter or change an owner's Zelle (it waits for a super admin's Approve; the owner's Owners can too) | | | | | ✓ | ✓ |
 | See KOS's margin: owner nets, markup, add-on costs and vendors, a captain's usual trip pay, what KOS keeps | | | ✓ | | ✓ | ✓ |
-| Change what sets KOS's margin: rates and owner nets, markup, cleaning fee, add-on costs and vendors | | | | | ✓ | ✓ |
+| Change what sets KOS's margin and the rate card: rates and owner nets, markup, cleaning fee, add-on prices (and "Included at no charge"), add-on costs and vendors | | | | | ✓ | ✓ |
 | See how an owner is paid and their payouts; brokers' rates, Zelle and what they're owed | | | ✓ | | ✓ | ✓ |
 | Money > Financials and the accountant's CSV; KOS Command | | | ✓ | | ✓ | ✓ |
 | The Dashboard's money: cash position, owner payouts, performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
@@ -470,10 +470,11 @@ There are three ways, and all three make the same kind of record: a **trip**.
     change to an owner's contact is on its Activity.
   - How an owner is paid is typed only by someone who sees it: a new owner's Zelle
     from the New owner or Set owner sheet is left out for anyone else.
-  - Moving a boat moves who is paid for its trips: an admin's when a trip with owner
-    pay moves with it, for every move from the owner page, and for "filed under the
-    wrong owner" (its past trips and their pay move too). Moving a sold boat whose
-    upcoming trips have no owner pay needs only the owner and boat permissions.
+  - Moving a boat to another owner moves who is asked and paid for its trips, so it's an
+    admin's, whatever its trips carry: a sale (its upcoming trips move), "filed under the
+    wrong owner" (its past trips and their pay move too), from the boat page or the
+    owner page. Operations pick a new boat's owner when they add it, and never move one
+    after.
   - A new email to sign in with is how a login is taken over, so changing one needs
     that permission (admins have it). Staff and broker logins stay a super admin's to
     change; the logins of people on an owner's team need the owner's-team permission,
@@ -486,17 +487,20 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - KOS's economics (owners' nets, a boat's markup, add-on costs and vendors, a
     captain's usual trip pay, what KOS keeps) are shown only with that permission. A
     boat still says it has an owner's net, so "Can't be quoted" stays right. The
-    cleaning fee is shown to anyone who sees the boat: guests pay it.
-  - Changing what sets the margin (the rates and owners' nets, the markup, the cleaning
-    fee, add-on costs and vendors) is its own permission. Someone without it can still
-    save the rest of a boat or an add-on, and the money they couldn't see stays as it
-    was.
+    cleaning fee and add-on prices are shown to anyone who sees the boat: guests pay them.
+  - Changing what sets the margin and the rate card (the rates and owners' nets, the
+    markup, the cleaning fee, add-on prices and "Included at no charge", add-on costs and
+    vendors) is its own permission, so someone who may not discount can't lower the
+    price they quote from either. Someone without it can still save the rest of a boat
+    or an add-on, and the money they couldn't change stays as it was.
   - A captain's usual trip pay is changed only by someone who may change a trip's costs.
   - A broker's rate, Zelle, owed and paid, and how an owner is paid and their payouts,
     each need their own permission. Each part of the owner page and of Money loads on
     its own, so a missing permission leaves that part out and the rest shows.
   - A warning or flag a viewer without the money sees names the problem, never an
-    amount.
+    amount. The owner-pay flags (no owner pay set, a decision waiting) don't reach them
+    at all, on any page, and People's Owners pill shows how each owner is paid only to
+    those who see payouts.
   - **Timelines** (a trip's, a lead's, a person's, an owner's) for someone without the
     money permissions show only the kinds of line that have been listed as carrying no
     KOS money: the guest's price, payments, refunds and disputes stay; owner pay and
@@ -506,9 +510,11 @@ There are three ways, and all three make the same kind of record: a **trip**.
     someone lists it. An email to an owner reads as what it was ("Their pay was sent"),
     not its subject. An owner's own words (their yes, their no, a problem they
     reported) show with any dollar figure read as "an amount", and a no for the price
-    shows without the owner's note. Admins see every line as before, except the
+    shows without the owner's note; a trip page's owner line reads the owner's note the
+    same way. Admins see every line as before, except the
     company's own income and overhead, which stay with super admins.
-- **13.8** **Team alert emails carry no amounts** (2026-12-21, Luke). They say what
+- **13.8** **Team alert emails carry no amounts** (2026-12-21, taken from Luke's own
+  back office, KOSi; to confirm with him). For everyone, admins included. They say what
   happened and who it's about, and end with where to see the figures ("Open the trip to
   see the figures."). Who gets them is unchanged, except that an alert about an owner's
   payouts (held, pulled back, overpaid, split, released, failed, how they're paid) or an
@@ -562,10 +568,10 @@ There are three ways, and all three make the same kind of record: a **trip**.
     Marketing find no records.
   - Finance start nothing: no New trip or lead, New boat, New owner or New person, and a
     lead's Build the trip is the KOS team's.
-  - Adding an owner, or changing a boat's owner, offers their Zelle only to roles that see
-    how owners are paid, and their email, phone and the invite only to admins and super
-    admins. Only they file a boat under the right owner ("Filed under the wrong owner")
-    or move a boat whose upcoming trips carry owner pay.
+  - Adding an owner offers their Zelle only to roles that see how owners are paid, and
+    their email, phone and the invite only to admins and super admins. Changing a boat's
+    owner (sold, or "Filed under the wrong owner") is offered only to admins and super
+    admins.
 
 - **13.12** **Who sees the Dashboard's money** (2026-12-21). One Dashboard for everyone
   who works every trip (PORTALS 9.1).

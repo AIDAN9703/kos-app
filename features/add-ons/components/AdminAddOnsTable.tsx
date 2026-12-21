@@ -22,15 +22,19 @@ const none = <span className="text-muted-foreground">—</span>;
  * cost columns show only when a row shown has one, and Status only when one
  * is inactive: a column of dashes, or of "Active" on every row, says
  * nothing. A viewer without the economics gets no costs (the door blanks
- * them), so no cost column; `costs` says whether the dialog asks for them.
+ * them), so no cost column; `costs` says whether the dialog asks for them,
+ * and `prices` whether it lets the guest price change.
  */
 export function AdminAddOnsTable({
   addOns,
   costs = true,
+  prices = true,
 }: {
   addOns: AddOnListItem[];
   /** The dialog shows the cost and vendor (listAddOns' canEditCosts). */
   costs?: boolean;
+  /** The dialog changes the guest price (listAddOns' canEditPrices). */
+  prices?: boolean;
 }) {
   const [editing, setEditing] = useState<AddOnListItem | null>(null);
 
@@ -134,6 +138,7 @@ export function AdminAddOnsTable({
         onOpenChange={(o) => !o && setEditing(null)}
         addOn={editing}
         costs={costs}
+        prices={prices}
       />
     </>
   );

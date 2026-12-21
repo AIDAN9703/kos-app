@@ -24,12 +24,13 @@ import {
 /**
  * The Set owner sheet's save (PORTALS 9.8, 7.1): the owner made or picked,
  * the boat moved, and the nets, in one transaction. Every boat's owner is
- * asked, Instant Book's too (B22): there's no setting to choose. Moving who
- * is paid needs owner:move-boats (staff roles spec 5), which admins and super
- * admins hold, so nothing changes for them: a correction, or a move that
- * carries a trip with owner pay. Staff without it (no such role yet, so the
- * statement is withheld from an admin, in the use case's own check) may still
- * move a sold boat whose moving trips have none.
+ * asked, Instant Book's too (B22): there's no setting to choose. Moving the
+ * boat to another owner moves who is asked and paid for its trips, so it
+ * needs owner:move-boats (BUSINESS-RULES 13.10), which admins and super
+ * admins hold, so nothing changes for them: a sale or a correction, with or
+ * without owner pay on its trips. Staff without it (Operations; here the
+ * statement is withheld from an admin, in the use case's own check) move no
+ * boat, and nothing is saved.
  */
 
 const checks = vi.hoisted(() => ({
@@ -223,10 +224,11 @@ describe("setBoatOwner", () => {
   });
 });
 
-describe("moving who is paid (owner:move-boats, staff roles spec 5)", () => {
+describe("moving a boat to another owner (owner:move-boats, BUSINESS-RULES 13.10)", () => {
   const CORRECTION_REFUSED =
     "Only an admin can move a boat filed under the wrong owner: its past trips and their pay move too.";
-  const OWNER_PAY_REFUSED = "Only an admin can move a boat whose trips have owner pay set.";
+  const SALE_REFUSED =
+    "Only an admin can move a boat to another owner: who is asked and paid for its trips moves with it.";
 
   it("lets an admin make a correction, as today", async () => {
     const boat = await makeBoat();
@@ -275,18 +277,21 @@ describe("moving who is paid (owner:move-boats, staff roles spec 5)", () => {
     expect(await db.select().from(ownerAccounts).where(eq(ownerAccounts.name, name))).toEqual([]);
   });
 
-  it("lets staff without owner:move-boats move a sold boat whose upcoming trips have no owner pay", async () => {
+  it("refuses a sale without owner:move-boats even when its trips have no owner pay; an admin may", async () => {
     const { ownerAccountId: from } = await makeOwner();
     const { ownerAccountId: to } = await makeOwner();
     const boat = await makeBoat({ ownerAccountId: from });
     const trip = await makeQuotedTrip(staff, boat.boatId);
     await setTripBoatOwnerPay(trip.tripBoatId, null);
+    const sale = input({ boatId: boat.boatId, ownerAccountId: to, mode: "sale" });
+
     checks.withheld = { owner: ["move-boats"] };
-    const out = await runUseCase(
-      setBoatOwner,
-      input({ boatId: boat.boatId, ownerAccountId: to, mode: "sale" }),
-      staff
-    );
+    await deniedWith(runUseCase(setBoatOwner, sale, staff), SALE_REFUSED);
+    expect((await boatRow(boat.boatId)).ownerAccountId).toBe(from);
+    expect((await tripBoatsOf(trip.tripId))[0].ownerAccountId).toBe(from);
+
+    checks.withheld = {};
+    const out = await runUseCase(setBoatOwner, sale, staff);
     expect(out.movedTripBoatIds).toEqual([trip.tripBoatId]);
     expect((await boatRow(boat.boatId)).ownerAccountId).toBe(to);
   });
@@ -300,7 +305,7 @@ describe("moving who is paid (owner:move-boats, staff roles spec 5)", () => {
     const sale = input({ boatId: boat.boatId, ownerAccountId: to, mode: "sale" });
 
     checks.withheld = { owner: ["move-boats"] };
-    await deniedWith(runUseCase(setBoatOwner, sale, staff), OWNER_PAY_REFUSED);
+    await deniedWith(runUseCase(setBoatOwner, sale, staff), SALE_REFUSED);
     expect((await boatRow(boat.boatId)).ownerAccountId).toBe(from);
     expect((await tripBoatsOf(trip.tripId))[0].ownerAccountId).toBe(from);
 
@@ -308,6 +313,46 @@ describe("moving who is paid (owner:move-boats, staff roles spec 5)", () => {
     const out = await runUseCase(setBoatOwner, sale, staff);
     expect(out.movedTripBoatIds).toEqual([trip.tripBoatId]);
     expect((await tripBoatsOf(trip.tripId))[0].ownerAccountId).toBe(to);
+  });
+
+  it("refuses a sale to a new owner without owner:move-boats, and makes no owner", async () => {
+    const { ownerAccountId: from } = await makeOwner();
+    const boat = await makeBoat({ ownerAccountId: from });
+    const name = `Owner ${unique("refused-sale")}`;
+    checks.withheld = { owner: ["move-boats"] };
+    await deniedWith(
+      runUseCase(
+        setBoatOwner,
+        input({
+          boatId: boat.boatId,
+          newOwner: {
+            name,
+            kind: "INDIVIDUAL",
+            contactEmail: null,
+            contactPhone: null,
+            zelleContact: null,
+          },
+          mode: "sale",
+        }),
+        staff
+      ),
+      SALE_REFUSED
+    );
+    expect((await boatRow(boat.boatId)).ownerAccountId).toBe(from);
+    expect(await db.select().from(ownerAccounts).where(eq(ownerAccounts.name, name))).toEqual([]);
+  });
+
+  it("still lets staff without owner:move-boats save Set owner when the owner stays", async () => {
+    const { ownerAccountId } = await makeOwner();
+    const boat = await makeBoat({ ownerAccountId });
+    checks.withheld = { owner: ["move-boats"] };
+    const out = await runUseCase(
+      setBoatOwner,
+      input({ boatId: boat.boatId, ownerAccountId, mode: null }),
+      staff
+    );
+    expect(out.movedTripBoatIds).toEqual([]);
+    expect((await boatRow(boat.boatId)).ownerAccountId).toBe(ownerAccountId);
   });
 });
 

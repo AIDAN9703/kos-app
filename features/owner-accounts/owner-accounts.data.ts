@@ -64,7 +64,8 @@ import type { OwnerTeamChange } from "./use-cases";
  * (recordOwnerContactChange). How they're paid (the Zelle) is saved only for
  * a viewer with payout:view.
  * Moving boats between owners moves who is paid, so it needs owner:move-boats
- * too (MOVE_BOATS; the use cases check a correction and owner pay again). In
+ * too (MOVE_BOATS, from the owner page and the Set owner sheet alike; the use
+ * cases check it again). In
  * the owner portal, people manage their own owner, and only its Owners invite
  * people or change roles; a login that opens the admin portal joins one only
  * with owner:members. How an owner is paid lives in features/owner-payouts
@@ -407,9 +408,10 @@ export async function setOwnerTextsAgreed(
  * The Set owner sheet's save (PORTALS 9.8): the owner picked or created, the
  * boat moved, and the nets, in one transaction
  * (setBoatOwner). Then, for a new owner with Send invite on (and an email), the
- * invite email. `invited` is null when none was asked for. A correction, or a
- * move that carries trips with owner pay, needs owner:move-boats (the move use
- * case checks it); the invite makes them the Owner, so it needs owner:members,
+ * invite email. `invited` is null when none was asked for. It moves the boat
+ * to another owner, so it needs owner:move-boats as well as owner:edit and
+ * boat:edit, whatever the move (Operations never move a boat: BUSINESS-RULES
+ * 13.10); the invite makes them the Owner, so it needs owner:members,
  * checked before anything is saved, and so does a new owner's contact email
  * or phone (it gets the owner's pay until someone joins as Owner). A new
  * owner's Zelle is saved only for a viewer with payout:view. The nets set
@@ -419,7 +421,7 @@ export async function setOwnerTextsAgreed(
 export async function setBoatOwner(
   raw: unknown
 ): Promise<{ ownerAccountId: string; movedTrips: number; invited: boolean | null }> {
-  const me = await assertCan({ owner: ["edit"], boat: ["edit"] });
+  const me = await assertCan({ ...MOVE_BOATS, boat: ["edit"] });
   const v = parseOrThrow(setBoatOwnerSchema, raw);
   const isNew = v.ownerAccountId === null;
   const contact = isNew

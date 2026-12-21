@@ -248,10 +248,10 @@ and phone (and turning texts on) have none for Operations while nobody is in the
 owner's Owner role, as they decide who gets the pay. New owner (the + menu, Add person,
 the New boat form's owner picker) shows the Zelle only to roles that see how owners are
 paid, and the contact email, phone and invite only to admins and super admins; for
-anyone else a line says an admin adds them. Set owner on a boat page does the same, and
-offers "Filed under the wrong owner" only to admins and super admins (owner:move-boats):
-for anyone else a KOS fleet boat starts on no choice, and the pencil isn't there at all
-while the boat's upcoming trips carry owner pay. Operations don't get Delete boat in a
+anyone else a line says an admin adds them. Set owner on a boat page moves the boat to
+another owner, so its pencil shows only to admins and super admins (owner:move-boats,
+since 2026-12-21: Operations never move a boat, whatever its trips carry; they pick a
+new boat's owner when they add it). Operations don't get Delete boat in a
 boat's ⋯. Finance get no New trip anywhere (Trips, the Calendar's cells and Find a free
 boat, a guest's page) and a lead's Build the trip reads "KOS team · build the trip".
 
@@ -940,7 +940,10 @@ themselves and send shapes with no amount: chip words, counts, trip slots.
      (Waiting on owner, KOS fleet, no OK) or No captain.
    - **Balance overdue** (amber above zero): a trip in the 30 days whose balance is
      overdue.
-   Every amber chip belongs to a trip counted under Not ready or Balance overdue. Under
+   Every amber chip belongs to a trip counted under Not ready or Balance overdue. Every
+   tab runs from the team's today: a trip whose own zone is still on the team's yesterday
+   (Chicago for an hour after midnight in New York) isn't listed or counted
+   (`fromTeamToday`, since 2026-12-21). Under
    the tabs the tab's days as a strip (7 columns on Next 7 days, 30 otherwise, the first
    12 on a phone): a gold bar on each day with trips, weekends faintly marked; hover or
    focus says "Sat, Nov 22 · 3 trips"; a click or Enter scrolls the list to that day and
@@ -1363,9 +1366,12 @@ An admin who opens `/brokers/calendar` sees the same.
 | Staff | Person · Phone · Open leads and trips (the role is the chip) |
 
 Since 2026-12-21 the money columns follow the viewer's permissions (BUSINESS-RULES 13.7):
-Owed now on Owners needs `payout:view`, and the Brokers pill's Commission, Owed and Paid
-this year need `commission:view-all` (without it the pill reads Broker · Email · Phone).
-Admins see them all.
+Paid by and Owed now on Owners need `payout:view` (without it the pill reads Owner ·
+Phone · Boats · People, and the door sends no Paid by), and the Brokers pill's
+Commission, Owed and Paid this year need `commission:view-all` (without it the pill reads
+Broker · Email · Phone). Admins see them all. A person page's trips carry no owner-pay
+flag (no owner pay set, a decision waiting) for staff without `trip:view-economics`, as
+Trips, the trip page and Needs you don't.
 
 **The Owners pill's People column** (it replaced Portal on 2026-10-30) names the account's
 team: owners before managers, then by when they joined, two names then a muted "+N more"
@@ -1462,7 +1468,8 @@ payouts, pay statements or payout-detail changes, no net-rate changes, and an em
 the owner reads as what it was ("Their pay was sent"), not its subject (BUSINESS-RULES
 13.7, `timelineForViewer`). An owner's own words on their yes, their no or a problem
 they reported show with any dollar figure read as "an amount", and a no for the price
-without the owner's note. Admins see everything as before, except the company's own
+without the owner's note; a trip page's owner line reads the note the same way
+(`ownerWordsFor`). Admins see everything as before, except the company's own
 income and overhead (super admins, `company:view`).
 
 **States**
@@ -1649,9 +1656,10 @@ Set owner sheet, and the Zelle typed is saved only for staff with `payout:view` 
 2026-12-21).
 
 One save moves the boat with `correctBoatOwner` or `changeBoatOwner`, sets the nets and
-sends the invite. "Filed under the wrong owner", and a sale that moves a trip with owner
-pay, need `owner:move-boats` (admins and super admins, as before): anyone else's save
-says so and changes nothing.
+sends the invite. Moving the boat to another owner, a sale or "Filed under the wrong
+owner", a new owner included, needs `owner:move-boats` (admins and super admins, as
+before; since 2026-12-21 for every move, whatever its trips carry): anyone else gets no
+pencil, and a save is refused before anything is saved.
 The invite makes them the Owner, so it needs `owner:members` (admins), checked before
 anything is saved (since 2026-12-21).
 
@@ -1663,7 +1671,11 @@ they can't see. Changing the rates, the margin, the cleaning fee and add-on cost
 (here, in the Set owner sheet's nets, and in Settings > Add-ons' cost and vendor) needs
 `boat:edit-rates` and the economics: without them there's no rates pencil or Fill nets,
 the cleaning fee is read-only, the cost fields aren't shown, and a save keeps the money
-as it was.
+as it was. An add-on's guest price is the rate card too (since 2026-12-21): the
+catalog's suggested price, a boat's own price and "Included at no charge" change only
+with `boat:edit-rates`. Without it they show but can't be changed, a save keeps them,
+and a new add-on or a newly offered one starts with the catalog's price, charged (a new
+catalog add-on with none, for an admin to price).
 
 **States**
 - An owner's boat with a rate that has no net: an amber "Can't be quoted" chip on the

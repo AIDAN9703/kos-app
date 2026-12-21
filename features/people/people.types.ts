@@ -25,7 +25,8 @@ export interface PeopleListItem extends PersonListRow {
   guest?: { trips: number; bookedCents: number; lastTripAt: Date | null };
   ownerInfo?: {
     boats: number;
-    paidBy: PaidBy;
+    /** How they're paid; null for a viewer without payout:view (the column isn't shown). */
+    paidBy: PaidBy | null;
     owedNowCents: number;
     /** An invite to its team is open: what the People column says while nobody has joined. */
     invited: boolean;

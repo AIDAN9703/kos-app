@@ -2,7 +2,17 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
-import { boatRates, boats, events, ownerAccounts, trips, users } from "@/database/schema";
+import {
+  addOns,
+  boatAddOns,
+  boatRates,
+  boats,
+  events,
+  ownerAccounts,
+  tripBoats,
+  trips,
+  users,
+} from "@/database/schema";
 import { alertTeam } from "@/features/messaging/alerts";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
@@ -87,6 +97,7 @@ const tripDoor = await import("@/features/trips/trip.data");
 const payments = await import("@/features/payments/staff-payments.data");
 const ratesDoor = await import("@/features/boats/boat-rates.data");
 const boatDoor = await import("@/features/boats/boat.data");
+const addOnDoor = await import("@/features/add-ons/add-on.data");
 const ownersDoor = await import("@/features/owner-accounts/owner-accounts.data");
 const { getOwnerPayouts } = await import("@/features/owner-payouts/owner-payouts.data");
 const money = await import("@/features/money/money.data");
@@ -94,7 +105,9 @@ const { getCommissionsBoard } = await import("@/features/commissions/commissions
 const userDoors = await import("@/features/users/user.data");
 const { deleteGuest } = await import("@/features/customers/customers.data");
 const profiles = await import("@/features/profiles/profiles.data");
-const { getAddPersonChoices, listPeoplePage } = await import("@/features/people/people.data");
+const { getAddPersonChoices, getPersonPage, listPeoplePage } = await import(
+  "@/features/people/people.data"
+);
 const { getContactSummary, updateMailingAddress } = await import(
   "@/features/marketing/marketing.data"
 );
@@ -169,6 +182,70 @@ describe("Operations", () => {
       canCancelPaid: false,
       canSetOwnerPay: false,
     });
+  });
+
+  it("get no owner pay from the owner's words, the person page's flags or People's owners", async () => {
+    const admin = await makeStaff();
+    const { ownerAccountId } = await makeOwner();
+    const { boatId } = await makeBoat({ ownerAccountId });
+    const trip = await makeQuotedTrip(admin.actor, boatId);
+    // No owner pay yet (an owner-pay flag), and the owner's yes noted with their price.
+    const setBoat = (values: Partial<typeof tripBoats.$inferInsert>) =>
+      inTransaction((tx) =>
+        tx.update(tripBoats).set(values).where(eq(tripBoats.id, trip.tripBoatId))
+      );
+    await setBoat({
+      ownerPayCents: null,
+      ownerPaySetAt: null,
+      ownerConfirmationNote: "Yes if it's $1,500 net",
+    });
+    const customerId = (await tripRow(trip.tripId))!.customerId;
+    const personTrip = async () => {
+      const result = await getPersonPage(customerId);
+      if (!("page" in result)) throw new Error("redirected");
+      return result.page.trips.find((t) => t.tripId === trip.tripId)!;
+    };
+
+    await signInAs(["ops"]);
+    const opsPage = await tripDoor.getTripPage(trip.tripId);
+    expect(opsPage.boats[0].ownerConfirmationNote).toBe("Yes if it's an amount net");
+    expect(opsPage.attention).not.toContain("OWNER_PAY_MISSING");
+    expect((await personTrip()).attention).not.toContain("OWNER_PAY_MISSING");
+
+    // An admin reads them as before.
+    request.user = sessionOf(admin.userId, ["admin"]);
+    const adminPage = await tripDoor.getTripPage(trip.tripId);
+    expect(adminPage.boats[0].ownerConfirmationNote).toBe("Yes if it's $1,500 net");
+    expect(adminPage.attention).toContain("OWNER_PAY_MISSING");
+    expect((await personTrip()).attention).toContain("OWNER_PAY_MISSING");
+
+    // A no for the price: what they want paid is owner pay, so Operations get no note at all.
+    await setBoat({
+      ownerConfirmedAt: null,
+      ownerDeclinedAt: new Date(),
+      ownerDeclineReason: "PRICE",
+      ownerAnsweredVia: "PHONE",
+      ownerConfirmationNote: "Needs $2,400 net for a Saturday",
+    });
+    expect((await tripDoor.getTripPage(trip.tripId)).boats[0].ownerConfirmationNote).toBe(
+      "Needs $2,400 net for a Saturday"
+    );
+    await signInAs(["ops"]);
+    expect((await tripDoor.getTripPage(trip.tripId)).boats[0].ownerConfirmationNote).toBeNull();
+
+    // People's owners: how each is paid is payout:view's.
+    const [owner] = await db
+      .select({ name: ownerAccounts.name })
+      .from(ownerAccounts)
+      .where(eq(ownerAccounts.id, ownerAccountId));
+    const ownerRow = async () =>
+      (await listPeoplePage({ pill: "owner", text: owner.name })).rows.find(
+        (r) => r.id === ownerAccountId
+      )!;
+    expect((await ownerRow()).ownerInfo?.paidBy).toBeNull();
+    expect((await listPeoplePage({ pill: "owner", text: owner.name })).money.payouts).toBe(false);
+    request.user = sessionOf(admin.userId, ["admin"]);
+    expect((await ownerRow()).ownerInfo?.paidBy).toBe("ZELLE");
   });
 
   it("are given and claim trips like an admin; Finance and Marketing aren't", async () => {
@@ -326,6 +403,50 @@ describe("Operations", () => {
     expect(detail.rates[0]).toMatchObject({ ownerNetCents: null, hasOwnerNet: true });
   });
 
+  it("can't lower an add-on's guest price or make it free, the floor they quote from", async () => {
+    const { boatId } = await makeBoat();
+    const { addOnId, boatAddOnId } = await inTransaction(async (tx) => {
+      const [addOn] = await tx
+        .insert(addOns)
+        .values({ name: unique("Seabob"), defaultPriceCents: 50_000, defaultCostCents: 30_000 })
+        .returning({ id: addOns.id });
+      const [offer] = await tx
+        .insert(boatAddOns)
+        .values({ boatId, addOnId: addOn.id, priceCents: 80_000 })
+        .returning({ id: boatAddOns.id });
+      return { addOnId: addOn.id, boatAddOnId: offer.id };
+    });
+    await signInAs(["ops"]);
+
+    // The catalog: the rest of it saves, the price stays, and the answer has no cost.
+    const answer = await addOnDoor.updateAddOn(addOnId, {
+      name: "Seabob (two)",
+      defaultPriceCents: 0,
+    });
+    expect(answer).toMatchObject({
+      name: "Seabob (two)",
+      defaultPriceCents: 50_000,
+      defaultCostCents: null,
+    });
+    expect((await addOnDoor.listAddOns()).canEditPrices).toBe(false);
+
+    // The boat's own price and Included at no charge stay as they are.
+    await boatDoor.updateBoat(boatId, {
+      boatAddOns: [
+        {
+          id: boatAddOnId,
+          addOnId,
+          priceCents: 0,
+          costCents: null,
+          isComplimentary: true,
+          isActive: true,
+        },
+      ],
+    });
+    const [offer] = await db.select().from(boatAddOns).where(eq(boatAddOns.id, boatAddOnId));
+    expect(offer).toMatchObject({ priceCents: 80_000, isComplimentary: false });
+  });
+
   it("can't move boats or touch who is on an owner's team, and changes an owner's contact once it has an Owner", async () => {
     const { ownerAccountId: from } = await makeOwner();
     const { ownerAccountId: to } = await makeOwner();
@@ -334,6 +455,18 @@ describe("Operations", () => {
 
     await denied(ownersDoor.moveBoatsToOwner(to, { boatIds: [boatId], mode: "sale" }));
     await denied(ownersDoor.moveBoatsToOwner(to, { boatIds: [boatId], mode: "correction" }));
+    // Nor from the boat page's Set owner, even a sale with no trips and no owner pay.
+    await denied(ownersDoor.setBoatOwner({ boatId, ownerAccountId: to, mode: "sale", nets: [] }));
+    await denied(
+      ownersDoor.setBoatOwner({
+        boatId,
+        ownerAccountId: null,
+        name: `Owner ${unique("ops-new-owner")}`,
+        kind: "INDIVIDUAL",
+        mode: "sale",
+        nets: [],
+      })
+    );
     for (const role of ["OWNER", "MANAGER"] as const) {
       await denied(
         ownersDoor.inviteToOwner(from, { email: `${unique("invite")}@owners.test`, role })
