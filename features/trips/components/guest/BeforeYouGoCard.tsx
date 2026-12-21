@@ -24,7 +24,7 @@ export function BeforeYouGoCard({ trip, className }: { trip: MyTripVM; className
           </Item>
         ))}
         <Item label="Trip details">
-          Your dock, captain and what to bring arrive by email 48 hours before you sail.
+          Where to meet and what to bring arrive by email 48 hours before you sail.
         </Item>
       </ul>
     </ProfileCard>

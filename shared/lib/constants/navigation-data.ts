@@ -34,7 +34,6 @@ interface SimpleNavItem {
 
 export interface NavigationData {
   main: SimpleNavItem[];
-  secondary: SimpleNavItem[];
   user: SimpleNavItem[];
 }
 
@@ -191,12 +190,6 @@ export const navigationData: NavigationData = {
       ],
     },
     { href: "/list-your-boat", label: "List your boat", type: "link" },
-  ],
-
-  secondary: [
-    { href: "/legal/terms", label: "Terms & Conditions", type: "link" },
-    { href: "/legal/privacy", label: "Privacy Policy", type: "link" },
-    { href: "/legal/accessibility", label: "Accessibility", type: "link" },
   ],
 
   user: [

@@ -97,7 +97,7 @@ export function formatPhoneNumberE164(phoneNumber: string): string {
 
 /**
  * Formats a phone number for UI display (not for Twilio/API).
- * US/Canada (+1) numbers render as +1 (724) 688-9698; other values are returned trimmed.
+ * US/Canada (+1) numbers render as +1 (305) 555-0142; other values are returned trimmed.
  */
 export function formatPhoneNumberForDisplay(phoneNumber: string | null | undefined): string {
   if (!phoneNumber?.trim()) return "";

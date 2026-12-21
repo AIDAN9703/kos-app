@@ -21,9 +21,7 @@
     "check": "npm run typecheck && npm run lint && npm test",
     "test": "vitest run --project unit --coverage",
     "test:watch": "vitest --project unit",
-    "test:db": "vitest run --project db",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "test:db": "vitest run --project db"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.47",
@@ -62,7 +60,6 @@
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
     "date-fns-tz": "^3.2.0",
-    "dotenv": "^16.4.7",
     "drizzle-orm": "^0.45.2",
     "embla-carousel-react": "^8.5.2",
     "framer-motion": "^12.14.0",
@@ -98,6 +95,7 @@
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitest/coverage-v8": "^4.1.12",
+    "dotenv": "^16.4.7",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
     "eslint-config-next": "^16.2.7",

@@ -105,7 +105,7 @@ export default function CancellationPolicyPage() {
               <p className="text-gray-600 mb-6 font-light">
                 Unless specified differently in your vessel-specific agreement,
                 the following general cancellation policy applies. Peak dates,
-                weekends, and holidays may be subject to stricter terms at th
+                weekends, and holidays may be subject to stricter terms at the
                 discretion of the vessel owner or KOS Yachts.
               </p>
 

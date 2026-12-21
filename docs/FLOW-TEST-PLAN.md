@@ -321,7 +321,8 @@ The search page was rebuilt the same day (section 6).
 - New trip: a mistyped email gives "Please check the highlighted fields" with nothing
   highlighted. Opening New trip from a boat's page leaves the button greyed out until a
   date is picked, without saying why.
-- A broker who hits a busy date sees the other trip's number in the message.
+- A broker who hits a busy date reads that the boat is busy, never the other trip's number
+  (fixed 2026-12-20, PORTALS 5.1).
 - A boat's "From $…" on the cards can be lower than anything bookable, when its
   cheapest rate is shorter than its minimum hours.
 - Live site only: "Today / Tomorrow" on the guest's trip uses the server's clock, so it

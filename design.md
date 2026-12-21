@@ -1,3 +1,9 @@
+> **History (2026-12-18).** Written 2026-04-01 for the landing page as it was then. The
+> home page, search, boat page and booking page have been rebuilt since: the hero's
+> typewriter line and `shared/components/ui/boat-card/` described here are gone. Don't
+> build from this file. The code is right, and `docs/DESIGN.md` is the target for every
+> screen.
+
 # KOS Yachts — Design System & UI Guidelines
 
 **Purpose:** Give AI agents and contributors consistent rules to match **Kings Of The Sea Yachts (KOS Yachts)** marketing and product UI—grounded in the live **home landing page** (`app/(root)/page.tsx`) and `features/_marketing/landing/components`.

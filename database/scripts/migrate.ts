@@ -97,7 +97,7 @@ function readCli(argv: string[]): Cli {
 
 /**
  * Where the run goes. With PROD_DATABASE_URL unset the prod host can't be ruled out, so
- * nothing is migrated. The prod host under any name needs --confirm-prod and main.
+ * nothing is migrated. The prod host under any name needs --confirm-prod and main checked out.
  */
 function resolveTarget(
   positionals: string[],

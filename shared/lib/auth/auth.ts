@@ -683,7 +683,7 @@ const options = {
     "/admin/remove-user",
     "/admin/set-user-password",
     "/admin/has-permission",
-    // Profile edits go through our own actions (features/profile/actions), which
+    // Profile edits go through our own actions (features/profile/account.actions.ts), which
     // reset a changed email's or phone's verified flag. Better Auth's generic
     // update endpoint wouldn't, so it's off.
     "/update-user",

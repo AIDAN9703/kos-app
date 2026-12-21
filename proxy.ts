@@ -57,8 +57,9 @@ export default async function proxy(req: NextRequest) {
   const hasSessionCookie = Boolean(getSessionCookie(req));
 
   // Admin pages are admins only. The admin API is open to staff (admins and
-  // brokers); each route then checks its own permission (brokers may read
-  // boats to price deals, nothing else).
+  // brokers); each route then checks its own permission. Brokers reach two
+  // things: the boat picker, to price deals, and the bell's Needs you
+  // (/api/admin/notifications), which shows them only their own rows.
   const isAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
   const isAdminApi = pathname.startsWith("/api/admin/");
   if (isAdminPage || isAdminApi) {

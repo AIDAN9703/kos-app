@@ -2,8 +2,9 @@
 
 _Status: **a trial.** Phase 1 (browse) was built 2026-10-30. Sign-in and the profile
 (the first part of phase 2) were built 2026-10-31 to see how they look and feel. The app is
-in `~/kos-mobile` (its own git repo). It reads the API on branch `dev`, which isn't live
-yet, so the app only runs against a dev server for now. Nothing here touches production._
+in `~/kos-mobile` (its own git repo, on Aidan's Mac only so far). It reads the API on
+branch `dev`, which isn't live yet, so for now the app only runs against the web app
+started on your own Mac (`npm run dev`). Nothing here touches production._
 
 **What phase 1 does:** browse the boats. A list of live boats with a region filter, and
 a page per boat with its photos, rates, what's included, specs and an availability
@@ -295,8 +296,9 @@ and the same EAS build.
 
 ## 5. Open questions
 
-- Where the app points before the redesign is live: a staging deploy of `dev`, or
-  wait for the cutover.
+- Where the app points before the redesign is live. The dev site (`dev.kosyachts.com`)
+  is a deploy of `dev`, but it sits behind Vercel's sign-in (APP-STATE 16.1), so the app
+  can't reach it as it is: open `/api/v1` there, or wait for the cutover.
 - What deleting an account does to past trips and payments (phase 2).
 - Whether brokers or owners get anything in the app, or stay on the web.
 - Who answers in-app messages, and in what hours (phase 5).

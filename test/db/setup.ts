@@ -66,8 +66,9 @@ import { inTransaction, runUseCase } from "@/shared/lib/use-case";
  * 1. DB_TEST_BRANCH names a throwaway branch ("<…>dbtests-<n>"), on purpose.
  * 2. DATABASE_URL's database is none of the databases any .env* file of any
  *    worktree of this repo names (whatever the key), nor any other database
- *    URL in the environment. So `dev`, `development` and production are
- *    refused from whichever checkout the suite runs in.
+ *    URL in the environment. So the trial database (`dev`), the old
+ *    `development` database and production are refused from whichever
+ *    checkout the suite runs in.
  * 3. Neon confirms it: DATABASE_URL's endpoint belongs to the branch
  *    DB_TEST_BRANCH names, which isn't the default or a protected branch.
  *    No long-lived branch (production, development, dev, redesign-base,

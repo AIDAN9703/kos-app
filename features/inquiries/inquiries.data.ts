@@ -6,6 +6,7 @@ import { db } from "@/database/client";
 import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
 import { listTimeline, type TimelineItem } from "@/features/history/queries/events.reads";
 import { hideOtherBrokers } from "@/features/trips/domain/hide-brokers";
+import { ownTripsOnly } from "@/features/trips/domain/hide-trip-refs";
 import { getOtherBrokerNames } from "@/features/trips/queries/trip-page-extras.reads";
 import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
 import { createTripSchema, customerRefSchema } from "@/features/trips/trip.validation";
@@ -304,5 +305,8 @@ export async function reopenInquiry(inquiryId: string): Promise<void> {
 export async function convertInquiry(raw: unknown): Promise<{ tripId: string; number: number }> {
   const input = parseOrThrow(convertSchema, raw);
   const { user } = await assertInquiryAccess(input.inquiryId, "edit");
-  return runUseCase(inquiryUseCases.convertInquiry, input, staffActor(user));
+  // A broker's clash names only their own trip (features/trips/domain/hide-trip-refs).
+  return ownTripsOnly(can(user, { trip: ["view-all"] }), () =>
+    runUseCase(inquiryUseCases.convertInquiry, input, staffActor(user))
+  );
 }

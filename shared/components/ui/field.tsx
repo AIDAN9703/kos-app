@@ -3,11 +3,13 @@ import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
  * One form field: the label over the control, then a hint or the error
- * under it. Every form uses it so labels, spacing and messages read the
- * same everywhere. Pass `htmlFor` with the control's id; for a group of
- * buttons (pills, a stepper) leave it out and the label is plain text. With
- * `htmlFor`, the hint or error under the control gets the id
- * `${htmlFor}-message`, for the control's aria-describedby.
+ * under it. The portals' forms use it so labels, spacing and messages read
+ * the same (docs/UI-GUIDE.md, Forms). The List your boat flow has its own
+ * (`features/owner-listing/components/fields.tsx`). Pass `htmlFor` with the
+ * control's id; for a group of buttons (pills, a stepper) leave it out and
+ * the label is plain text. With `htmlFor`, the hint or error under the
+ * control gets the id `${htmlFor}-message`, for the control's
+ * aria-describedby.
  *
  *   <Field label="Email" htmlFor="email" optional error={errors.email}>
  *     <Input id="email" aria-invalid={!!errors.email} aria-describedby="email-message" … />

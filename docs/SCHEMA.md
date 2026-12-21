@@ -1,6 +1,6 @@
 # KOS Yachts schema and data migration
 
-_Status: **Built (rebuild complete on branch dev, 2026-10-23)**. 0084–0089 are
+_Status: **Built (rebuild complete on branch dev, 2026-10-23)**. 0084–0107 are
 applied to the Neon `dev` branch. On prod they go in one night, one release
 (section 13): the cutover applies through 0087, reads the report, and goes on through
 0088 (section 12, the drop) to 0107 in the same window. Prod hasn't run any of them yet.
@@ -102,6 +102,7 @@ const MARKETPLACE_SOURCES = ["BOATSETTER", "GETMYBOAT", "BACH"] as const;
 export const isMarketplace = (s: BookingSource): boolean => (MARKETPLACE_SOURCES as readonly BookingSource[]).includes(s);
 // The old channels 0107 folded into DIRECT. Events and links from before it still name them.
 export const FOLDED_CHANNELS = ["TEXT", "EMAIL", "WHATSAPP", "WALK_IN"] as const;
+// CONTACT: the contact page's form, removed 2026-11. Kept for the leads it made.
 export const WEBSITE_FORMS = ["HOME", "CONTACT", "TERM_CHARTER", "BOAT_PAGE"] as const;
 export const LOST_REASONS = ["PRICE", "WENT_ELSEWHERE", "DATE_NOT_AVAILABLE", "NO_ANSWER", "OTHER"] as const;   // rule 6.7
 export const CANCEL_REASONS = ["GUEST", "WEATHER", "BOAT", "KOS", "OTHER"] as const;                           // rule 6.7
@@ -138,9 +139,11 @@ export const RATE_UNITS = ["HOUR", "DAY", "WEEK"] as const;
 export const ACTOR_KINDS = ["STAFF", "GUEST", "OWNER", "STRIPE", "CRON", "SYSTEM"] as const;
 export const MESSAGE_CHANNELS = ["EMAIL", "SMS"] as const;
 export const MESSAGE_STATUSES = ["SENDING", "SENT", "SKIPPED", "FAILED"] as const;
-export const COMMISSION_ROLES = ["BROUGHT"] as const; // 0102 drops WORKED
+export const CHAT_SENDERS = ["GUEST", "TEAM", "UPDATE"] as const;                          // chat_message.sender
+export const COMMISSION_ROLES = ["BROUGHT"] as const;
 export const COMMISSION_STATUSES = ["OWED", "PAID", "CANCELLED"] as const;
 export const COMMISSION_PAID_VIAS = ["ZELLE", "PAYROLL"] as const;                         // commission.paid_via
+export const COMMISSION_BASES = ["TRIP_PRICE", "KOS_KEEPS"] as const;                       // commission.basis: what the rate is a share of
 export const COMPANY_ENTRY_KINDS = ["INCOME", "EXPENSE"] as const;                     // company_entry.kind
 // What staff pick from. OTHER is in both, which is why kind is its own column.
 export const COMPANY_CATEGORIES = {
@@ -185,8 +188,10 @@ export type RateUnit = (typeof RATE_UNITS)[number];
 export type ActorKind = (typeof ACTOR_KINDS)[number];
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
+export type ChatSender = (typeof CHAT_SENDERS)[number];
 export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
 export type CommissionPaidVia = (typeof COMMISSION_PAID_VIAS)[number];
+export type CommissionBasis = (typeof COMMISSION_BASES)[number];
 export type CompanyEntryKind = (typeof COMPANY_ENTRY_KINDS)[number];
 export type CompanyCategory = (typeof COMPANY_CATEGORIES)[CompanyEntryKind][number];
 export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
@@ -1034,6 +1039,10 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0105_trip_figures.sql` | generated | finance (2026-11-17) | (none) | A trip's money, kept: `trip_figures`, one row per trip (`trip_id` is its key, FK `trip` cascade) holding what `shared/money` works out for it, so reports can add trips up in SQL: when it sails, the guest's side, KOS's side, and `rules_version`. One CHECK, `trip_figures_payment_status_valid`; indexes `trip_figures_sails_on_idx` and `trip_figures_owing_idx` (rows with a balance). `trip.figures_stale_at` (timestamptz, default `now()`, null when the row is current) with the partial index `trip_figures_stale_idx`. The table starts empty and the default stamps every existing trip, so all of them are behind until the refresh fills it. |
 | `0106_company_entries.sql` | generated | finance (2026-11-17) | (none) | Money not tied to a trip: `company_entry` (other income and overhead as dated rows; a mistake is voided by a negative row pointing at it through the unique `voids_entry_id`, never edited) with `company_entry_occurred_idx`, and `company_recurring` (an amount that repeats every month from `starts_on` up to, not including, `ends_on`, both the 1st of a month; nothing posts it). Each has the kind list, the category-fits-its-kind CHECK and a 1 to 120 character label. Both start empty. |
 | `0107_booking_source.sql` | generated, two remaps added by hand | dashboard (2026-11-19) | (none) | Where the business came from, on Luke's list: `trip.channel` and `inquiry.channel` become `source` (`BOOKING_SOURCES`: `DIRECT`, `REFERRAL`, `BROKER`, `WEBSITE`, `GOOGLE`, `PHONE`, `INSTAGRAM`, `BOATSETTER`, `GETMYBOAT`, `BACH`, `OTHER`), their CHECKs `trip_source_valid` and `inquiry_source_valid`. The contact methods `TEXT`, `EMAIL`, `WHATSAPP` and `WALK_IN` become `DIRECT`. A trip 0087 filed under `WEBSITE` or `OTHER` takes its old sheet's `sourceOverride` back from its `trip.migrated` event (the first non-blank one in member order) when it names Direct, Broker, GMB (GetMyBoat), Google or Bach. Marketplaces (no service fee): Boatsetter, GetMyBoat and Bach. `event.channel` and `message.channel` are unrelated and unchanged; an old event's JSON may still name a folded value, which `sourceLabel` words. |
+
+**Numbering.** The folder holds 104 files, 0000 to 0107. Four numbers are skipped:
+0029, 0037, 0043 and 0044. Nothing is missing. 0058 and 0059 have no snapshot in `meta/`. The journal lists the 104
+files that exist, and the runner goes by the journal.
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it
@@ -1915,8 +1924,10 @@ whole chain in the night's order (§13), on a throwaway branch.
     deleted, never "Rehearsal passed."
 
 It refuses to start when `PROD_DATABASE_URL` is unset, since it couldn't rule the prod
-host out. A new branch that fails one of step 2's checks is named with its id and left
-for a person to delete; one whose connection string can't be read is deleted.
+host out. A new branch that fails the name, parent or default/protected check is named with its id
+and left for a person to delete. One whose connection string can't be read, or isn't the
+new endpoint's, is deleted at once. One that fails the host or rebuild-group check is
+deleted at the end, unless `--keep`.
 
 Each step prints how long it took. With `--overlap`, it stops after step 5: the rebuild
 must fail on the overlap. It exits non-zero on any failure, or when `--overlap` did not
@@ -2106,9 +2117,10 @@ after 0088 in the journal and the runner applies in journal order, so nothing re
 first, and the trial database has recorded this order. The week of old tables to compare
 against is two kept Neon branches instead.
 
-**Where prod stands.** At 0080 by the repo: `main`'s journal ends at
-`0080_direct-deposit-since`, and the runner migrates prod from `main` only.
-Nobody has read it from the database. The runner's "Last applied:" line settles it, and
+**Where prod stands.** At 0080: `main`'s journal ends at
+`0080_direct-deposit-since`, and the runner migrates prod from `main` only. The
+rehearsal on a copy of production read the same from the database on 2026-12-18
+(APP-STATE 16.1). The runner's "Last applied:" line says it again on the night, and
 the same commands work from 0080 or 0083: 0081 to 0083 run one file each, ahead of the
 rebuild group.
 
@@ -2216,7 +2228,8 @@ test keys can't see live transfers.
 runs §11's steps on a
 child of `production`. The script proves the child is its own before it writes (§11
 step 2); `--fixtures` and `--overlap` are refused with another parent. It prints each
-step's time: 0087's sets the length of the night, and it has only ever run on 5 trips.
+step's time: 0087's sets the length of the night, and on copies of production on
+2026-12-18 the files 0081 to 0087 took about 11 seconds together (APP-STATE 16.1).
 `--keep` leaves the copy at 0107 for the click-through. It holds real customer data:
 delete it the day it's read.
 
@@ -2237,12 +2250,13 @@ the copy through 0087, a second child, restore the copy from the first child, th
 the runner on the copy's same connection string with `--through
 0080_direct-deposit-since`. It must print the same host, "Last applied:
 0080_direct-deposit-since" and "nothing to apply". The commands are in APP-STATE 16.4.
-Nobody has run a restore in this project yet; if Neon refuses this shape, the plan needs
-another way back before a night is picked.
+A restore in this shape ran once, on 2026-12-18, on a copy of the dev base, and took
+under a second (APP-STATE 16.1). It has not run on a copy of production yet; if Neon
+refuses it there, the plan needs another way back before a night is picked.
 
 ### 13.5 Going back
 
-- **Dark, nothing migrated (steps 1 to 7):** remove the variables and redeploy the old
+- **Dark, nothing migrated (steps 1 to 7b):** remove the variables and redeploy the old
   deployment. Then, in the folder and still on `main`, `git reset --hard
   origin/main` (`git status`: "up to date with 'origin/main'") and `git
   switch dev`: step 1 fast-forwarded the local `main` to the new code
@@ -2255,7 +2269,9 @@ another way back before a night is picked.
   it before the reset, since the old runner has no `--through`), then the same. Every
   write path of the old app was refused and the branch was made after Stripe's 503, so
   nothing is lost; Stripe sends the held events again.
-- **The build fails (step 18):** stay dark, fix, push again.
+- **The build fails (step 18):** stay dark, fix, push again. To give up instead: the
+  restore and its check (stage 2), then, just before the reset, GitHub's `main` goes back
+  to the old commit written down at step 1 by a force-push: APP-STATE 16.6 stage 3.
 - **After the promote:** fix forward. The old code can't read the new schema, so
   Vercel's instant rollback is no way back, and restoring `pre-rebuild` would lose every
   booking and payment made since while Stripe keeps the money. The new app can be paused

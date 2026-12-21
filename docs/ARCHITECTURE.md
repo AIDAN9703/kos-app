@@ -21,13 +21,14 @@ old app until the cutover (SCHEMA §13)._
 
 **Where it runs**
 - The folder `/Users/aidan/kos-app`, branch `dev`.
-- Its `.env.local` `DATABASE_URL` is the Neon `dev` branch (host
-  `ep-bold-brook-a49hyug4-pooler`). That was checked on 2026-10-22: its host differs
-  from `PROD_DATABASE_URL`, which is also in that file. The runner's guard (12.1) exists
-  because of that second line.
-- The dev branch holds 5 bookings, 224 boats (223 under the house account) and 548
-  rates (544 with no owner net). So the migration is tested mostly on fixtures (SCHEMA
-  §11) and later on a branch made from prod.
+- Its `.env.local` `DATABASE_URL` is the Neon `dev` branch. That was checked on
+  2026-10-22: its host differs from `PROD_DATABASE_URL`, which is also in that file. The
+  runner's guard (12.1) exists because of that second line.
+- Before the rebuild the dev branch held 5 bookings, 224 boats (223 under the house
+  account) and 548 rates (544 with no owner net). So the migration was tested mostly on
+  fixtures (SCHEMA §11), and on 2026-12-18 on copies of production (APP-STATE 16.1).
+  Counted on the `dev` database on 2026-12-19: 229 boats, 223 of them under KOS fleet,
+  and 12 trips.
 
 ---
 
@@ -84,16 +85,17 @@ database/
   client.ts                 pool, db, Db, Tx, Queryable                         (new)
   schema/{columns.ts, enums/**, tables/**, index.ts}
   types.ts                  row and enum types inferred from the schema
-  migrations/               0084 to the latest + meta
+  migrations/               0000 to the latest + meta (the rebuild's own start at 0084)
   scripts/{migrate.ts, schema-sync.ts, rehearse-rebuild.ts, rebuild-fixtures.sql,
            rebuild-fixtures-overlap.sql, rebuild-fixtures-expect.sql, rebuild-report.sql,
            cutover-checks-0087.sql, cutover-checks-0107.sql,
            after-rebuild.ts, cutover-stripe.ts, set-super-admin.ts, clear-trial-test-data.ts,
-           trip-figures.ts, pre-drop-fix.ts, after-rebuild.rules.ts, set-super-admin.rules.ts,
+           trip-figures.ts, pre-rebuild-fix.ts, pre-drop-fix.ts, migrate.rules.ts, target.rules.ts,
+           after-rebuild.rules.ts, set-super-admin.rules.ts, pre-rebuild-fix.rules.ts,
            pre-drop-fix.rules.ts (+ *.test.ts)}
 shared/
-  domain/                   values.ts, policy.ts, local-time.ts, when-words.ts, trip-dates.ts, period.ts, csv.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
-  money/                    types, cents, lines, rates, paid, cash, schedule, refunds, owner, revenue, commission, receipt, trip-money, figures, company, margin, money-card, method-words (+ *.test.ts)
+  domain/                   values.ts, policy.ts, local-time.ts, when-words.ts, trip-dates.ts, period.ts, csv.ts, contact.ts, trip-ref.ts, event-types.ts, terms.ts   (pure, client-safe)
+  money/                    types, cents, lines, rates, paid, cash, schedule, refunds, refund-split, owner, revenue, commission, receipt, trip-money, figures, company, margin, money-card, method-words (+ *.test.ts)
   lib/use-case.ts           Ctx, UseCase, runUseCase, inTransaction, trySavepoint            (server)
   lib/realtime.ts           getRealtime: Neon Realtime's sealing server, or null (7.1)       (server)
   lib/errors.ts             + SlotTakenError, StageError, RuleError, ConflictError, pg helpers
@@ -105,7 +107,7 @@ features/
   people/  money/  settings/  pipeline/  crew/                                       (new in PORTALS waves 1–2; see 11.18)
   chat/                                                                              (messages on a trip, guest and team; 7.1, 11.19)
   boats/  app-settings/  owner-accounts/                                             (kept, plus new queries/ and use-cases/)
-  admin/  profile/  owner-dashboard/  owner-listing/  search/  listing/  marketing/
+  admin/  profile/  owner-dashboard/  owner-listing/  search/  boat-page/  marketing/
   users/  profiles/  auth/  blog/  add-ons/  boat-catalog/  media/  _marketing/   (kept, rewired)
 Deleted in wave 4 (W4-1): features/bookings/**, features/booking-groups/**, the old payment,
   settlement, payout and availability services, shared/lib/utils/{ops-revenue,payment-display,pricing-utils}.ts,
@@ -990,9 +992,10 @@ With a `dedupeKey`, it sends once.
 
 | Audience | Keys |
 |---|---|
-| Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite`, `guest.new_message` (7.1) |
+| Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite`, `guest.reply`, `guest.request_declined`, `guest.trip_rescheduled`, `guest.new_message` (7.1) |
 | Auth | `auth.sign_in_code` (purpose: sign in, confirm email, approve or make an email change), `auth.reset_password` (kind: setup, choose-password or reset, chosen when it's sent; section 9, Signing in) |
-| Owner | `owner.paid`, `owner.invite`, `owner.insurance_expiring`, `owner.monthly_statement` |
+| Owner | `owner.paid`, `owner.invite`, `owner.insurance_expiring`, `owner.monthly_statement`, `owner.confirm_request`, `owner.confirm_reminder`, `owner.new_booking`, `owner.trip_cancelled`, `owner.answer_recorded`, `owner.date_released`, `owner.payout_details_changed` |
+| Captain | `captain.trip_assigned`, `captain.trip_tomorrow`, `captain.trip_cancelled` |
 | Team | `team.alert` (one layout: subject, heading, label/value lines, a note and a link) |
 
 What the templates must say:
@@ -1548,7 +1551,10 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
 - A broker's trip and lead pages have no team alerts and no event data (a message keeps
   its channel), only their own commission's events, and no trace of who brought a trip
   in before 0095. Another broker who had it reads "another broker" (`hideOtherBrokers`
-  in `features/trips/domain/hide-brokers.ts`).
+  in `features/trips/domain/hide-brokers.ts`). No other trip's KOS number or imported
+  event title reaches them, in a write's error or warnings or on the trip's timeline
+  (`features/trips/domain/hide-trip-refs.ts`: `ownTripsOnly` on the doors,
+  `hideTripRefsInText` in the trip page's `forViewer`).
 - This is enforced in `assertTripAccess` and `assertInquiryAccess`, the customer use
   cases, and every list and report's WHERE (`tripsInScope` in
   `features/trips/queries/trips.reads.ts`, `leadsInScope` in
@@ -2477,13 +2483,6 @@ export function underListPrice(what: string, cents: Cents | null, listCents: Cen
 export function noPrice(boatName: string, rateCardFloor: boolean): RuleViolation;                              // NO_PRICE
 export function charterUnderRate(boatName: string, cents: Cents, rateCents: Cents | null): RuleViolation[];    // no rate: noPrice
 
-// features/trips/domain/next-step.ts
-export type NextStepCode = "PRICE" | "SEND_QUOTE" | "WAIT_FOR_PAYMENT" | "EXTEND_HOLD" | "RESOLVE_SLOT" | "CONFIRM_BOATS"
-  | "COLLECT_BALANCE" | "DECIDE_OWNER_PAY" | "REFUND_DUE" | "NONE";
-export interface NextStep { code: NextStepCode; label: string; tone: "action" | "waiting" | "done" | "problem"; dueAt: Date | null }
-export function nextStep(i: { stage: TripStage; money: TripMoney; gaps: ConfirmationGap[]; holdExpiresAt: Date | null;
-  paidButNotReserved: boolean; payoutHold: PayoutHold | null; ownerPayMissing: boolean; now: Date }): NextStep;
-
 // features/trips/domain/attention.ts
 export type AttentionFlag = "PAID_NOT_RESERVED" | "REFUND_DUE" | "BALANCE_OVERDUE" | "NOT_CONFIRMED_SOON" | "HOLD_EXPIRING"
   | "OWNER_PAY_MISSING" | "OWNER_PAY_DECISION" | "REFUND_NEEDS_REVIEW" | "DISPUTE_OPEN" | "IMPORT_CLASH" | "PAYMENT_ON_CLOSED_TRIP";
@@ -2530,7 +2529,10 @@ export function listWorkingBrokers(q: Queryable): Promise<WorkingBroker[]>;   //
 export function getWorkingBroker(q: Queryable, brokerId: string): Promise<WorkingBroker | null>;
 // queries/clients.reads.ts (a broker's Clients)
 export function listClients(q: Queryable, userId: string): Promise<{ id: string; name: string; email: string | null; phone: string | null }[]>;
-export function listClientTrips(q: Queryable, userId: string, customerIds: readonly string[]): Promise<ClientTripRow[]>;   // assigned to them, never hidden
+export function clientRows(q: Queryable, userId: string | null, clients: readonly Client[] /* listClients' rows */, now: Date): Promise<ClientRow[]>;
+  // each client with their trips assigned to that login, never a hidden one
+export function listClientRowsOfBroker(q: Queryable, o: { brokerId: string; userId: string | null }, now: Date, limit?: number): Promise<{ rows: ClientRow[]; total: number }>;
+  // the team's view of one broker's clients: at most `limit` by name, and how many in all
 // queries/customers.writes.ts
 export function insertCustomer(tx: Tx, row: NewCustomer): Promise<CustomerRow>;
 export function lockCustomer(tx: Tx, id: string): Promise<CustomerRow>;
@@ -2610,7 +2612,7 @@ export const submitInquiry: UseCase<SubmitInquiryInput, { inquiryId: string; cus
 export function ingestMarketplaceEmailFlow(inboundEmailId: string): Promise<{ inquiryId: string | null; method: string }>;
 export const claimInquiry: UseCase<{ inquiryId: string }, void>;
 export const assignInquiry: UseCase<{ inquiryId: string; staffUserId: string | null }, void>;      // inquiry:assign
-export const recordInquiryReply: UseCase<{ inquiryId: string; method: ContactMethod; summary: string }, void>;  // sets first_replied_at once
+export const replyToLead: UseCase<{ inquiryId: string; how: LeadReplyHow /* EMAIL | SMS | CALL */; text: string; replyKey?: string }, void>;  // the first answer sets first_replied_at
 export const addInquiryNote: UseCase<{ inquiryId: string; content: string }, void>;
 export const closeInquiry: UseCase<{ inquiryId: string; reason: InquiryCloseReason; note?: string | null }, void>;
 export const reopenInquiry: UseCase<{ inquiryId: string }, void>;
@@ -2986,7 +2988,6 @@ export interface TimelineItem { id: string; at: Date; kind: "event" | "message";
   actorName: string | null; data: unknown; messageStatus?: MessageStatus }
 export function listTimeline(q: Queryable, s: { tripId: string } | { inquiryId: string } | { customerId: string } | { ownerAccountId: string }
   | { brokerId: string } /* broker.changed events only */, limit?: number): Promise<TimelineItem[]>;
-export function listRecentActivity(q: Queryable, limit: number): Promise<TimelineItem[]>;
 export function hasCustomerEventWith(q: Queryable, f: { customerId: string; type: string; field: string; value: string }): Promise<boolean>;
   // a note written once per thing (linkCustomerToUser's email clash, once per address); hasTripEventWith is the trip's twin
 ```
@@ -2997,8 +2998,11 @@ export function hasCustomerEventWith(q: Queryable, f: { customerId: string; type
 // templates/index.ts (pure)
 export type TemplateName = "guest.inquiry_received" | "guest.request_received" | "guest.trip_link" | "guest.payment_receipt" | "guest.payment_clearing"
   | "guest.payment_failed" | "guest.trip_confirmed" | "guest.balance_changed" | "guest.balance_reminder" | "guest.balance_due" | "guest.trip_details"
-  | "guest.thank_you" | "guest.trip_cancelled" | "guest.refund_issued" | "guest.account_invite" | "auth.sign_in_code"
-  | "auth.reset_password" | "owner.paid" | "owner.invite" | "owner.insurance_expiring" | "owner.monthly_statement" | "team.alert";
+  | "guest.thank_you" | "guest.trip_cancelled" | "guest.refund_issued" | "guest.account_invite" | "guest.reply" | "guest.new_message"
+  | "auth.sign_in_code" | "auth.reset_password" | "owner.paid" | "owner.invite" | "owner.insurance_expiring" | "owner.monthly_statement"
+  | "owner.confirm_request" | "owner.confirm_reminder" | "owner.new_booking" | "owner.trip_cancelled" | "owner.answer_recorded"
+  | "owner.date_released" | "owner.payout_details_changed" | "guest.request_declined" | "guest.trip_rescheduled"
+  | "captain.trip_assigned" | "captain.trip_tomorrow" | "captain.trip_cancelled" | "team.alert";
 export interface TemplateData {          // one payload per name; W2-0 writes them all. Examples:
   "guest.payment_receipt": { trip: TripEmailData; receipt: Receipt };
   "guest.trip_link": { trip: TripEmailData; holdExpiresAt: string | null /* ISO time */; tripUrl: string };
@@ -3239,7 +3243,7 @@ export interface BoardRow { tripId: string; tripRef: string; stage: TripStage; c
 export interface CalendarItem { kind: "TRIP" | "HOLD" | "BLOCK" | "IMPORTED"; id: string; tripId: string | null; tripRef: string | null; boatId: string;
   boatName: string; startsAt: Date; endsAt: Date; stage: TripStage | null; busyKind: BusyKind | null; label: string }
 // features/trips/trip-page.types.ts
-export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage; bookedVia: BookedVia; source: BookingSource; nextStep: NextStep;
+export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage; bookedVia: BookedVia; source: BookingSource; next: Next;
   attention: AttentionFlag[]; customer: { id: string; name: string; email: string | null; phone: string | null; hasAccount: boolean; smsConsent: boolean };
   staff: { userId: string; name: string } | null;
   regionId: RegionId | null; timezone: string; occasion: string | null; guestNotes: string | null; staffNotes: string | null;
@@ -3653,12 +3657,12 @@ Each row ends with the default the build uses.
 | # | Risk or question | Default |
 |---|---|---|
 | 1 | `PROD_DATABASE_URL` and live Stripe keys sit in this worktree's `.env.local`. A stray `db:migrate:prod` would rebuild prod. | The runner's guard lands in W0, before any rebuild migration exists (12.1). |
-| 2 | Prod data has never been read. The dev branch has only 5 bookings. | Fixtures cover the hard shapes (SCHEMA §11). Before cutover the whole group is rehearsed on a branch made from prod. It checks itself and rolls back on any mismatch. |
+| 2 | Prod data had never been read. The dev branch had only 5 bookings. | **Closed 2026-12-18.** The whole chain was rehearsed on copies of production; the sixth pass went from 0080 to 0107 with the night's own commands and no hand edits (APP-STATE 16.1). Fixtures still cover the hard shapes (SCHEMA §11), and the rebuild group checks itself and rolls back on any mismatch. |
 | 3 | Prod may not have 0077–0083 yet, and 0083 uses 0082's enum value. | The per-file runner commits 0082 before 0083 runs. |
 | 4 | Future trips that overlap once turnaround is counted | Turnaround-only gaps are fitted: the earlier row's `busy_until` is capped and logged. True overlaps RAISE with ids, and are fixed by hand. |
 | 5 | Old Instant Book sessions have no payment row until fulfilled | At cutover, maintenance mode stops new checkouts, `cutover-stripe.ts` expires every open session and deactivates Payment Links, and only then are webhooks paused (SCHEMA §13). |
 | 6 | Boats outside the four regions, or with no location (Luke #18). On dev: 12 New York-time boats at about 44°N, Nassau, Santo Domingo, Singapore, and 10 with no time zone. | Region from a location box, then the location label, else null. Null-region boats are deactivated and logged with `was_active`. Staff set regions in the boat form, and the prod report goes to Luke before cutover. |
-| 7 | 544 of 548 rates have no owner net. 223 of 224 boats sit under the house account. | Nets aren't invented. House boats need none. A non-house boat needs owner pay (or a net) before `sendQuote` and Instant Book. Luke's owner list is applied after cutover with `correctBoatOwner`. |
+| 7 | Before the rebuild 544 of 548 rates had no owner net, and 223 of 224 boats sat under the house account (223 of 229 under KOS fleet, counted 2026-12-19). | Nets aren't invented. House boats need none. A non-house boat needs owner pay (or a net) before `sendQuote` and Instant Book. Luke's owner list is applied after cutover with `correctBoatOwner`. |
 | 8 | Existing marketing consent has no "when and how" | Subscribed contacts keep consent with source `legacy:<list>`. Lawyer item: one UPDATE clears it if needed. |
 | 9 | Historical refunds: did each lower the price? | The overpayment rule, with partial credits (SCHEMA §8.9). Dashboard refunds after cutover arrive with `needs_review`. |
 | 10 | Disputes rebuilt from events may be incomplete | Missing ones get `legacy:<payment id>` and `OPEN`, and `after-rebuild.ts` re-syncs them from Stripe. |
@@ -3679,7 +3683,7 @@ Each row ends with the default the build uses.
 | 25 | Sign-in by code creates an account for any email | Allowed, because booking needs an account. 3 codes per address per 10 minutes, with a looser cap per caller (section 9, Signing in). A customer links only through a verified email. |
 | 26 | Phone-only customers can't sign in by email code | Staff record their payments, or add their email. |
 | 27 | Admin two-factor locks someone out | Gone: two-factor sign-in was removed on 2026-11-02 (section 9). |
-| 28 | Stripe's test-mode webhook endpoint points at prod (`www.kosyachts.com`) | The user repoints it to the redesign deployment before the smoke pass. |
+| 28 | Stripe's test-mode webhook endpoint pointed at prod (`www.kosyachts.com`) | **Closed 2026-12-18.** That endpoint is deleted. Stripe's test mode now has one endpoint, for the dev site (`dev.kosyachts.com`): APP-STATE 16.1. |
 | 29 | Marketplace trips: fee and payment (Luke #11) | `service_fee_bps = 0`. The platform payout is a `MARKETPLACE` payment. No account needed. |
 | 30 | Affirm and Klarna (Luke #13) | Off, through the payment method configuration. Bank debit stays on for Instant Book: rule 8.3 lists it, and a clearing trip holds the date and shows as clearing. |
 | 31 | The owner-listing review queue (rule 3.4) | Deleted now (W3-6). A new listing stays off until staff set the margin and turn it on in the boat form. |

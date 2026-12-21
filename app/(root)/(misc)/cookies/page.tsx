@@ -29,7 +29,7 @@ export default function CookiesPage() {
             <div className="p-8 border-b border-gray-200">
               <div className="bg-primary/5 rounded-lg p-4 mb-6">
                 <p className="text-primary font-medium text-sm">
-                  Last Updated: 5/22/25
+                  Last Updated: 12/20/26
                 </p>
               </div>
               <p className="text-gray-600 leading-relaxed font-light">
@@ -108,7 +108,7 @@ export default function CookiesPage() {
                     <ul className="space-y-2 text-sm">
                       {[
                         "Session management and user authentication",
-                        "Shopping cart and booking form functionality",
+                        "Booking form functionality",
                         "Security and fraud prevention",
                         "Load balancing and website performance"
                       ].map((item, index) => (
@@ -151,9 +151,7 @@ export default function CookiesPage() {
                   <div className="bg-gray-50 rounded-lg p-4">
                     <ul className="space-y-2 text-sm">
                       {[
-                        "Language and location preferences",
-                        "Remembered search filters and favorite yachts",
-                        "Live chat and customer support features",
+                        "Messages with our team about your trip",
                         "Social media integration and sharing"
                       ].map((item, index) => (
                         <li key={index} className="flex items-start">

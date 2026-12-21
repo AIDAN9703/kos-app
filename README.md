@@ -23,9 +23,13 @@ Commit messages from before that day use the old names.
 
 Vercel builds only these two branches (`git.deploymentEnabled` in `vercel.json`). That
 is on purpose: the Vercel project's shared settings are production's, so a third
-branch that did build would run on the live database. If a third branch needs a preview,
-give it its own settings on Vercel first (APP-STATE 16.1). If the production branch is
-ever renamed, add its new name to that list, or pushes to it stop deploying.
+branch that did build would run on the live database. That list is in the rebuilt app's
+`vercel.json` only. A branch cut from `dev` carries it and builds nothing. A branch cut
+from `main` (the old code) does not carry it and would still build, on the live
+database, so never push one. If a third branch needs a preview, give it its own settings
+on Vercel first (APP-STATE 16.1), then add its name to that list. Once `main` carries that `vercel.json` (after the
+switch-over night), a renamed production branch needs its new name in that list first,
+or pushes to it stop deploying.
 
 ## Running it
 
@@ -37,13 +41,25 @@ npm run dev
 ```
 
 Settings live in `.env.local`, which is never in git. Get the trial settings from Aidan:
-they point at the trial database, Stripe's test mode and the test inbox.
+they point at the trial database, Stripe's test mode and the test inbox. Uploads are the
+exception: they land beside the live site's photos, so upload only test files.
+
+These names are read by the app and listed nowhere else (names only; values never go in
+this repository): `TWILIO_ACCOUNT_SID`, `TWILIO_PHONE_NUMBER`,
+`TWILIO_VERIFY_SERVICE_SID`, `IMAGEKIT_PRIVATE_KEY`, `NEXT_PUBLIC_IMAGEKIT_PUBLIC_KEY`,
+`NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`,
+`GOOGLE_PLACES_API_KEY`, `GOOGLE_PLACE_ID`, `RESEND_FROM_NAME`,
+`STRIPE_LIVE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`. Never set
+`NEXT_PUBLIC_IMAGEKIT_PRIVATE_KEY`: the app ignores it, because a name that starts
+`NEXT_PUBLIC_` is one the browser may see.
 
 The dev site sits behind Vercel's sign-in, so you need to be a member of the Vercel team
 to open it. In the app, sign in with a trial account.
 
 To build or start a production build on your own machine, set `VERCEL_ENV=preview`
-first. Without it the app picks the live Stripe keys and sends real email.
+first. Without it the app counts as production: it picks the live Stripe keys, sends real
+email and texts, and a Resend sync run from it pushes trial contacts into the live Resend
+lists.
 
 ## Before you push
 
@@ -56,9 +72,11 @@ push to `dev` (`.github/workflows/checks.yml`).
 
 - `npm run test:db` runs the database tests on a throwaway copy of the trial database.
   A full run takes about 80 minutes; the top of `test/db/setup.ts` says how to start
-  one. Run it when you changed anything that reads or writes data.
-- Format the files you changed (`npx prettier --write <file>`). Don't run
-  `npm run format`: it rewrites hundreds of files nobody touched.
+  one. Run it when you changed anything that reads or writes data. It needs the neon CLI
+  signed in, and for now only Aidan's setup can run it: ask him.
+- Format only the files you changed (`npx prettier --write <file>`). The command that
+  formatted the whole folder was removed, because it rewrites hundreds of files nobody
+  touched.
 - This repository is public. No keys, passwords, database addresses or customer details
   in code, docs, tests or commit messages.
 - Pull before you push (`git pull --rebase`), and keep each commit small enough to read.
@@ -70,6 +88,11 @@ The tables are in `database/schema/` and the migrations in `database/migrations/
 generate the migration, read the SQL, apply it to the trial database, then run
 `npm run db:schema-check`. Never edit a migration that has been applied anywhere.
 Production is migrated only by the runbook.
+
+Applying a migration (`npm run db:migrate:dev`), `npm run db:figures` and
+`npm run db:rehearse` check that they are not on production before they run, and the
+trial settings file can't do that check on purpose. So for now Aidan applies migrations;
+on a second machine, ask him.
 
 ## Where things are written down
 

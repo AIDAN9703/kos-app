@@ -2,8 +2,8 @@
 > plan is built, in the rebuild's own way: owner accounts, "List your boat", owner pay
 > per boat, owner blocks and net rates, and Stripe Connect payouts on a payout ledger.
 > KOS stays concierge first (BUSINESS-RULES 1.3), so there's no owner-operated mode and
-> owners don't set the guest price. The piece still open, owners confirming trips in the
-> portal, is in `docs/BACKLOG.md` section 10. For how it works now, read
+> owners don't set the guest price. Owners confirming trips, by link or in the portal, is
+> built too (`docs/PORTALS.md` section 7). For how it works now, read
 > `docs/ARCHITECTURE.md`, `docs/SCHEMA.md` and `docs/APP-STATE.md`.
 
 # Owner marketplace audit — can KOS be Boatsetter AND a concierge?

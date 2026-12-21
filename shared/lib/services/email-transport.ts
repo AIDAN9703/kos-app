@@ -6,7 +6,7 @@ import { getResend } from "./resend.client";
  * Who transactional mail comes from: RESEND_FROM_EMAIL and RESEND_FROM_NAME.
  * Replies go to that address.
  */
-const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "bookings@kossailing.com";
+const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "bookings@kosyachts.com";
 const FROM_NAME = process.env.RESEND_FROM_NAME || "KOS Yachts";
 
 /**

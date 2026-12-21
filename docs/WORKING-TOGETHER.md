@@ -5,15 +5,16 @@ rebuilt app on branch `dev`. `README.md` has the commands; this file has the hab
 
 ## Three places
 
-| Where               | What it shows              | How it changes                        |
-| ------------------- | -------------------------- | ------------------------------------- |
-| Your own machine    | Your work in progress      | As you edit (`npm run dev`)           |
-| `dev.kosyachts.com` | What is on `dev` on GitHub | About two minutes after anyone pushes |
-| `www.kosyachts.com` | The live site              | Only by the runbook, never by a push  |
+| Where               | What it shows              | How it changes                                                                                        |
+| ------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Your own machine    | Your work in progress      | As you edit (`npm run dev`)                                                                           |
+| `dev.kosyachts.com` | What is on `dev` on GitHub | About two minutes after anyone pushes                                                                 |
+| `www.kosyachts.com` | The live site              | Aidan's security fixes until the night; the night by the runbook; after it, a pull request from `dev` |
 
 Your machine and the dev site use the same trial database: test trips and test guests,
 Stripe's test mode, and no real email or texts. Nothing you do there reaches a real guest
-or the live site. To pay for a test trip, use Stripe's test card `4242 4242 4242 4242`
+or the live site, with one exception: photos and files you upload land beside the live
+site's photos, so upload only test files. To pay for a test trip, use Stripe's test card `4242 4242 4242 4242`
 with any future date and any CVC.
 
 ## The loop
@@ -30,16 +31,21 @@ with any future date and any CVC.
 ## The rules
 
 - **One branch, `dev`.** No other branches on GitHub. Vercel builds only `dev`
-  and `main`, on purpose (README, "Two branches").
+  and `main`, on purpose (README, "Two branches"). A branch cut from `main` has no such
+  guard: never push one.
 - **Never push to `main`.** It is the live site, and a push to it is a production
-  deploy. It changes only by the runbook (`APP-STATE.md` section 16).
+  deploy. Until the night only Aidan changes it, for a security fix; the night itself
+  follows the runbook (`APP-STATE.md` section 16).
 - **Never force-push.** If your push is refused, the other person pushed first: pull with
   `--rebase`, run the check again, push.
+- **Never push tags** (`git push --tags` or `--mirror`). A tag on your machine is your
+  own bookkeeping; GitHub has none and should stay that way.
 - **Say what you are taking before you start,** and say so again before a change that
   touches many files. Two people in the same file is where the conflicts come from.
 - **The database: one person at a time.** Both machines and the dev site run on the same
   trial database, so a table change reaches everyone the moment it is applied. Say you
-  are changing tables, apply the migration, and push it in the same sitting. A migration
+  are changing tables. The migration is applied by Aidan: the runner has to rule out
+  production first, and the trial settings file can't (README, "Changing the database"). Its code is pushed in the same sitting. A migration
   without its code, or code without its migration, breaks the dev site for both of you.
   Until the switch-over night there is one more step: say so before you add a
   migration. The night's steps were rehearsed up to migration 0107 and name it, so a
@@ -83,8 +89,11 @@ a different one. Finished work comes off the list in the same commit.
    and the live site: never work there.
 3. `npm ci`
 4. Put the trial settings file in the folder as `.env.local`. It is sent privately and is
-   never committed.
-5. `npm run dev`, open `http://localhost:3000`, and sign in with a trial account.
+   never committed. On purpose, `npm run db:migrate:dev`, `npm run db:figures`,
+   `npm run db:rehearse` and `npm run test:db` refuse to run with it: for now Aidan
+   applies the migrations.
+5. `npm run dev`, open `http://localhost:3000`, and sign in with a trial account
+   (`docs/TRIAL-GUIDE.md` section 1 says how; Luke uses his password, not a code).
 
 Two settings on GitHub keep the live site safe, both in place since 2026-12-18:
 `dev` is the repository's default branch, so a new clone opens on the right code,

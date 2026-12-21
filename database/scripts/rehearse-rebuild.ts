@@ -20,8 +20,11 @@
  *    differs from PROD_DATABASE_URL's and DATABASE_URL's (with PROD_DATABASE_URL unset it
  *    can't tell, so it refuses before a branch is made), and unless the branch has none
  *    of the rebuild group yet (else it would test nothing). Every write below goes to that
- *    branch and nowhere else; the parent is only ever copied. A new branch that fails one
- *    of these checks is named with its id and left for a person to delete.
+ *    branch and nowhere else; the parent is only ever copied. A new branch that fails the
+ *    name, parent or default/protected check is named with its id and left for a person
+ *    to delete. One whose connection string can't be read, or isn't the new endpoint's,
+ *    is deleted at once; one that fails the host or rebuild-group check is deleted at the
+ *    end (unless --keep).
  * 3. Loads rebuild-fixtures.sql (--fixtures) and rebuild-fixtures-overlap.sql (--overlap).
  *    Both are written for redesign-base, so they are refused with another --parent.
  * 4. Runs pre-rebuild-fix.ts, which exports and removes the old payment rows that pay for
@@ -55,7 +58,7 @@
  * of the maintenance window. It exits non-zero on any failure, and with --overlap when
  * the rebuild did not RAISE on the overlap (it stops after step 5 then). `--report` runs
  * the report on a session that can't write, against the database the named variable
- * points at (a kept rehearsal, dev, or prod at cutover). `--checks` does the same with
+ * points at (a kept rehearsal, or prod at cutover). `--checks` does the same with
  * the cutover checks: the 0087 file where the rebuild's log is still there, the 0107 file
  * where the whole chain has run, and a refusal anywhere else.
  *
@@ -118,8 +121,8 @@ function clientConfig(connectionString: string, readOnly: boolean): ClientConfig
 
 /**
  * A rehearsal never runs where the app or prod points. With PROD_DATABASE_URL unset the
- * prod host can't be ruled out, so it refuses then too (main checks that before a branch
- * is made).
+ * prod host can't be ruled out, so it refuses then too (`main()` checks that before a Neon
+ * branch is made).
  */
 function assertThrowaway(connectionString: string) {
   assertProdKnown();

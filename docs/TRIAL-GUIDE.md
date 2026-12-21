@@ -2,17 +2,21 @@
 
 A walk-through for Aidan and Luke, to try the redesign and write down what to change.
 It runs on its own copy: branch `dev` (the folder `~/kos-app`) and its own
-test database. Nothing here touches the live site, real guests or real owners.
+test database. Nothing here touches real guests or real owners, and only uploads reach the live
+site (below).
 
 - **Email** goes to Resend's test inbox, never to the person. The dev server also
   prints each email's text in its terminal, links included.
 - **Texts** are off. The terminal prints what would have been sent.
 - **Payments** are in Stripe test mode. Use the card 4242 4242 4242 4242, any future
   date and any CVC.
-- **The trial data is small:** 7 trips (2 Completed, 2 Confirmed, 1 Reserved, 2 Lost),
-  225 boats (223 under KOS fleet), two owners with a boat of their own, and 3 broker
-  records. Only the test broker can have clients and earn: one is an old team record,
-  and one has no login (kept to try its ⋯, section 6 step 19, until it's deleted).
+- **Uploads** (photos, an insurance policy) land beside the live site's photos. Upload
+  only test files (`docs/BACKLOG.md` section 4).
+- **The trial data is small:** a few test trips, a little over 200 boats, nearly all
+  under KOS fleet, two owners with a boat of their own, and 3 broker records (the
+  counts are in `docs/APP-STATE.md` section 13). Only the test broker can have clients
+  and earn: one is an old team record, and one has no login (kept to try its ⋯,
+  section 6 step 19, until it's deleted).
   A clean-up of the old test people and boats is decided but not run yet
   (`docs/APP-STATE.md` section 13); the logins this guide uses stay.
 
@@ -21,10 +25,14 @@ test database. Nothing here touches the live site, real guests or real owners.
 ## 1. Run it and sign in
 
 1. In Terminal: `cd ~/kos-app`, then `npm run dev`. Wait for "Ready".
-2. Open `http://localhost:3000/sign-in` and type your email.
+2. Open `http://localhost:3000/sign-in`. **Luke: choose Password and sign in with your
+   password, not a code.** Your login, two other admins' and the test broker's have a
+   password and an email that isn't confirmed yet, and a code on one of those deletes
+   its password (section 6, "Before you start"). Anyone else: type your email.
 3. **The code doesn't reach your inbox.** Look in the terminal running `npm run dev`
    for a line like `[auth] sign-in code for you@example.com: 123456`, and type that
-   code in.
+   code in. On `dev.kosyachts.com` there is no terminal and the code goes to the test
+   inbox, so sign in there with a password.
 4. Each email address gets 3 codes in 10 minutes. After that, wait. A code to confirm an
    email (after a password sign-up, or profile's Verify) prints as
    `[auth] email confirmation code for …`. Changing your email in the profile (the
@@ -85,8 +93,9 @@ the price editor. There's no page-wide Edit mode any more.
 Automations.
 - Regions: a region with live boats can't be turned off, and the switch says why. A
   region that's off refuses new trips, leads and boats.
-- Automations lists each job's last run. Here every job reads "Not scheduled here",
-  because the automatic jobs run only on the live site.
+- Automations lists each job's last run. Here the line at the top ends "Nothing runs on
+  a schedule here: the schedule runs the jobs in production only.", and no job shows a
+  next run, because the automatic jobs run only on the live site.
 
 **+** has New trip or lead, New boat, New owner and New person. New owner still opens
 the old sheet (section 9).
@@ -228,15 +237,14 @@ Someone with several goes in that order. A page they were on the way to comes fi
 
 **1. Where each person lands.** In the private window, open
 `http://localhost:3000/sign-in` and sign in as each in turn:
-- **you** (a code, Google or your password): the admin's Dashboard. You're an Owner of Test
-  Owner too, and the admin comes first.
+- **you** (a code, Google or your password; Luke, your password only): the admin's
+  Dashboard. You're an Owner of Test Owner too, and the admin comes first.
 - **the test broker,** with **Password**: the broker portal's Trips. No password for
   it? **Forgot password?** with its address prints a reset link in the terminal.
   Choosing a password there signs you in and confirms its email, so a code is safe
   after that.
 - **the test owner,** `owner-listing-test@kosyachts.test`: the owner portal's Overview.
-  Its email is confirmed, so a code is safe. Its password is `TEST_OWNER_PASSWORD` in
-  `~/kos-app/.env.owner-test-account`.
+  Its email is confirmed, so a code is safe: use one.
 - **a new guest:** a spare address of yours, like `you+guest@gmail.com`, with **Email me
   a code**. The code makes the account, and you land on its profile.
 
@@ -439,7 +447,8 @@ text has none of them.
 **25. Pay first, then the owner, then the team.** (0098 is on the trial since
 2026-11-10.) On Trial Owner Co's boat (step 23) turn
 **Instant book** on in Booking rules (it no longer asks for Pre-approved), then book it
-as a guest and pay the deposit with a Stripe test card.
+as a guest and pay with a Stripe test card. Instant Book is paid in full: there is no
+deposit (BUSINESS-RULES 8.2).
 - The receipt says "We're confirming your date with the boat and will email your
   confirmation, usually the same day." The trip page reads **Your date is reserved**:
   "We're confirming it with the boat."
@@ -506,7 +515,7 @@ window, and you, the admin, in a normal one.
 for now an open thread or list checks for new messages every 8 seconds, and as soon as
 you come back to the tab. The counts in the top bar and the profile check every minute,
 and catch up at once when you send or open a thread. Messages appear instantly once the trial moves to a Postgres 18 project
-with Realtime on (the KOS roadmap).
+with Realtime on (`docs/BACKLOG.md`, "Left open by messaging").
 
 1. **A trip for a guest.** Yours: **+ → New trip or lead**, a new guest with a second
    email of yours (like `you+guest@gmail.com`), a boat and a date → send the quote. The
@@ -560,7 +569,8 @@ by messaging").
 **Keeping the figures current.** Each trip's money is kept worked out in a table for the
 reports, and worked out again after every money change. On the live site a 15-minute job
 catches up anything missed and a daily one checks every trip. Neither runs here, so run
-these in Terminal in `~/kos-app`:
+these in Terminal in `~/kos-app` on Aidan's machine (the script needs `PROD_DATABASE_URL`
+in `.env.local`):
 1. After pulling code that changes how money is worked out: `npm run db:figures` works out
    again every trip that is behind.
 2. `npm run db:figures -- --check` changes nothing. It ends "All current.", or names each

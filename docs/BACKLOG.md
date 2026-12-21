@@ -1,8 +1,9 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-12-13 (the go-live
-items; the rest is as of 2026-11-18), after waves 0
+work; this file is what we've decided to do later. Last updated 2026-12-20 (brokers and other
+trips' numbers, done; 2026-12-19: the road from here, the go-live items, the boat counts
+and the 2026-12-18 sweep's findings; the rest is as of 2026-11-18), after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
 pass, the People and sign-in pass, brokers and their clients, signing in, messages
 on trips, owner setup and invites, what owners see of the guest, every booking
@@ -10,7 +11,7 @@ asking the owner, and Financials with the stored trip figures on branch `dev`. I
 
 ---
 
-## The road from here (2026-12-18)
+## The road from here (2026-12-19)
 
 One line of work at a time, in this order. The detail of each step is where it points.
 
@@ -27,6 +28,19 @@ One line of work at a time, in this order. The detail of each step is where it p
      Proposed with them: the Dashboard's "Revenue" reads "KOS net" until step 4.2 gives
      him his own number.
    - Pick the night: not the 1st to the 3rd of a month, with Luke free the next morning.
+   - The rest of the rehearsal on a copy of production (APP-STATE 16.4 steps 2 to 4):
+     the read-through with Luke, the click-through on a kept copy, and the way back
+     practised on a copy of production. The chain itself passed on 2026-12-18
+     (APP-STATE 16.1).
+   - A paid booking and a refund on the dev site, with Stripe's events in the shape the
+     live site will get (APP-STATE 16.1).
+   - The other calls under "Waiting on Aidan" that block the night: List your boat, the
+     one login that isn't ACTIVE, boats with a past insurance date, owner statements on
+     the 1st, old proposal links, what 0094 drops.
+   - The small fixes of APP-STATE 16.3 step 5.
+   - In Vercel: check that Fluid compute is on and that Production's `DATABASE_URL` is
+     the `-pooler` host, and call one cron on the dev site with the secret (APP-STATE
+     16.3 step 4).
 
    Building goes on meanwhile. New work lands on `dev` and shows on
    dev.kosyachts.com; the night takes `dev` as it is that day. A new migration
@@ -65,16 +79,8 @@ build, so nothing is blocked.
     days before, a quote holds the date 48 hours. Production: 3.99% + $0.99 on cards
     only. Luke's written answers: no fee, 25%, no hold. Settings values, but the terms
     and cancellation pages must match, and `TERMS_VERSION` goes up.
-  - **List your boat:** ship the restyle after one signed-in click-through, or put the
-    committed version back.
-  - **Bank debit at launch:** on. The live payment method configuration has it on
-    (2026-12-18); switching it off is one change in Stripe.
-  - **The repo:** decided on 2026-12-17: it stays public, and `dev` is pushed.
-  - **The database password.** The one in old git history is still to rotate. On
-    2026-12-13 a coding session also printed the `neondb_owner` password of a throwaway
-    branch in its own output (it went nowhere else). Neon copies role passwords to
-    branches, so it may be production's: rotate it with the other, then update Vercel's
-    `DATABASE_URL` and both folders' `.env.local`.
+  - **List your boat:** ship the restyle (committed as work in progress, `ff02cec6`)
+    after one signed-in click-through, or revert that commit.
   - **The one login that isn't ACTIVE** (one on the dev copy; production is thought to
     have one): deactivate or activate. The pre-drop fix refuses without the choice.
   - **KOSi's leads (with Luke).** KOSi finds website leads by the old team email: subject
@@ -97,8 +103,6 @@ build, so nothing is blocked.
     with a state, 2 with a postal code, 1 with an address, no boat text. If any is
     wanted, it's added to the pre-drop fix's export before the night; otherwise the only
     copy is the branch kept at 0087.
-  - **Your OK to rehearse on a copy of production.** It is the first time anyone reads
-    production's data.
 
 - **Booking sources (2026-11-19).** 0107 made Luke's list the trip's and lead's source:
   Direct, Referral, Broker, Website, Google, Phone, Instagram, Boatsetter, GetMyBoat
@@ -159,10 +163,11 @@ build, so nothing is blocked.
   region changes the time zone of its trips that have no region of their own, so those
   trips' stored figures must be marked as behind. Staff's boat settings do that
   (`markFiguresStaleForBoat`); the owner's List your boat Location step
-  (`features/owner-listing/listing.data.ts`, uncommitted) sets the region on a listing
+  (`features/owner-listing/listing.data.ts`) sets the region on a listing
   that isn't approved yet without it. Such a boat isn't taking bookings, so it normally
-  has no trips and nothing goes wrong. When that work is committed, it should call the
-  same function, or refuse the change once the boat has trips.
+  has no trips and nothing goes wrong. That work is committed now (`ff02cec6`) and the
+  step still doesn't mark them: it should call the same function, or refuse the change
+  once the boat has trips.
 - **`npm run db:rehearse` stopped at 0100 (2026-11-18); it runs to the end now
   (2026-12-13).** The rehearsal runs the pre-drop fix (`database/scripts/pre-drop-fix.ts`,
   SCHEMA §11) between 0087 and 0088, which exports and clears what 0088's, 0100's and
@@ -176,8 +181,9 @@ build, so nothing is blocked.
 
 - **The "Reserved for" badge isn't a hold yet (2026-11-12).** On an Instant Book boat the
   booking page shows a green "Reserved for 9:59" countdown, as you asked. Nothing is held
-  while it runs: the time is held only once the guest presses Pay (rule 5.3), so two
-  guests on the same time both see "Reserved", and one of them is refused when they pay.
+  while it runs: the time is held only once the guest presses Pay (rule 10.1: a checkout
+  in progress holds the time), so two guests on the same time both see "Reserved", and
+  one of them is refused when they pay.
   At zero the page checks the time again and starts over. Before this is live, either
   build a real ten-minute hold for a signed-in guest (a booking-rules change: who may
   hold, how the guest's own hold lets them through, how it's cleaned up), or change the
@@ -297,8 +303,9 @@ build, so nothing is blocked.
   Luke #20).
 - **Luke's list.** Nothing moves until it's in:
   - **The owner move.** Apply it with the Set owner sheet, from each boat page's Change:
-    the owner, why it moves, the nets, and the invite for a new owner. No boat has moved and no invite has gone out; KOS fleet still holds 223 of
-    224 boats.
+    the owner, why it moves, the nets, and the invite for a new owner. No boat has moved
+    and no invite has gone out; KOS fleet still holds 223 of 229 boats (counted
+    2026-12-19).
   - **Trip 1003's $4,500 payout.** KOS-1003 (Completed, Aug 24, on the 92ft Leopard w/
     Jacuzzi & Club) carries $4,500 of owner pay, and a $4,500 "paid outside the app"
     payout is recorded against KOS fleet. KOS's own boats have no owner pay, so the boat
@@ -421,8 +428,9 @@ build, so nothing is blocked.
   - **A KOS fleet boat is "Owner not set up"**: nobody is asked by link (its real owner
     has no account). It becomes a Needs you row, "Call {boat}'s owner" with Record their
     OK, once the trip is booked (not while it's only quoted), due the not-confirmed
-    window before the start like an owner's unasked boat. With 223 of 225 boats on KOS
-    fleet, every booked trip makes one of these rows until the owners move.
+    window before the start like an owner's unasked boat. With 223 of 229 boats on KOS
+    fleet (counted 2026-12-19), every booked trip makes one of these rows until the owners
+    move.
   - **"I already have the owner's OK" covers every boat**, KOS fleet too, on the send.
   - **After payment, an owner is asked again only when no ask is running** and they
     haven't said no. One whose ask ran out unanswered is asked afresh, with "The guest
@@ -553,11 +561,13 @@ build, so nothing is blocked.
     loading state. Adding one back is a small change when a screen needs it.
   - **Unused shadcn parts are gone** (dropdown submenus, radio and checkbox items, the
     command dialog, card footers and others); re-adding one is a copy from shadcn.
-  - **`.env.local` has names nothing reads:** `ADMIN_PHONE_NUMBER`, `GOOGLE_CLIENT_ID`,
-    `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` (Google sign-in reads `AUTH_GOOGLE_ID`
-    and `AUTH_GOOGLE_SECRET`), `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_GOOGLE_MAPS_ID`,
-    `STRIPE_PUBLISHABLE_KEY`, `STRIPE_LIVE_PUBLISHABLE_KEY` and `XAI_API_KEY`. Delete
-    them from `.env.local` and Vercel (they weren't touched here).
+  - **Vercel has names nothing reads:** `ADMIN_PHONE_NUMBER`,
+    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` (Google sign-in
+    reads `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`), `NEXT_PUBLIC_API_URL`,
+    `NEXT_PUBLIC_GOOGLE_MAPS_ID`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_LIVE_PUBLISHABLE_KEY`
+    and `XAI_API_KEY`. Delete them from Vercel wherever they are set (Production has
+    four: `NEXT_PUBLIC_API_URL`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_LIVE_PUBLISHABLE_KEY`,
+    `XAI_API_KEY`; APP-STATE 16.3 step 11).
 - **Smaller ones from wave 5** (each built the way described, until you say otherwise):
   - Should an owner's own calendar read "Waiting on you" for their asks, instead of
     "Owner asked"?
@@ -568,19 +578,16 @@ build, so nothing is blocked.
 
 ## 1. Next: try the rebuild, then move prod over
 
-The rebuild is complete on `dev`, but nobody has clicked through it, and prod still
-runs the old app. The full cutover steps are in APP-STATE section 16 and SCHEMA
-section 13.
+The rebuild is complete on `dev` and runs on dev.kosyachts.com, but Aidan and Luke
+haven't walked all of it yet, and prod still runs the old app. The full cutover steps
+are in APP-STATE section 16 and SCHEMA section 13.
 
 ### Try the new screens
 - **The walk-through is `docs/TRIAL-GUIDE.md`:** how to run it, sign in, and what to try
   on each page.
-- **Repoint Stripe's test-mode webhook first** (section 2). Today it sends to the live
-  site, so test payments on `dev` would never reach it.
-- **The smoke pass**, in Stripe test mode on `dev`:
-  1. a quote from creation to paid and confirmed
-  2. one Instant Book
-  3. one Zelle payment
+- **The smoke pass**, in Stripe test mode on `dev`. A quote from creation to paid and
+  confirmed and one Instant Book passed on 2026-12-18 (APP-STATE 16.1). Left: one Zelle
+  payment.
 - Then try the rest: Today and the bell, search, People and the owner face, Money,
   Settings, Trips and the lead face, Reply, the trip page and its money card, Cancel and
   refund, Calendar and Find a free boat, the captain picker, the Boats list and the boat
@@ -591,22 +598,15 @@ section 13.
 ### Before the cutover
 The order, who does what, and what is and isn't built are in APP-STATE 16.1 to 16.3.
 What's left to build or do:
-- **Build the maintenance switch on `main`. Not started; the night depends on
-  it.** Deny by default: with `MAINTENANCE=1` every request gets the "back shortly" page
-  with 503 except static files and the Stripe webhook, and that has to include the
-  routes the old proxy never sees (`/api/auth/*`, `/api/inbound-email`,
-  `/api/webhook/resend`, `/api/cron/*`, `/api/upload`, `/api/admin/*`,
-  `/api/stripe/verify`). `MAINTENANCE_WEBHOOKS=1` makes the Stripe webhook answer 503
-  too. Test each path, deploy it switched off, then merge it into `dev`
-  (APP-STATE 16.2).
-- **Commit and push `dev`.** Everything since the last commit is on one laptop.
-  The push is also the new code's first run on Vercel: a preview on the trial database,
-  with Fluid compute on and Production's `DATABASE_URL` checked to be the `-pooler` host
-  (the new app keeps a connection pool; the old one didn't).
-- **Rehearse on a copy of production** (APP-STATE 16.4): the chain in one command
-  (`npm run db:rehearse -- --parent production …`), the read-through with Luke, a local
-  run of `tick` and `daily` on the copy, and the restore practised in its real shape.
-  Nobody has run `neon branches restore` in this project yet.
+- **Check in Vercel that Fluid compute is on and that Production's `DATABASE_URL` is the
+  `-pooler` host** (the new app keeps a connection pool; the old one didn't). `dev`
+  itself is pushed and builds on Vercel on every push (APP-STATE 16.1). Also call one
+  cron on the dev site with the secret (APP-STATE 16.3 step 4).
+- **The rest of the rehearsal on a copy of production** (APP-STATE 16.4). The chain
+  passed on an untouched copy on 2026-12-18 (APP-STATE 16.1). Left: the read-through
+  with Luke, the click-through on a kept copy with one local run of `tick` and `daily`,
+  and the way back practised on a copy of production. `neon branches restore` has run
+  once, on a copy of the dev base (2026-12-18), and never on a copy of production.
 - **Direct deposit end to end**, the one case left of the payment test pass (APP-STATE
   16.3 step 10).
 - **If decided:** the old "New inquiry" wording for KOSi, a guard on owner statements,
@@ -642,12 +642,33 @@ What's left to build or do:
 - **Vercel production settings.** `ADMIN_ALERT_EMAIL`. `REQUIRE_ADMIN_2FA` is never set
   (two-factor sign-in was removed). Turn off auto-assigning production domains, so the
   merged build waits to be promoted.
+- **Words guests read that disagree with the rules (Luke, then the lawyer).** Found by
+  the 2026-12-18 sweep. The pages are left as they are until Luke picks the wording; the
+  terms and cancellation pages go to the lawyer with the fee (section 3).
+  - Terms of service and cancellation policy: "only confirmed once full payment is
+    received". The rules (BUSINESS-RULES 6.3) and the app confirm once the deposit is
+    paid, the owner has agreed and a captain is in, with the balance still due.
+  - FAQ: "a full refund under our weather policy". The terms say a refund for weather
+    is at our discretion (rules 9.1 and 9.4). The FAQ's text also goes to search
+    engines.
+  - FAQ: "Every package is either all in (…) or plus gratuity". Rule 4.3 and every boat page
+    say gratuity is never part of the price.
+  - Boat pages show the boat's cancellation choice as a promise ("Flexible: full refund
+    up to 24 hours before"). Rule 9.1 calls it a guide; KOS decides each refund. Add a
+    line under it, and reword the owner's form ("Guests see this before they book").
+  - List your boat: "Captain it yourself with a USCG license, use your own captain, or
+    have us provide one". Rule 1.1 says a KOS captain runs every trip. Luke's call (with
+    #10), and the listing form's "I captain it myself" and "I have my own captain"
+    choices go with it.
+  - Privacy policy: its list of who gets guests' details leaves out boat owners (they get
+    the guest's name, email and phone, rule 11.5) and the AI assistant staff use. It
+    also has no effective date, though it promises one.
 
 ### After the cutover
-- **Boats to their real owners.** 223 of 224 dev boats sit under KOS's own record. With
-  Luke's list, staff move each one on the owner's face (`/admin/people/owners/[id]`):
-  "Move boats here", then "It was filed under the wrong owner". PORTALS wave 3's Set owner
-  sheet does it with the nets in one save.
+- **Boats to their real owners.** 223 of 229 dev boats sit under KOS's own record
+  (counted 2026-12-19). With Luke's list, staff move each one on the owner's face
+  (`/admin/people/owners/[id]`): "Move boats here", then "It was filed under the wrong
+  owner". PORTALS wave 3's Set owner sheet does it with the nets in one save.
 - **Regions.** Boats with no region are off the site (43 on dev). Staff set each one in
   the boat form.
 - **Owner nets.** Only 4 of 548 dev rates have one. Without a net, a boat KOS manages for
@@ -682,8 +703,9 @@ What's left to build or do:
   ```
 
 ### Left open by wave 1 (2026-10-26)
-- **Look at the new screens in a browser** at 1280px, `md` and phone width. Nobody has
-  yet: there was no admin session. Look closely at:
+- **Look at the new screens in a browser** at 1280px, `md` and phone width. The UI pass
+  (2026-10-28) opened every admin, broker and owner page at 1440 and 375; the points
+  below weren't each ticked off. Look closely at:
   - the top bar: one row at `lg`, two rows from `md` to `lg`, and the menu sheet on a
     phone
   - the Dashboard's Upcoming trips rows at 1280, whose chips may wrap
@@ -694,8 +716,9 @@ What's left to build or do:
   - turning a region off and on: the pickers should change at once
 
 ### Left open by wave 2 (2026-10-26)
-- **Look at the new screens in a browser** at 1280px, `md` and phone width. Nobody has
-  yet: there was no admin session. Look closely at:
+- **Look at the new screens in a browser** at 1280px, `md` and phone width. The UI pass
+  (2026-10-28) opened every admin, broker and owner page at 1440 and 375; the points
+  below weren't each ticked off. Look closely at:
   - Trips: the Next column's chips at 1280, the filters, and the one-sentence empty
     lanes
   - the lead face: no money card without a budget, and Free boats in 2 columns
@@ -714,8 +737,9 @@ What's left to build or do:
   `coverage/.tmp`. Run `npm test` on its own.
 
 ### Left open by wave 3 (2026-10-27)
-- **Look at the new screens in a browser** at 1280px, `md` and phone width. Nobody has
-  yet: there was no admin session. Look closely at:
+- **Look at the new screens in a browser** at 1280px, `md` and phone width. The UI pass
+  (2026-10-28) opened every admin, broker and owner page at 1440 and 375; the points
+  below weren't each ticked off. Look closely at:
   - the boat page's columns at 1280, and one column below
   - drag-to-block on the calendar, and the phone's compact month grid
   - the photos dialog with drag to reorder
@@ -735,8 +759,9 @@ What's left to build or do:
   ask, a yes by link, a no with Block these dates, and no answer (which needs the tick to
   run). A real text needs `ALLOW_REAL_SMS=1`, which lets texts reach real guests too, so
   try that only on a throwaway copy where every phone is yours.
-- **Look at the new screens in a browser** at 1280px, `md` and phone width. Nobody has
-  yet: there was no admin or owner session. Look closely at:
+- **Look at the new screens in a browser** at 1280px, `md` and phone width. The UI pass
+  (2026-10-28) opened every admin, broker and owner page at 1440 and 375; the points
+  below weren't each ticked off. Look closely at:
   - the owner line's wrapping, and the Offer another boat dialog
   - the composer's "I already have the owner's OK" tick on the phone's bottom bar
   - Overview's request cards on a phone, and the outlook's sideways scroll
@@ -999,17 +1024,12 @@ Wave 0's proof ran every job and the webhook on `dev`, in Stripe test mode, by h
 
 ## 2. Do soon (small, you can do most of these yourself)
 
-### The test-mode webhook that points at the live site
+### The test-mode webhook that pointed at the live site (done 2026-12-18)
 Stripe has two separate worlds: **test mode** (fake cards, fake money, for trying things)
-and **live mode** (real customers). Each has its own webhooks. Today both the live
-webhook and a test-mode webhook send to the same address, `www.kosyachts.com`. So
-whenever anyone makes a test payment, Stripe also tells the live site about it.
-
-- The live site recognises them as test messages, logs them and ignores them, so this
-  isn't dangerous. But test payments on `dev` never reach the rebuild.
-
-**What to do:** in the Stripe Dashboard, switch to **test mode** → Developers →
-Webhooks, and point the endpoint at the `dev` deployment (or delete it).
+and **live mode** (real customers). Each has its own webhooks. Test mode had a webhook
+that sent to `www.kosyachts.com`, so every test payment was also reported to the live
+site. It was deleted on 2026-12-18. Test mode now has one endpoint, for the dev site
+(APP-STATE 16.1), so test payments made there are recorded.
 
 **For testing locally:** the Stripe CLI is the tool:
 
@@ -1092,6 +1112,11 @@ variables.
 - **A real captcha** (Cloudflare Turnstile) on sign-up and the inquiry forms. (The
   sign-in page's untrue "protected by reCAPTCHA" line is gone.)
 - **Content Security Policy** header.
+- **Uploads from the dev site and laptops land in the same folders as the live site's
+  photos.** Give the trial its own ImageKit account, or put a folder prefix on uploads
+  outside production (`features/media/upload.data.ts`, and `insuranceFolder` in
+  `features/media/domain/insurance-file.ts` with it). Until then, upload only test
+  files there (WORKING-TOGETHER says so).
 
 ## 5. Accounts and staff (Better Auth)
 - **Two-factor for brokers (AUTH-8): closed.** Two-factor sign-in was removed for
@@ -1176,6 +1201,23 @@ variables.
   They were regenerated that day; the sitemap still lists `/icon.png`, `/apple-icon.png`
   and ten boat pages by id. The change also removes the last `npm audit` warnings, which
   come from next-sitemap.
+- **The boat page's Save heart saves nothing.** It fills until a reload
+  (`features/boat-page/components/BoatActions.tsx`). Build saved boats, or take the
+  heart off.
+- **Small duplicates in the code (found by the 2026-12-18 sweep; none is a fault).** Fold
+  each in when its file is next touched. Two builders of calendar files each carry their
+  own escape and fold helpers (`shared/lib/calendar/ics.ts`,
+  `features/messaging/templates/ics.ts`). Resend's signature check is written twice and
+  only one copy has tests (`features/inquiries/inbound-email.data.ts` has the other). The
+  search-text escape helper exists four times (`likePattern` and three private
+  `likeContains`). The two Promote modals differ by three strings. `firstName`,
+  `messageOf` and `clock` are copied between files. `sailsAtSql`
+  (`features/trips/queries/trip-sql.ts`) is used only by its own test. Three database
+  scripts keep private copies of the host-guard helpers that
+  `database/scripts/target.rules.ts` exports, and `clientConfig` is copied into seven
+  scripts, with a read-only variant in an eighth (`rehearse-rebuild.ts`); seven of the
+  eight are scripts of the switch-over night, so change them only together with a new
+  rehearsal.
 
 ## 10. Later: not built in the rebuild
 Left out on purpose (APP-STATE section 14).
@@ -1218,6 +1260,25 @@ The proper build, when it's worth it:
 It needs a schema change, so it waits for a go-ahead.
 
 ## Done by the rebuild (on `dev`, live at the cutover)
+- **Brokers see no other trip's number or imported event title (2026-12-20).** In what a
+  change they make tells them (errors and warnings) and on the trip's timeline (PORTALS
+  5.1, `features/trips/domain/hide-trip-refs.ts`).
+- **Go-live steps done and calls made (2026-12-18).** APP-STATE 16.1 has the detail.
+  - **The maintenance switch** is built in both apps. Both were tried on Vercel with
+    the switch on, and the old app's is on the live site, switched off (APP-STATE 16.2, "As
+    built").
+  - **`dev` is pushed** and builds on Vercel on every push, as dev.kosyachts.com on the
+    trial database.
+  - **The rehearsal on a copy of production** passed from start to end on an untouched
+    copy, with Aidan's OK. It was the first time production's data was read. What is
+    left of it is in section 1, "Before the cutover".
+  - **Stripe's test-mode webhook** goes to the dev site, so test payments made there
+    are recorded. The old test endpoint that sent to the live site is deleted.
+  - **Bank debit at launch: on.** The live payment method configuration has it on;
+    switching it off is one change in Stripe (APP-STATE 16.3 step 12).
+  - **The repo stays public** (decided 2026-12-17).
+  - **The database passwords were changed** on 2026-12-18: production's and the trial
+    database's (APP-STATE 16.1).
 - **The cutover's scripts and runbook (2026-12-13).** One night instead of two releases
   (APP-STATE section 16, SCHEMA section 13). `npm run db:rehearse` runs the whole chain
   to 0107 and passes on the dev copy, and takes `--parent` for a copy of production.

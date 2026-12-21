@@ -74,6 +74,7 @@ import { confirmationGaps } from "./domain/confirmation";
 import { canTextGuest } from "./domain/guest-channels";
 import { hideOtherBrokers } from "./domain/hide-brokers";
 import { hideOwnerNames } from "./domain/hide-owners";
+import { hideTripRefsInText, ownTripsOnly } from "./domain/hide-trip-refs";
 import { ownerJob, ownerLineWords } from "./domain/owner-job";
 import { moneyCardFacts } from "./domain/money-card-facts";
 import {
@@ -227,7 +228,8 @@ function buildTripPage(
   const econ = viewer.canSeeEconomics;
   const ownerOf = (b: { ownerName: string; ownerIsHouse: boolean }) =>
     ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners);
-  // Brokers read "the owner" and "another broker" on the timeline too (summaries carry names).
+  // Brokers read "the owner" and "another broker" on the timeline too (summaries carry names),
+  // and no other trip's number or imported event's title (hide-trip-refs).
   const forViewer = (items: TimelineItem[]) =>
     seesOwners
       ? items
@@ -238,7 +240,11 @@ function buildTripPage(
             data.boats.map((b) => b.boatName)
           ),
           otherBrokers
-        );
+        ).map((i) => ({
+          ...i,
+          summary: hideTripRefsInText(i.summary),
+          content: hideTripRefsInText(i.content),
+        }));
   const isAdmin = viewer.basePath === "/admin/trips";
   const today = localDate(now, data.timezone);
   const money = tripMoney(facts, today);
@@ -1177,7 +1183,9 @@ export async function createTrip(
 ): Promise<{ tripId: string; number: number; warnings: RuleViolation[] }> {
   const input = parseOrThrow(createTripSchema, raw);
   const user = await assertCan({ trip: ["create"] });
-  return runUseCase(tripUseCases.createTrip, input, staffActor(user));
+  return ownTripsOnly(seesAllTrips(user), () =>
+    runUseCase(tripUseCases.createTrip, input, staffActor(user))
+  );
 }
 
 export async function priceTrip(raw: unknown): Promise<{
@@ -1188,25 +1196,38 @@ export async function priceTrip(raw: unknown): Promise<{
 }> {
   const input = parseOrThrow(priceTripSchema, raw);
   const { user } = await assertTripAccess(input.tripId, "price");
-  return runUseCase(tripUseCases.priceTrip, input, staffActor(user));
+  return ownTripsOnly(seesAllTrips(user), () =>
+    runUseCase(tripUseCases.priceTrip, input, staffActor(user))
+  );
+}
+
+/** Whether this user sees every trip, so may read other trips' numbers (hide-trip-refs). */
+function seesAllTrips(user: SessionUser): boolean {
+  return can(user, { trip: ["view-all"] });
 }
 
 export async function updateTripDetails(raw: unknown): Promise<{ backToReserved: boolean }> {
   const input = parseOrThrow(updateTripDetailsSchema, raw);
   const { user } = await assertTripAccess(input.tripId, "draft");
-  return runUseCase(tripUseCases.updateTripDetails, input, staffActor(user));
+  return ownTripsOnly(seesAllTrips(user), () =>
+    runUseCase(tripUseCases.updateTripDetails, input, staffActor(user))
+  );
 }
 
 export async function addTripBoat(raw: unknown): Promise<{ tripBoatId: string }> {
   const input = parseOrThrow(addTripBoatSchema, raw);
   const { user } = await assertTripAccess(input.tripId, "draft");
-  return runUseCase(tripUseCases.addTripBoat, input, staffActor(user));
+  return ownTripsOnly(seesAllTrips(user), () =>
+    runUseCase(tripUseCases.addTripBoat, input, staffActor(user))
+  );
 }
 
 export async function swapTripBoat(raw: unknown): Promise<void> {
   const input = parseOrThrow(swapTripBoatSchema, raw);
   const { user } = await assertTripBoatAccess(input.tripBoatId, "draft");
-  await runUseCase(tripUseCases.swapTripBoat, input, staffActor(user));
+  await ownTripsOnly(seesAllTrips(user), () =>
+    runUseCase(tripUseCases.swapTripBoat, input, staffActor(user))
+  );
 }
 
 export async function dropTripBoat(raw: unknown): Promise<void> {
@@ -1238,7 +1259,9 @@ export async function sendQuote(
 ): Promise<{ holdExpiresAt: Date | null; askedOwners: string[] }> {
   const input = parseOrThrow(sendQuoteSchema, raw);
   const { user } = await assertTripAccess(input.tripId, "send");
-  const sent = await runUseCase(tripUseCases.sendQuote, input, staffActor(user));
+  const sent = await ownTripsOnly(seesAllTrips(user), () =>
+    runUseCase(tripUseCases.sendQuote, input, staffActor(user))
+  );
   // Brokers read "the owner" (5.1): the toast names who was asked.
   if (sent.askedOwners.length === 0 || can(user, { trip: ["view-all"] })) return sent;
   return { ...sent, askedOwners: [HIDDEN_OWNER] };
@@ -1247,7 +1270,9 @@ export async function sendQuote(
 export async function extendQuoteHold(raw: unknown): Promise<{ expiresAt: Date }> {
   const input = parseOrThrow(extendQuoteHoldSchema, raw);
   const { user } = await assertTripAccess(input.tripId, "send");
-  return runUseCase(tripUseCases.extendQuoteHold, input, staffActor(user));
+  return ownTripsOnly(seesAllTrips(user), () =>
+    runUseCase(tripUseCases.extendQuoteHold, input, staffActor(user))
+  );
 }
 
 export async function reserveWithoutPayment(raw: unknown): Promise<ReserveOutcome> {

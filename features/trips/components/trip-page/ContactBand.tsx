@@ -18,7 +18,7 @@ import { useTripRunner } from "./TripRunner";
  * assigned to, changed in place (admins; the menu floats above the page):
  * the admins, and for a super admin the guest's own broker. A broker's trip
  * reads only for a plain admin (assignLock). The lead page draws the same
- * line, with the phone in the same words: "+1 (724) 688-9698".
+ * line, with the phone in the same words: "+1 (305) 555-0142".
  */
 export function ContactBand({
   trip,

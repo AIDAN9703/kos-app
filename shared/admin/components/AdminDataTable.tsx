@@ -21,7 +21,7 @@ import { EmptyState } from "./EmptyState";
 
 interface AdminDataTableProps<TData> {
   data: TData[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each column has its own value type; this is TanStack Table's own typing for a mixed list
   columns: ColumnDef<TData, any>[];
   columnVisibility?: VisibilityState;
   /** The empty panel's title, what's missing ("No boats match"). */

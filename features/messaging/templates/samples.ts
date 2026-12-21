@@ -536,7 +536,7 @@ export const VARIANTS: TemplateSample[] = [
     kind: "setup",
     name: "Dana",
     url: "https://kos.test/reset?token=abc",
-    email: "dana@kosyachts.com",
+    email: "dana@example.com",
     signInUrl: "https://kos.test/sign-in",
     roles: ["admin", "superadmin"],
   }),

@@ -30,4 +30,3 @@ build
 # Misc
 .env
 .env.*
-!.env.example

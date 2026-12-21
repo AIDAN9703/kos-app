@@ -323,7 +323,7 @@ describe("timelineStory", () => {
       row({
         at: "2026-10-30T03:47:00Z",
         type: "broker.changed",
-        summary: "Broker changed on Aidan Alexander: rate set to 10%",
+        summary: "Broker changed on Maria Lopez: rate set to 10%",
       }),
       row({
         at: "2026-10-30T03:47:00Z",
@@ -334,7 +334,7 @@ describe("timelineStory", () => {
         at: "2026-10-23T14:42:26Z",
         kind: "message",
         type: "team.alert",
-        summary: "Email to luke@kosyachts.com: New inquiry: Aidan Alexander",
+        summary: "Email to team@example.com: New inquiry: Maria Lopez",
         messageStatus: "SENT",
         data: { channel: "EMAIL" },
       }),
@@ -348,7 +348,7 @@ describe("timelineStory", () => {
     expect(words(story.recent)).toEqual([
       "Commission rate set to 10%",
       "Assigned to Kos Admin",
-      "Emailed the team: “New inquiry: Aidan Alexander”",
+      "Emailed the team: “New inquiry: Maria Lopez”",
       "Lead came in from GetMyBoat",
     ]);
   });
@@ -389,7 +389,7 @@ describe("timelineStory", () => {
 });
 
 describe("guestMessageWords", () => {
-  const guest = { name: "Aidan Alexander", tripRef: "KOS-1007" };
+  const guest = { name: "Maria Lopez", tripRef: "KOS-1007" };
   const message = (type: string, summary: string, status: TimelineItem["messageStatus"] = "SENT") =>
     row({
       at: "2026-11-02T17:42:00Z",
@@ -403,37 +403,34 @@ describe("guestMessageWords", () => {
   it("names the guest by first name, with no address and no trip reference", () => {
     expect(
       guestMessageWords(
-        message(
-          "guest.payment_receipt",
-          "Email to aidanalexander97@gmail.com: Payment received — KOS-1007"
-        ),
+        message("guest.payment_receipt", "Email to aidan@example.com: Payment received — KOS-1007"),
         guest
       )
-    ).toBe("Emailed Aidan: Payment received");
+    ).toBe("Emailed Maria: Payment received");
     expect(
-      guestMessageWords(message("guest.trip_link", "Text to +17246889698: Trip link"), guest)
-    ).toBe("Texted Aidan: Trip link");
+      guestMessageWords(message("guest.trip_link", "Text to +13055550142: Trip link"), guest)
+    ).toBe("Texted Maria: Trip link");
   });
 
   it("says Email to or Text to, not Emailed, until it went (the chip says why)", () => {
     expect(
       guestMessageWords(
-        message("guest.trip_link", "Text to +17246889698: Trip link", "SKIPPED"),
+        message("guest.trip_link", "Text to +13055550142: Trip link", "SKIPPED"),
         guest
       )
-    ).toBe("Text to Aidan: Trip link");
+    ).toBe("Text to Maria: Trip link");
     expect(
       guestMessageWords(
         message("guest.payment_receipt", "Email to a@b.co: Payment received — KOS-1007", "FAILED"),
         guest
       )
-    ).toBe("Email to Aidan: Payment received");
+    ).toBe("Email to Maria: Payment received");
     expect(
       guestMessageWords(
         message("guest.trip_confirmed", "Email to a@b.co: Booking confirmed", "SENDING"),
         guest
       )
-    ).toBe("Email to Aidan: Booking confirmed");
+    ).toBe("Email to Maria: Booking confirmed");
   });
 
   it("keeps the rest of the subject: a boat, or another trip's reference", () => {
@@ -445,13 +442,13 @@ describe("guestMessageWords", () => {
         ),
         guest
       )
-    ).toBe("Emailed Aidan: Your trip is ready to book — 30ft 2022 Pontoon with Slide");
+    ).toBe("Emailed Maria: Your trip is ready to book — 30ft 2022 Pontoon with Slide");
     expect(
       guestMessageWords(
         message("guest.payment_receipt", "Email to a@b.co: Payment received — KOS-1042"),
         guest
       )
-    ).toBe("Emailed Aidan: Payment received — KOS-1042");
+    ).toBe("Emailed Maria: Payment received — KOS-1042");
   });
 
   it("says the guest when there's no name", () => {
@@ -465,7 +462,7 @@ describe("guestMessageWords", () => {
 
   it("leaves everyone else's messages and every event as they are", () => {
     const captain = message("captain.trip_assigned", "Text to +15550001111: Trip assigned");
-    const alert = message("team.alert", "Email to luke@kosyachts.com: Payment received: KOS-1007");
+    const alert = message("team.alert", "Email to team@example.com: Payment received: KOS-1007");
     const event = row({
       at: "2026-11-02T17:42:00Z",
       type: "payment.received",
@@ -473,7 +470,7 @@ describe("guestMessageWords", () => {
     });
     expect([captain, alert, event].map((i) => guestMessageWords(i, guest))).toEqual([
       "Text to +15550001111: Trip assigned",
-      "Email to luke@kosyachts.com: Payment received: KOS-1007",
+      "Email to team@example.com: Payment received: KOS-1007",
       "Payment received: $519.95 by card",
     ]);
   });

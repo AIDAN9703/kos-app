@@ -1,7 +1,7 @@
 /**
  * Blog Types
  * Types for admin blog list and detail views.
- * Aligned with database schema and BlogPost for form compatibility.
+ * Aligned with the database schema.
  */
 
 export type BlogStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED" | "SCHEDULED";

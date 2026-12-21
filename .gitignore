@@ -67,3 +67,10 @@ docs/design/refs/
 # Go-live audit notes and rehearsal output: the output names guests, owners and captains
 # (the repo is public).
 go-live-audit-*/
+
+# Private notes kept in this folder (the repo is public).
+kosi-review-*/
+/KOS roadmap.md
+/Luke answers *.md
+/People and roles plan *.md
+/Questions for Luke.docx

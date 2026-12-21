@@ -277,7 +277,7 @@ const MESSAGE_LINE = /^(Email|Text) to [^:]+: (.+)$/;
 
 /**
  * A recent row's line in the page's words, where the stored one reads like
- * the system: a team alert ("Email to luke@…: New inquiry: Maria" → Emailed
+ * the system: a team alert ("Email to team@…: New inquiry: Maria" → Emailed
  * the team: “New inquiry: Maria”), where a lead came from, who it was
  * assigned to, and a broker's commission change.
  */

@@ -26,7 +26,8 @@ type RenderMode =
 
 const INK = "#334155";
 const MUTED = "#64748b";
-const ASSET_BASE = process.env.NEXT_PUBLIC_APP_URL || "https://kosyachts.com";
+/** Fixed, like the transactional layout's: a mail client can't reach a local or preview site. */
+const ASSET_BASE = "https://www.kosyachts.com";
 const LOGO_URL = `${ASSET_BASE}/icons/transparent-logo.png`;
 
 /** Resend fills these per contact when the broadcast goes out. */
@@ -60,7 +61,10 @@ function inlineText(text: string, mode: RenderMode): string {
   return text
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1 ($2)")
-    .replace(/\{\{\s*first_name\s*\}\}/gi, mode.kind === "broadcast" ? RESEND_FIRST_NAME : mode.firstName || "there");
+    .replace(
+      /\{\{\s*first_name\s*\}\}/gi,
+      mode.kind === "broadcast" ? RESEND_FIRST_NAME : mode.firstName || "there"
+    );
 }
 
 function paragraphs(body: string): string[] {
@@ -71,15 +75,24 @@ function paragraphs(body: string): string[] {
     .filter(Boolean);
 }
 
-export function renderCampaignEmail(content: CampaignContent, mode: RenderMode): { html: string; text: string } {
+export function renderCampaignEmail(
+  content: CampaignContent,
+  mode: RenderMode
+): { html: string; text: string } {
   const unsubscribe = mode.kind === "broadcast" ? RESEND_UNSUBSCRIBE : "#";
   const image = safeUrl(content.imageUrl);
   const buttonUrl = safeUrl(content.buttonUrl);
-  const button = content.buttonLabel?.trim() && buttonUrl ? { label: content.buttonLabel.trim(), url: buttonUrl } : null;
+  const button =
+    content.buttonLabel?.trim() && buttonUrl
+      ? { label: content.buttonLabel.trim(), url: buttonUrl }
+      : null;
   const address = mode.mailingAddress.trim();
 
   const bodyHtml = paragraphs(content.body)
-    .map((p) => `<p style="margin:0 0 18px;font-size:16px;line-height:26px;color:${INK};">${inlineHtml(p, mode)}</p>`)
+    .map(
+      (p) =>
+        `<p style="margin:0 0 18px;font-size:16px;line-height:26px;color:${INK};">${inlineHtml(p, mode)}</p>`
+    )
     .join("\n");
 
   const html = `<!DOCTYPE html>

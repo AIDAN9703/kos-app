@@ -1,6 +1,6 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-11-09). Written from Aidan's answers in
+_Status: **For Luke's sign-off** (updated 2026-12-19). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and is being tested; it isn't
 live yet. Where a rule is still open, the app uses the default shown, and section 16
 lists every one for Luke to confirm or change._
@@ -91,8 +91,8 @@ lists every one for Luke to confirm or change._
     included (after a cancellation's refunds, what was kept). A broker can check it
     against the price they quoted, and it says nothing about KOS's margin. A commission
     worked out before 2026-11-10 keeps its old basis, a % of KOS's revenue, and says so.
-  - It's worked out after any refund and paid after the trip, by Zelle or direct
-    deposit ❓. Every commission payment is recorded, like owner payouts.
+  - It's worked out after any refund and paid after the trip, by Zelle. Direct deposit
+    for brokers isn't built ❓. Every commission payment is recorded, like owner payouts.
   - **When it's fixed.** The broker's rate is frozen on the trip when it's booked, so a
     later change to their rate doesn't touch it. Until the trip is over, the commission
     is an estimate: the frozen rate times the trip price as it stands. It's
@@ -255,7 +255,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
   handled by hand (9.1). Its owner pay is handled like a cancellation (9.3).
 
 ## 8. Paying
-- **8.1** **One schedule for every trip**, however it was booked:
+- **8.1** **One schedule for every trip**, except Instant Book (8.2):
   - **Deposit:** 50% of the total ❓, paid to reserve.
   - **Balance:** due 7 days before the trip ❓ (today's terms say 24 hours). A trip
     booked inside that window is paid in full up front.
@@ -508,7 +508,7 @@ Nothing here blocks the data model, and each item has a default.
 | 14 | A chargeback after the owner was paid | KOS absorbs it |
 | 15 | Reminder and alert timing | Balance reminders 3 days before the due date and on the day; "not confirmed" alert 48 hours before the trip |
 | 16 | Broker commissions: who earns one on a trip | Only a broker who brings their own client, on that client's trips (decided by Luke, 2026-11-02) |
-| 17 | Broker commissions: how much, and when they're paid | A % of the trip price (about 10%), set per broker (Luke's B42, 2026-11-10; before that a % of KOS's revenue, which older commissions keep); paid after the trip |
+| 17 | Broker commissions: how much, and when they're paid | A % of the trip price (about 10%), set per broker (Luke's B42, 2026-11-10; before that a % of KOS's revenue, which older commissions keep); paid after the trip; by Zelle today (direct deposit for brokers: wanted?) |
 | 18 | Boats listed outside the four regions (August's data had boats in Nassau, Santo Domingo and Singapore, and some with no time zone) | Hidden from the site until each is given a region |
 | 19 | Rounding guest prices worked out from the margin | Up to the nearest $5, as owner-listed boats do today |
 | 20 | Broker commission on a cancelled trip (2.6) | The broker's frozen rate on what KOS kept after refunds (less tax), payable the day after the cancel |
@@ -543,8 +543,8 @@ These are the big changes; the gap analysis will cover the rest.
   of KOS's revenue).
 - Owner pay goes out only when a super admin releases it, to payout details a super admin
   approved (B37, B39).
-- One payment schedule (deposit %, due date, reminders) for every trip, Instant Book
-  included.
+- One payment schedule (deposit %, due date, reminders) for every trip a guest requests
+  or staff set up. Instant Book is paid in full (8.2).
 - Everything that holds a date goes through one calendar that the database guards.
 - An account to book, and a customer record for everyone.
 - Every boat has its real owner on record. KOS's own record keeps only its 2 boats.
