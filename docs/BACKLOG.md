@@ -58,7 +58,17 @@ One line of work at a time, in this order. The detail of each step is where it p
       QuickBooks method, a follow-up date.
    2. His numbers: one money ladder (GMV, expenses, REV) and gratuity as its own line.
    3. The countdown to departure: a readiness checklist on the trip and a morning brief.
-   4. Who sees money: operations and finance roles.
+   4. Who sees money: operations and finance roles. **Built 2026-12-21** (Operations,
+      Finance and Marketing; the Dashboard rebuilt with Hide money; BUSINESS-RULES 13).
+      Each choice below was the safe default and waits on Luke's yes:
+      - Operations sees the guest's price, payments and balance, and can be assigned
+        trips; Finance records and corrects Zelle, cash and check payments only.
+      - Team alert emails carry no amounts, for everyone (rule 13.8, from KOSi).
+      - Moving a boat to another owner, the owner's team and owner-team logins stay with
+        admins and super admins.
+      Left for later: a log line when someone opens Open as owner; a notice to an owner's
+      old address when their contact changes; "View as" for a founder; changes for one
+      person rather than a whole role; a Sales role with team commission (with step 5).
    5. The team's split.
    6. Money in from the bank (optional).
    7. Past years as read-only rows (on request).
