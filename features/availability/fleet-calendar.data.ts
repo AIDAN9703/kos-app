@@ -79,7 +79,7 @@ export async function getFleetCalendar(
   portal: StaffPortal = "admin"
 ): Promise<FleetCalendarVM> {
   const user = await assertCan({ trip: ["view"] });
-  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
+  if (!user.isStaff && !user.isBroker) throw new AccessDenied();
   const input = parseOrThrow(inputSchema, raw);
   const viewer = { userId: user.id, viewAll: portalCan(user, portal, { trip: ["view-all"] }) };
   const today = localDate(new Date(), DEFAULT_TIMEZONE);
@@ -175,9 +175,10 @@ export async function getFleetCalendar(
     rows,
     owners: viewer.viewAll ? await listBoatOwners(db) : [],
     canBlock: portalCan(user, portal, { boat: ["block"] }),
+    startsTrips: portalCan(user, portal, { trip: ["create"] }),
     tripsBase: tripsBaseFor(user, portal),
-    // Boat pages are the admin's.
-    opensBoats: portal === "admin" && user.isAdmin,
+    // Boat pages are the admin portal's, for staff whose role opens them (its door: boat:edit).
+    opensBoats: portal === "admin" && user.isStaff && portalCan(user, portal, { boat: ["edit"] }),
     othersBusy: !viewer.viewAll,
   };
 }

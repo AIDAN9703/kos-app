@@ -42,9 +42,10 @@ export interface TripViewer {
 type TripAction = (typeof statement.trip)[number];
 
 /**
- * The signed-in staff member may do this to the trip: admins on any, a
- * broker only on their own (section 9). An action their roles don't hold is
- * the team's, and said so.
+ * The signed-in staff member may do this to the trip: staff in the admin
+ * portal (portal:admin) on any they may see (trip:view-all), a broker only on
+ * their own (section 9). An action their roles don't hold is the team's, and
+ * said so.
  *
  * A trip that doesn't exist, or a hidden Instant Book trip still in checkout,
  * is "not found" (404); so is any trip that isn't a broker's own (someone
@@ -60,7 +61,7 @@ export async function assertTripAccess(
   portal: StaffPortal = "admin"
 ): Promise<{ user: SessionUser; viewer: TripViewer }> {
   const user = await assertCan({ trip: ["view"] });
-  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
+  if (!user.isStaff && !user.isBroker) throw new AccessDenied();
   if (!can(user, { trip: [action] })) throw new AccessDenied("Only the KOS team can do that.");
   const trip = await getTripAccess(db, tripId);
   const mayOpen = can(user, { trip: ["view-all"] }) || trip?.staffUserId === user.id;

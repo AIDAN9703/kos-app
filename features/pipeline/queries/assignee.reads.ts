@@ -3,18 +3,22 @@ import type { Queryable } from "@/database/client";
 import { brokers, inquiries, trips, users } from "@/database/schema";
 import { isBrokerSql } from "@/features/commissions/queries/brokers.reads";
 import { getClientBroker, getClientBrokers } from "@/features/customers/queries/customers.reads";
-import { hasAdminRole, parseRoles } from "@/shared/lib/auth/permissions";
+import { claimsTrips, holdsAdminPortal, parseRoles } from "@/shared/lib/auth/permissions";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /** A login as a trip's or a lead's assignee. */
 export interface AssigneeFacts {
   userId: string;
   name: string;
-  /** An admin or a super admin whose login isn't deactivated. */
-  isAdmin: boolean;
+  /**
+   * The KOS team, who may be given any guest's work: their roles take trips
+   * (trip:claim, TRIP_CLAIM_ROLES: admins, super admins and Operations) and their
+   * login isn't deactivated.
+   */
+  takesWork: boolean;
   /**
    * Their outside broker record, which earns the commission on what is
-   * assigned to them; null for an admin (isBrokerSql).
+   * assigned to them; null for the staff (isBrokerSql).
    */
   brokerId: string | null;
 }
@@ -39,25 +43,26 @@ export async function getAssigneeFacts(
     .where(eq(users.id, userId))
     .limit(1);
   if (!row) return null;
-  const admin = hasAdminRole(parseRoles(row.role));
+  const roles = parseRoles(row.role);
   return {
     userId: row.id,
     name: row.name.trim() || row.email,
-    isAdmin: row.banned !== true && admin,
-    brokerId: admin ? null : row.brokerId,
+    takesWork: row.banned !== true && claimsTrips(roles),
+    brokerId: holdsAdminPortal(roles) ? null : row.brokerId,
   };
 }
 
 /**
- * A lead's trip stays with the lead's assignee while they may have it: an
- * admin, or the guest's broker now. Not a broker the guest has since left.
+ * A lead's trip stays with the lead's assignee while they may have it: the
+ * team (takesWork), or the guest's broker now. Not a broker the guest has
+ * since left.
  */
 export async function keepsLeadTrip(
   q: Queryable,
   customerId: string,
   userId: string
 ): Promise<boolean> {
-  if ((await getAssigneeFacts(q, userId))?.isAdmin) return true;
+  if ((await getAssigneeFacts(q, userId))?.takesWork) return true;
   return (await getClientBroker(q, customerId))?.userId === userId;
 }
 

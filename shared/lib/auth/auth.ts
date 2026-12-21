@@ -32,7 +32,7 @@ import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 import { systemActor } from "./actor";
 import { authSecret } from "./auth-secret";
 import { CODES_PER_ADDRESS, codeSendKey, takeSend } from "./code-limit";
-import { ac, roles, DEFAULT_ROLE, parseRoles } from "./permissions";
+import { ac, roles, DEFAULT_ROLE, parseRoles, PORTAL_ROLES } from "./permissions";
 import { phoneBookingPlugin } from "./phone-booking-plugin";
 import { displayName, toSessionUser } from "./session-user";
 
@@ -922,14 +922,19 @@ const options = {
   },
 
   plugins: [
-    // Both are the plugin's admins (an admin can't be impersonated); each must be one of `roles`.
-    // A deactivated (banned) login's refusal keeps Better Auth's code, BANNED_USER, with the
-    // one message every way in shows (features/auth/deactivated.ts).
+    // The plugin's admins are the staff (PORTAL_ROLES: admin, super admin, ops, finance,
+    // marketing), so a staff login can't be impersonated; each must be one of `roles`. That is
+    // all adminRoles does in Better Auth 1.7.7 (only /admin/impersonate-user reads it, and every
+    // /admin/ endpoint is off, disabledPaths). What a caller may do through auth.api.* is their
+    // own role's statements (hasPermission against `roles`): the department roles hold no
+    // set-role, ban, impersonate, delete or set-password. A deactivated (banned) login's
+    // refusal keeps Better Auth's code, BANNED_USER, with the one message every way in shows
+    // (features/auth/deactivated.ts).
     admin({
       ac,
       roles,
       defaultRole: DEFAULT_ROLE,
-      adminRoles: ["admin", "superadmin"],
+      adminRoles: [...PORTAL_ROLES],
       bannedUserMessage: DEACTIVATED_MESSAGE,
     }),
     phoneBookingPlugin(),

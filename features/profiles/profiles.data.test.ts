@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Role } from "@/shared/lib/auth/permissions";
+import { holdsAdminPortal, type Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, InvalidFields, UserFacingError } from "@/shared/lib/errors";
 
@@ -7,9 +7,11 @@ import { AccessDenied, InvalidFields, UserFacingError } from "@/shared/lib/error
  * The Captain details door (updateCaptainDetails): admins only, a real user
  * id, and nothing reaches the profile that the schema didn't pass; the
  * usual trip pay needs trip:edit and trip:view-economics too. Make a
- * captain stays an admin's, not only a super admin's (promoteToCaptain), and
- * asks for notes only. Stop being a captain or crew (endJob): an admin's,
- * the trips first, then the role, then the log.
+ * captain stays an admin's, not only a super admin's, and Operations' too
+ * (CREW_JOBS: promoteToCaptain), on a login that isn't their own, a staff
+ * or broker one, or on an owner's team; it asks for notes only. Stop being a
+ * captain or crew (endJob): the same team's, the trips first, then the role,
+ * then the log.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -21,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   crewPromoteFromAdmin: vi.fn(),
   runUseCase: vi.fn(),
   removeUserRole: vi.fn(),
+  loginGuardOf: vi.fn(),
   calls: [] as string[],
 }));
 
@@ -37,7 +40,9 @@ vi.mock("@/features/profiles/crew-profile.service", () => ({
 vi.mock("@/features/trips/use-cases", () => ({ takeOffUpcoming: { name: "takeOffUpcoming" } }));
 vi.mock("@/features/users/use-cases", () => ({ recordRoleChange: { name: "recordRoleChange" } }));
 vi.mock("@/features/users/user-access.service", () => ({ removeUserRole: mocks.removeUserRole }));
-vi.mock("@/features/users/user.service", () => ({ userService: {} }));
+vi.mock("@/features/users/user.service", () => ({
+  userService: { loginGuardOf: mocks.loginGuardOf },
+}));
 vi.mock("@/shared/lib/use-case", () => ({ runUseCase: mocks.runUseCase }));
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
@@ -75,6 +80,7 @@ function person(roles: Role[]): SessionUser {
     phoneVerified: false,
     emailVerified: true,
     roles,
+    isStaff: holdsAdminPortal(roles),
     isAdmin: roles.includes("admin"),
     isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),
@@ -92,6 +98,10 @@ beforeEach(() => {
   mocks.crewPromoteFromAdmin.mockReset();
   mocks.runUseCase.mockReset();
   mocks.removeUserRole.mockReset();
+  // The login being changed: a guest's, unless a test says otherwise.
+  mocks.loginGuardOf
+    .mockReset()
+    .mockResolvedValue({ roles: ["customer"], email: "sam@example.com", onOwnerTeam: false });
   mocks.calls = [];
 });
 
@@ -141,6 +151,93 @@ describe("promoteToCaptain", () => {
     mocks.user = person(["broker"]);
     await expect(promoteToCaptain(CAPTAIN, {})).rejects.toBeInstanceOf(AccessDenied);
     expect(mocks.promoteFromAdmin).not.toHaveBeenCalled();
+  });
+
+  it("is Operations' too (CREW_JOBS, no set-role), never Finance's or Marketing's", async () => {
+    mocks.promoteFromAdmin.mockResolvedValue({ before: ["customer"], after: ["captain"] });
+    mocks.user = person(["ops"]);
+    await promoteToCaptain(CAPTAIN, {});
+    expect(mocks.runUseCase).toHaveBeenCalledWith(
+      { name: "recordRoleChange" },
+      { userId: CAPTAIN, before: ["customer"], after: ["captain"] },
+      expect.objectContaining({ kind: "STAFF", roles: ["ops"] })
+    );
+    mocks.promoteFromAdmin.mockClear();
+    for (const roles of [["finance"], ["marketing"]] as Role[][]) {
+      mocks.user = person(roles);
+      await expect(promoteToCaptain(CAPTAIN, {})).rejects.toBeInstanceOf(AccessDenied);
+      await expect(promoteToCrew(CAPTAIN, {})).rejects.toBeInstanceOf(AccessDenied);
+    }
+    expect(mocks.promoteFromAdmin).not.toHaveBeenCalled();
+    expect(mocks.crewPromoteFromAdmin).not.toHaveBeenCalled();
+  });
+});
+
+describe("whose login Operations may give or take a job on", () => {
+  const login = (roles: Role[], onOwnerTeam = false) =>
+    mocks.loginGuardOf.mockResolvedValue({ roles, email: "x@example.com", onOwnerTeam });
+  const staffLogins: Role[][] = [
+    ["admin", "superadmin"],
+    ["admin"],
+    ["ops"],
+    ["finance"],
+    ["broker"],
+  ];
+
+  it("refuses Operations on a staff or broker login, one on an owner's team, and their own, writing nothing", async () => {
+    mocks.promoteFromAdmin.mockResolvedValue({ before: ["customer"], after: ["captain"] });
+    mocks.crewPromoteFromAdmin.mockResolvedValue({ before: ["customer"], after: ["crew"] });
+    mocks.user = person(["ops"]);
+    for (const roles of staffLogins) {
+      login(roles);
+      await expect(promoteToCaptain(CAPTAIN, {}), roles.join()).rejects.toThrow(
+        "Only an admin can make this person a captain or crew"
+      );
+      await expect(promoteToCrew(CAPTAIN, {}), roles.join()).rejects.toBeInstanceOf(AccessDenied);
+      await expect(endJob({ userId: CAPTAIN, job: "captain" })).rejects.toBeInstanceOf(
+        AccessDenied
+      );
+    }
+    login(["captain"], true);
+    await expect(promoteToCrew(CAPTAIN, {})).rejects.toBeInstanceOf(AccessDenied);
+    await expect(endJob({ userId: CAPTAIN, job: "captain" })).rejects.toBeInstanceOf(AccessDenied);
+    // Their own login, whatever it holds.
+    login(["ops"]);
+    mocks.user = { ...person(["ops"]), id: CAPTAIN };
+    await expect(promoteToCaptain(CAPTAIN, {})).rejects.toBeInstanceOf(AccessDenied);
+    expect(mocks.promoteFromAdmin).not.toHaveBeenCalled();
+    expect(mocks.crewPromoteFromAdmin).not.toHaveBeenCalled();
+    expect(mocks.removeUserRole).not.toHaveBeenCalled();
+    expect(mocks.runUseCase).not.toHaveBeenCalled();
+  });
+
+  it("lets Operations on a guest's, captain's or crew member's own login", async () => {
+    mocks.promoteFromAdmin.mockResolvedValue({ before: ["crew"], after: ["crew", "captain"] });
+    mocks.user = person(["ops"]);
+    login(["crew"]);
+    await promoteToCaptain(CAPTAIN, {});
+    expect(mocks.promoteFromAdmin).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves admins and super admins as they were: any login, their own and a founder's too", async () => {
+    mocks.promoteFromAdmin.mockResolvedValue({ before: ["admin"], after: ["admin", "captain"] });
+    for (const me of [["admin"], ["admin", "superadmin"]] as Role[][]) {
+      mocks.user = person(me);
+      for (const roles of staffLogins) {
+        login(roles, true);
+        await expect(promoteToCaptain(CAPTAIN, {}), `${me} on ${roles}`).resolves.toBeNull();
+      }
+      mocks.user = { ...person(me), id: CAPTAIN };
+      await expect(promoteToCaptain(CAPTAIN, {})).resolves.toBeNull();
+    }
+  });
+
+  it("is a 404 for a login that isn't there, before anything is written", async () => {
+    mocks.loginGuardOf.mockResolvedValue(null);
+    await expect(promoteToCaptain(CAPTAIN, {})).rejects.toMatchObject({ status: 404 });
+    await expect(endJob({ userId: CAPTAIN, job: "crew" })).rejects.toMatchObject({ status: 404 });
+    expect(mocks.promoteFromAdmin).not.toHaveBeenCalled();
+    expect(mocks.runUseCase).not.toHaveBeenCalled();
   });
 });
 
@@ -218,9 +315,25 @@ describe("endJob", () => {
     expect(mocks.runUseCase).toHaveBeenCalledTimes(1);
   });
 
-  it("isn't a broker's, a captain's, crew's or a guest's", async () => {
+  it("is Operations' too: they put captains and crew on trips", async () => {
     stopping();
-    for (const roles of [["broker"], ["captain"], ["crew"], ["customer"]] as Role[][]) {
+    mocks.user = person(["ops"]);
+    await expect(endJob({ userId: CAPTAIN, job: "captain" })).resolves.toEqual({
+      trips: ["KOS-1006", "KOS-1007"],
+    });
+    expect(mocks.calls).toEqual(["takeOffUpcoming", "removeUserRole", "recordRoleChange"]);
+  });
+
+  it("isn't a broker's, a captain's, crew's, a guest's, Finance's or Marketing's", async () => {
+    stopping();
+    for (const roles of [
+      ["broker"],
+      ["captain"],
+      ["crew"],
+      ["customer"],
+      ["finance"],
+      ["marketing"],
+    ] as Role[][]) {
       mocks.user = person(roles);
       await expect(endJob({ userId: CAPTAIN, job: "captain" })).rejects.toBeInstanceOf(
         AccessDenied
@@ -258,8 +371,14 @@ describe("updateCaptainDetails", () => {
     });
   });
 
-  it("is for admins: brokers, captains and guests can't", async () => {
-    for (const roles of [["broker"], ["captain"], ["customer"]] as Role[][]) {
+  it("is for the team who edit logins: brokers, captains, guests, Finance and Marketing can't", async () => {
+    for (const roles of [
+      ["broker"],
+      ["captain"],
+      ["customer"],
+      ["finance"],
+      ["marketing"],
+    ] as Role[][]) {
       mocks.user = person(roles);
       await expect(updateCaptainDetails(CAPTAIN, { licenseType: "OUPV" })).rejects.toBeInstanceOf(
         AccessDenied
@@ -314,5 +433,15 @@ describe("updateCaptainDetails", () => {
       updateCaptainDetails(CAPTAIN, { defaultTripCostCents: 35_000 })
     ).rejects.toBeInstanceOf(AccessDenied);
     expect(mocks.updateDetails).not.toHaveBeenCalled();
+  });
+
+  it("lets Operations change a captain's details but never their usual trip pay", async () => {
+    mocks.user = person(["ops"]);
+    await expect(
+      updateCaptainDetails(CAPTAIN, { defaultTripCostCents: 35_000 })
+    ).rejects.toBeInstanceOf(AccessDenied);
+    expect(mocks.updateDetails).not.toHaveBeenCalled();
+    await updateCaptainDetails(CAPTAIN, { maxPassengers: 8 });
+    expect(mocks.updateDetails).toHaveBeenCalledWith(CAPTAIN, { maxPassengers: 8 });
   });
 });

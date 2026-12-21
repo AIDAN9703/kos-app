@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Queryable } from "@/database/client";
 
-const reads = vi.hoisted(() => ({ staffOwnerEmails: vi.fn(), brokerOnlyAddresses: vi.fn() }));
+const reads = vi.hoisted(() => ({
+  staffOwnerEmails: vi.fn(),
+  brokerOnlyAddresses: vi.fn(),
+  addressesLacking: vi.fn(),
+}));
 vi.mock("./queries/messages.reads", () => reads);
-const { staffOwnerEmails, brokerOnlyAddresses } = reads;
+const { staffOwnerEmails, brokerOnlyAddresses, addressesLacking } = reads;
 
 const { assigneeOrTeam, teamRecipients } = await import("./recipients");
 const q = { name: "db" } as unknown as Queryable;
@@ -11,6 +15,7 @@ const q = { name: "db" } as unknown as Queryable;
 beforeEach(() => {
   staffOwnerEmails.mockReset();
   brokerOnlyAddresses.mockReset().mockResolvedValue(new Set());
+  addressesLacking.mockReset().mockResolvedValue(new Set());
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("ADMIN_ALERT_EMAIL", "");
 });
@@ -56,6 +61,26 @@ describe("teamRecipients", () => {
     // With nobody left, production still alerts the company inbox.
     vi.stubEnv("ADMIN_ALERT_EMAIL", "");
     expect(await teamRecipients(q, { tripId: "trip-1" })).toEqual(["contact@kosyachts.com"]);
+  });
+
+  it("leaves out a staff owner whose roles don't hold what the alert needs", async () => {
+    staffOwnerEmails.mockResolvedValue(["Robin@KOS.test"]);
+    addressesLacking.mockResolvedValue(new Set(["robin@kos.test"]));
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "ops@kos.test");
+    const needs = { payout: ["view"] } as const;
+    expect(await teamRecipients(q, { tripId: "trip-1" }, { needs: { payout: ["view"] } })).toEqual([
+      "ops@kos.test",
+    ]);
+    expect(addressesLacking).toHaveBeenCalledWith(q, ["robin@kos.test"], needs);
+    // Nothing needed: not asked, and the staff owner hears it.
+    addressesLacking.mockClear();
+    expect(await teamRecipients(q, { tripId: "trip-1" })).toEqual(["robin@kos.test", "ops@kos.test"]);
+    expect(addressesLacking).not.toHaveBeenCalled();
+    // With nobody left, production still alerts the company inbox.
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "");
+    expect(await teamRecipients(q, { tripId: "trip-1" }, { needs: { payout: ["view"] } })).toEqual([
+      "contact@kosyachts.com",
+    ]);
   });
 });
 

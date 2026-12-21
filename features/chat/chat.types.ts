@@ -80,6 +80,11 @@ export interface ChatThread extends LiveRows<ChatMessageRow> {
   readMark: Date | null;
   /** When the server read it: the clock times are worded against until the browser's takes over. */
   readAt: Date;
+  /**
+   * The reader writes on this side (chatAuthor): the composer shows, and
+   * opening it marks it read. Finance read the team's side without either.
+   */
+  writes: boolean;
 }
 
 /** What a portal's frame holds: the Realtime address (null where it's off) and the person's unread count. */

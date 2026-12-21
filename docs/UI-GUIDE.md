@@ -51,9 +51,16 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   inside a panel; 16px from a panel's title to its content.
 - **The top bar** is one layout for every portal; see Top bar below.
 - **Title row: `GlassHeader`** with `back="/admin/…"` on every page you click
-  into, never on top-level pages. The Dashboard opens with its period row
-  instead (its h1 is sr-only), on purpose: a title would only repeat the nav. Title `text-2xl font-semibold` (24px), the
+  into, never on top-level pages. Title `text-2xl font-semibold` (24px), the
   one page-title size (`ListTitle` is the same). No eyebrow over the title.
+  The Dashboard opens with its period row instead (its h1 is sr-only), on
+  purpose: a title would only repeat the nav.
+- **Hide money** (the Dashboard's period row, for someone who sees the money):
+  a round glass pill, a `<label>` with the shared `Switch` (on = hidden), a
+  `title` saying what it does and nothing under it (PORTALS 9.1). It is a
+  display preference: the server leaves the money out, the pill only asks.
+  It is never disabled while it saves (that would drop keyboard focus): a
+  press meanwhile is ignored and the pill is `aria-busy`.
 - **The tab title names only the page** ("Contact", "Sign in"), on the
   website too. The root layout's template adds " | KOS Yachts", and so do
   the admin, broker and owner layouts'. A page never adds the brand itself;
@@ -311,6 +318,27 @@ instead of repeating classes:
   fills it or what to try, and at most one `action`. No icons, no centered
   boxes, no full-height empty panels. Say it once, and make it true for the
   data.
+- **A page that isn't part of someone's role** (an admin page whose permission
+  their role doesn't hold) isn't an error: `requirePage` sends them to
+  `/admin/not-for-your-role`, one `EmptyState` in the admin shell, "Not part of
+  your role", a line saying who to ask, and a button back to their own first
+  page (Back to Dashboard; Back to Campaigns for Marketing). Hide a link or
+  pill to such a page where the screen knows; the door refuses either way.
+- **Every entry in the admin's shell names what it needs.** A pill, a settings
+  tab, a + item, a command-bar page or a top-bar circle carries `access` (the
+  page's `ADMIN_PAGE_ACCESS`, or its door's permission), and the shell shows it
+  only to a role that holds it (`adminNavFor`, `settingsTabsFor`,
+  `quickActionsFor`, `adminCommandPagesFor`; `useAdminCan()` in the browser). A
+  new entry adds its `access`; a group left with nothing (no pills, no +) isn't
+  drawn at all.
+- **A control someone's role can't use isn't shown** on a page they can open:
+  the page's view model carries a `can` flag from the same permission the
+  door checks (People's + for staff who can't add a guest, the person page's
+  Make a captain and Deactivate, an owner's Team read-only without the
+  owner's-team permission, the Calendar's `startsTrips`, Trips' `canCreate`).
+  In a client part with no view model, `useAdminCan()` asks the same table
+  (New owner's Zelle and contact, a boat's Delete). A form section that's left
+  out says in one plain line who fills it in. The door still refuses it.
 - **A panel with nothing to say is hidden**, not shown empty at full size;
   a list's pager hides at a count of 0.
 - **A timeline is `TimelineStory`** (`features/inquiries/components/TimelineEntry.tsx`):

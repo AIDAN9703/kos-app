@@ -37,7 +37,7 @@ const DAY_COL = 76;
 const COLUMNS = (days: number) => `${NAME_COL}px repeat(${days}, minmax(${DAY_COL}px, 1fr))`;
 
 /** Where the grid's links go (FleetCalendarVM): the portal's trips, and whether boats open. */
-type GridLinks = Pick<FleetCalendarVM, "tripsBase" | "opensBoats">;
+type GridLinks = Pick<FleetCalendarVM, "tripsBase" | "opensBoats" | "startsTrips">;
 
 /**
  * Where an item opens: a trip or hold its trip; a block or an import the
@@ -186,8 +186,12 @@ function BoatRow({
           <button
             key={day}
             type="button"
-            aria-label={`New trip, ${row.name}, ${dayWords[index]}`}
-            title={`New trip on ${row.name}`}
+            aria-label={
+              links.startsTrips
+                ? `New trip, ${row.name}, ${dayWords[index]}`
+                : `${row.name}, ${dayWords[index]}`
+            }
+            title={links.startsTrips ? `New trip on ${row.name}` : undefined}
             onPointerDown={(e) => onCellDown(e, row, index)}
             onPointerEnter={() => onCellEnter(row, index)}
             onClick={() => onCellClick(row, index)}
@@ -301,7 +305,8 @@ export function FleetGrid({
       suppressClick.current = false;
       return;
     }
-    startTrip(row, index);
+    // A role that doesn't start trips (Finance) only looks: the composer would refuse it.
+    if (vm.startsTrips) startTrip(row, index);
   };
 
   return (

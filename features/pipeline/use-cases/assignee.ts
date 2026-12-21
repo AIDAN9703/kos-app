@@ -8,7 +8,8 @@ import { getAssigneeFacts, keepsLeadTrip } from "../queries/assignee.reads";
 
 /**
  * Who a trip or a lead is assigned to (rule 5.2), decided here for every
- * path that sets it: an admin, or the guest's own broker, nobody else. Every
+ * path that sets it: the team, whose roles take trips (trip:claim: admins,
+ * super admins and Operations), or the guest's own broker, nobody else. Every
  * new one for a broker's client goes to that broker, from any source, and
  * stays theirs while admins work on it. Moving one to or from a broker moves
  * its commission, so only a super admin (commission:manage) does that. Not
@@ -20,7 +21,7 @@ export interface Assignee {
   name: string;
 }
 
-const NOT_ASSIGNABLE = "Pick an admin, or the guest's own broker.";
+const NOT_ASSIGNABLE = "Pick someone on the KOS team, or the guest's own broker.";
 
 /**
  * The broker a new trip or lead for this guest goes to: the client's broker
@@ -47,7 +48,7 @@ export async function checkAssignee(
   i: { customerId: string; from: string | null; to: string | null }
 ): Promise<Assignee | null> {
   const to = i.to === null ? null : await getAssigneeFacts(ctx.tx, i.to);
-  if (i.to !== null && !to?.isAdmin) {
+  if (i.to !== null && !to?.takesWork) {
     const broker = await getClientBroker(ctx.tx, i.customerId);
     if (!to || broker?.userId !== to.userId) {
       if (ctx.actor.kind === "STAFF" && ctx.actor.userId === i.to) {
@@ -72,7 +73,7 @@ export async function checkAssignee(
 /**
  * Who a new trip or lead goes to. The client's broker gets it (brokerForNew)
  * unless a super admin gives it to someone else. Otherwise staff keep it, or
- * give it to an admin (`requested`), and a form, an email or a website
+ * give it to someone on the team (`requested`), and a form, an email or a website
  * booking leaves it Unassigned. A lead becoming a trip keeps the lead's
  * assignee (`lead`) while they may have it (keepsLeadTrip); otherwise its
  * trip goes the same way as a new one.
@@ -100,8 +101,8 @@ export async function assigneeForNew(
   });
 }
 
-/** An admin a guest's work can go to without asking (a marketplace lead's last worker), or null. */
+/** Someone on the team (takesWork) a guest's work can go to without asking (a marketplace lead's last worker), or null. */
 export async function adminAssignee(ctx: Ctx, userId: string): Promise<Assignee | null> {
   const facts = await getAssigneeFacts(ctx.tx, userId);
-  return facts?.isAdmin ? { userId: facts.userId, name: facts.name } : null;
+  return facts?.takesWork ? { userId: facts.userId, name: facts.name } : null;
 }

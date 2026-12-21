@@ -137,6 +137,8 @@ export interface PipelineVM {
   movesBrokers: boolean;
   /** "/admin/trips" or "/brokers/trips": where a trip opens, and the new door. */
   tripsBase: string;
+  /** May start a trip or lead (trip:create): the list's New and a lead's Build the trip. */
+  canCreate: boolean;
 }
 
 /** The Filters popover's lists. */

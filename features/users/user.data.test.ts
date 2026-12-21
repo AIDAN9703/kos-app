@@ -99,6 +99,7 @@ const admin: SessionUser = {
   phoneVerified: false,
   emailVerified: true,
   roles: ["admin"],
+  isStaff: true,
   isAdmin: true,
   isSuperAdmin: false,
   isBroker: false,
@@ -207,7 +208,14 @@ describe("updateUserDetails", () => {
   });
 
   it("refuses a broker before saving anything", async () => {
-    mocks.user = { ...admin, id: "broker-1", roles: ["broker"], isAdmin: false, isBroker: true };
+    mocks.user = {
+      ...admin,
+      id: "broker-1",
+      roles: ["broker"],
+      isStaff: false,
+      isAdmin: false,
+      isBroker: true,
+    };
     await expect(updateUserDetails(MARIA, { email: "b@new.com" })).rejects.toBeInstanceOf(
       AccessDenied
     );
@@ -284,7 +292,7 @@ describe("the team's logins", () => {
           phoneNumber: null,
           roles: [...roles],
         })
-      ).rejects.toThrow("Only a super admin can add admins and brokers.");
+      ).rejects.toThrow("Only a super admin can add staff and brokers.");
     }
   });
 
@@ -292,7 +300,14 @@ describe("the team's logins", () => {
     mocks.user = { ...superAdmin, id: MARIA };
     mocks.current!.role = "admin,superadmin";
     await expect(deleteUser(MARIA)).rejects.toThrow("You can't delete your own account here.");
-    mocks.user = { ...admin, id: "broker-1", roles: ["broker"], isAdmin: false, isBroker: true };
+    mocks.user = {
+      ...admin,
+      id: "broker-1",
+      roles: ["broker"],
+      isStaff: false,
+      isAdmin: false,
+      isBroker: true,
+    };
     mocks.current!.role = "customer";
     await expect(deleteUser(MARIA)).rejects.toBeInstanceOf(AccessDenied);
     expect(mocks.logEvent).not.toHaveBeenCalled();

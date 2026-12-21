@@ -251,7 +251,9 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
   const none: Next = { kind: "none" };
   const leads = leadPage.flatMap((item) => {
     const l = loader.leads.get(item.id);
-    return l ? [leadRow(l, nexts.get(keyOf(item)) ?? none, paths, now)] : [];
+    return l
+      ? [leadRow(l, nexts.get(keyOf(item)) ?? none, paths, now, { startsTrips: lens.canCreate })]
+      : [];
   });
   const rows = page.flatMap((item) => {
     const t = loader.trips.get(item.id);
@@ -299,6 +301,7 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
     canAssign: lens.canAssign,
     movesBrokers: lens.movesBrokers,
     tripsBase: paths.tripsBase,
+    canCreate: lens.canCreate,
   };
 }
 

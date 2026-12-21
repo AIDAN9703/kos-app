@@ -25,10 +25,11 @@ import type { DepartureFacts } from "../domain/today";
 const DAY_MS = 86_400_000;
 
 /**
- * Boats on booked trips starting between `from` and `to`, with the owner's
- * OK, the captain and the trip's money today (its trip_figures row, null
- * while it has none). SQL takes the window; the page keeps the local days it
- * wants (domain/today.ts departureDays).
+ * Boats on booked trips starting between `from` and `to`, with when each
+ * ends, its pickup, the boat's photo, the owner's OK, the captain and the
+ * trip's money today (its trip_figures row, null while it has none). SQL
+ * takes the window; the page keeps the local days it wants (domain/today.ts
+ * departureDays).
  */
 export async function departures(
   q: Queryable,
@@ -44,9 +45,12 @@ export async function departures(
       stage: trips.stage,
       timezone: tripTimezoneSql,
       startsAt: tripBoats.startsAt,
+      endsAt: tripBoats.endsAt,
+      pickupLocation: tripBoats.pickupLocation,
       guestCount: tripBoats.guestCount,
       ownerConfirmedAt: tripBoats.ownerConfirmedAt,
       boatName: boats.name,
+      boatImage: boats.mainImage,
       customerName: customers.name,
       ownerIsHouse: ownerAccounts.isHouse,
       captainFirstName: users.firstName,
@@ -84,7 +88,10 @@ export async function departures(
       tripRef: formatTripRef(r.number),
       stage: r.stage,
       boatName: r.boatName,
+      boatImage: r.boatImage,
       startsAt: r.startsAt,
+      endsAt: r.endsAt,
+      pickupLocation: r.pickupLocation?.trim() || null,
       timezone: r.timezone,
       guestCount: r.guestCount,
       customerName: r.customerName,

@@ -94,6 +94,8 @@ export interface FleetCalendarVM {
   owners: { id: string; name: string; isHouse: boolean }[];
   /** May drag across a row to block days (boat:block). */
   canBlock: boolean;
+  /** A free day, or a free boat, starts a trip there (trip:create); Finance only looks. */
+  startsTrips: boolean;
   /** Where trips open and new ones start: "/admin/trips", or "/brokers/trips" in the broker portal. */
   tripsBase: string;
   /** Boat names open the boat page (admins); a broker's are names only. */

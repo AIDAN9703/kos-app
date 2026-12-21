@@ -543,6 +543,14 @@ export const VARIANTS: TemplateSample[] = [
     signInUrl: "https://kos.test/sign-in",
     roles: ["admin", "superadmin"],
   }),
+  sample("auth.reset_password", "setting up someone in operations", {
+    kind: "setup",
+    name: "Robin",
+    url: "https://kos.test/reset?token=abc",
+    email: "robin@example.com",
+    signInUrl: "https://kos.test/sign-in",
+    roles: ["ops"],
+  }),
   sample("auth.reset_password", "setting up a captain who is crew too, no name", {
     kind: "setup",
     name: null,

@@ -1,14 +1,21 @@
 import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { brokers, commissions, customers, users } from "@/database/schema";
-import { hasAdminRole, parseRoles, type Role } from "@/shared/lib/auth/permissions";
+import {
+  holdsAdminPortal,
+  parseRoles,
+  PORTAL_ROLES,
+  type Role,
+} from "@/shared/lib/auth/permissions";
+import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 
 /**
  * WHERE clause on a broker record joined to its login (users): a broker,
- * an outside record whose login isn't an admin's. Only a broker has clients
- * and earns commission; the team, admins included, never does (B41).
+ * an outside record whose login isn't the staff's (a role that opens the
+ * admin portal, PORTAL_ROLES: admins, super admins, Operations, Finance, Marketing). Only a broker
+ * has clients and earns commission; the team never does (B41).
  */
-export const isBrokerSql: SQL = sql`(NOT ${brokers.isTeam} AND NOT (string_to_array(coalesce(${users.role}, ''), ',') && ARRAY['admin', 'superadmin']))`;
+export const isBrokerSql: SQL = sql`(NOT ${brokers.isTeam} AND NOT ${holdsAnyRoleSql(users.role, PORTAL_ROLES)})`;
 
 /** The active broker records, by name. */
 export async function listBrokers(q: Queryable): Promise<
@@ -17,7 +24,7 @@ export async function listBrokers(q: Queryable): Promise<
     name: string;
     userId: string | null;
     isTeam: boolean;
-    /** Their login is an admin's or a super admin's (never a broker: isBrokerSql). */
+    /** Their login is the staff's: it opens the admin portal (never a broker: isBrokerSql). */
     loginIsAdmin: boolean;
     defaultCommissionBps: number | null;
   }[]
@@ -37,7 +44,7 @@ export async function listBrokers(q: Queryable): Promise<
     .orderBy(asc(brokers.name), asc(brokers.id));
   return rows.map(({ role, ...b }) => ({
     ...b,
-    loginIsAdmin: role !== null && hasAdminRole(parseRoles(role)),
+    loginIsAdmin: role !== null && holdsAdminPortal(parseRoles(role)),
   }));
 }
 
@@ -116,9 +123,9 @@ export async function findBrokerByUser(
   return row ?? null;
 }
 
-/** The login is an admin or a super admin: on the team, so their broker record never earns (isBrokerSql). */
+/** The login is the staff's (it opens the admin portal): on the team, so their broker record never earns (isBrokerSql). */
 export async function loginIsAdmin(q: Queryable, userId: string): Promise<boolean> {
-  return hasAdminRole(await loginRoles(q, userId));
+  return holdsAdminPortal(await loginRoles(q, userId));
 }
 
 /** The roles a login holds now (none when there's no such login). */

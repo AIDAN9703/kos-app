@@ -27,6 +27,7 @@ const GUEST: SessionUser = {
   phoneVerified: false,
   emailVerified: true,
   roles: [],
+  isStaff: false,
   isAdmin: false,
   isSuperAdmin: false,
   isBroker: false,

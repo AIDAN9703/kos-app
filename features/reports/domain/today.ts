@@ -1,14 +1,16 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { addDays, localDate, type LocalDate } from "@/shared/domain/local-time";
 import type { TripStage } from "@/shared/domain/values";
-import { shortDayWords } from "@/shared/domain/when-words";
+import { shortDayWords, timeRange } from "@/shared/domain/when-words";
 import { formatCents } from "@/shared/money";
 import { ownerOkDue } from "./needs-you";
 
 /**
  * Upcoming trips (PORTALS 9.1), pure and client-safe: each departure with
  * its readiness in words (owner, captain, money), grouped by the day it
- * sails where it sails.
+ * sails where it sails. The money words carry amounts only when the door
+ * says so (`amounts`: the viewer sees the economics and has money shown);
+ * otherwise they are words alone, and no amount leaves the server.
  */
 
 /** One boat leaving on a booked trip. */
@@ -18,7 +20,12 @@ export interface DepartureFacts {
   tripRef: string;
   stage: TripStage;
   boatName: string;
+  /** The boat's main photo; null without one. */
+  boatImage: string | null;
   startsAt: Date;
+  endsAt: Date;
+  /** Where the guests board; null when nobody set it. */
+  pickupLocation: string | null;
   timezone: string;
   guestCount: number;
   customerName: string;
@@ -30,8 +37,12 @@ export interface DepartureFacts {
   overdue: boolean;
 }
 
-/** A readiness chip: its words, and whether something is missing (amber). */
+/** What a chip is about: Upcoming's tabs count a trip by its owner, captain and money chips. */
+export type ChipKind = "owner" | "captain" | "money" | "status";
+
+/** A readiness chip: what it is about, its words, and whether something is missing (amber). */
 export interface ReadinessChip {
+  kind: ChipKind;
   label: string;
   missing: boolean;
 }
@@ -42,9 +53,17 @@ export interface DepartureRow {
   tripRef: string;
   /** "6:00 PM", where it sails. */
   time: string;
+  /** "10:00 AM–2:00 PM", where it sails. */
+  timeRange: string;
   boatName: string;
+  /** The boat's main photo; null without one. */
+  image: string | null;
   customerName: string;
   guests: string;
+  /** "Bayside Marina"; null when nobody set it. */
+  pickup: string | null;
+  /** Out on the water right now (today's rows between their start and end). */
+  underway: boolean;
   chips: ReadinessChip[];
 }
 
@@ -57,49 +76,67 @@ export interface DepartureDay {
 }
 
 /**
- * Owner OK or Waiting on owner; Capt. or No captain; Paid, $X overdue, $X
- * due, or Not calculated yet (never $0 for money not worked out). A KOS
- * fleet boat reads "KOS fleet", and "KOS fleet, no OK" (amber) once Needs
- * you asks for it (ownerOkDue): a booked trip whose owner nobody
- * has called yet. The page and Needs you say the same thing.
+ * Owner OK or Waiting on owner; Capt. or No captain; the money: Paid, $X
+ * overdue, $X due, or Not calculated yet (never $0 for money not worked
+ * out). Without `amounts` the money reads Paid, Balance due, Balance overdue
+ * or Not calculated yet, and no amount is formatted at all. A KOS fleet boat
+ * reads "KOS fleet", and "KOS fleet, no OK" (amber) once Needs you asks for
+ * it (ownerOkDue): a booked trip whose owner nobody has called yet. The page
+ * and Needs you say the same thing.
  */
 export function readinessChips(
   d: Pick<
     DepartureFacts,
     "stage" | "startsAt" | "ownerIsHouse" | "ownerOk" | "captainName" | "balanceCents" | "overdue"
   >,
-  now: Date
+  now: Date,
+  { amounts }: { amounts: boolean }
 ): ReadinessChip[] {
   const fleetOkDue =
     d.ownerIsHouse &&
     !d.ownerOk &&
     ownerOkDue({ stage: d.stage, isHouse: true, startsAt: d.startsAt }, now);
   const owner: ReadinessChip = d.ownerIsHouse
-    ? { label: fleetOkDue ? "KOS fleet, no OK" : "KOS fleet", missing: fleetOkDue }
-    : { label: d.ownerOk ? "Owner OK" : "Waiting on owner", missing: !d.ownerOk };
+    ? { kind: "owner", label: fleetOkDue ? "KOS fleet, no OK" : "KOS fleet", missing: fleetOkDue }
+    : { kind: "owner", label: d.ownerOk ? "Owner OK" : "Waiting on owner", missing: !d.ownerOk };
   const captain: ReadinessChip = d.captainName
-    ? { label: `Capt. ${d.captainName}`, missing: false }
-    : { label: "No captain", missing: true };
-  const whole = (c: number) => formatCents(Math.round(c / 100) * 100, { showZeroCents: false });
-  const money: ReadinessChip =
-    d.balanceCents === null
-      ? { label: "Not calculated yet", missing: false }
-      : d.balanceCents <= 0
-        ? { label: "Paid", missing: false }
-        : d.overdue
-          ? { label: `${whole(d.balanceCents)} overdue`, missing: true }
-          : { label: `${whole(d.balanceCents)} due`, missing: false };
-  return [owner, captain, money];
+    ? { kind: "captain", label: `Capt. ${d.captainName}`, missing: false }
+    : { kind: "captain", label: "No captain", missing: true };
+  return [owner, captain, moneyChip(d, amounts)];
+}
+
+/** The money chip: the balance in whole dollars with `amounts`, in words without. */
+function moneyChip(
+  d: Pick<DepartureFacts, "balanceCents" | "overdue">,
+  amounts: boolean
+): ReadinessChip {
+  const chip = (label: string, missing = false): ReadinessChip => ({
+    kind: "money",
+    label,
+    missing,
+  });
+  if (d.balanceCents === null) return chip("Not calculated yet");
+  if (d.balanceCents <= 0) return chip("Paid");
+  if (!amounts) return d.overdue ? chip("Balance overdue", true) : chip("Balance due");
+  const whole = formatCents(Math.round(d.balanceCents / 100) * 100, { showZeroCents: false });
+  return d.overdue ? chip(`${whole} overdue`, true) : chip(`${whole} due`);
+}
+
+/** Out on the water: started, not yet back. */
+export function underway(startsAt: Date, endsAt: Date, now: Date): boolean {
+  return startsAt.getTime() <= now.getTime() && now.getTime() < endsAt.getTime();
 }
 
 /**
  * The departures from today over `days` days, by the local day each sails
- * (today counted where the trip is), soonest first.
+ * (today counted where the trip is), soonest first. `amounts`: whether the
+ * money chips may name the balance (readinessChips).
  */
 export function departureDays(
   rows: readonly DepartureFacts[],
   now: Date,
-  days: number
+  days: number,
+  { amounts }: { amounts: boolean }
 ): DepartureDay[] {
   const byDay = new Map<LocalDate, { label: string; rows: (DepartureRow & { at: number })[] }>();
   for (const d of [...rows].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())) {
@@ -115,10 +152,14 @@ export function departureDays(
       tripId: d.tripId,
       tripRef: d.tripRef,
       time: formatInTimeZone(d.startsAt, d.timezone, "h:mm a"),
+      timeRange: timeRange(d.startsAt, d.endsAt, d.timezone),
       boatName: d.boatName,
+      image: d.boatImage,
       customerName: d.customerName,
       guests: `${d.guestCount} guest${d.guestCount === 1 ? "" : "s"}`,
-      chips: readinessChips(d, now),
+      pickup: d.pickupLocation,
+      underway: day === today && underway(d.startsAt, d.endsAt, now),
+      chips: readinessChips(d, now, { amounts }),
       at: d.startsAt.getTime(),
     });
     byDay.set(day, entry);

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import type { SearchParams } from "nuqs/server";
 import { FleetCalendarScreen } from "@/features/trips/components/calendar/FleetCalendarScreen";
 import { calendarSearchParamsCache } from "@/features/trips/components/calendar/calendar-search-params";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { requirePage } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Calendar · Admin" };
 
@@ -16,6 +18,7 @@ export default async function CalendarPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  await requirePage(...ADMIN_PAGE_ACCESS.calendar);
   return (
     <FleetCalendarScreen
       params={await calendarSearchParamsCache.parse(searchParams)}

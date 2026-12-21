@@ -38,18 +38,19 @@ import {
   payInFull,
   refigure,
   sessionOf,
-  signInForReal,
   tripBoatsOf,
   tripRow,
   tripWindow,
 } from "./setup";
 
 /**
- * Captains and crew, made and stopped by a plain admin through the doors,
- * with the app's real Better Auth on the test branch: the role is set and
- * taken away by Better Auth's admin API, which checks a real admin's session
- * cookie (an admin, not only a super admin, may). Only the session the doors
- * read is a stand-in.
+ * Captains and crew, made and stopped by a plain admin through the doors
+ * (an admin, not only a super admin, may). The app writes the role itself
+ * (user-access.service.ts, after the door's CREW_JOBS check); only the
+ * session the doors read is a stand-in.
+ * - Operations make captains and crew too, but only on a login they may
+ *   change: never a super admin's or another staff login, an owner's
+ *   team's, or their own. An admin still may on any of them.
  * - Make a captain asks for notes only; the trip still refuses a captain
  *   with no license expiry until Captain details has one.
  * - Stop being a captain or crew takes them off trips that haven't started on
@@ -155,9 +156,8 @@ const crewOn = (tripBoatId: string, ...ids: string[]) =>
 const licenseDay = (years: number) => localDate(new Date(Date.now() + years * YEAR_MS), MIAMI);
 
 beforeAll(async () => {
-  // A plain admin, signed in for real: Better Auth checks this cookie when it sets a role.
-  const admin = await makeLogin({ roles: ["admin"], password: true });
-  request.headers = await signInForReal(admin.email);
+  // A plain admin. Nothing here goes through Better Auth: the doors write captain and crew themselves.
+  const admin = await makeLogin({ roles: ["admin"] });
   adminSession = sessionOf(admin.id, ["admin"]);
   staff = await makeStaff();
 });
@@ -428,6 +428,42 @@ describe("Stop being crew", () => {
 });
 
 describe("who may stop someone", () => {
+  it("Operations can't make a staff login a captain, or touch their own, and an admin still can", async () => {
+    const ops = await makeLogin({ roles: ["ops"] });
+    const founder = await makeLogin({ roles: ["admin", "superadmin"] });
+    const otherStaff = await makeLogin({ roles: ["finance"] });
+    request.user = sessionOf(ops.id, ["ops"]);
+    for (const login of [founder, otherStaff, ops]) {
+      await expect(profiles.promoteToCaptain(login.id, {}), login.email).rejects.toBeInstanceOf(
+        AccessDenied
+      );
+      await expect(profiles.promoteToCrew(login.id, {}), login.email).rejects.toBeInstanceOf(
+        AccessDenied
+      );
+    }
+    expect(await rolesOf(founder.id)).toEqual(["admin", "superadmin"]);
+    expect(await rolesOf(otherStaff.id)).toEqual(["finance"]);
+    expect(await rolesOf(ops.id)).toEqual(["ops"]);
+    expect(await captainProfileOf(founder.id)).toBeNull();
+    expect(await personEvents(founder.id, EVENT_TYPES.ROLES_CHANGED)).toEqual([]);
+
+    // A guest's login is theirs to make a captain, and to stop.
+    const guest = await makeLogin();
+    await profiles.promoteToCaptain(guest.id, {});
+    expect(await rolesOf(guest.id)).toEqual(["captain"]);
+    await expect(profiles.endJob({ userId: guest.id, job: "captain" })).resolves.toEqual({
+      trips: [],
+    });
+    expect(await rolesOf(guest.id)).toEqual(["customer"]);
+
+    // An admin may on a founder's login, as before.
+    request.user = adminSession;
+    await profiles.promoteToCaptain(founder.id, {});
+    expect(await rolesOf(founder.id)).toEqual(["admin", "superadmin", "captain"]);
+    await profiles.endJob({ userId: founder.id, job: "captain" });
+    expect(await rolesOf(founder.id)).toEqual(["admin", "superadmin"]);
+  });
+
   it("a broker can't, and nothing changes", async () => {
     const captain = await makeLogin();
     await profiles.promoteToCaptain(captain.id, {});

@@ -1,8 +1,18 @@
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { boats, ownerAccounts, ownerPayouts, regions, tripBoats, trips, users } from "@/database/schema";
+import {
+  boats,
+  ownerAccounts,
+  ownerPayouts,
+  regions,
+  tripBoats,
+  trips,
+  users,
+} from "@/database/schema";
 import { boatTimezoneSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { MONEY_STAGES, type OwnerDeclineReason, type TripStage } from "@/shared/domain/values";
+import { TRIP_CLAIM_ROLES } from "@/shared/lib/auth/permissions";
+import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 
 /**
  * What the jobs read that no other module's queries cover: boats whose
@@ -214,7 +224,9 @@ export async function unhandledDeclines(
       ownerIsHouse: ownerAccounts.isHouse,
       declinedAt: tripBoats.ownerDeclinedAt,
       declineReason: tripBoats.ownerDeclineReason,
-      assigneeName: sql<string | null>`(select coalesce(nullif(trim(u.name), ''), u.email) from "user" u where u.id = ${trips.staffUserId})`,
+      assigneeName: sql<
+        string | null
+      >`(select coalesce(nullif(trim(u.name), ''), u.email) from "user" u where u.id = ${trips.staffUserId})`,
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
@@ -233,17 +245,17 @@ export async function unhandledDeclines(
   return rows.flatMap((r) => (r.declinedAt ? [{ ...r, declinedAt: r.declinedAt }] : []));
 }
 
-/** Every admin who can sign in (not banned), lowercased, each once: who "all admins" is. */
+/**
+ * Every admin who can sign in (not banned), lowercased, each once: who "all
+ * admins" is. The admins here are the team who take trips (trip:claim,
+ * TRIP_CLAIM_ROLES: admins, super admins and Operations), who act on what these
+ * emails are about.
+ */
 export async function activeAdminEmails(q: Queryable): Promise<string[]> {
   const rows = await q
     .select({ email: users.email })
     .from(users)
-    .where(
-      and(
-        sql`'admin' = ANY(string_to_array(${users.role}, ','))`,
-        sql`${users.banned} IS NOT TRUE`
-      )
-    )
+    .where(and(holdsAnyRoleSql(users.role, TRIP_CLAIM_ROLES), sql`${users.banned} IS NOT TRUE`))
     .orderBy(asc(users.email));
   return [...new Set(rows.map((r) => r.email.trim().toLowerCase()).filter(Boolean))];
 }

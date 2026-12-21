@@ -1,0 +1,69 @@
+import { MONEY_TAB_ACCESS } from "@/features/money/domain/money-tabs";
+import type { PermissionRequest } from "@/shared/lib/auth/permissions";
+import { USE_ASSISTANT } from "./assistant/assistant-access";
+
+/**
+ * What each admin page's main door asks, for requirePage
+ * (shared/lib/utils/auth-utils.ts): staff whose role holds none of a page's
+ * list get the plain "not for your role" page instead of the page failing on
+ * its door. A courtesy only: the doors still check for themselves, and each
+ * entry names the door it follows, to keep the two in step. Admins and super
+ * admins hold every one (page-access.test.ts). Pure.
+ */
+export type AdminPage =
+  | "dashboard"
+  | "assistant"
+  | "boats"
+  | "calendar"
+  | "messages"
+  | "money"
+  | "people"
+  | "emailList"
+  | "person"
+  | "owner"
+  | "settings"
+  | "addOns"
+  | "blog"
+  | "campaigns"
+  | "trips"
+  | "newTrip"
+  | "lead";
+
+export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> = {
+  // The day's work across every trip (its Upcoming trips reads them all). It has no
+  // requirePage: someone whose role holds none of it is sent on to their own first page
+  // (adminHomeFor: Marketing to Campaigns), since "not for your role" leads back here.
+  dashboard: [{ trip: ["view-all"] }],
+  // KOS Command reads money: the admin portal, every trip and the economics.
+  assistant: [USE_ASSISTANT],
+  // listBoats, getBoatDetail.
+  boats: [{ boat: ["edit"] }],
+  // getFleetCalendar.
+  calendar: [{ trip: ["view"] }],
+  // The team's inbox and threads (chat-access: every trip's team side).
+  messages: [{ trip: ["view-all"] }],
+  // Any one of Money's tabs (MONEY_TAB_ACCESS); each tab loads on its own.
+  money: Object.values(MONEY_TAB_ACCESS),
+  // listPeoplePage.
+  people: [{ user: ["list"], customer: ["view"], owner: ["view"] }],
+  // People's ?list=email: the marketing email list (getContactSummary, listMarketingContacts).
+  emailList: [{ marketing: ["send"] }],
+  // getPersonPage.
+  person: [{ user: ["get"], customer: ["view"], trip: ["view-all"] }],
+  // getOwnerAccount, and getOwnerFaceExtras, which the owner page needs as a whole.
+  owner: [{ owner: ["view"], trip: ["view-all"] }],
+  // Business rules, Regions, Automations: getPolicyForAdmin, listRegionsForAdmin, listAutomations.
+  settings: [{ settings: ["view"] }],
+  // listAddOns.
+  addOns: [{ boat: ["edit"] }],
+  // listPosts, getPost.
+  blog: [{ blog: ["edit"] }],
+  // getMarketingOverview, getCampaignEditor.
+  campaigns: [{ marketing: ["send"] }],
+  // getPipeline, getTripPage.
+  trips: [{ trip: ["view"] }],
+  // The composer (getComposerData).
+  newTrip: [{ trip: ["create"] }],
+  // getInquiryPage (assertInquiryAccess).
+  lead: [{ inquiry: ["view"] }],
+};

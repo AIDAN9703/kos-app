@@ -1,16 +1,27 @@
 import { describe, expect, it } from "vitest";
 import type { SailTotals } from "@/features/money/queries/finance.reads";
 import {
+  UPCOMING_TABS,
   aheadPeriod,
   dashboardTotals,
   fillSlots,
+  inTab,
   paymentsSplit,
+  periodTrips,
   seriesSlots,
   seriesWindow,
+  sourceCounts,
+  stripDays,
+  tabDays,
+  toTripSlots,
   tripsIn,
   tripsPerDay,
+  tuesdayOf,
+  upcomingCounts,
+  weekBands,
+  withToday,
 } from "./dashboard";
-import type { DepartureDay, DepartureRow } from "./today";
+import type { DepartureDay, DepartureRow, ReadinessChip } from "./today";
 
 const ZERO: SailTotals = {
   trips: 0,
@@ -241,19 +252,27 @@ describe("guests' payments", () => {
   });
 });
 
-describe("upcoming trips per day", () => {
-  const departureRow = (tripId: string, tripBoatId = `${tripId}-b`): DepartureRow => ({
-    tripBoatId,
-    tripId,
-    tripRef: "KOS-1",
-    time: "10:00 AM",
-    boatName: "Bluefin",
-    customerName: "Lena",
-    guests: "6 guests",
-    chips: [],
-  });
-  const day = (date: string, rows: DepartureRow[]): DepartureDay => ({ date, label: date, rows });
+const departureRow = (
+  tripId: string,
+  tripBoatId = `${tripId}-b`,
+  chips: ReadinessChip[] = []
+): DepartureRow => ({
+  tripBoatId,
+  tripId,
+  tripRef: "KOS-1",
+  time: "10:00 AM",
+  timeRange: "10:00 AM–2:00 PM",
+  boatName: "Bluefin",
+  image: null,
+  customerName: "Lena",
+  guests: "6 guests",
+  pickup: null,
+  underway: false,
+  chips,
+});
+const day = (date: string, rows: DepartureRow[]): DepartureDay => ({ date, label: date, rows });
 
+describe("upcoming trips per day", () => {
   it("gives every day of the span from today, zeros included, a trip with two boats once", () => {
     const days = [
       day("2026-11-19", [departureRow("t1")]),
@@ -291,5 +310,243 @@ describe("upcoming trips per day", () => {
       ])
     ).toBe(2);
     expect(tripsIn([])).toBe(0);
+  });
+});
+
+describe("Upcoming's tabs", () => {
+  // Mon Dec 21, 2026.
+  const today = "2026-12-21";
+  const ready: ReadinessChip[] = [
+    { kind: "owner", label: "Owner OK", missing: false },
+    { kind: "captain", label: "Capt. Luis", missing: false },
+    { kind: "money", label: "Paid", missing: false },
+  ];
+  const lacking = (kind: ReadinessChip["kind"], label: string): ReadinessChip[] =>
+    ready.map((c) => (c.kind === kind ? { kind, label, missing: true } : c));
+  const both: ReadinessChip[] = [
+    { kind: "owner", label: "KOS fleet", missing: false },
+    { kind: "captain", label: "No captain", missing: true },
+    { kind: "money", label: "Balance overdue", missing: true },
+  ];
+  const days = [
+    day(today, [departureRow("t1", "t1-a", ready)]),
+    // A trip with two boats: one waiting on its owner.
+    day("2026-12-23", [
+      departureRow("t2", "t2-a", lacking("owner", "Waiting on owner")),
+      departureRow("t2", "t2-b", ready),
+    ]),
+    day("2026-12-29", [departureRow("t3", "t3-a", lacking("money", "$1,200 overdue"))]),
+    day("2027-01-08", [departureRow("t4", "t4-a", both)]),
+    // A balance not yet due, with an Underway-style status chip: nothing to do.
+    day("2027-01-12", [
+      departureRow("t5", "t5-a", [...ready, { kind: "status", label: "Underway", missing: false }]),
+    ]),
+  ];
+  const ids = (list: DepartureDay[]) => list.flatMap((d) => d.rows.map((r) => r.tripBoatId));
+
+  it("are the two windows, then what's not ready and what's overdue", () => {
+    expect(UPCOMING_TABS.map((t) => t.label)).toEqual([
+      "Next 30 days",
+      "Next 7 days",
+      "Not ready",
+      "Balance overdue",
+    ]);
+    expect(stripDays("next7")).toBe(7);
+    expect(stripDays("next30")).toBe(30);
+    expect(stripDays("notReady")).toBe(30);
+    expect(stripDays("overdue")).toBe(30);
+  });
+
+  it("list every row on Next 30 days, and today and the six days after on Next 7 days", () => {
+    expect(ids(tabDays(days, "next30", today))).toEqual([
+      "t1-a",
+      "t2-a",
+      "t2-b",
+      "t3-a",
+      "t4-a",
+      "t5-a",
+    ]);
+    expect(ids(tabDays(days, "next7", today))).toEqual(["t1-a", "t2-a", "t2-b"]);
+    expect(inTab(departureRow("x"), "next7", "2026-12-27", today)).toBe(true);
+    expect(inTab(departureRow("x"), "next7", "2026-12-28", today)).toBe(false);
+    // A day just before the team's today (a zone still on its yesterday) is in the week.
+    expect(inTab(departureRow("x"), "next7", "2026-12-20", today)).toBe(true);
+  });
+
+  it("list a boat whose owner or captain is missing as not ready, and an overdue balance apart", () => {
+    expect(ids(tabDays(days, "notReady", today))).toEqual(["t2-a", "t4-a"]);
+    expect(ids(tabDays(days, "overdue", today))).toEqual(["t3-a", "t4-a"]);
+    // A day left with none is dropped.
+    expect(tabDays(days, "overdue", today).map((d) => d.date)).toEqual([
+      "2026-12-29",
+      "2027-01-08",
+    ]);
+  });
+
+  it("count trips, a trip with two boats once", () => {
+    expect(upcomingCounts(days, today)).toEqual({ next30: 5, next7: 2, notReady: 2, overdue: 2 });
+    expect(upcomingCounts([], today)).toEqual({ next30: 0, next7: 0, notReady: 0, overdue: 0 });
+  });
+
+  it("count every amber chip under Not ready or Balance overdue", () => {
+    const counted = new Set([
+      ...ids(tabDays(days, "notReady", today)),
+      ...ids(tabDays(days, "overdue", today)),
+    ]);
+    const amber = days.flatMap((d) => d.rows.filter((r) => r.chips.some((c) => c.missing)));
+    expect(amber.length).toBeGreaterThan(0);
+    for (const r of amber) expect(counted.has(r.tripBoatId)).toBe(true);
+  });
+
+  it("always have a Today, empty when nothing sails, in date order", () => {
+    const later = [day("2026-12-23", [departureRow("t2")])];
+    expect(withToday(later, today)).toEqual([
+      { date: today, label: "Mon, Dec 21", rows: [] },
+      ...later,
+    ]);
+    // A day just before today, in a zone still on its yesterday, stays first.
+    const yesterday = day("2026-12-20", [departureRow("t0")]);
+    expect(withToday([yesterday, ...later], today).map((d) => d.date)).toEqual([
+      "2026-12-20",
+      today,
+      "2026-12-23",
+    ]);
+    // Today already listed: as it is.
+    expect(withToday(days, today)).toEqual(days);
+  });
+});
+
+describe("week bands", () => {
+  it("start each week on its Tuesday", () => {
+    expect(tuesdayOf("2026-12-22")).toBe("2026-12-22");
+    expect(tuesdayOf("2026-12-21")).toBe("2026-12-15");
+    expect(tuesdayOf("2026-12-27")).toBe("2026-12-22");
+    expect(tuesdayOf("2026-12-28")).toBe("2026-12-22");
+  });
+
+  it("go back across the year's turn", () => {
+    expect(tuesdayOf("2027-01-03")).toBe("2026-12-29");
+    expect(tuesdayOf("2027-01-04")).toBe("2026-12-29");
+    expect(tuesdayOf("2027-01-05")).toBe("2027-01-05");
+  });
+
+  it("aren't moved by the clocks changing", () => {
+    // Clocks go forward Sun Mar 14, 2027 and back Sun Nov 7, 2027.
+    expect(tuesdayOf("2027-03-14")).toBe("2027-03-09");
+    expect(tuesdayOf("2027-03-15")).toBe("2027-03-09");
+    expect(tuesdayOf("2027-03-16")).toBe("2027-03-16");
+    expect(tuesdayOf("2027-11-07")).toBe("2027-11-02");
+    expect(tuesdayOf("2027-11-08")).toBe("2027-11-02");
+    expect(tuesdayOf("2027-11-09")).toBe("2027-11-09");
+  });
+
+  it("sit before the first listed day of each later week, with its trips", () => {
+    const bands = weekBands([
+      day("2026-12-21", [departureRow("t1")]),
+      day("2026-12-24", [departureRow("t2")]),
+      // The year's turn: one Tuesday-to-Monday week.
+      day("2026-12-31", [departureRow("t3"), departureRow("t4", "a"), departureRow("t4", "b")]),
+      day("2027-01-02", [departureRow("t5")]),
+      day("2027-01-04", [departureRow("t6")]),
+      day("2027-01-07", [departureRow("t7")]),
+    ]);
+    expect([...bands.entries()]).toEqual([
+      ["2026-12-24", { label: "Week of Tue, Dec 22", trips: 1 }],
+      ["2026-12-31", { label: "Week of Tue, Dec 29", trips: 4 }],
+      ["2027-01-07", { label: "Week of Tue, Jan 5", trips: 1 }],
+    ]);
+  });
+
+  it("give the first week listed none, an empty Today included", () => {
+    const bands = weekBands([
+      { date: "2026-12-22", label: "Tue, Dec 22", rows: [] },
+      day("2026-12-28", [departureRow("t1")]),
+      day("2026-12-29", [departureRow("t2")]),
+    ]);
+    expect([...bands.keys()]).toEqual(["2026-12-29"]);
+    expect(weekBands([])).toEqual(new Map());
+  });
+
+  it("count the weeks across the clocks going forward as whole weeks", () => {
+    const bands = weekBands([
+      day("2027-03-08", [departureRow("t1")]),
+      day("2027-03-13", [departureRow("t2")]),
+      day("2027-03-14", [departureRow("t3")]),
+      day("2027-03-15", [departureRow("t4")]),
+      day("2027-03-16", [departureRow("t5")]),
+    ]);
+    expect([...bands.entries()]).toEqual([
+      ["2027-03-13", { label: "Week of Tue, Mar 9", trips: 3 }],
+      ["2027-03-16", { label: "Week of Tue, Mar 16", trips: 1 }],
+    ]);
+  });
+});
+
+describe("the money-free Trips chart", () => {
+  it("keeps Performance's bars with no amount, the period's trips added up", () => {
+    const pick = { kind: "month" as const, month: "2026-11" };
+    const slots = seriesSlots(
+      pick,
+      [
+        { key: "2026-10", ...totals({ trips: 4 }) },
+        { key: "2026-11", ...totals({ trips: 7 }) },
+      ],
+      "2026-11"
+    );
+    const trips = toTripSlots(slots);
+    expect(trips).toHaveLength(slots.length);
+    for (const slot of trips) {
+      expect(Object.keys(slot).sort()).toEqual(
+        ["ahead", "inPeriod", "key", "label", "shortLabel", "trips"].sort()
+      );
+      expect(Object.keys(slot).some((k) => k.endsWith("Cents"))).toBe(false);
+    }
+    expect(trips.find((s) => s.key === "2026-11")).toMatchObject({ trips: 7, inPeriod: true });
+    expect(periodTrips(trips)).toBe(7);
+    // A year's bars are all in the period.
+    expect(
+      periodTrips(
+        toTripSlots(
+          fillSlots(
+            ["2026-01", "2026-02"],
+            [
+              { key: "2026-01", ...totals({ trips: 2 }) },
+              { key: "2026-02", ...totals({ trips: 3 }) },
+            ],
+            "2026-11"
+          )
+        )
+      )
+    ).toBe(5);
+  });
+});
+
+describe("bookings by source without money", () => {
+  it("count and share by bookings, with no gross left in", () => {
+    const counts = sourceCounts([
+      { source: "DIRECT", trips: 3, grossCents: 30_000 },
+      { source: "WEBSITE", trips: 1, grossCents: 9_000 },
+      { source: "PHONE", trips: 0, grossCents: 0 },
+    ]);
+    expect(counts).toEqual({
+      total: 4,
+      rows: [
+        { source: "DIRECT", count: 3, share: 0.75 },
+        { source: "WEBSITE", count: 1, share: 0.25 },
+      ],
+    });
+    expect(JSON.stringify(counts)).not.toMatch(/gross/i);
+  });
+
+  it("break a tie on the list's order, never on which took more", () => {
+    // WEBSITE took far more than REFERRAL; ranked on gross it would go first.
+    const rows = [
+      { source: "WEBSITE" as const, trips: 2, grossCents: 900_000 },
+      { source: "REFERRAL" as const, trips: 2, grossCents: 100 },
+    ];
+    expect(sourceCounts(rows).rows.map((r) => r.source)).toEqual(["REFERRAL", "WEBSITE"]);
+    // The same order whatever the gross.
+    const flipped = rows.map((r) => ({ ...r, grossCents: r.source === "WEBSITE" ? 1 : 500_000 }));
+    expect(sourceCounts(flipped)).toEqual(sourceCounts(rows));
   });
 });

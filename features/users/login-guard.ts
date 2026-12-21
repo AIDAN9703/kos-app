@@ -28,6 +28,25 @@ export function loginLockedFor(p: {
 }
 
 /**
+ * Whether `me` is kept from making this login a captain or crew, or
+ * stopping it (CREW_JOBS). Whoever holds user:set-role (admins and super
+ * admins) isn't, on any login, as before. Anyone else who gives the jobs
+ * (Operations) is kept from their own login, a staff or broker login, and
+ * one on an owner's team (loginLockedFor): giving or taking a role there,
+ * or the set-up email that follows, would be changing a login that isn't
+ * theirs to change.
+ */
+export function crewJobsLockedFor(
+  p: Parameters<typeof loginLockedFor>[0] & {
+    /** user:set-role */
+    maySetRoles: boolean;
+  }
+): boolean {
+  if (p.maySetRoles) return false;
+  return p.isSelf || loginLockedFor({ ...p, isSelf: false });
+}
+
+/**
  * Whether saving `typed` changes the email a login signs in with, compared
  * the way the save stores it (trimmed, lower case). Undefined: not on the
  * form, so no change.

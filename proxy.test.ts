@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toSessionUser } from "@/shared/lib/auth/session-user";
 import { decideMaintenance } from "@/shared/lib/maintenance";
 
 /**
@@ -26,7 +27,8 @@ const signedIn = { cookie: "better-auth.session_token=abc.def" };
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  getSession.mockClear();
+  getSession.mockReset();
+  getSession.mockImplementation(async () => null);
 });
 
 describe("proxy, MAINTENANCE=1", () => {
@@ -84,6 +86,64 @@ describe("proxy, switch off", () => {
 
     const upload = await proxy(request("/api/upload", { method: "POST" }));
     expect(upload.status).toBe(401);
+  });
+});
+
+describe("proxy, the staff portal", () => {
+  const row = { id: "u1", email: "someone@example.com", name: "Someone", emailVerified: true };
+  /** Better Auth's session as the app's customSession builds it, for a login with these roles. */
+  const signedInAs = (role: string) =>
+    getSession.mockImplementation((async () => ({
+      user: toSessionUser({ ...row, role }, false),
+      session: { id: "s1" },
+    })) as unknown as typeof getSession);
+
+  it("lets staff (portal:admin: admins and super admins) into the admin pages and API", async () => {
+    vi.stubEnv("MAINTENANCE", "");
+    for (const role of ["admin", "admin,superadmin", "superadmin"]) {
+      signedInAs(role);
+      for (const path of ["/admin", "/admin/trips", "/api/admin/search"]) {
+        const response = await proxy(request(path, { headers: signedIn }));
+        expect(response.headers.get("x-middleware-next"), `${role} ${path}`).toBe("1");
+      }
+    }
+  });
+
+  it("sends each staff role at /admin to its own first page: Marketing to Campaigns", async () => {
+    vi.stubEnv("MAINTENANCE", "");
+    for (const role of ["ops", "finance"]) {
+      signedInAs(role);
+      for (const path of ["/admin", "/admin/trips", "/api/admin/search"]) {
+        const response = await proxy(request(path, { headers: signedIn }));
+        expect(response.headers.get("x-middleware-next"), `${role} ${path}`).toBe("1");
+      }
+    }
+    signedInAs("marketing");
+    const home = await proxy(request("/admin", { headers: signedIn }));
+    expect(home.status).toBe(307);
+    expect(home.headers.get("location")).toBe("https://www.kosyachts.com/admin/settings/campaigns");
+    // Their own pages open as they are; others are each page's own "not part of your role".
+    for (const path of ["/admin/settings/campaigns", "/admin/settings/blog", "/admin/money"]) {
+      const response = await proxy(request(path, { headers: signedIn }));
+      expect(response.headers.get("x-middleware-next"), path).toBe("1");
+    }
+  });
+
+  it("lets a broker into the admin API only, and keeps everyone else out of both", async () => {
+    vi.stubEnv("MAINTENANCE", "");
+    signedInAs("broker");
+    const api = await proxy(request("/api/admin/notifications", { headers: signedIn }));
+    expect(api.headers.get("x-middleware-next")).toBe("1");
+    const page = await proxy(request("/admin", { headers: signedIn }));
+    expect(page.status).toBe(307);
+    expect(page.headers.get("location")).toBe("https://www.kosyachts.com/403");
+    for (const role of ["customer", "captain", "crew"]) {
+      signedInAs(role);
+      const refused = await proxy(request("/api/admin/search", { headers: signedIn }));
+      expect(refused.status, role).toBe(403);
+      const away = await proxy(request("/admin/money", { headers: signedIn }));
+      expect(away.headers.get("location"), role).toBe("https://www.kosyachts.com/403");
+    }
   });
 });
 

@@ -28,6 +28,7 @@ function signedIn(flags: Partial<AppSession["user"]> = {}): AppSession {
       phoneVerified: false,
       emailVerified: true,
       roles: ["customer"],
+      isStaff: false,
       isAdmin: false,
       isSuperAdmin: false,
       isBroker: false,
@@ -65,7 +66,7 @@ beforeEach(() => {
 describe("the 403 page", () => {
   it("sends someone signed in to their own area, by its name, with a quiet way to the website", async () => {
     const cases: [Partial<AppSession["user"]>, string, string][] = [
-      [{ isAdmin: true, isSuperAdmin: true, isOwner: true }, "/admin", "Admin"],
+      [{ isStaff: true, isAdmin: true, isSuperAdmin: true, isOwner: true }, "/admin", "Admin"],
       [{ isBroker: true, isCaptain: true }, "/brokers", "Broker portal"],
       [{ isOwner: true }, "/owner", "Owner portal"],
       [{ isCaptain: true }, "/profile/captain", "Captain dashboard"],

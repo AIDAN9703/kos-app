@@ -12,7 +12,7 @@ vi.mock("./recipients", () => ({ teamRecipients: mocks.teamRecipients }));
 vi.mock("./queries/messages.reads", () => ({ brokerOnlyAddresses: mocks.brokerOnlyAddresses }));
 vi.mock("./send", () => ({ sendMessage: mocks.sendMessage }));
 
-const { alertTeam, brokerLink } = await import("./alerts");
+const { alertNeeds, alertTeam, brokerLink } = await import("./alerts");
 
 const alert = {
   kind: "not_confirmed",
@@ -74,6 +74,37 @@ describe("alertTeam", () => {
       ...team.map(() => false),
       ...theirs.map(() => true),
     ]);
+  });
+
+  it("tells an owner's payouts and net rates only to a staff owner whose role sees them", async () => {
+    mocks.teamRecipients.mockResolvedValue(["ops@kos.test"]);
+    const payouts = [
+      "payout_reverse",
+      "payout_overpaid",
+      "payout_split",
+      "payout_reclaim",
+      "payout_release_gap",
+      "payout_details_changed",
+      "bank_payout_failed",
+      "owner_payouts",
+    ];
+    for (const kind of payouts) {
+      await alertTeam({ ...alert, kind });
+      expect(mocks.teamRecipients.mock.lastCall?.[2], kind).toEqual({
+        brokers: false,
+        except: null,
+        needs: { payout: ["view"] },
+      });
+      expect(alertNeeds(kind), kind).toEqual({ payout: ["view"] });
+    }
+    await alertTeam({ ...alert, kind: "owner_rates_changed" });
+    expect(mocks.teamRecipients.mock.lastCall?.[2].needs).toEqual({ trip: ["view-economics"] });
+    // The day's work goes to whoever the trip is assigned to, Operations included.
+    for (const kind of ["not_confirmed", "payment_received", "owner_no_answer", "constructor"]) {
+      await alertTeam({ ...alert, kind });
+      expect(mocks.teamRecipients.mock.lastCall?.[2], kind).not.toHaveProperty("needs");
+      expect(alertNeeds(kind), kind).toBeNull();
+    }
   });
 
   it("never alerts whoever made the trip or lead, and keeps who that was out of the email", async () => {

@@ -53,8 +53,8 @@ export function TripsListToolbar({
   counts: Record<Lane, number>;
   /** The lane shown ("all" while a search looks across every lane). */
   lane: Lane | "all";
-  /** The New trip or lead door. */
-  newHref: string;
+  /** The New trip or lead door; null for a role that doesn't start them (Finance): no +. */
+  newHref: string | null;
   /** Who the Assigned filter offers: the admins, then the brokers with work; empty in the broker portal. */
   staff: StaffOption[];
   regions: RegionChoice[];
@@ -122,7 +122,10 @@ export function TripsListToolbar({
   return (
     <div className="flex flex-col gap-3 pb-5">
       <div className="flex flex-wrap items-center gap-2.5">
-        <ListTitle title="Trips" add={{ label: "New trip or lead", href: newHref }} />
+        <ListTitle
+          title="Trips"
+          add={newHref ? { label: "New trip or lead", href: newHref } : undefined}
+        />
 
         <div className="flex min-w-[180px] max-w-md flex-[1_1_180px]">
           <FilterSearch

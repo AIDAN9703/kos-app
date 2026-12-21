@@ -5,10 +5,11 @@ import type { OwnerAccountRole } from "../owner-accounts.types";
 
 /**
  * What the KOS team needs for an owner's money and an owner's team (staff
- * roles spec, "Money behind money permissions" 1, 2 and 5). Today's admins
- * and super admins hold every one, so nothing changes for them; the staff
- * roles still to come (Operations, Finance) won't hold the team or the
- * moves. Pure: the doors, the use cases and the pages share these.
+ * roles spec, "Money behind money permissions" 1, 2 and 5). Admins and
+ * super admins hold every one, so nothing changes for them; Operations
+ * (owner:edit, for the owner's contact details) and Finance (owner:view)
+ * hold neither the team nor the moves. Pure: the doors, the use cases and
+ * the pages share these.
  */
 
 /** An owner's money: owner pay, nets, payouts, paid out and held, the statement. */
@@ -46,6 +47,14 @@ export const MOVE_BOATS: PermissionRequest = { owner: ["edit", "move-boats"] };
  * people on an owner's team (loginLockedFor).
  */
 export const OWNER_MEMBERS: PermissionRequest = { owner: ["members"] };
+
+/**
+ * Who is on an owner's team, from the staff side: invite anyone, send an
+ * invite again or cancel it, change a member's role, take one out, and
+ * delete an owner (its members go with it). Owner:edit alone (Operations)
+ * changes an owner's contact details, never its team.
+ */
+export const OWNER_TEAM: PermissionRequest = { owner: ["edit", "members"] };
 
 /**
  * Whether this invite or role change needs owner:members: the Owner role

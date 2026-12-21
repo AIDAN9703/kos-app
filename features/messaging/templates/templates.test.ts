@@ -497,6 +497,19 @@ describe("the account templates", () => {
       expect(as(["customer"])).toBe("You've been added to KOS Yachts.");
     });
 
+    it("names the staff's department roles as the team they join", () => {
+      const as = (roles: Role[]) => setup(roles).text.split("\n")[2];
+      expect(as(["ops"])).toBe("You've been added to KOS Yachts as part of the operations team.");
+      expect(as(["finance"])).toBe("You've been added to KOS Yachts as part of the finance team.");
+      expect(as(["marketing"])).toBe(
+        "You've been added to KOS Yachts as part of the marketing team."
+      );
+      // Operations make captains: the words join the same way.
+      expect(as(["ops", "captain"])).toBe(
+        "You've been added to KOS Yachts as part of the operations team and a captain."
+      );
+    });
+
     it("a first password for someone who signs in without one never says it was created for them", () => {
       const first = VARIANTS.find((v) => v.label.startsWith("a first password"))!;
       const { email, sms } = run(first);

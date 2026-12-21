@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppSession } from "@/shared/lib/utils/auth-utils";
-import type { Role } from "@/shared/lib/auth/permissions";
+import { holdsAdminPortal, type Role } from "@/shared/lib/auth/permissions";
 import { AccessDenied } from "@/shared/lib/errors";
 
 /** The doors server code goes through: the session, the data layer's checks, and the page guards. */
@@ -41,6 +41,8 @@ vi.mock("@/shared/lib/auth/auth", () => ({
 }));
 
 import * as utils from "@/shared/lib/utils/auth-utils";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { ADMIN_NOT_FOR_ROLE_HREF } from "@/shared/lib/constants/navigation-data";
 
 function sessionFor(roles: Role[], o: { isOwner?: boolean } = {}): AppSession {
   return {
@@ -55,6 +57,7 @@ function sessionFor(roles: Role[], o: { isOwner?: boolean } = {}): AppSession {
       phoneVerified: false,
       emailVerified: true,
       roles,
+      isStaff: holdsAdminPortal(roles),
       isAdmin: roles.includes("admin"),
       isSuperAdmin: roles.includes("superadmin"),
       isBroker: roles.includes("broker"),
@@ -118,23 +121,72 @@ describe("the data layer", () => {
 describe("the page guards", () => {
   it("let an admin into the admin, and an admin who isn't a broker into /brokers", async () => {
     state.session = sessionFor(["admin"]);
-    await expect(utils.requireAdmin()).resolves.toBeTruthy();
+    await expect(utils.requireStaffPortal()).resolves.toBeTruthy();
     state.store = rendering("/brokers");
     await expect(utils.requireBrokerPortal()).resolves.toBeTruthy();
   });
 
-  it("send someone who isn't an admin to /403", async () => {
-    state.session = sessionFor(["broker"]);
-    await expect(utils.requireAdmin()).rejects.toThrow("REDIRECT /403");
+  it("let every login whose roles open the admin portal in, super admins included", async () => {
+    for (const roles of [["admin"], ["admin", "superadmin"], ["superadmin"]] as Role[][]) {
+      state.session = sessionFor(roles);
+      expect(state.session.user.isStaff).toBe(true);
+      await expect(utils.requireStaffPortal()).resolves.toBeTruthy();
+    }
+  });
+
+  it("send someone who isn't staff to /403", async () => {
+    for (const roles of [["broker"], ["captain"], ["crew"], ["customer"]] as Role[][]) {
+      state.session = sessionFor(roles);
+      await expect(utils.requireStaffPortal()).rejects.toThrow("REDIRECT /403");
+      await expect(utils.requirePage({ trip: ["view"] })).rejects.toThrow("REDIRECT /403");
+    }
   });
 
   it("send a stale session to sign in, coming back to the page, minus _rsc", async () => {
     state.session = null;
-    await expect(utils.requireAdmin()).rejects.toThrow(
+    await expect(utils.requireStaffPortal()).rejects.toThrow(
       `REDIRECT /sign-in?callbackUrl=${encodeURIComponent("/admin/trips/abc?tab=money")}`
     );
     state.store = null;
     await expect(utils.requireAuth()).rejects.toThrow(/^REDIRECT \/sign-in$/);
+  });
+});
+
+describe("requirePage", () => {
+  it("lets admins and super admins open every admin page's main door, as today", async () => {
+    for (const roles of [["admin"], ["admin", "superadmin"]] as Role[][]) {
+      state.session = sessionFor(roles);
+      for (const [page, anyOf] of Object.entries(ADMIN_PAGE_ACCESS)) {
+        await expect(
+          utils.requirePage(...anyOf),
+          `${roles.join(",")} ${page}`
+        ).resolves.toMatchObject({ user: { roles } });
+      }
+    }
+  });
+
+  it("sends staff whose role holds none of a page's permissions to the not-for-your-role page", async () => {
+    state.session = sessionFor(["admin"]);
+    // A plain admin doesn't hold settings:edit or company:view.
+    await expect(utils.requirePage({ settings: ["edit"] })).rejects.toThrow(
+      `REDIRECT ${ADMIN_NOT_FOR_ROLE_HREF}`
+    );
+    await expect(utils.requirePage({ company: ["view"] }, { settings: ["edit"] })).rejects.toThrow(
+      `REDIRECT ${ADMIN_NOT_FOR_ROLE_HREF}`
+    );
+    // Any one of them is enough.
+    await expect(
+      utils.requirePage({ company: ["view"] }, { trip: ["view-all"] })
+    ).resolves.toBeTruthy();
+    state.session = sessionFor(["admin", "superadmin"]);
+    await expect(utils.requirePage({ settings: ["edit"] })).resolves.toBeTruthy();
+  });
+
+  it("is mayOpenPage: any one request, and nothing asked is open", () => {
+    const admin = sessionFor(["admin"]).user;
+    expect(utils.mayOpenPage(admin, [])).toBe(true);
+    expect(utils.mayOpenPage(admin, [{ team: ["manage"] }, { trip: ["view"] }])).toBe(true);
+    expect(utils.mayOpenPage(admin, [{ team: ["manage"] }])).toBe(false);
   });
 });
 
@@ -149,6 +201,18 @@ describe("someone at a door that isn't theirs", () => {
     await expect(utils.requireBrokerPortal()).rejects.toThrow(/^REDIRECT \/profile\/crew$/);
     state.session = sessionFor(["customer"]);
     await expect(utils.requireBrokerPortal()).rejects.toThrow(/^REDIRECT \/profile$/);
+  });
+
+  it("sends staff whose role sees no trips (Marketing) to their own first page, and lets the rest in", async () => {
+    state.store = rendering("/brokers");
+    state.session = sessionFor(["marketing"]);
+    await expect(utils.requireBrokerPortal()).rejects.toThrow(
+      /^REDIRECT \/admin\/settings\/campaigns$/
+    );
+    for (const roles of [["admin"], ["admin", "superadmin"], ["ops"], ["finance"]] as Role[][]) {
+      state.session = sessionFor(roles);
+      await expect(utils.requireBrokerPortal(), roles.join()).resolves.toBeTruthy();
+    }
   });
 
   it("goes to their own area from the captain dashboard, else the profile", async () => {

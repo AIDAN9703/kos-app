@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/database/client";
 import { leadsListTarget } from "@/features/pipeline/domain/legacy-params";
+import { SEE_ECONOMICS, SEE_PAYOUTS } from "@/shared/lib/auth/money-access";
+import type { PermissionRequest } from "@/shared/lib/auth/permissions";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { withoutAmounts, type FiguresPlace } from "./alert-figures";
 import { brokerOnlyAddresses } from "./queries/messages.reads";
@@ -41,6 +43,32 @@ const BROKER_ALERTS: ReadonlySet<string> = new Set([
   "request_to_book",
   "overdue",
 ]);
+
+/**
+ * What a trip's or lead's staff owner must hold to hear an alert of this
+ * kind (teamRecipients' `needs`); a kind not listed needs nothing more. An
+ * owner's payouts (held, pulled back, overpaid, split, released, failed, how
+ * they're paid) need payout:view, and an owner's net rates KOS's economics:
+ * an Operations login a trip is assigned to sees neither (staff roles spec),
+ * so ADMIN_ALERT_EMAIL hears those instead. Admins and super admins hold
+ * both.
+ */
+const ALERT_NEEDS: Readonly<Record<string, PermissionRequest>> = {
+  payout_reverse: SEE_PAYOUTS,
+  payout_overpaid: SEE_PAYOUTS,
+  payout_split: SEE_PAYOUTS,
+  payout_reclaim: SEE_PAYOUTS,
+  payout_release_gap: SEE_PAYOUTS,
+  payout_details_changed: SEE_PAYOUTS,
+  bank_payout_failed: SEE_PAYOUTS,
+  owner_payouts: SEE_PAYOUTS,
+  owner_rates_changed: SEE_ECONOMICS,
+};
+
+/** What the staff owner must hold to hear this kind of alert (ALERT_NEEDS), or null for nothing more. */
+export function alertNeeds(kind: string): PermissionRequest | null {
+  return Object.hasOwn(ALERT_NEEDS, kind) ? ALERT_NEEDS[kind] : null;
+}
 
 /**
  * The alert's link, absolute: the one given (a path gets the site's base URL),
@@ -87,7 +115,8 @@ export function brokerLink(link: string): string {
 
 /**
  * One email to the trip's or inquiry's staff owner plus ADMIN_ALERT_EMAIL
- * (rule 14.5); a staff owner who is a broker only for BROKER_ALERTS, and
+ * (rule 14.5); a staff owner who is a broker only for BROKER_ALERTS, one
+ * whose role may not see what it's about only as ALERT_NEEDS allows, and
  * never the one who made it (`madeBy`). It carries no amounts, whoever gets
  * it: withoutAmounts takes out any the alert still has, before it's stored. Each
  * recipient gets their own message row, keyed `<dedupeKey>:to:<address>`, so
@@ -104,10 +133,11 @@ export async function alertTeam(a: TeamAlert): Promise<SendResult[]> {
   try {
     const { madeBy, ...rest } = a;
     const alert = withoutAmounts(rest);
+    const needs = alertNeeds(a.kind);
     const recipients = await teamRecipients(
       db,
       { tripId: a.tripId, inquiryId: a.inquiryId },
-      { brokers: BROKER_ALERTS.has(a.kind), except: madeBy ?? null }
+      { brokers: BROKER_ALERTS.has(a.kind), except: madeBy ?? null, ...(needs ? { needs } : {}) }
     );
     if (recipients.length === 0) {
       console.warn(

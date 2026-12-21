@@ -71,8 +71,17 @@ function PillTrack({
   // Natural widths (px-3) when the track scrolls, so the last pill in view is cut mid-word under the fade.
   const pill = "h-9 min-w-fit flex-1 justify-center px-3 lg:h-10 lg:flex-none lg:px-3";
 
+  // A role with no pages of its own (Marketing) has only Settings, which is the gear from md.
+  if (pages.length === 0 && !settings) return null;
+
   return (
-    <nav aria-label="Pages" className="order-last w-full min-w-0 lg:order-none lg:w-auto">
+    <nav
+      aria-label="Pages"
+      className={cn(
+        "order-last w-full min-w-0 lg:order-none lg:w-auto",
+        pages.length === 0 && "md:hidden"
+      )}
+    >
       <div className="overflow-hidden rounded-full border border-glass-border bg-glass-strong lg:overflow-visible lg:rounded-none lg:border-0 lg:bg-transparent">
         {/* The track's padding sits inside the scroller, so a focused pill's ring isn't clipped. */}
         <div

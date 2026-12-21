@@ -996,8 +996,11 @@ were empty: nothing automatic had ever run on the new data.
 
 ## 10. Staff, permissions and sign-in
 
-**Roles:** super admin, admin, broker, captain, crew and customer. One person can hold
-several. A super admin (Aidan and Luke, since 2026-11-02) is stored with admin
+**Roles:** super admin, admin, Operations (`ops`), Finance (`finance`), Marketing
+(`marketing`), broker, captain, crew and customer. One person can hold several, except
+that Operations, Finance and Marketing each stand alone among the staff and broker roles
+(since 2026-12-21, BUSINESS-RULES 13.10: one per login, never with admin, super admin or
+broker, given and taken only by a super admin). A super admin (Aidan and Luke, since 2026-11-02) is stored with admin
 (`"admin,superadmin"`); the first ones come from `database/scripts/set-super-admin.ts`
 (on prod with `--prod --confirm-prod=<prod host>`, from `main`; section 16).
 Owners aren't a role: they're members of an owner account, as Owner or Manager.
@@ -1019,6 +1022,20 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 | Adding a broker; a broker's rate and Zelle; deactivating or deleting a broker record with no login (since 2026-11-06) | | | ✓ |
 | Commissions (since wave 5) | ✓ (their own, in Earnings) | ✓ (all, in Money) | ✓ (all, and paying them) |
 
+- **Operations, Finance and Marketing** (since 2026-12-21; the full table is
+  BUSINESS-RULES 13). Operations run trips, leads, guests, boats, owners' contact
+  details, captains and crew from the rate card, are given and claim trips, and see
+  what guests pay and have paid, never KOS's money (economics, owner pay, captain cost,
+  payouts, commissions, company money); they make captains and crew only on a guest's,
+  captain's or crew member's login, never their own or a staff, broker or owner's-team
+  login, and alerts about an owner's payouts on a trip given to them go to the team
+  alert address instead. Finance see every trip with all its money, Money's tabs, the
+  CSV, the company's own figures and the assistant, read the team chat without writing
+  there, and record and correct Zelle, cash and check payments; they change nothing else.
+  Marketing open Campaigns and the Blog only (the broker portal sends them back there). None of them refunds, releases owner pay, changes what
+  sets the margin, moves boats between owners, changes who is on an owner's team,
+  changes a login's email or roles, deletes a guest or changes settings. No migration:
+  the role is a word on the login.
 - **No two-factor sign-in** (13.2). Removed on 2026-11-02 (Luke: not required for
   anyone). `REQUIRE_ADMIN_2FA` is never set.
 - **Every money action is logged** with who, when, and what changed (13.1).
@@ -1123,6 +1140,23 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 
 Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
 
+**Who gets in** (since 2026-12-21, PORTALS 3.5): the admin opens for anyone whose role
+holds the admin portal (`portal:admin`): admins, super admins, Operations, Finance and
+Marketing. Each page also asks the permission its main door checks; someone in the portal
+without it sees "Not part of your role" with a way back to their own first page. The
+assistant also needs the money permissions. Who a trip can be given to, and "every admin"
+in the team's emails, is the team whose role takes trips (`trip:claim`): admins, super
+admins and Operations.
+
+**Each role's own bar** (since 2026-12-21, PORTALS 3.1 and 3.3, BUSINESS-RULES 13.11):
+the pills, the gear's tabs, the + items, search's kinds and rows, the bell and Messages
+show only what the viewer's role opens. Admins and super admins see everything as
+before. Admins, super admins, Operations and Finance start on the Dashboard; Marketing
+start on Campaigns (signing in and `/admin` send them there), with no pills, no bell, no
+Messages, and Campaigns and Blog as their only tabs. Buttons that would only be refused
+are hidden (Finance's New trip, Operations' Delete boat, New owner's Zelle and contact,
+Set owner's correction).
+
 **The top bar** (PORTALS 3.1)
 - **Six labelled pills:** Dashboard (Today until 2026-11-19), Trips, Calendar, Boats, People and Money. Then search,
   +, the bell, Messages (since 2026-11-07), the gear (Settings) and the account.
@@ -1206,19 +1240,31 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
 
 `/admin/assistant` hasn't moved, and has no pill.
 
-**Dashboard** (`/admin`, since 2026-11-19; PORTALS 9.1)
-- **The header row:** the period's words with ‹ › steps, and Month · Year · All time and
+**Dashboard** (`/admin`, since 2026-11-19, rebuilt 2026-12-21 for the staff roles;
+PORTALS 9.1)
+- **The period row:** the period's words with ‹ › steps, and Month · Year · All time and
   the regions (when more than one is on), Financials' own `PeriodControls`; the URL
-  carries `?period=` and `?region=`.
-- **The period's** (main column): Performance (GMV, Expenses, Revenue, Trips, the chart
-  around the period, and the guests' payments split by trips ahead and sailed), where
-  bookings come from, and broker commissions. Built 2026-11-19 as placeholders; the
-  charts come next.
-- **Right now** (side column): Upcoming trips (a 30-day strip, then every departure by
-  day with chips in words: Owner OK or Waiting on owner, "KOS fleet" for fleet boats; the
-  captain or No captain; Paid, or what's due or overdue), Cash position (held for trips
-  not sailed, already sent to owners, should be on hand, guests still owe) and Owner
-  payouts (the 8 owed most).
+  carries `?period=` and `?region=`. For someone who sees the money, a round **Hide
+  money** switch at its end.
+- **Upcoming trips** (Luke's Charter Dash), always, from today: four tabs, each with
+  how many trips it lists (Next 30 days, Next 7 days, Not ready, Balance overdue; the
+  last two amber above zero), the tab's days as a strip, then every departure by day,
+  Today first, with a muted "Week of Tue, Dec 29" line before each later
+  Tuesday-to-Monday week. A row: the boat's photo, the time out ("10:00 AM–2:00 PM"),
+  the boat and trip ref; guest, guests and the pickup; chips in words (Underway, the
+  owner's OK or KOS fleet, the captain, and Paid or what's due or overdue).
+- **With money** (admins, super admins and Finance, money not hidden): Cash position and
+  Owner payouts beside Upcoming ("Right now"), then Performance (GMV, Expenses, Revenue,
+  Trips, the chart, the guests' payments split by trips ahead and sailed) and Broker
+  commissions, with Where bookings come from beside them.
+- **Without money** (Operations, or Hide money on): the Trips chart (trips sailing by
+  month) and Where bookings come from (counts only) beside Upcoming, and nothing else.
+  The money chips say Balance due or Balance overdue. The money blocks aren't mounted,
+  so their doors never run and no amount reaches the page.
+- **Marketing** is sent to Campaigns.
+- **Hide money** is a cookie on the browser (`kos_hide_money`, only under `/admin`, a
+  year), not an account setting and not a permission: it covers the Dashboard only, so a
+  trip page opened while sharing still shows amounts. No migration.
 - Gone with Today: the hero, Business, Recent money, Next 7 days, and Needs you as a
   block.
 

@@ -193,7 +193,19 @@ function stripeLine(a: OwnerPayoutSetup): string {
  * is paid to a new one until a super admin approves it on Money (B39).
  * Deleting an owner is in the header's ⋯.
  */
-export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) {
+export function OwnerDetailsPanel({
+  account,
+  may = { edit: true, contact: true },
+}: {
+  account: OwnerAccountDetail;
+  /**
+   * What the viewer's role may change, as the doors decide: `edit`
+   * (owner:edit) any of it; `contact` the email and phone, and turning texts
+   * on, which while nobody is in the Owner role decide who gets the pay
+   * (owner:members then). A row the viewer may not change has no pencil.
+   */
+  may?: { edit: boolean; contact: boolean };
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
@@ -239,6 +251,7 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
         label="Name"
         fields={[{ key: "name", label: "Name", required: true }]}
         values={{ name: account.name }}
+        readOnly={!may.edit}
         onSave={save}
       />
       {account.isHouse ? null : (
@@ -246,6 +259,7 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
           label="Type"
           value={OWNER_KIND_LABELS[account.kind]}
           initial={account.kind}
+          readOnly={!may.edit}
           onSave={(kind) => save({ kind })}
           edit={(draft, set) => (
             <SegmentedPills
@@ -270,6 +284,7 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
             ? undefined
             : "Gets every booking request. Once someone has joined, it gets them without the pay."
         }
+        readOnly={!may.edit || !may.contact}
         onSave={save}
       />
       <EditableField
@@ -284,6 +299,7 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
         ]}
         values={{ contactPhone: account.contactPhone }}
         displayValue={formatPhoneNumberForDisplay(account.contactPhone) || null}
+        readOnly={!may.edit || !may.contact}
         onSave={save}
       />
       {account.isHouse ? null : (
@@ -292,7 +308,7 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
             <Row
               label="How they're paid"
               aside={
-                setup.stripeStarted ? (
+                setup.stripeStarted && may.edit ? (
                   <Button variant="glass" size="pill-sm" onClick={checkStripe} disabled={pending}>
                     {pending ? <Loader2 className="animate-spin" /> : null}
                     Check with Stripe
@@ -313,6 +329,7 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
                 zelleContact: setup.zelleContact ? zelleLabel(setup.zelleContact) : null,
               }}
               description="A new Zelle waits for a super admin's Approve before anything is paid to it."
+              readOnly={!may.edit}
               onSave={save}
             />
           ) : null}
@@ -320,7 +337,13 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
             label="Agreed to texts"
             value={textsLine(account)}
             initial={account.smsConsentAt !== null && account.smsOptedOutAt === null}
-            readOnly={account.smsOptedOutAt !== null || !account.contactPhone}
+            readOnly={
+              !may.edit ||
+              account.smsOptedOutAt !== null ||
+              !account.contactPhone ||
+              // Turning them on is the contact's (owner:members while it gets the pay).
+              (!may.contact && account.smsConsentAt === null)
+            }
             description={
               account.smsOptedOutAt !== null
                 ? "Only they can turn texts back on, by texting START."
@@ -343,6 +366,7 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
         fields={[{ key: "adminNotes", label: "Notes", type: "textarea" }]}
         values={{ adminNotes: account.adminNotes }}
         description="Only KOS sees these."
+        readOnly={!may.edit}
         onSave={save}
       />
     </GlassPanel>

@@ -20,12 +20,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
+import { useAdminCan } from "@/shared/admin/components/AdminAccess";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 
 /**
  * The boat page's ⋯ (PORTALS 9.8): Hide a live boat from the site, or delete
- * it after a confirm. On a phone it also holds Public page, which the header
- * shows beside it from sm up.
+ * it after a confirm (only for a role that deletes boats, boat:delete:
+ * Operations edits boats but doesn't delete them). On a phone it also holds
+ * Public page, which the header shows beside it from sm up. With nothing in
+ * it, there is no ⋯.
  */
 export function BoatMenu({
   boatId,
@@ -43,6 +46,7 @@ export function BoatMenu({
   const { toast } = useToast();
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
+  const canDelete = useAdminCan()({ boat: ["delete"] });
 
   function remove() {
     startTransition(async () => {
@@ -80,6 +84,8 @@ export function BoatMenu({
     });
   }
 
+  if (!publicHref && !live && !canDelete) return null;
+
   return (
     <>
       <DropdownMenu modal={false}>
@@ -114,13 +120,15 @@ export function BoatMenu({
               Hide from the site
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem
-            onSelect={() => setConfirming(true)}
-            className="text-destructive focus:text-destructive"
-          >
-            <Trash2 className="mr-2 size-4" />
-            Delete boat
-          </DropdownMenuItem>
+          {canDelete ? (
+            <DropdownMenuItem
+              onSelect={() => setConfirming(true)}
+              className="text-destructive focus:text-destructive"
+            >
+              <Trash2 className="mr-2 size-4" />
+              Delete boat
+            </DropdownMenuItem>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
 

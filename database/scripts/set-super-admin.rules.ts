@@ -3,6 +3,7 @@
  * roles become. No database, no environment read here: the script passes both in.
  */
 
+import { DEPARTMENT_ROLES } from "../../features/users/user-roles.constants";
 import {
   PROD_BRANCH,
   Refusal,
@@ -14,7 +15,20 @@ import {
 
 export { PROD_BRANCH, Refusal, directHost, sameEndpoint };
 
-export const ROLE_LABELS: Record<string, string> = { admin: "Admin", superadmin: "Super admin" };
+export const ROLE_LABELS: Record<string, string> = {
+  admin: "Admin",
+  superadmin: "Super admin",
+  ops: "Operations",
+  finance: "Finance",
+  marketing: "Marketing",
+};
+
+/**
+ * The department roles (features/users/user-roles.constants.ts): each stands
+ * alone on a login, never with Admin or Super admin, so giving super admin
+ * takes one off, as the Access row would.
+ */
+const DEPARTMENTS: readonly string[] = DEPARTMENT_ROLES;
 
 /**
  * Prod needs --prod, its host typed back and the release branch checked out. Without
@@ -50,20 +64,41 @@ export type RoleChange = {
   stored: string;
   /** The Activity line, as the Access row words it. */
   summary: string;
+  /** Said when giving super admin took a department role off ("Operations comes off: …"). */
+  note?: string;
 };
+
+const named = (roles: string[]) => roles.map((role) => ROLE_LABELS[role] ?? role).join(", ");
 
 /**
  * What giving or taking super admin does to a login's stored roles; null when there is
- * nothing to do. Giving adds admin too (a super admin is stored "admin,superadmin");
- * taking it away keeps admin and every other role.
+ * nothing to do. Giving adds admin too (a super admin is stored "admin,superadmin") and
+ * takes off a department role (Operations, Finance, Marketing), which stands alone on a
+ * login, so the app never meets a combination its own saves refuse; taking it away keeps
+ * admin and every other role.
  */
 export function roleChange(stored: string | null, remove: boolean): RoleChange | null {
   const before = held((stored ?? "").split(","));
   if (before.includes("superadmin") !== remove) return null;
   const after = remove
     ? before.filter((role) => role !== "superadmin")
-    : held([...before, "admin", "superadmin"]);
-  const changed = remove ? ["superadmin"] : after.filter((role) => !before.includes(role));
-  const summary = `Roles changed: ${remove ? "removed" : "added"} ${changed.map((role) => ROLE_LABELS[role]).join(", ")}`;
-  return { before, after, stored: storedRoles(after), summary };
+    : held([...before.filter((role) => !DEPARTMENTS.includes(role)), "admin", "superadmin"]);
+  const added = after.filter((role) => !before.includes(role));
+  const removed = before.filter((role) => !after.includes(role));
+  const parts = [
+    added.length > 0 ? `added ${named(added)}` : null,
+    removed.length > 0 ? `removed ${named(removed)}` : null,
+  ].filter(Boolean);
+  const dropped = remove ? [] : removed;
+  return {
+    before,
+    after,
+    stored: storedRoles(after),
+    summary: `Roles changed: ${parts.join("; ")}`,
+    ...(dropped.length > 0
+      ? {
+          note: `${named(dropped)} comes off: it stands alone on a login, and a super admin does all it did.`,
+        }
+      : {}),
+  };
 }

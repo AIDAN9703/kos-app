@@ -7,9 +7,11 @@ import { assertTripAccess } from "@/features/trips/trip-access";
 import type { ReserveOutcome } from "@/features/trips/trip.types";
 import { MANUAL_PAYMENT_METHODS, REFUND_REASONS } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
+import type { statement } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
+import { can } from "@/shared/lib/utils/auth-utils";
 import { wrongType } from "@/shared/lib/validation/common";
 import * as paymentUseCases from "./use-cases";
 
@@ -17,8 +19,13 @@ import * as paymentUseCases from "./use-cases";
  * Money staff record and give back on the trip page (W3-2): manual payments
  * (4.5), corrections, refunds (4.6) and deciding whether a refund lowers the
  * price. Access is the trip's (assertTripAccess); the use cases check the
- * payment statements (payment:record-manual, :refund, :correct).
+ * payment statements (payment:record-manual, :refund, :correct). Recording
+ * and correcting a Zelle, cash or check payment open the trip to look at
+ * (trip:view): Finance does them without changing trips. A refund, and
+ * deciding what one does to the price, open it to change (trip:edit).
  */
+
+type PaymentRequest = { payment: (typeof statement.payment)[number][] };
 
 const id = z.string().guid("That id isn't valid.");
 const cents = z.number().int("Whole cents only.").max(100_000_000_000);
@@ -65,27 +72,49 @@ const classifyRefundSchema = z.object({
   reason: z.enum(REFUND_REASONS),
 });
 
-/** Edit access through a payment: its trip (an unknown payment is "not found"). */
-async function assertPaymentAccess(
-  paymentId: string
-): Promise<{ user: SessionUser; tripId: string }> {
-  const payment = await getPayment(db, paymentId);
-  if (!payment) throw new AccessDenied("That payment wasn't found.", 404);
-  const { user } = await assertTripAccess(payment.tripId, "edit");
-  return { user, tripId: payment.tripId };
+/**
+ * The trip opened to look at, and the payment statement this door is for
+ * (the use case checks it again). Someone without it is told plainly: a
+ * broker that it's the team's, the staff what every refused door says
+ * (AccessDenied's own words).
+ */
+async function assertMoneyDoor(
+  tripId: string,
+  request: PaymentRequest
+): Promise<{ user: SessionUser }> {
+  const { user } = await assertTripAccess(tripId, "view");
+  if (!can(user, request)) {
+    throw user.isStaff ? new AccessDenied() : new AccessDenied("Only the KOS team can do that.");
+  }
+  return { user };
 }
 
+/** The trip of a payment (an unknown payment is "not found"). */
+async function tripOfPayment(paymentId: string): Promise<string> {
+  const payment = await getPayment(db, paymentId);
+  if (!payment) throw new AccessDenied("That payment wasn't found.", 404);
+  return payment.tripId;
+}
+
+/** Edit access through a payment: its trip (refunds and their review). */
+async function assertPaymentAccess(paymentId: string): Promise<{ user: SessionUser }> {
+  return assertTripAccess(await tripOfPayment(paymentId), "edit");
+}
+
+/** A Zelle, cash or check payment: the trip to look at, and payment:record-manual. */
 export async function recordManualPayment(
   raw: unknown
 ): Promise<{ paymentId: string; reserve: ReserveOutcome }> {
   const input = parseOrThrow(recordManualPaymentSchema, raw);
-  const { user } = await assertTripAccess(input.tripId, "edit");
+  const { user } = await assertMoneyDoor(input.tripId, { payment: ["record-manual"] });
   return runUseCase(paymentUseCases.recordManualPayment, input, staffActor(user));
 }
 
+/** Take back a payment recorded by mistake: the trip to look at, and payment:correct. */
 export async function correctPayment(raw: unknown): Promise<{ refundId: string }> {
   const input = parseOrThrow(correctPaymentSchema, raw);
-  const { user } = await assertPaymentAccess(input.paymentId);
+  const tripId = await tripOfPayment(input.paymentId);
+  const { user } = await assertMoneyDoor(tripId, { payment: ["correct"] });
   return runUseCase(paymentUseCases.correctPayment, input, staffActor(user));
 }
 

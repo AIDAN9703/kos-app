@@ -4,9 +4,14 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
+import { useAdminCan } from "@/shared/admin/components/AdminAccess";
 import { SegmentedNav } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
-import { ADMIN_SETTINGS_HREF, ADMIN_SETTINGS_TABS } from "@/shared/lib/constants/navigation-data";
+import {
+  ADMIN_SETTINGS_HREF,
+  ADMIN_SETTINGS_TABS,
+  settingsTabsFor,
+} from "@/shared/lib/constants/navigation-data";
 
 /** The tab a settings path belongs to: the longest tab path it sits under. */
 function activeTab(pathname: string): string {
@@ -19,14 +24,16 @@ function activeTab(pathname: string): string {
 
 /**
  * The gear's tabs (PORTALS 3.3): Business rules, Add-ons, Campaigns, Blog,
- * Regions, Automations, 20px above the tab's content. A tab with something to
- * make (a post, a campaign, an add-on) passes its `action`, a
- * SettingsNewButton, which sits at the row's right end: the tab's next step,
- * so its toolbar below holds only search and filters. On a phone the tabs
- * scroll sideways beside it.
+ * Regions, Automations, 20px above the tab's content, each only for a role
+ * that opens it (settingsTabsFor: Marketing sees Campaigns and Blog). A tab
+ * with something to make (a post, a campaign, an add-on) passes its
+ * `action`, a SettingsNewButton, which sits at the row's right end: the
+ * tab's next step, so its toolbar below holds only search and filters. On a
+ * phone the tabs scroll sideways beside it.
  */
 export function SettingsTabs({ action }: { action?: ReactNode }) {
   const pathname = usePathname();
+  const tabs = settingsTabsFor(useAdminCan());
   return (
     <div className="mb-5 flex items-center gap-3">
       {/* The tabs take the row beside the action; where they don't fit, they scroll and fade
@@ -34,7 +41,7 @@ export function SettingsTabs({ action }: { action?: ReactNode }) {
       <div className="flex min-w-0 flex-1">
         <SegmentedNav
           label="Settings"
-          links={ADMIN_SETTINGS_TABS.map(({ href, label }) => ({ href, label }))}
+          links={tabs.map(({ href, label }) => ({ href, label }))}
           activeHref={activeTab(pathname)}
         />
       </div>

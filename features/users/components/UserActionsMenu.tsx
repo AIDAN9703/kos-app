@@ -77,6 +77,10 @@ interface UserActionsMenuProps {
   isSelf: boolean;
   /** The password email, deactivate and delete (someone else's staff or broker login: a super admin's). */
   canChangeLogin: boolean;
+  /** Deactivate and Reactivate: canChangeLogin and user:ban (PersonPageVM can.deactivate). */
+  canDeactivate: boolean;
+  /** Make a captain, Make crew, Stop being a captain or crew (CREW_JOBS, PersonPageVM can.crewJobs). */
+  canGiveJobs: boolean;
   captainStatus: CaptainStatus | null;
   crewStatus: CrewStatus | null;
   /** They hold the captain role: Stop being a captain shows, and Make a captain only once it's gone. */
@@ -115,6 +119,8 @@ export function UserActionsMenu({
   openTrips = null,
   isSelf,
   canChangeLogin,
+  canDeactivate,
+  canGiveJobs,
   captainStatus,
   crewStatus,
   isCaptain,
@@ -124,12 +130,15 @@ export function UserActionsMenu({
 }: UserActionsMenuProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const canCaptain = canPromoteToCaptain(captainStatus, isCaptain);
-  const canCrew = canPromoteToCrew(crewStatus, isCrew);
+  const canCaptain = canGiveJobs && canPromoteToCaptain(captainStatus, isCaptain);
+  const canCrew = canGiveJobs && canPromoteToCrew(crewStatus, isCrew);
   // Deactivate and delete: never your own account.
   const canEnd = canChangeLogin && !isSelf;
-  // Stopping a job is any admin's, their own included (the door: user:set-role, trip:confirm).
-  const canStop = isCaptain || isCrew;
+  const canBan = canEnd && canDeactivate;
+  // Stopping a job is whoever gives them, their own included (the door: CREW_JOBS).
+  const stopCaptain = canGiveJobs && isCaptain;
+  const stopCrew = canGiveJobs && isCrew;
+  const canStop = stopCaptain || stopCrew;
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<Confirming>(null);
   // The job keeps while the dialog closes, so its words don't change as it fades.
@@ -155,8 +164,8 @@ export function UserActionsMenu({
   const blockedBy = canEnd && !canDelete ? deleteBlockedBy : null;
   // The separator goes only between the plain items and the red ones.
   const hasPlain =
-    (canChangeLogin && !deactivated) || canCaptain || canCrew || (canEnd && deactivated);
-  const hasRed = canStop || (canEnd && !deactivated) || (canEnd && canDelete) || blockedBy !== null;
+    (canChangeLogin && !deactivated) || canCaptain || canCrew || (canBan && deactivated);
+  const hasRed = canStop || (canBan && !deactivated) || (canEnd && canDelete) || blockedBy !== null;
 
   const run = async (work: () => Promise<ActionResponse<null>>, after?: () => void) => {
     setBusy(true);
@@ -207,7 +216,7 @@ export function UserActionsMenu({
               Make crew
             </DropdownMenuItem>
           ) : null}
-          {canEnd && deactivated ? (
+          {canBan && deactivated ? (
             <DropdownMenuItem
               onSelect={() => void run(() => setUserDeactivated(userId, false))}
               disabled={busy}
@@ -217,7 +226,7 @@ export function UserActionsMenu({
             </DropdownMenuItem>
           ) : null}
           {hasPlain && hasRed ? <DropdownMenuSeparator /> : null}
-          {isCaptain ? (
+          {stopCaptain ? (
             <DropdownMenuItem
               onSelect={() => setStopping({ job: "captain", open: true })}
               className="text-destructive"
@@ -226,7 +235,7 @@ export function UserActionsMenu({
               {stopJobLabel("captain")}
             </DropdownMenuItem>
           ) : null}
-          {isCrew ? (
+          {stopCrew ? (
             <DropdownMenuItem
               onSelect={() => setStopping({ job: "crew", open: true })}
               className="text-destructive"
@@ -235,7 +244,7 @@ export function UserActionsMenu({
               {stopJobLabel("crew")}
             </DropdownMenuItem>
           ) : null}
-          {canEnd && !deactivated ? (
+          {canBan && !deactivated ? (
             <DropdownMenuItem
               onSelect={() => setConfirming("deactivate")}
               className="text-destructive"

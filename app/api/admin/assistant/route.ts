@@ -4,6 +4,7 @@ import { format } from "date-fns";
 
 import { UserFacingError } from "@/shared/lib/errors";
 import { assertCan, type SessionUser } from "@/shared/lib/utils/auth-utils";
+import { USE_ASSISTANT } from "@/features/admin/assistant/assistant-access";
 import { assistantTools } from "@/features/admin/assistant/tools";
 import { pickableRegions } from "@/features/settings/domain/regions";
 import { getRegionChoices } from "@/features/settings/regions.data";
@@ -13,16 +14,19 @@ export const maxDuration = 60;
 /**
  * KOS Command — the admin desk assistant. Streams a Claude response that can
  * call the admin's own read-only doors as tools (each door re-checks
- * access): the Trips list, the trip page, leads, the Dashboard and the reports. Admins only (every trip and
- * the company's economics); nothing here writes. The regions it names are
- * the active ones, from the region table.
+ * access): the Trips list, the trip page, leads, the Dashboard and the
+ * reports. For staff who see every trip and the company's economics
+ * (USE_ASSISTANT: the admin portal plus trip:view-all and
+ * trip:view-economics); nothing here writes. The regions it names are the
+ * active ones, from the region table.
  */
 export async function POST(req: Request) {
   let admin: SessionUser;
   try {
-    admin = await assertCan({ trip: ["view-all", "view-economics"] });
+    admin = await assertCan(USE_ASSISTANT);
   } catch (error) {
-    if (error instanceof UserFacingError) return new Response(error.message, { status: error.status });
+    if (error instanceof UserFacingError)
+      return new Response(error.message, { status: error.status });
     throw error;
   }
   if (!process.env.ANTHROPIC_API_KEY) {

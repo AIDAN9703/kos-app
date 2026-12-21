@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { LeadFaceScreen } from "@/features/inquiries/components/LeadFaceScreen";
 import { getInquiryPage } from "@/features/inquiries/inquiries.data";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { requirePage } from "@/shared/lib/utils/auth-utils";
 
 /** "Lead · Aidan Alexander · Admin": the same read as the page (cached). */
 export async function generateMetadata({
@@ -21,6 +23,7 @@ export default async function LeadPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requirePage(...ADMIN_PAGE_ACCESS.lead);
   const [{ id }, query] = await Promise.all([params, searchParams]);
   return <LeadFaceScreen portal="admin" inquiryId={id} reply={query.reply === "1"} />;
 }

@@ -10,6 +10,7 @@ import {
   type TripAmountMatch,
 } from "@/features/admin/admin-search.rank";
 import type { AdminSearchHit } from "@/features/admin/admin-search.types";
+import { searchScopesFor } from "@/features/admin/search-access";
 import {
   paymentsOfAmount,
   searchBoats,
@@ -30,14 +31,16 @@ import type { InquiryStatus } from "@/shared/domain/values";
 import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { formatCents } from "@/shared/money";
 import { AccessDenied } from "@/shared/lib/errors";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { dayWords } from "@/shared/domain/when-words";
 
 /**
  * The admin command bar's search (PORTALS 3.3): trips by number, guest, boat
  * or amount (to match a Zelle deposit), leads, people (one hit per person),
- * owners and boats. Admins only: it reads every trip, lead, login and owner.
- * The hits come back ranked (admin-search.rank.ts).
+ * owners and boats. Staff in the admin portal, each kind only for a role
+ * that may read it and open its page (SEARCH_SCOPE_ACCESS): admins and
+ * super admins find all of them; Marketing none, so their bar goes to pages
+ * only. The hits come back ranked (admin-search.rank.ts).
  */
 
 const PER_KIND = 5;
@@ -54,6 +57,9 @@ const LEAD_STATUS: Record<InquiryStatus, string> = {
 const ROLE_WORDS: Partial<Record<Role, string>> = {
   superadmin: "Super admin",
   admin: "Admin",
+  ops: "Operations",
+  finance: "Finance",
+  marketing: "Marketing",
   broker: "Broker",
   captain: "Captain",
   crew: "Crew",
@@ -67,7 +73,6 @@ const AMOUNT_WORDS: Record<TripAmountMatch | "paid", string> = {
 };
 
 const join = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
-
 
 function leadDay(date: LocalDate | null): string | null {
   if (!date) return null;
@@ -147,40 +152,66 @@ function personRoles(p: PersonSearchRow): string | null {
 }
 
 export async function searchAdmin(rawQuery: string): Promise<AdminSearchHit[]> {
-  const admin = await assertCan({
-    user: ["list"],
-    boat: ["edit"],
-    trip: ["view-all"],
-    inquiry: ["view-all"],
-    owner: ["view"],
-  });
-  const query = String(rawQuery ?? "").trim().slice(0, MAX_QUERY);
-  if (query.length < 2) return [];
+  const admin = await assertCan({ portal: ["admin"] });
+  // Each kind on its own: what this role may read, never five permissions at once.
+  const finds = new Set(searchScopesFor((request) => can(admin, request)));
+  const query = String(rawQuery ?? "")
+    .trim()
+    .slice(0, MAX_QUERY);
+  if (query.length < 2 || finds.size === 0) return [];
   const scope = { userId: admin.id, viewAll: true };
   const now = new Date();
   const tripNumber = parseTripNumber(query);
 
   // One read at a time: they share the pool with the page.
-  const policy = await getPolicy(db);
-  const { ids: textIds } = await listTripIds(db, { text: query, sort: "updated", page: 1, pageSize: PER_KIND }, scope);
-  const textRows = textIds.length > 0 ? await getBoardRows(db, textIds, now, policy) : [];
-  // Bare digits that are a trip's number find that trip, not a money scan (searchAmountCents).
-  const numberFound = tripNumber !== null && textRows.some((row) => parseTripRef(row.tripRef) === tripNumber);
-  const amountCents = searchAmountCents(query, numberFound);
-  const byAmount = amountCents !== null ? await tripsByAmount(amountCents) : new Map<string, TripAmountMatch | "paid">();
-  const amountIds = [...byAmount.keys()].filter((id) => !textIds.includes(id));
-  const tripRows = [...textRows, ...(amountIds.length > 0 ? await getBoardRows(db, amountIds, now, policy) : [])];
-  const leads = await listInquiries(db, { text: query, page: 1, pageSize: PER_KIND }, scope, now);
-  const people = mergePeople(await searchPeople(db, query, PER_KIND));
-  const owners = await searchOwners(db, query, PER_KIND);
-  const fleet = await searchBoats(db, query, PER_KIND);
+  let tripRows: BoardRow[] = [];
+  let byAmount = new Map<string, TripAmountMatch | "paid">();
+  let amountCents: number | null = null;
+  if (finds.has("trips")) {
+    const policy = await getPolicy(db);
+    const { ids: textIds } = await listTripIds(
+      db,
+      { text: query, sort: "updated", page: 1, pageSize: PER_KIND },
+      scope
+    );
+    const textRows = textIds.length > 0 ? await getBoardRows(db, textIds, now, policy) : [];
+    // Bare digits that are a trip's number find that trip, not a money scan (searchAmountCents).
+    const numberFound =
+      tripNumber !== null && textRows.some((row) => parseTripRef(row.tripRef) === tripNumber);
+    amountCents = searchAmountCents(query, numberFound);
+    if (amountCents !== null) byAmount = await tripsByAmount(amountCents);
+    const amountIds = [...byAmount.keys()].filter((id) => !textIds.includes(id));
+    tripRows = [
+      ...textRows,
+      ...(amountIds.length > 0 ? await getBoardRows(db, amountIds, now, policy) : []),
+    ];
+  }
+  const leads = finds.has("leads")
+    ? (await listInquiries(db, { text: query, page: 1, pageSize: PER_KIND }, scope, now)).rows
+    : [];
+  const people =
+    finds.has("guests") || finds.has("people")
+      ? mergePeople(
+          await searchPeople(db, query, PER_KIND, {
+            guests: finds.has("guests"),
+            logins: finds.has("people"),
+          })
+        )
+      : [];
+  const owners = finds.has("owners") ? await searchOwners(db, query, PER_KIND) : [];
+  const fleet = finds.has("boats") ? await searchBoats(db, query, PER_KIND) : [];
 
   const hits: AdminSearchHit[] = [
     ...tripRows.map((row) => {
       const which = byAmount.get(row.tripId);
-      return tripHit(row, now, tripNumber, which && amountCents !== null ? { cents: amountCents, which } : null);
+      return tripHit(
+        row,
+        now,
+        tripNumber,
+        which && amountCents !== null ? { cents: amountCents, which } : null
+      );
     }),
-    ...leads.rows.map((lead) => leadHit(lead)),
+    ...leads.map((lead) => leadHit(lead)),
     ...people.map((person) => ({
       kind: "person" as const,
       id: person.personId,
@@ -205,7 +236,12 @@ export async function searchAdmin(rawQuery: string): Promise<AdminSearchHit[]> {
       kind: "boat" as const,
       id: boat.id,
       title: boat.name,
-      subtitle: join([boat.ownerIsHouse ? "KOS fleet" : boat.ownerName, boat.locationLabel, !boat.active && "Hidden"]) || undefined,
+      subtitle:
+        join([
+          boat.ownerIsHouse ? "KOS fleet" : boat.ownerName,
+          boat.locationLabel,
+          !boat.active && "Hidden",
+        ]) || undefined,
       url: `/admin/boats/${boat.id}`,
       match: "text" as const,
     })),
@@ -221,15 +257,21 @@ export async function searchAdmin(rawQuery: string): Promise<AdminSearchHit[]> {
  */
 export async function searchBroker(rawQuery: string): Promise<AdminSearchHit[]> {
   const user = await assertCan({ trip: ["view"], inquiry: ["view"] });
-  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
-  const query = String(rawQuery ?? "").trim().slice(0, MAX_QUERY);
+  if (!user.isStaff && !user.isBroker) throw new AccessDenied();
+  const query = String(rawQuery ?? "")
+    .trim()
+    .slice(0, MAX_QUERY);
   if (query.length < 2) return [];
   const scope = { userId: user.id, viewAll: false };
   const now = new Date();
   const tripNumber = parseTripNumber(query);
 
   const policy = await getPolicy(db);
-  const { ids } = await listTripIds(db, { text: query, sort: "updated", page: 1, pageSize: PER_KIND }, scope);
+  const { ids } = await listTripIds(
+    db,
+    { text: query, sort: "updated", page: 1, pageSize: PER_KIND },
+    scope
+  );
   const tripRows = ids.length > 0 ? await getBoardRows(db, ids, now, policy) : [];
   const leads = await listInquiries(db, { text: query, page: 1, pageSize: PER_KIND }, scope, now);
   return rankHits(

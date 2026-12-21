@@ -1067,17 +1067,21 @@ edited or deleted, with no event row of its own.
 
 **The one rule** (`domain/chat-access.ts`). A side is the page someone is on: the guest's
 (their profile) or the team's (the admin and broker portals).
-- `chatAccess(viewer, side, trip)`: the team's side is admins and super admins on any
+- `chatAccess(viewer, side, trip)`: the team's side is staff who see every trip
+  (`portal:admin` and `trip:view-all`: admins, super admins, Operations, Finance) on any
   trip, and a broker on the trips assigned to them (their own clients', BUSINESS-RULES
   13.3); anyone else asking for it gets "Only the KOS team can do that." (403). The
   guest's side is the login the trip's customer is linked to, on that trip only. A trip
   the rule keeps someone from, one that isn't there, or an Instant Book trip still in
   checkout is not found (404), so trip ids can't be probed.
 - `inboxAccess(viewer, inbox)`: everyone signed in has their own guest inbox; every
-  trip's (`team`) is the admins'; the trips assigned to the viewer (`assigned`, the broker
-  portal's) are an admin's or a broker's.
+  trip's (`team`) is for staff who see every trip; the trips assigned to the viewer
+  (`assigned`, the broker portal's) are staff's or a broker's.
 - Every door applies it first (`chat.data.ts`); the use cases check their actor's side
-  again (`chatAuthor`). Sealed live queries are built only after it, and the renewal route
+  again (`chatAuthor`). On the team's side writing and marking read also need
+  `trip:send` (admins, super admins, Operations, brokers): Finance read it only, so
+  `getThread` returns `writes: false`, the thread shows no composer and never marks it
+  read. Sealed live queries are built only after it, and the renewal route
   applies it again.
 - **Other brokers' messages** (rule 13.4): read as a broker (not an admin), a thread and
   an inbox's last line leave out the team's messages whose writer isn't an admin and
@@ -1264,20 +1268,20 @@ Hobby doesn't allow, so it's on Pro. W3-7 deleted the three old cron routes and 
 // shared/lib/auth/permissions.ts
 export const statement = {
   ...defaultStatements,
-  portal: ["admin"],   // may open the admin portal (admins today; brokers have their own)
+  portal: ["admin"],   // may open the admin portal (staff roles; brokers have their own)
   inquiry: ["view", "view-all", "create", "edit", "claim", "assign"],
   customer: ["view", "view-all", "edit", "delete"],   // delete: a guest record added by mistake
   trip: ["view", "view-all", "create", "draft", "edit", "price", "send", "claim", "assign", "confirm",
          "mark-lost", "cancel-paid", "discount", "pay-later", "set-schedule", "owner-pay", "view-economics"],
   payment: ["record-manual", "refund", "correct"],
   payout: ["view", "manage"],
-  owner: ["view", "edit", "members",   // members: make someone an Owner or take one out, put a staff login on an owner's team
+  owner: ["view", "edit", "members",   // members: who is on an owner's team (invite, role, remove), a staff login on one
           "move-boats"],   // move boats between owners when who is paid moves with them
   commission: ["view-own", "view-all", "manage"],
   boat: ["view", "edit", "delete", "block",
          "edit-rates"],   // what sets KOS's margin: rates and nets, markup, cleaning fee, add-on costs and vendors
   blog: ["edit"], marketing: ["send"], settings: ["view", "edit"],
-  team: ["manage"],   // who holds admin, super admin or broker, and changes to those logins
+  team: ["manage"],   // who holds a staff role or broker, and changes to those logins
   company: ["view", "manage"],   // money not tied to a trip (other income, overhead) and the company take
   // The old `booking` statement was removed in wave 4.
 } as const;
@@ -1290,13 +1294,75 @@ roles.admin = ac.newRole({ ...adminAc.statements, portal: ["admin"], /* every st
   settings: ["view"] /* and no team or company */ });
 roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], payout: ["manage"],
   commission: ["manage"], settings: ["edit"], team: ["manage"], company: ["view", "manage"] });
+// The department roles (2026-12-21), each written out in full, never from the admin's:
+roles.ops = ac.newRole({ portal: ["admin"], user: ["list", "get", "create", "update"],
+  inquiry: ["view", "view-all", "create", "edit", "claim", "assign"], customer: ["view", "view-all", "edit"],
+  trip: ["view", "view-all", "create", "draft", "edit", "price", "send", "claim", "assign", "confirm",
+         "mark-lost", "set-schedule"],
+  owner: ["view", "edit"], boat: ["view", "edit", "block"], settings: ["view"] });
+roles.finance = ac.newRole({ portal: ["admin"], user: ["list", "get"], customer: ["view", "view-all"],
+  inquiry: ["view", "view-all"], trip: ["view", "view-all", "view-economics"], owner: ["view"],
+  boat: ["view"], payment: ["record-manual", "correct"], payout: ["view"],
+  commission: ["view-all"], company: ["view"], settings: ["view"] });
+roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["edit"] });
 ```
 
 **Admin and super admin (2026-11-02)**
 - Super admins (Aidan and Luke for now) are stored with admin, `"admin,superadmin"`, so
   every admin door lets them in. `SessionUser.isAdmin` is true for either role, and
-  `isSuperAdmin` for the second. Better Auth's `adminRoles` is both: it refuses a role
-  it doesn't know.
+  `isSuperAdmin` for the second; both are labels only (the chips, the Access row).
+  Better Auth's `adminRoles` is `PORTAL_ROLES` (below): it refuses a role it doesn't know.
+
+**The admin door by permission (staff roles, 2026-12-21)**
+- Who may be in the admin portal is the permission, not the Admin label:
+  `SessionUser.isStaff` is `holdsAdminPortal(roles)` (one of the roles holds
+  `portal:admin`). The proxy, the admin layout (`requireStaffPortal`), `staffActor`,
+  `assertTripAccess`, the Calendar, Find a free boat, the broker's search, the trip
+  page's old links and composer, chat and `/api/admin/*` all ask `isStaff`.
+  `requireAdmin` is gone. Admins and super admins keep the doors they had
+  (`admin-permissions.test.ts`).
+- Role lists come from the role table, never from role names in code or SQL:
+  `rolesHolding(request)` in `permissions.ts`, with `PORTAL_ROLES` (`portal:admin`) and
+  `TRIP_CLAIM_ROLES` (`trip:claim`). A query names roles with
+  `holdsAnyRoleSql(column, list)` (`shared/lib/auth/role-sql.ts`), each role passed as
+  a value. `PORTAL_ROLES`: the staff who are never brokers who earn (`isBrokerSql`,
+  `loginIsAdmin`, the People Staff pill, a chat line's writer, `brokerOnlyAddresses`).
+  `TRIP_CLAIM_ROLES`: who a trip or lead can be given to (`getTripTakers`,
+  `getAssigneeFacts().takesWork`, the person page's assigned trips) and who "every
+  admin" is (`activeAdminEmails`).
+- `requirePage(...anyOf)` (`auth-utils.ts`) opens an admin page for staff holding any
+  one of the requests; staff who hold none go to `/admin/not-for-your-role` (in the
+  admin shell, with a way back to their own first page), anyone else to `/403`. Each
+  page's list is in `features/admin/page-access.ts` (`ADMIN_PAGE_ACCESS`), the
+  permission its main door checks. The page is the courtesy; the door is the protection.
+- **Screens follow permissions.** Each shell entry carries its `access` (a list of
+  requests, any one enough), taken from `ADMIN_PAGE_ACCESS` or its door:
+  `ADMIN_NAV_ITEMS`, `ADMIN_SETTINGS_TABS` and `ADMIN_QUICK_ACTIONS` in
+  `shared/lib/constants/navigation-data.ts`, the bar's pages in
+  `shared/admin/components/command-bar/commands.ts`, `ADMIN_BELL_ACCESS` (`trip:view`)
+  and `ADMIN_MESSAGES_ACCESS` (Messages' page). Pure filters take a `MayDo` (the
+  viewer's `can`): `adminNavFor`, `settingsTabsFor`, `settingsHomeFor`,
+  `quickActionsFor`, `adminCommandPagesFor`, `asksKos`; none of them offers anything
+  outside `portal:admin`. The admin layout asks `can()` on the server for the bell,
+  Messages (and skips the team chat read without it) and the gear, and hands the roles
+  to `AdminAccessProvider` (`shared/admin/components/AdminAccess.tsx`), whose
+  `useAdminCan()` lets client parts (pills, +, the command bar, Settings' tabs, People's
+  pills, New owner, Set owner, a boat's ⋯) ask the same table. A button that would only
+  be refused is hidden this way or by a flag from its door (`startsTrips` on the
+  Calendar, `canCreate` on Trips, `canBuild` on a lead, `saleMovesOwnerPay` on the boat
+  page).
+- **Landing per role:** `adminHomeFor(may)` is the Dashboard when the role opens it
+  (`ADMIN_PAGE_ACCESS.dashboard`, `trip:view-all`), else its first pill or settings tab
+  (Marketing: Campaigns). `staffHomeHref(roles)` (`features/auth/landing.ts`) gives
+  signing in, the proxy (which redirects `/admin` there) and the Dashboard page (which
+  redirects a role without it) the same answer.
+- **Search per kind:** `searchAdmin` asks `searchScopesFor(can)`
+  (`features/admin/search-access.ts`, `SEARCH_SCOPE_ACCESS`) and reads only those kinds:
+  trips (`trip:view-all`), leads (`inquiry:view-all`), guests and people (the person
+  page's, read apart by `searchPeople`'s `guests`/`logins`), owners (the owner page's),
+  boats (`boat:edit`). No kind, no read: it answers nothing.
+- KOS Command (`/admin/assistant` and its route) needs `USE_ASSISTANT`: the portal,
+  `trip:view-all` and `trip:view-economics`, since it reads money.
 - Only a super admin:
   - refunds (`payment:refund`): Refund and its review on the trip page, Mark sent on a
     guest's hand refund, and any refund in Cancel and refund. An admin cancels a paid
@@ -1321,15 +1387,23 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
     else's staff or broker login: its email, phone and name, a password email,
     deactivating and deleting (`assertMayChangeLogin` in `features/users/user.data.ts`,
     the rule in `loginLockedFor`, `features/users/login-guard.ts`). The login of someone
-    on an owner's team needs `owner:members` instead (admins hold it; a delete leaves an
-    owner's team to its own "remove them there first"). Admins keep Better Auth's
-    `user:set-role`, so they still make guests captains and crew, and stop them
-    (`endJob`);
+      on an owner's team needs `owner:members` instead (admins hold it; a delete leaves an
+    owner's team to its own "remove them there first"). Making someone a captain or
+    crew, or stopping it (`promoteToCaptain`, `promoteToCrew`, `endJob`), needs
+    `CREW_JOBS` (`user:create`, `user:update`, `trip:confirm`; admins, super admins and
+    Operations), not `user:set-role`: the app writes only the captain or crew role
+    itself (`addUserRole`/`removeUserRole`), and `recordRoleChange` asks `CREW_JOBS`
+    for a change of captain or crew only, `user:set-role` for any other, and for an
+    unchanged broker (`roleChangeNeeds`, `features/users/user-roles.constants.ts`).
+    Someone without `user:set-role` (Operations) may do it only on a login
+    `crewJobsLockedFor` leaves them: never their own, a staff or broker login, or one
+    on an owner's team (`assertMayGiveJobs`, `features/profiles/profiles.data.ts`;
+    `can.crewJobs` on the person page follows it);
   - sees and enters money not tied to a trip (`company:view`, `company:manage`): other
     income, overhead and the company take. An admin has neither.
 - **Money behind money permissions (2026-12-21, staff roles spec):** what shows or
   hands over an owner's money asks for the permissions, not for "is an admin", so a
-  staff role without them (coming later) can't reach it. Today's admins hold every one
+  staff role without them (Operations, Marketing) can't reach it. Admins hold every one
   of these. The shared requests live in `features/owner-accounts/domain/staff-access.ts`.
   - "Open as owner" needs `OPEN_AS_OWNER` (`owner:view`, `trip:view-economics`,
     `payout:view`) in both `startOwnerView` and `viewedOwner` (the cookie reader is the
@@ -1401,7 +1475,7 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
       `moneyLens(holds)` (`shared/lib/auth/money-access.ts`: economics, payouts,
       commissions, company; the trip page asks `portalCan`, so an admin in `/brokers`
       reads a broker's). A viewer with the economics, `payout:view` and
-      `commission:view-all` (today's admins) gets the timeline as it is, less `company.*`
+      `commission:view-all` (admins, Finance) gets the timeline as it is, less `company.*`
       without `company:view`. Anyone else gets an allow-list: `EVENT_NEEDS` (keyed by every
       `EVENT_TYPES` value, so a new type won't compile until someone says what it needs)
       and `MESSAGE_NEEDS` (every template) name the money each line needs, and an
@@ -1420,13 +1494,75 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
       timeline exists yet; one would use the same helper.
     - Money: each tab loads, and shows, only with its door's permission
       (`MONEY_TAB_ACCESS`, `features/money/domain/money-tabs.ts`).
+    - The Dashboard (PORTALS 9.1, BUSINESS-RULES 13.12): `getMoneyView()` (every trip;
+      `allowed` = the economics, `hidden` = the `kos_hide_money` cookie, read only when
+      allowed, `shown` = allowed and not hidden) and the pure `blocksFor(view)`
+      (`features/reports/domain/dashboard-plan.ts`) decide which blocks the page mounts;
+      a money block not mounted never calls its door. The money doors
+      (`getDashboardPerformance`, `getCashPosition`, `getOwnerPayouts` with
+      `payout:view`, `getDashboardBrokers` with `commission:view-all`) keep their
+      permission as the security line and never read the cookie. The mixed doors
+      (`getUpcomingTrips`, `getDashboardSources`, `getDashboardTrips`) ask `getMoneyView`
+      themselves and, when money isn't shown, answer with no amount: chip words
+      (`readinessChips(…, { amounts: false })`), `sourceCounts` (gross zeroed before
+      ranking) and `TripSlot`s. `setHideMoney` needs the economics. The cookie
+      (`features/reports/hide-money.ts`, path `/admin`) is a display preference: it only
+      removes money, and `/api/admin/assistant` never receives it.
     - Warnings and flags a money-free viewer sees name the problem without amounts: the
       trip page and Needs you already drop the owner-pay flags and "Use $480" without the
       economics, and the boat page's rate notices count, never price.
+**Operations, Finance and Marketing (2026-12-21, staff roles spec "The roles")**
+- Three department roles, `ops`, `finance` and `marketing`, written out in full in
+  `permissions.ts` (above; never a spread of the admin's). None holds `owner:members`,
+  `owner:move-boats`, `boat:edit-rates`, `payout:manage`, `team:manage`,
+  `customer:delete`, or Better Auth's `user:set-role`, `set-email`, `delete`, `ban`,
+  `impersonate` or `set-password`. `shared/lib/auth/staff-roles.test.ts` pins every
+  role against every action. All three hold `portal:admin`, so they are in
+  `PORTAL_ROLES` (staff, never brokers who earn) and `isTeamLogin`; `ops` holds
+  `trip:claim`, so it is in `TRIP_CLAIM_ROLES` (given and claims trips, "every admin"
+  in the team's emails). With `trip:view-all`, Operations and Finance see every trip's
+  team chat (`chatViewer`) and may post there; Marketing doesn't.
+- One per login: `departmentClash` (`features/users/user-roles.constants.ts`) refuses
+  two of them, or one with any other assignable role, in `assignableRolesSchema` (the
+  Access row and Add person > Staff), "Operations, Finance and Marketing each stand
+  alone: pick one, without Admin, Super admin or Broker."; `toggleAssignableRole` unticks
+  the rest in the form. Giving or taking one is `team:manage` (`setUserAccess`,
+  `createUser` with a role), so only a super admin.
+- Operations add a guest, captain or crew with `user:create`: `userService.createUser`
+  passes Better Auth no `role` when there is none to give (it then needs no
+  `user:set-role`), and the job is given after (`CREW_JOBS`, above). `getAddPersonChoices`
+  answers `null` without `customer:edit` and `customer:view-all` (Finance, Marketing):
+  People shows no + and no sheet. The person page's ⋯ shows Make a captain, Make crew and
+  Stop only with `CREW_JOBS` (`can.crewJobs`), and Deactivate only with `user:ban`
+  (`can.deactivate`).
+- An owner's team from the staff side (`inviteToOwner`, `resendOwnerInvite`,
+  `cancelOwnerInvite`, `setOwnerMemberRole`, `removeOwnerMember`, `deleteOwnerAccount`)
+  needs `OWNER_TEAM` (`owner:edit` and `owner:members`,
+  `features/owner-accounts/domain/staff-access.ts`), so Operations change an owner's
+  contact details (within `assertMayRoutePay`) but not its team; the owner page's Team
+  is read-only without it. Admins hold both.
+- Recording and correcting a Zelle, cash or check payment (`recordManualPayment`,
+  `correctPayment`, `features/payments/staff-payments.data.ts`) open the trip with
+  `assertTripAccess(tripId, "view")` and then ask the payment's own permission
+  (`assertMoneyDoor`: staff without it get AccessDenied's own "You don't have access to
+  that.", as at every other door; a broker "Only the KOS team can do that."), so Finance
+  record and correct without `trip:edit`; the use cases check it again. Refunds keep
+  the trip's "edit" (super admins).
+- **Better Auth.** The admin plugin's `adminRoles` is `PORTAL_ROLES`, so it includes the
+  three. With a custom access control it is read in one place only: impersonating a
+  login holding one of those roles needs `user:impersonate-admins`, which no role holds
+  (the plugin also checks at start-up that every name in it is a role). It grants
+  nothing. Every `/admin/*` endpoint of the plugin is in `disabledPaths` (`auth.ts`), so
+  none is reachable over HTTP; the app calls `auth.api.createUser` (`user:create`, plus
+  `user:set-role` when a role is passed), `setRole` (Access, `user:set-role`) and
+  `banUser`/`unbanUser` (`user:ban`) from its own doors, each checked by Better Auth
+  against the same roles. No migration: roles are words in `user.role`.
+
 - Nobody can take away their own super admin or deactivate their own login, so a super
   admin is always left. The first ones come from
   `database/scripts/set-super-admin.ts <email>` (`--remove` takes it away and refuses the
-  last super admin; `--dry-run` shows who would change). It refuses the prod host unless
+  last super admin; `--dry-run` shows who would change). Giving it takes off Operations,
+  Finance or Marketing (they stand alone on a login) and says so. It refuses the prod host unless
   run with `--prod --confirm-prod=<prod host>` from `main`, as `db:figures`.
 - The screens follow the doors: Needs you's refund and owner payout rows read "Waiting
   for a super admin" with no button (`waitingForSuperAdmin`); Money's To pay reads "A
@@ -1761,7 +1897,9 @@ Brokers never see economics or owner pay. Views drop those fields without
 - **The wrong door.** `requireBrokerPortal`, `requireCaptain`, `requireCrew` and `requireOwnerPortal`
   send someone who doesn't belong to their own area (`wrongDoorPath`), or to `/profile`
   when their own area is that door, so a guard never sends anyone back to itself.
-  `/admin` still sends them to `/403` (the proxy and `requireAdmin`). The 403 page reads
+  `requireBrokerPortal` lets in brokers and staff whose role sees trips (`trip:view`);
+  Marketing go to their own first page (Campaigns).
+  `/admin` still sends them to `/403` (the proxy and `requireStaffPortal`). The 403 page reads
   the session: signed in, "You don't have access to that page." with one button to
   `landingFor` (its label) and a quiet View the website; signed out, Sign in. It's
   noindex.
@@ -2356,7 +2494,7 @@ export type Actor = StaffActor | GuestActor | OwnerActor | StripeActor | CronAct
 export const STRIPE_ACTOR: StripeActor;
 export function cronActor(job: string): CronActor;
 export function systemActor(reason: string): SystemActor;
-export function staffActor(user: SessionUser): StaffActor;          // AccessDenied unless admin or broker
+export function staffActor(user: SessionUser): StaffActor;          // AccessDenied unless staff (isStaff) or broker
 export function guestActor(user: SessionUser): GuestActor;
 export function ownerActor(user: SessionUser, ownerAccountId: string, role: "OWNER" | "MANAGER"): OwnerActor;
 export function actorCan(actor: Actor, request: PermissionRequest): boolean;   // STAFF: rolesCan; STRIPE/CRON/SYSTEM: true; else false
@@ -3140,8 +3278,9 @@ export function alertTeam(a: TeamAlert): Promise<SendResult[]>;             // n
 export function resolveDelivery(address: string, channel: MessageChannel, audience: OutgoingMessage["audience"], env: { production: boolean;
   allowRealEmail: boolean; allowRealSms: boolean; adminAlertEmail: string | null }): { deliverTo: string | null; redirected: boolean; skippedReason: string | null };
 // recipients.ts
-export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }, o?: { brokers?: boolean; except?: string | null }): Promise<string[]>;
-  // a broker-only staff owner only with brokers; never `except` (who made it)
+export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }, o?: { brokers?: boolean; except?: string | null; needs?: PermissionRequest }): Promise<string[]>;
+  // a broker-only staff owner only with brokers; one whose roles lack `needs` never (alertTeam's ALERT_NEEDS:
+  // payout kinds need payout:view, owner_rates_changed trip:view-economics); never `except` (who made it)
 // queries/messages.writes.ts
 export function claimMessage(tx: Tx, m: { dedupeKey: string; channel: MessageChannel; template: string; toAddress: string; subject: string | null;
   data: unknown; links: OutgoingMessage["links"] }): Promise<{ id: string } | null>;
@@ -3338,7 +3477,7 @@ Each door has a matching `*.actions.ts`.
 | `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)`; since PORTALS wave 4: `getMyRequests()`, `getMyCharterView(tripBoatId)`, `answerMyRequest(raw)`, `getMyBoatMonth(boatId, month)`, `getMyOutlookBusy()`, `listMyCalendars(boatId)`, `connectMyCalendar(raw)`, `syncMyCalendar(id)`, `setMyCalendarEnabled(id, enabled)`, `removeMyCalendar(id)`, `setMyBoatApproval(raw)`, `updateMyBoatListing(boatId, raw)` |
 | `features/trips/owner-answer.data.ts` (PORTALS wave 4) | `getOwnerAnswerPage(token)`, `answerByLink(token, raw)`, `agreeToTextsByLink(token)`: the `/o/[token]` door, no session; a bad or old token is a 404 |
 | `features/auth/reset-link.data.ts` (2026-11-06) | `getResetLink(token)`: the `/reset-password` door, no session (the token is the key; no actions file, the browser finishes the link through Better Auth); a wrong, used or expired token, or a deactivated login's, is null |
-| `features/reports/dashboard.data.ts` (2026-11-19) | The dashboard's doors, each `cache()`d, the period ones taking Financials' `?period` and `?region` and reading `money/queries/financials.reads.ts`: `getDashboardPeriod(raw)` (the header row's period and regions), `getDashboardPerformance(raw)` (`PerformanceVM`: GMV, Expenses = GMV − KOS net, Revenue = KOS net, trips; the chart's `series`; the guests' payments split by trips still to sail; the company take only with `company:view` and every region), `getDashboardSources(raw)` (`sourceShares` over `bookingsBySource`), `getDashboardBrokers(raw)`, `getCashPosition()` (`heldNow`), `getUpcomingTrips(raw?)` (`{ days }`, 30 by default, 60 at most; trip:view-all), `getTrailingMonths(raw)` and `getFleetLeaders(raw?)` (the assistant's). Pure: `domain/dashboard.ts`; types: `dashboard.types.ts`. |
+| `features/reports/dashboard.data.ts` (2026-11-19; staff roles 2026-12-21) | The dashboard's doors, each `cache()`d, the period ones taking Financials' `?period` and `?region` and reading `money/queries/financials.reads.ts`. Every one needs `trip:view-all`. `getMoneyView()` (what the viewer sees, with the Hide money cookie) and `setHideMoney(raw)` (`{ hide }`, the economics; `dashboard.actions.ts` wraps it). `getDashboardPeriod(raw)` (the header row's period and regions). Money doors, the economics: `getDashboardPerformance(raw)` (`PerformanceVM`: GMV, Expenses = GMV − KOS net, Revenue = KOS net, trips; the chart's `series`; the guests' payments split by trips still to sail; the company take only with `company:view` and every region), `getDashboardBrokers(raw)` (+ `commission:view-all`), `getCashPosition()` (`heldNow`), `getOwnerPayouts()` (+ `payout:view`; the same `heldNow` read). Mixed doors, money only when shown: `getDashboardSources(raw)` (`sourceShares`, or `sourceCounts`), `getDashboardTrips(raw)` (`TripSlot`s from Performance's slots), `getUpcomingTrips(raw?)` (`{ days }`, 30 by default, 60 at most; chips with or without amounts; the tabs' `counts`). `getTrailingMonths(raw)` and `getFleetLeaders(raw?)` (the assistant's). Pure: `domain/dashboard.ts`, `domain/dashboard-plan.ts`; types: `dashboard.types.ts`. |
 | `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |
 | `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRatesEditor(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)` |
 | `features/app-settings/app-settings.data.ts` (W3-6, rewritten) | `getPolicyForAdmin()`, `updatePolicy(raw)` |
@@ -3540,7 +3679,7 @@ export function getCaptainChoices(raw: unknown): Promise<CaptainChoicesVM>;     
 //   UI: features/admin/needs-you/ (NotificationsBell, the row parts, the dialogs Trips' Next opens)
 // features/reports/domain/today.ts (pure): readinessChips, departureDays (getUpcomingTrips, dashboard.data.ts);
 //   queries/today.reads.ts: departures, departureWindow
-// features/availability/free-boats.data.ts: findFreeBoats(raw) (Calendar's Find, the composer's Free boats)
+// features/availability/free-boats.data.ts: findFreeBoats(raw) (Calendar's Find, the composer's Free boats; trip:view, as the Calendar)
 // features/boats/boat-page.data.ts: getBoatPageExtras(boatId, timezone); queries/boat-page.reads.ts: listBoatTripBoatsIn
 // features/admin/admin-search.data.ts: searchAdmin(query); queries/admin-search.reads.ts:
 export function tripsOfAmount(q: Queryable, cents: number): Promise<TripAmountRow[]>;
@@ -3559,11 +3698,13 @@ export function tripsOfAmount(q: Queryable, cents: number): Promise<TripAmountRo
 export type ChatSide = "guest" | "team";
 export type ChatInbox = "guest" | "team" | "assigned";
 export function inboxSide(inbox: ChatInbox): ChatSide;
-export function chatAccess(viewer: { userId: string; isAdmin: boolean; isBroker: boolean }, side: ChatSide,
+export function chatViewer(user: { id; roles; isStaff; isBroker }): ChatViewer;   // { userId, team, everyTrip }
+// team: staff or a broker holding trip:view; everyTrip: staff holding trip:view-all
+export function chatAccess(viewer: ChatViewer, side: ChatSide,
   trip: { guestUserId: string | null; assigneeUserId: string | null; hidden: boolean } | null):
   { ok: true } | { ok: false; status: 403 | 404; message: string };
 export function inboxAccess(viewer: ChatViewer, inbox: ChatInbox): ChatAccess;
-export function chatAuthor(actor: Actor, side: ChatSide): string | null;           // the writer's user id, or null
+export function chatAuthor(actor: Actor, side: ChatSide): string | null;           // the writer's user id, or null (team side: trip:view + trip:send)
 // domain/unread.ts (pure)
 export function unreadSenders(side: ChatSide): readonly ChatSender[];             // guest: TEAM, UPDATE; team: GUEST
 export function isUnread(line: { sender: ChatSender; created_at: Date }, side: ChatSide, readAt: Date | null): boolean;

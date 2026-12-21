@@ -21,16 +21,19 @@ const circleActiveClass =
 export function CircleLink({
   href,
   label,
+  within = href,
   className,
   children,
 }: {
   href: string;
   label: string;
+  /** The path whose pages light it (the gear: every settings tab, whichever it opens). */
+  within?: string;
   className?: string;
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const active = pathname === href || pathname.startsWith(`${href}/`);
+  const active = pathname === within || pathname.startsWith(`${within}/`);
   return (
     <Link
       href={href}

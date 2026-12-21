@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { ComposerScreen } from "@/features/trips/components/composer/ComposerScreen";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { requirePage } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "New trip · Admin" };
 
@@ -15,5 +17,6 @@ export default async function NewTripPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  await requirePage(...ADMIN_PAGE_ACCESS.newTrip);
   return <ComposerScreen params={await searchParams} portal="admin" path="/admin/trips/new" />;
 }

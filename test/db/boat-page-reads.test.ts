@@ -4,10 +4,20 @@ import { listBoatTripBoatsIn } from "@/features/boats/queries/boat-page.reads";
 import { recordManualPayment } from "@/features/payments/use-cases/record-manual-payment";
 import { cancelTrip } from "@/features/trips/use-cases/cancel-trip";
 import { reserveWithoutPayment } from "@/features/trips/use-cases/reserve-without-payment";
+import { holdsAdminPortal } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { DEPOSIT_CENTS, makeBoat, makeOwner, makeQuotedTrip, makeStaff, RATE, tripWindow, unique } from "./setup";
+import {
+  DEPOSIT_CENTS,
+  makeBoat,
+  makeOwner,
+  makeQuotedTrip,
+  makeStaff,
+  RATE,
+  tripWindow,
+  unique,
+} from "./setup";
 
 /**
  * Wave 3's boat page reads (PORTALS 9.8): the trip boats behind the header's
@@ -44,6 +54,7 @@ function user(id: string, roles: SessionUser["roles"]): SessionUser {
     phoneVerified: false,
     emailVerified: true,
     roles,
+    isStaff: holdsAdminPortal(roles),
     isAdmin: roles.includes("admin"),
     isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),
@@ -63,7 +74,11 @@ async function boatWithTrips() {
   const { boatId } = await makeBoat({ ownerAccountId });
   const other = await makeBoat({ ownerAccountId });
   const reserved = await makeQuotedTrip(staff.actor, boatId, { window: tripWindow(3) });
-  await runUseCase(reserveWithoutPayment, { tripId: reserved.tripId, reason: "Cash on the day" }, staff.actor);
+  await runUseCase(
+    reserveWithoutPayment,
+    { tripId: reserved.tripId, reason: "Cash on the day" },
+    staff.actor
+  );
   // A deposit came in, then the weather cancelled it (a trip with nothing received is marked lost).
   const cancelled = await makeQuotedTrip(staff.actor, boatId, { window: tripWindow(4) });
   await runUseCase(
@@ -85,7 +100,11 @@ async function boatWithTrips() {
   );
   const quoted = await makeQuotedTrip(staff.actor, boatId, { window: tripWindow(5) });
   const elsewhere = await makeQuotedTrip(staff.actor, other.boatId, { window: tripWindow(3) });
-  await runUseCase(reserveWithoutPayment, { tripId: elsewhere.tripId, reason: "Cash on the day" }, staff.actor);
+  await runUseCase(
+    reserveWithoutPayment,
+    { tripId: elsewhere.tripId, reason: "Cash on the day" },
+    staff.actor
+  );
   return { staff, boatId, reserved, cancelled, quoted };
 }
 
@@ -97,17 +116,26 @@ describe("listBoatTripBoatsIn", () => {
       from: new Date(now),
       to: new Date(now + 30 * DAY),
     });
-    expect(places.map((p) => p.tripBoatId).sort()).toEqual([t.reserved.tripBoatId, t.cancelled.tripBoatId].sort());
-    expect(places.find((p) => p.tripBoatId === t.reserved.tripBoatId)?.tripId).toBe(t.reserved.tripId);
+    expect(places.map((p) => p.tripBoatId).sort()).toEqual(
+      [t.reserved.tripBoatId, t.cancelled.tripBoatId].sort()
+    );
+    expect(places.find((p) => p.tripBoatId === t.reserved.tripBoatId)?.tripId).toBe(
+      t.reserved.tripId
+    );
 
     // The range is [from, to): a trip starting at `to` is out, one starting at `from` in.
     const reservedStart = tripWindow(3).startsAt;
     expect(
-      (await listBoatTripBoatsIn(db, t.boatId, { from: new Date(now), to: reservedStart })).map((p) => p.tripBoatId)
+      (await listBoatTripBoatsIn(db, t.boatId, { from: new Date(now), to: reservedStart })).map(
+        (p) => p.tripBoatId
+      )
     ).not.toContain(t.reserved.tripBoatId);
     expect(
       (
-        await listBoatTripBoatsIn(db, t.boatId, { from: reservedStart, to: new Date(reservedStart.getTime() + 1) })
+        await listBoatTripBoatsIn(db, t.boatId, {
+          from: reservedStart,
+          to: new Date(reservedStart.getTime() + 1),
+        })
       ).map((p) => p.tripBoatId)
     ).toEqual([t.reserved.tripBoatId]);
   });
@@ -119,7 +147,8 @@ describe("getBoatPageExtras", () => {
     session.user = user(t.staff.userId, ["admin"]);
     const extras = await getBoatPageExtras(t.boatId, MIAMI);
     // Trips within the next week stay in this calendar year except in late December.
-    const sameYear = new Date(Date.now() + 5 * DAY).getUTCFullYear() === new Date().getUTCFullYear();
+    const sameYear =
+      new Date(Date.now() + 5 * DAY).getUTCFullYear() === new Date().getUTCFullYear();
     if (sameYear) {
       expect(extras.year.trips).toBe(1);
       expect(extras.year.bookedCents).toBe(RATE.guestPriceCents);

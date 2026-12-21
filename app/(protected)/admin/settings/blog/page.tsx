@@ -8,11 +8,14 @@ import { SettingsNewButton, SettingsTabs } from "@/features/settings/components/
 import type { SearchParams } from "nuqs/server";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { requirePage } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Blog · Settings · Admin" };
 
 /** Settings > Blog: the news posts on the website. */
 export default async function BlogPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requirePage(...ADMIN_PAGE_ACCESS.blog);
   const params = await blogSearchParamsCache.parse(searchParams);
 
   const result = await listPosts({

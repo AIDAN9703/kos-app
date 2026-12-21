@@ -57,9 +57,10 @@ export const ensureBrokerForUser: UseCase<
     email,
     phone: normalizePhone(user.phone),
   };
-  const isAdmin = await loginIsAdmin(ctx.tx, input.userId);
+  // A staff login (one that opens the admin portal) gets a team record that never earns.
+  const staffLogin = await loginIsAdmin(ctx.tx, input.userId);
 
-  if (email && !isAdmin && (user.emailVerified || input.takeOverByEmail === true)) {
+  if (email && !staffLogin && (user.emailVerified || input.takeOverByEmail === true)) {
     const found = await findLoginlessBrokerByEmail(ctx.tx, email);
     const record = found ? await getBroker(ctx.tx, found.id) : null;
     // The UPDATE matches only while it still has no login, so a record two logins race for goes to one.
@@ -69,6 +70,6 @@ export const ensureBrokerForUser: UseCase<
     }
   }
 
-  const { id } = await insertBroker(ctx.tx, { userId: input.userId, ...login, isTeam: isAdmin });
+  const { id } = await insertBroker(ctx.tx, { userId: input.userId, ...login, isTeam: staffLogin });
   return { brokerId: id, reused: false, earlier: null };
 };

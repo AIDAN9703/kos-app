@@ -1,6 +1,6 @@
 import type { Queryable } from "@/database/client";
 import { listClientRowsOfBroker } from "@/features/customers/queries/clients.reads";
-import { hasAdminRole } from "@/shared/lib/auth/permissions";
+import { holdsAdminPortal } from "@/shared/lib/auth/permissions";
 import type { CommissionTotals } from "@/shared/money";
 import type { BrokerPanelVM } from "../commissions.types";
 import { notEarning } from "../domain/broker-rates";
@@ -37,7 +37,7 @@ export async function loadBrokerPanel(
     ? notEarning({
         isTeam: record.isTeam,
         userId: record.userId,
-        loginIsAdmin: hasAdminRole(roles),
+        loginIsAdmin: holdsAdminPortal(roles),
       })
     : null;
 

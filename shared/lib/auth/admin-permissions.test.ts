@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { holdsAdminPortal, rolesCan, statement, type PermissionRequest } from "./permissions";
+import {
+  claimsTrips,
+  holdsAdminPortal,
+  PORTAL_ROLES,
+  roles,
+  rolesCan,
+  rolesHolding,
+  statement,
+  TRIP_CLAIM_ROLES,
+  type PermissionRequest,
+  type Role,
+} from "./permissions";
 import { toSessionUser } from "./session-user";
 
 /**
@@ -55,10 +66,13 @@ describe("the admin and super admin roles", () => {
     }
   });
 
-  it("lets admins open the admin portal, and nobody else", () => {
+  it("lets the staff open the admin portal, and nobody else", () => {
     expect(holdsAdminPortal(["admin"])).toBe(true);
     expect(holdsAdminPortal(["admin", "superadmin"])).toBe(true);
     expect(holdsAdminPortal(["superadmin"])).toBe(true);
+    for (const role of ["ops", "finance", "marketing"] as const) {
+      expect(holdsAdminPortal([role])).toBe(true);
+    }
     for (const role of ["broker", "captain", "crew", "customer"] as const) {
       expect(holdsAdminPortal([role])).toBe(false);
     }
@@ -83,5 +97,79 @@ describe("the admin and super admin roles", () => {
     });
     expect(toSessionUser({ ...row, role: "superadmin" }, false).isAdmin).toBe(true);
     expect(toSessionUser({ ...row, role: "admin" }, false).isSuperAdmin).toBe(false);
+  });
+});
+
+/**
+ * The admin portal goes by the permission (portal:admin), not by the Admin
+ * label: isStaff, PORTAL_ROLES and TRIP_CLAIM_ROLES. The portal's roles are
+ * admin, super admin and the department roles (Operations, Finance,
+ * Marketing); admins and super admins keep exactly the doors they had.
+ */
+describe("the role lists worked out from the role table", () => {
+  const ALL = Object.keys(roles) as Role[];
+  const row = { id: "u1", email: "someone@example.com", name: "Someone", emailVerified: true };
+
+  it("names the staff roles as the roles that open the admin portal", () => {
+    expect(PORTAL_ROLES).toEqual(["admin", "superadmin", "ops", "finance", "marketing"]);
+  });
+
+  it("names admin, super admin and Operations as the roles a trip can be given to (trip:claim)", () => {
+    expect(TRIP_CLAIM_ROLES).toEqual(["admin", "superadmin", "ops"]);
+    for (const role of ["broker", "finance", "marketing"] as const) {
+      expect(rolesCan([role], { trip: ["claim"] }), role).toBe(false);
+    }
+  });
+
+  it("agrees, role by role, with holdsAdminPortal and claimsTrips", () => {
+    for (const role of ALL) {
+      expect(PORTAL_ROLES.includes(role), role).toBe(holdsAdminPortal([role]));
+      expect(TRIP_CLAIM_ROLES.includes(role), role).toBe(claimsTrips([role]));
+    }
+  });
+
+  it("asks each role on its own, in the role table's order", () => {
+    expect(rolesHolding({ trip: ["view"] })).toEqual([
+      "admin",
+      "superadmin",
+      "ops",
+      "finance",
+      "broker",
+    ]);
+    expect(rolesHolding({ payment: ["refund"] })).toEqual(["superadmin"]);
+    expect(rolesHolding({ portal: ["admin"], trip: ["claim"] })).toEqual([
+      "admin",
+      "superadmin",
+      "ops",
+    ]);
+    expect(rolesHolding({ team: ["manage"], commission: ["view-own"] })).toEqual(["superadmin"]);
+  });
+
+  it("makes staff (isStaff) the Admin label's logins and the department roles", () => {
+    for (const role of ["ops", "finance", "marketing"]) {
+      const user = toSessionUser({ ...row, role }, false);
+      expect(user.isStaff, role).toBe(true);
+      expect(user.isAdmin, role).toBe(false);
+    }
+  });
+
+  it("makes staff (isStaff) exactly the logins the Admin label names, among the older roles", () => {
+    for (const role of [
+      "admin",
+      "admin,superadmin",
+      "superadmin",
+      "broker",
+      "captain",
+      "crew",
+      "captain,crew",
+      "customer",
+      "",
+      "owner", // retired: dropped
+    ]) {
+      const user = toSessionUser({ ...row, role }, false);
+      expect(user.isStaff, role).toBe(user.isAdmin);
+    }
+    expect(toSessionUser({ ...row, role: "admin" }, false).isStaff).toBe(true);
+    expect(toSessionUser({ ...row, role: "broker" }, false).isStaff).toBe(false);
   });
 });

@@ -33,6 +33,9 @@ function facts(over: Partial<PersonFacts> = {}): PersonFacts {
     deactivated: false,
     superadmin: false,
     admin: false,
+    ops: false,
+    finance: false,
+    marketing: false,
     broker: false,
     owner: false,
     captain: false,
@@ -55,8 +58,28 @@ describe("personRoles", () => {
         broker: true,
         admin: false,
         superadmin: true,
+        ops: false,
+        finance: false,
+        marketing: false,
       })
     ).toEqual(["superadmin", "broker", "owner", "captain", "guest"]);
+  });
+  it("puts a department role after Admin and before Broker", () => {
+    const nothing = {
+      guest: false,
+      crew: false,
+      captain: false,
+      owner: false,
+      broker: false,
+      admin: false,
+      superadmin: false,
+      ops: false,
+      finance: false,
+      marketing: false,
+    };
+    expect(personRoles({ ...nothing, ops: true, captain: true })).toEqual(["ops", "captain"]);
+    expect(personRoles({ ...nothing, finance: true, guest: true })).toEqual(["finance", "guest"]);
+    expect(personRoles({ ...nothing, marketing: true })).toEqual(["marketing"]);
   });
   it("is empty when nothing applies", () => {
     expect(
@@ -68,6 +91,9 @@ describe("personRoles", () => {
         broker: false,
         admin: false,
         superadmin: false,
+        ops: false,
+        finance: false,
+        marketing: false,
       })
     ).toEqual([]);
   });
@@ -110,6 +136,13 @@ describe("rolesOfPerson", () => {
 
   it("keeps captain and crew", () => {
     expect(rolesOfPerson({ ...base, userRoles: ["captain", "crew"] })).toEqual(["captain", "crew"]);
+  });
+
+  it("gives Operations, Finance and Marketing their own chip, and never calls them a guest for an empty record", () => {
+    expect(rolesOfPerson({ ...base, userRoles: ["ops"], hasCustomer: true })).toEqual(["ops"]);
+    expect(rolesOfPerson({ ...base, userRoles: ["finance"] })).toEqual(["finance"]);
+    expect(rolesOfPerson({ ...base, userRoles: ["marketing"] })).toEqual(["marketing"]);
+    expect(rolesOfPerson({ ...base, userRoles: ["ops", "captain"] })).toEqual(["ops", "captain"]);
   });
 });
 

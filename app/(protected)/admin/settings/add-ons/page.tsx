@@ -9,6 +9,8 @@ import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
 import type { SearchParams } from "nuqs/server";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { requirePage } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Add-ons · Settings · Admin" };
 
@@ -18,6 +20,7 @@ export default async function AddOnsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  await requirePage(...ADMIN_PAGE_ACCESS.addOns);
   const params = await addOnSearchParamsCache.parse(searchParams);
 
   const result = await listAddOns({

@@ -195,20 +195,24 @@ export function CalendarView({
                 onRetry={() => router.refresh()}
                 layout="rows"
                 limit={6}
-                action={{
-                  kind: "link",
-                  label: "New trip",
-                  href: (b) =>
-                    newTripHref(
-                      {
-                        boatId: b.boatId,
-                        startsAt: b.startsAt,
-                        length: find?.query.length ?? length,
-                        guests: find?.query.guests ?? null,
-                      },
-                      vm.tripsBase
-                    ),
-                }}
+                action={
+                  vm.startsTrips
+                    ? {
+                        kind: "link",
+                        label: "New trip",
+                        href: (b) =>
+                          newTripHref(
+                            {
+                              boatId: b.boatId,
+                              startsAt: b.startsAt,
+                              length: find?.query.length ?? length,
+                              guests: find?.query.guests ?? null,
+                            },
+                            vm.tripsBase
+                          ),
+                      }
+                    : { kind: "none" }
+                }
                 onTry={(m) => void setParams({ at: formatStartMinute(m) })}
               />
             </div>
@@ -316,7 +320,7 @@ export function CalendarView({
               </div>
               <div className="hidden shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-glass-border px-5 py-4 md:flex">
                 <p className="text-xs text-muted-foreground">
-                  Click a free day to start a trip there.
+                  {vm.startsTrips ? "Click a free day to start a trip there." : ""}
                   {vm.canBlock ? " Drag across a row to block days." : ""}
                 </p>
                 {/* The boat page's key too, so both calendars name things alike. */}

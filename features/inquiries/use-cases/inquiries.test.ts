@@ -50,8 +50,13 @@ vi.mock("@/features/pipeline/queries/assignee.reads", () => ({
   getAssigneeFacts: async (_q: unknown, userId: string) => {
     const name = store.staff.get(userId);
     if (!name) return null;
-    const isAdmin = userId.startsWith("admin");
-    return { userId, name, isAdmin, brokerId: isAdmin ? null : userId.replace("broker", "brk") };
+    const takesWork = userId.startsWith("admin");
+    return {
+      userId,
+      name,
+      takesWork,
+      brokerId: takesWork ? null : userId.replace("broker", "brk"),
+    };
   },
 }));
 

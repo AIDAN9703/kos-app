@@ -9,6 +9,7 @@ import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-asyn
 
 import { wrongDoorPath } from "@/features/auth/landing";
 import { auth } from "@/shared/lib/auth/auth";
+import { ADMIN_NOT_FOR_ROLE_HREF } from "@/shared/lib/constants/navigation-data";
 import { AccessDenied } from "@/shared/lib/errors";
 import { rolesCan, type PermissionRequest, type Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
@@ -18,11 +19,11 @@ import type { SessionUser } from "@/shared/lib/auth/session-user";
  *
  * - Data layer (*.data.ts): assertSignedIn / assertCan throw AccessDenied.
  *   Every read and write that pages, routes and actions use goes through one.
- * - Pages and layouts: requireAuth / requireAdmin / requireBrokerPortal /
- *   requireCaptain (redirect when not allowed).
+ * - Pages and layouts: requireAuth / requireStaffPortal / requirePage /
+ *   requireBrokerPortal / requireCaptain (redirect when not allowed).
  *
- * proxy.ts only saves a round trip (a session cookie check, and the admin
- * role on /admin); the real check is always one of these.
+ * proxy.ts only saves a round trip (a session cookie check, and the staff
+ * portal on /admin); the real check is always one of these.
  */
 
 export type { SessionUser };
@@ -140,21 +141,48 @@ export async function requireAuth(): Promise<AppSession> {
   return session;
 }
 
-/** Admin pages. */
-export async function requireAdmin(): Promise<AppSession> {
+/**
+ * The admin portal (/admin): staff, who hold portal:admin (isStaff). Anyone
+ * else gets the 403 page. What each page shows is its doors' business, and
+ * a page whose whole purpose their role lacks says so (requirePage).
+ */
+export async function requireStaffPortal(): Promise<AppSession> {
   const session = await requireAuth();
-  if (!session.user.isAdmin) redirect("/403");
+  if (!session.user.isStaff) redirect("/403");
   return session;
 }
 
 /**
- * The broker portal (/brokers). Admins may open it too; anyone else goes to
- * their own area (wrongDoorPath).
+ * True when this person may do at least one of `anyOf` (a page's main
+ * doors). Nothing asked for: true. Pure, for requirePage and its tests.
+ */
+export function mayOpenPage(user: SessionUser, anyOf: readonly PermissionRequest[]): boolean {
+  return anyOf.length === 0 || anyOf.some((request) => can(user, request));
+}
+
+/**
+ * An admin page whose whole purpose needs a permission (Money, Settings,
+ * Campaigns, Blog…): staff whose role holds none of `anyOf` (the permission
+ * the page's main door asks) are sent to one plain "not for your role" page
+ * in the admin's own look, instead of the page failing on its door. A
+ * courtesy, not the protection: the doors still check for themselves.
+ */
+export async function requirePage(...anyOf: PermissionRequest[]): Promise<AppSession> {
+  const session = await requireStaffPortal();
+  if (!mayOpenPage(session.user, anyOf)) redirect(ADMIN_NOT_FOR_ROLE_HREF);
+  return session;
+}
+
+/**
+ * The broker portal (/brokers): brokers, and staff whose role sees trips
+ * (trip:view), to see what a broker sees. Anyone else, Marketing among them,
+ * goes to their own area (wrongDoorPath: Campaigns for Marketing).
  */
 export async function requireBrokerPortal(): Promise<AppSession> {
   const session = await requireAuth();
-  if (!session.user.isBroker && !session.user.isAdmin) {
-    redirect(wrongDoorPath(session.user, "/brokers"));
+  const { user } = session;
+  if (!user.isBroker && !(user.isStaff && can(user, { trip: ["view"] }))) {
+    redirect(wrongDoorPath(user, "/brokers"));
   }
   return session;
 }

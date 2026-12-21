@@ -1,6 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { staffHomeHref } from "@/features/auth/landing";
 import { auth } from "@/shared/lib/auth/auth";
 import { maintenanceResponse } from "@/shared/lib/maintenance";
 
@@ -56,10 +57,11 @@ export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const hasSessionCookie = Boolean(getSessionCookie(req));
 
-  // Admin pages are admins only. The admin API is open to staff (admins and
-  // brokers); each route then checks its own permission. Brokers reach two
-  // things: the boat picker, to price deals, and the bell's Needs you
-  // (/api/admin/notifications), which shows them only their own rows.
+  // Admin pages are the staff's (portal:admin, isStaff: admins, super admins,
+  // Operations, Finance, Marketing). The admin API is open to staff and brokers; each route then checks
+  // its own permission. Brokers reach two things: the boat picker, to price
+  // deals, and the bell's Needs you (/api/admin/notifications), which shows
+  // them only their own rows.
   const isAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
   const isAdminApi = pathname.startsWith("/api/admin/");
   if (isAdminPage || isAdminApi) {
@@ -70,12 +72,18 @@ export default async function proxy(req: NextRequest) {
         : redirectToSignIn(req);
     }
     const allowed = isAdminApi
-      ? session.user.isAdmin || session.user.isBroker
-      : session.user.isAdmin;
+      ? session.user.isStaff || session.user.isBroker
+      : session.user.isStaff;
     if (!allowed) {
       return isAdminApi
         ? NextResponse.json({ error: "Admin access required" }, { status: 403 })
         : NextResponse.redirect(new URL("/403", req.url));
+    }
+    // The admin's front door is the Dashboard; a role whose work starts elsewhere
+    // (Marketing: Campaigns) is sent to its own first page (staffHomeHref, as signing in does).
+    if (pathname === "/admin") {
+      const home = staffHomeHref(session.user.roles);
+      if (home !== pathname) return NextResponse.redirect(new URL(home, req.url));
     }
     return NextResponse.next();
   }

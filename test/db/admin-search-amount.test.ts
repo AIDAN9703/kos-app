@@ -17,12 +17,18 @@ import { makeBoat, makeQuotedTrip, makeStaff, refigure } from "./setup";
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
 
-vi.mock("@/shared/lib/utils/auth-utils", () => ({
-  assertCan: async () => {
-    if (!session.user) throw new Error("Not signed in");
-    return session.user;
-  },
-}));
+vi.mock("@/shared/lib/utils/auth-utils", async () => {
+  const { rolesCan } = await import("@/shared/lib/auth/permissions");
+  return {
+    assertCan: async () => {
+      if (!session.user) throw new Error("Not signed in");
+      return session.user;
+    },
+    // The search asks each kind of hit on its own (searchScopesFor).
+    can: (user: SessionUser, request: Parameters<typeof rolesCan>[1]) =>
+      rolesCan(user.roles, request),
+  };
+});
 
 const { searchAdmin } = await import("@/features/admin/admin-search.data");
 
@@ -41,6 +47,7 @@ beforeAll(async () => {
     phoneVerified: false,
     emailVerified: true,
     roles: ["admin"],
+    isStaff: true,
     isAdmin: true,
     isSuperAdmin: false,
     isBroker: false,
@@ -65,7 +72,10 @@ describe("search by amount", () => {
         .limit(1);
       await tx
         .update(tripLines)
-        .set({ unitCents: line.unitCents + bump, amountCents: line.quantity * (line.unitCents + bump) })
+        .set({
+          unitCents: line.unitCents + bump,
+          amountCents: line.quantity * (line.unitCents + bump),
+        })
         .where(eq(tripLines.id, line.id));
       await tx
         .update(trips)
@@ -79,7 +89,9 @@ describe("search by amount", () => {
     const deposit = depositCents(total, facts.schedule.depositBps);
 
     const byDeposit = await searchAdmin(formatCents(deposit));
-    expect(byDeposit.find((h) => h.kind === "trip" && h.id === tripId)).toMatchObject({ match: "amount" });
+    expect(byDeposit.find((h) => h.kind === "trip" && h.id === tripId)).toMatchObject({
+      match: "amount",
+    });
 
     const byTotal = await searchAdmin(formatCents(total));
     const hit = byTotal.find((h) => h.kind === "trip" && h.id === tripId);

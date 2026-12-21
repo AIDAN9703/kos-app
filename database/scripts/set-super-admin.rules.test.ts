@@ -176,6 +176,24 @@ describe("roleChange", () => {
     });
   });
 
+  it("takes a department role off when it gives super admin, and says so", () => {
+    expect(roleChange("ops", false)).toEqual({
+      before: ["ops"],
+      after: ["admin", "superadmin"],
+      stored: "admin,superadmin",
+      summary: "Roles changed: added Admin, Super admin; removed Operations",
+      note: "Operations comes off: it stands alone on a login, and a super admin does all it did.",
+    });
+    expect(roleChange("finance,captain", false)).toMatchObject({
+      after: ["admin", "captain", "superadmin"],
+      stored: "admin,captain,superadmin",
+      summary: "Roles changed: added Admin, Super admin; removed Finance",
+    });
+    expect(roleChange("marketing", false)?.stored).toBe("admin,superadmin");
+    // Nothing comes off a login without one.
+    expect(roleChange("admin", false)).not.toHaveProperty("note");
+  });
+
   it("takes super admin away and keeps admin", () => {
     expect(roleChange("admin,superadmin", true)).toEqual({
       before: ["admin", "superadmin"],

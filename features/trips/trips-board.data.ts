@@ -19,7 +19,10 @@ import { assignTrip, claimTrip } from "./use-cases";
  */
 
 const tripId = z.string().guid("That trip id isn't valid.");
-const staffUserId = z.string().guid("Pick an admin, or the guest's own broker.").nullable();
+const staffUserId = z
+  .string()
+  .guid("Pick someone on the KOS team, or the guest's own broker.")
+  .nullable();
 
 export async function claimTripFromBoard(id: string): Promise<void> {
   const input = { tripId: parseOrThrow(tripId, id) };
@@ -29,14 +32,19 @@ export async function claimTripFromBoard(id: string): Promise<void> {
 
 /** Null unassigns. */
 export async function assignTripFromBoard(id: string, userId: string | null): Promise<void> {
-  const input = { tripId: parseOrThrow(tripId, id), staffUserId: parseOrThrow(staffUserId, userId) };
+  const input = {
+    tripId: parseOrThrow(tripId, id),
+    staffUserId: parseOrThrow(staffUserId, userId),
+  };
   const { user } = await assertTripAccess(input.tripId, "assign");
   await runUseCase(assignTrip, input, staffActor(user));
 }
 
 /**
  * Who a trip or an inquiry can be assigned to, for anyone who assigns either
- * (the board, the trip page and composer, the lead page): the admins, and
+ * (the board, the trip page and composer, the lead page): the team whose
+ * roles take trips (trip:claim: admins, super admins and Operations, as
+ * `admins`), and
  * for one guest's (`customerId`) their own broker, with what decides the
  * picker (assignOptions, assignLock). Everyone offered can be picked; moving
  * one to or from a broker is a super admin's.
@@ -45,8 +53,9 @@ export async function getAssignChoices(
   o: { customerId?: string; assignedId?: string | null } = {}
 ): Promise<AssignChoices> {
   const user = await assertSignedIn();
-  if (!can(user, { trip: ["assign"] }) && !can(user, { inquiry: ["assign"] })) throw new AccessDenied();
-  const admins = await userService.getAdmins();
+  if (!can(user, { trip: ["assign"] }) && !can(user, { inquiry: ["assign"] }))
+    throw new AccessDenied();
+  const admins = await userService.getTripTakers();
   const broker = o.customerId ? await getClientBroker(db, o.customerId) : null;
   const assigned = o.assignedId ? await getAssigneeFacts(db, o.assignedId) : null;
   return {

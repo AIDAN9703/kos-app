@@ -95,14 +95,17 @@ function card(
  * raw: `{ date: "2026-11-21", start: "10:00", length: "4" | "day", guests,
  * regionId?, ownerAccountId?, size? }`. Every live boat in the filters that
  * seats the group, free (best fit first, with its price) or not (with why);
- * with nothing free, the next start that day when something is.
+ * with nothing free, the next start that day when something is. For anyone
+ * the Calendar opens for (trip:view, as getFleetCalendar): Finance find a
+ * free boat too. Starting a trip from one is trip:create's (the screen
+ * offers New trip only then, and the composer's door checks it).
  */
 export async function findFreeBoats(
   raw: unknown,
   portal: StaffPortal = "admin"
 ): Promise<FreeBoatsResult> {
-  const user = await assertCan({ trip: ["create"] });
-  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
+  const user = await assertCan({ trip: ["view"] });
+  if (!user.isStaff && !user.isBroker) throw new AccessDenied();
   const input = parseOrThrow(querySchema, raw);
   const economics = portalCan(user, portal, { trip: ["view-economics"] });
   // Owners' names, and what a block or an imported event is, are for staff who

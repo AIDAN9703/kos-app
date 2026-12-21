@@ -34,6 +34,8 @@ import { Button } from "@/shared/components/ui/button";
 import { AccessDenied } from "@/shared/lib/errors";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { mailableEmail } from "@/shared/lib/utils/people-display";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { mayOpenPage, requirePage } from "@/shared/lib/utils/auth-utils";
 
 /** Their name · Admin: the same read as the page (cached). */
 export async function generateMetadata({
@@ -220,6 +222,7 @@ export default async function PersonPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { user } = await requirePage(...ADMIN_PAGE_ACCESS.person);
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const result = await getPersonPage(id).catch((error: unknown) => {
     if (error instanceof AccessDenied && error.status === 404) notFound();
@@ -230,8 +233,9 @@ export default async function PersonPage({
   const now = new Date();
   const promote = query.promote === "captain" || query.promote === "crew" ? query.promote : null;
   const isGuest = person.roles.includes("guest") && person.customer !== null;
-  // A guest's next step is a trip: the gold button, full width on a phone.
-  const newTrip = isGuest && !person.deactivated;
+  // A guest's next step is a trip: the gold button, full width on a phone (for a role that
+  // starts trips: the composer's door is trip:create).
+  const newTrip = isGuest && !person.deactivated && mayOpenPage(user, ADMIN_PAGE_ACCESS.newTrip);
   const facts = headerFacts(person, now);
   const phone = formatPhoneNumberForDisplay(person.phone) || null;
   // Someone with no login has the record's own ⋯ (a guest's Delete, a broker's Deactivate and Delete).
@@ -309,6 +313,8 @@ export default async function PersonPage({
                     openTrips={person.brokerOpenTrips}
                     isSelf={person.can.isSelf}
                     canChangeLogin={person.can.editLogin}
+                    canDeactivate={person.can.deactivate}
+                    canGiveJobs={person.can.crewJobs}
                     captainStatus={person.account.captainStatus}
                     crewStatus={person.account.crewStatus}
                     isCaptain={person.account.roles.includes("captain")}
@@ -369,11 +375,7 @@ export default async function PersonPage({
           ) : null}
           {person.customer ? <PersonConsent customer={person.customer} now={now} /> : null}
           {person.captain && person.account ? (
-            <CaptainDetails
-              userId={person.account.id}
-              captain={person.captain}
-              now={now}
-            />
+            <CaptainDetails userId={person.account.id} captain={person.captain} now={now} />
           ) : null}
           {person.crew?.notes ? <CrewNotes notes={person.crew.notes} /> : null}
         </GlassColumns>

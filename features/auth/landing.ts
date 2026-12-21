@@ -1,5 +1,11 @@
+import { rolesCan, type Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
-import { AREA_LINKS, areasFor } from "@/shared/lib/constants/navigation-data";
+import {
+  AREA_LINKS,
+  PORTAL_LINKS,
+  adminHomeFor,
+  areasFor,
+} from "@/shared/lib/constants/navigation-data";
 import { explicitCallback } from "./client/safe-redirect";
 
 /**
@@ -8,7 +14,13 @@ import { explicitCallback } from "./client/safe-redirect";
  * run it on the server.
  */
 
-type LandingUser = Pick<SessionUser, "isAdmin" | "isBroker" | "isOwner" | "isCaptain" | "isCrew">;
+type LandingUser = Pick<
+  SessionUser,
+  "isStaff" | "isBroker" | "isOwner" | "isCaptain" | "isCrew"
+> & {
+  /** Their roles, which pick where a staff member's admin starts (staffHomeHref). */
+  roles?: readonly Role[];
+};
 
 export interface Landing {
   href: string;
@@ -19,10 +31,22 @@ export interface Landing {
 const PROFILE: Landing = { href: "/profile", label: "Your profile" };
 
 /**
+ * Where a staff member's admin starts (the staff roles spec's table): the
+ * Dashboard (/admin) for admins, super admins, Operations and Finance, and
+ * for a role without it the first page it opens (adminHomeFor): Campaigns
+ * for Marketing. The proxy sends /admin there too.
+ */
+export function staffHomeHref(roles: readonly Role[]): string {
+  return adminHomeFor((request) => rolesCan([...roles], request))?.href ?? PORTAL_LINKS.admin.href;
+}
+
+/**
  * The person's own area: the first of their places in the one order
  * (areasFor: admin, then broker, then owner, then the captain dashboard,
- * then the crew page), else their profile. Super admins and admins land on
- * /admin; owners and managers (members of an owner account that isn't
+ * then the crew page), else their profile. Staff (portal:admin: super
+ * admins, admins, Operations, Finance, Marketing) land in the admin, on
+ * their role's first page (staffHomeHref: the Dashboard, Campaigns for
+ * Marketing); owners and managers (members of an owner account that isn't
  * KOS's, isOwner) on /owner; crew who aren't captains on /profile/crew. A
  * captain whose captain profile is missing is sent on to /profile by the
  * dashboard itself.
@@ -31,7 +55,7 @@ export function landingFor(user: LandingUser): Landing {
   const [first] = areasFor(user);
   if (!first) return PROFILE;
   const { href, label } = AREA_LINKS[first];
-  return { href, label };
+  return { href: first === "admin" && user.roles ? staffHomeHref(user.roles) : href, label };
 }
 
 /**

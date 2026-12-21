@@ -8,14 +8,17 @@ import {
   rateLength,
 } from "@/features/boats/boat-presentation";
 import type { BoatRatesEditorVM } from "@/features/boats/boat-rates.types";
+import { useAdminCan } from "@/shared/admin/components/AdminAccess";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { FormSheet } from "@/shared/components/FormSheet";
 import { Field, FieldGroup } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { MoneyInput } from "@/shared/components/ui/money-input";
 import { Switch } from "@/shared/components/ui/switch";
+import { SEE_PAYOUTS } from "@/shared/lib/auth/money-access";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { formatCents, suggestedNetFromPrice } from "@/shared/money";
+import { OWNER_MEMBERS } from "../../domain/staff-access";
 import { setBoatOwnerAction } from "../../owner-accounts.actions";
 import { OWNER_KIND_LABELS } from "../../owner-accounts.constants";
 import type { OwnerAccountKind, OwnerAccountOption } from "../../owner-accounts.types";
@@ -85,6 +88,13 @@ function startingNets(rates: BoatRatesEditorVM): Record<string, string> {
  * a viewer who may change the rates, `rates.canEditRates`: the door leaves
  * the nets out for anyone else). One save does it all (setBoatOwner); the
  * boat page refreshes.
+ *
+ * What the viewer's role may do decides what's offered, as the door would
+ * refuse the rest: "Filed under the wrong owner" only with `canMoveBoats`
+ * (owner:move-boats; for anyone else a KOS fleet boat doesn't start on it,
+ * and the boat page offers no sheet when its upcoming trips carry owner
+ * pay); a new owner's email, phone and invite only with owner:members; how
+ * they're paid only with payout:view.
  */
 export function SetOwnerSheet({
   open,
@@ -92,15 +102,22 @@ export function SetOwnerSheet({
   boat,
   rates,
   owners,
+  canMoveBoats,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   boat: SetOwnerBoat;
   rates: BoatRatesEditorVM;
   owners: OwnerAccountOption[];
+  /** owner:move-boats: a correction, and a move whose trips carry owner pay. */
+  canMoveBoats: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const may = useAdminCan();
+  const seesPayouts = may(SEE_PAYOUTS);
+  const setsContact = may(OWNER_MEMBERS);
+  const modes = canMoveBoats ? MODES : MODES.filter((m) => m.value === "sale");
   const currentIsHouse = owners.find((o) => o.id === boat.ownerAccountId)?.isHouse ?? false;
 
   const [who, setWho] = useState<Who>("existing");
@@ -132,7 +149,8 @@ export function SetOwnerSheet({
       setPaidBy(null);
       setInvite(true);
       // Boats KOS fleet only held were filed under it; any other move is the staff's call.
-      setMode(currentIsHouse ? "correction" : null);
+      // Only for a role that may make a correction: anyone else picks Sold.
+      setMode(currentIsHouse && canMoveBoats ? "correction" : null);
       setNets(startingNets(rates));
       setErrors({});
       setError(null);
@@ -167,12 +185,13 @@ export function SetOwnerSheet({
       ...(who === "new"
         ? {
             name: details.name,
-            contactEmail: details.contactEmail,
-            contactPhone: details.contactPhone,
-            zelleContact: paidBy === "ZELLE" ? details.zelleContact : null,
+            // Only what the viewer's role may set (the fields it isn't shown stay empty).
+            contactEmail: setsContact ? details.contactEmail : "",
+            contactPhone: setsContact ? details.contactPhone : "",
+            zelleContact: seesPayouts && paidBy === "ZELLE" ? details.zelleContact : null,
             kind,
-            paidBy,
-            invite: invite && details.contactEmail.trim() !== "",
+            paidBy: seesPayouts ? paidBy : null,
+            invite: setsContact && invite && details.contactEmail.trim() !== "",
           }
         : {}),
       mode: moving ? mode : null,
@@ -244,47 +263,57 @@ export function SetOwnerSheet({
                 className="w-fit"
               />
             </Field>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Email" htmlFor="so-email" error={fieldError("contactEmail")}>
-                <Input
-                  id="so-email"
-                  type="email"
-                  value={details.contactEmail}
-                  onChange={setDetail("contactEmail")}
-                  placeholder="jane@example.com"
-                  aria-invalid={Boolean(fieldError("contactEmail"))}
-                />
-              </Field>
-              <Field label="Phone" htmlFor="so-phone" error={fieldError("contactPhone")}>
-                <Input
-                  id="so-phone"
-                  type="tel"
-                  value={details.contactPhone}
-                  onChange={setDetail("contactPhone")}
-                  placeholder="+1 305 555 0123"
-                  aria-invalid={Boolean(fieldError("contactPhone"))}
-                />
-              </Field>
-            </div>
-            <Field
-              label="How they're paid"
-              optional
-              error={fieldError("paidBy")}
-              hint={
-                paidBy === "DIRECT_DEPOSIT"
-                  ? "They connect their bank in the owner portal."
-                  : "It can wait: they can choose in the owner portal."
-              }
-            >
-              <SegmentedPills
+            {setsContact ? null : (
+              <p className="text-sm text-muted-foreground">
+                An admin adds their email and phone and sends the invite: until someone joins as
+                their Owner, the owner&apos;s pay emails go there.
+              </p>
+            )}
+            {setsContact ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Email" htmlFor="so-email" error={fieldError("contactEmail")}>
+                  <Input
+                    id="so-email"
+                    type="email"
+                    value={details.contactEmail}
+                    onChange={setDetail("contactEmail")}
+                    placeholder="jane@example.com"
+                    aria-invalid={Boolean(fieldError("contactEmail"))}
+                  />
+                </Field>
+                <Field label="Phone" htmlFor="so-phone" error={fieldError("contactPhone")}>
+                  <Input
+                    id="so-phone"
+                    type="tel"
+                    value={details.contactPhone}
+                    onChange={setDetail("contactPhone")}
+                    placeholder="+1 305 555 0123"
+                    aria-invalid={Boolean(fieldError("contactPhone"))}
+                  />
+                </Field>
+              </div>
+            ) : null}
+            {seesPayouts ? (
+              <Field
                 label="How they're paid"
-                options={PAID_BY}
-                value={paidBy}
-                onChange={setPaidBy}
-                className="w-fit"
-              />
-            </Field>
-            {paidBy === "ZELLE" ? (
+                optional
+                error={fieldError("paidBy")}
+                hint={
+                  paidBy === "DIRECT_DEPOSIT"
+                    ? "They connect their bank in the owner portal."
+                    : "It can wait: they can choose in the owner portal."
+                }
+              >
+                <SegmentedPills
+                  label="How they're paid"
+                  options={PAID_BY}
+                  value={paidBy}
+                  onChange={setPaidBy}
+                  className="w-fit"
+                />
+              </Field>
+            ) : null}
+            {seesPayouts && paidBy === "ZELLE" ? (
               <Field
                 label="Their Zelle"
                 htmlFor="so-zelle"
@@ -301,7 +330,7 @@ export function SetOwnerSheet({
                 />
               </Field>
             ) : null}
-            {details.contactEmail.trim() ? (
+            {setsContact && details.contactEmail.trim() ? (
               <label className="flex items-center justify-between gap-3 border-t border-border pt-4">
                 <span className="flex flex-col">
                   <span className="text-sm font-medium text-foreground">Send invite</span>
@@ -326,10 +355,12 @@ export function SetOwnerSheet({
                 ? "Its upcoming trips move to the new owner; past trips stay with the old one."
                 : mode === "correction"
                   ? "Every trip on it moves to the new owner, past ones too."
-                  : undefined
+                  : canMoveBoats
+                    ? undefined
+                    : "Filed under the wrong owner? An admin moves it: its past trips move too."
             }
           >
-            <SegmentedPills label="Why it moves" options={MODES} value={mode} onChange={setMode} />
+            <SegmentedPills label="Why it moves" options={modes} value={mode} onChange={setMode} />
           </Field>
         </FieldGroup>
       ) : null}

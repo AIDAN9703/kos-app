@@ -32,14 +32,23 @@ const MODES = [
  * Where bookings come from (PORTALS 9.1): the trips booked in the period by
  * source, as a donut and a ranked list, by bookings or by GMV. Pointing at
  * a slice lights its rows and pointing at a row its slice; the middle then
- * shows that one's figure and share.
+ * shows that one's figure and share. Without money (Operations, or money
+ * hidden) the door sends counts only: no Bookings | GMV pills, and the
+ * screen-reader table has no GMV columns.
  */
 export function SourcesPanel({ data }: { data: SourcesVM }) {
-  const [mode, setMode] = useState<SourceMode>("count");
+  const [picked, setMode] = useState<SourceMode>("count");
   const [hot, setHot] = useState<SliceId | null>(null);
+  const mode: SourceMode = data.money ? picked : "count";
+  const rows = useMemo(
+    () => (data.money ? rankedSources(data.sources, mode) : rankedSources(data.sources, "count")),
+    [data, mode]
+  );
+  const slices = useMemo(
+    () => (data.money ? sourceSlices(data.sources, mode) : sourceSlices(data.sources, "count")),
+    [data, mode]
+  );
   const { sources } = data;
-  const rows = useMemo(() => rankedSources(sources, mode), [sources, mode]);
-  const slices = useMemo(() => sourceSlices(sources, mode), [sources, mode]);
   const title = "Where bookings come from";
 
   if (sources.total === 0) {
@@ -64,7 +73,7 @@ export function SourcesPanel({ data }: { data: SourcesVM }) {
   const hotRow = hot && hot !== REST ? rows.find((r) => r.source === hot) : undefined;
   const hotSlice = hot === REST ? slices.find((s) => s.id === REST) : undefined;
   const centre = hotRow ?? hotSlice;
-  const total = mode === "count" ? sources.total : sources.totalGrossCents;
+  const total = data.money && mode === "gross" ? data.sources.totalGrossCents : sources.total;
   /** A row is lit with its own source, or with "Everything else" when it's one of those. */
   const lit = (r: SourceRow) => hot === r.source || (hot === REST && sliceOf(r.source) === REST);
 
@@ -72,16 +81,18 @@ export function SourcesPanel({ data }: { data: SourcesVM }) {
     <GlassPanel
       title={title}
       aside={
-        <SegmentedPills
-          size="sm"
-          label="Count by"
-          options={MODES}
-          value={mode}
-          onChange={(m) => {
-            setMode(m);
-            setHot(null);
-          }}
-        />
+        data.money ? (
+          <SegmentedPills
+            size="sm"
+            label="Count by"
+            options={MODES}
+            value={mode}
+            onChange={(m) => {
+              setMode(m);
+              setHot(null);
+            }}
+          />
+        ) : null
       }
     >
       {rows.length === 0 ? (
@@ -148,20 +159,31 @@ export function SourcesPanel({ data }: { data: SourcesVM }) {
           <SourceList rows={rows} figure={figure} lit={lit} anyLit={hot !== null} onHot={setHot} />
         </div>
       )}
-      <ChartTable
-        caption={periodPhrase("Trips booked by source", data.period)}
-        columns={["Source", "Bookings", "Share of bookings", "GMV", "Share of GMV"]}
-        rows={sources.rows.map((r) => ({
-          key: r.source,
-          cells: [
-            BOOKING_SOURCE_LABELS[r.source],
-            r.count,
-            shareWords(r.share),
-            formatCentsAsWholeDollars(r.grossCents),
-            shareWords(r.grossShare),
-          ],
-        }))}
-      />
+      {data.money ? (
+        <ChartTable
+          caption={periodPhrase("Trips booked by source", data.period)}
+          columns={["Source", "Bookings", "Share of bookings", "GMV", "Share of GMV"]}
+          rows={data.sources.rows.map((r) => ({
+            key: r.source,
+            cells: [
+              BOOKING_SOURCE_LABELS[r.source],
+              r.count,
+              shareWords(r.share),
+              formatCentsAsWholeDollars(r.grossCents),
+              shareWords(r.grossShare),
+            ],
+          }))}
+        />
+      ) : (
+        <ChartTable
+          caption={periodPhrase("Trips booked by source", data.period)}
+          columns={["Source", "Bookings", "Share of bookings"]}
+          rows={data.sources.rows.map((r) => ({
+            key: r.source,
+            cells: [BOOKING_SOURCE_LABELS[r.source], r.count, shareWords(r.share)],
+          }))}
+        />
+      )}
     </GlassPanel>
   );
 }

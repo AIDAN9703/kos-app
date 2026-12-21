@@ -6,6 +6,8 @@ import { NewCampaignButton } from "@/features/marketing/components/NewCampaignBu
 import { CampaignsTable } from "@/features/marketing/components/CampaignsTable";
 import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
 import { GlassColumns, GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { requirePage } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Campaigns · Settings · Admin" };
 
@@ -15,6 +17,7 @@ export const metadata: Metadata = { title: "Campaigns · Settings · Admin" };
  * a list, are in People (?list=email): one home each.
  */
 export default async function CampaignsPage() {
+  await requirePage(...ADMIN_PAGE_ACCESS.campaigns);
   const { summary, campaigns, mailingAddress, canEditAddress, from } = await getMarketingOverview();
   return (
     <GlassPage>

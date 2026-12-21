@@ -23,6 +23,10 @@ const tx = { name: "tx" } as unknown as Tx;
 const ctx = (actor: Actor): Ctx => ({ tx, actor, now: new Date(), after: () => {} });
 const admin: Actor = { kind: "STAFF", userId: "admin-1", roles: ["admin"] };
 const broker: Actor = { kind: "STAFF", userId: "broker-1", roles: ["broker"] };
+const superAdmin: Actor = { kind: "STAFF", userId: "super-1", roles: ["admin", "superadmin"] };
+const ops: Actor = { kind: "STAFF", userId: "ops-1", roles: ["ops"] };
+const finance: Actor = { kind: "STAFF", userId: "finance-1", roles: ["finance"] };
+const marketing: Actor = { kind: "STAFF", userId: "marketing-1", roles: ["marketing"] };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -88,6 +92,39 @@ describe("recordRoleChange", () => {
     await expect(
       recordRoleChange(ctx(broker), { userId: "user-1", before: [], after: ["admin"] })
     ).rejects.toBeInstanceOf(AccessDenied);
+    expect(mocks.logEvent).not.toHaveBeenCalled();
+  });
+
+  it("names the department roles", async () => {
+    await recordRoleChange(ctx(superAdmin), {
+      userId: "user-1",
+      before: ["ops"],
+      after: ["finance"],
+    });
+    expect(mocks.logEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ summary: "Roles changed: added Finance; removed Operations" })
+    );
+  });
+
+  it("lets Operations log a captain or crew change, and nothing else", async () => {
+    await recordRoleChange(ctx(ops), { userId: "user-1", before: ["customer"], after: ["crew"] });
+    expect(mocks.logEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ summary: "Roles changed: added Crew" })
+    );
+    mocks.logEvent.mockClear();
+    for (const after of [["admin"], ["ops"], ["crew", "broker"]] as const) {
+      await expect(
+        recordRoleChange(ctx(ops), { userId: "user-1", before: ["customer"], after: [...after] })
+      ).rejects.toBeInstanceOf(AccessDenied);
+    }
+    // Finance and Marketing make no captains or crew.
+    for (const actor of [finance, marketing]) {
+      await expect(
+        recordRoleChange(ctx(actor), { userId: "user-1", before: [], after: ["captain"] })
+      ).rejects.toBeInstanceOf(AccessDenied);
+    }
     expect(mocks.logEvent).not.toHaveBeenCalled();
   });
 });

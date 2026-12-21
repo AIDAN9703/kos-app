@@ -25,6 +25,7 @@ import {
   memberChangeNeedsOwnerMembers,
   MOVE_BOATS,
   OWNER_MEMBERS,
+  OWNER_TEAM,
   ownerContactChanges,
   type OwnerContactChange,
 } from "./domain/staff-access";
@@ -341,8 +342,9 @@ export async function updateOwnerAccount(accountId: string, input: unknown): Pro
   await logContactChange(me, ownerId, contact, routesPay);
 }
 
+/** Deletes an owner with nothing on it: its team goes with it, so OWNER_TEAM. */
 export async function deleteOwnerAccount(accountId: string): Promise<void> {
-  await assertCan({ owner: ["edit"] });
+  await assertCan(OWNER_TEAM);
   await accountsService.deleteAccount(id(accountId, "Owner"));
 }
 
@@ -471,9 +473,12 @@ export async function setBoatOwner(
   return { ownerAccountId: out.ownerAccountId, movedTrips: out.movedTripBoatIds.length, invited };
 }
 
-/** The owner face's Team: Invite. As an Owner, or a KOS team login, owner:members too. */
+/**
+ * The owner face's Team: Invite. Who is on an owner's team is OWNER_TEAM's
+ * (never Operations', whose owner:edit is the contact details).
+ */
 export async function inviteToOwner(accountId: string, input: unknown): Promise<boolean> {
-  const me = await assertCan({ owner: ["edit"] });
+  const me = await assertCan(OWNER_TEAM);
   const ownerAccountId = id(accountId, "Owner");
   const { email, role } = parseOrThrow(inviteSchema, input);
   const needsMembers = await assertMayInvite(me, { email, role });
@@ -490,7 +495,7 @@ export async function inviteToOwner(accountId: string, input: unknown): Promise<
 
 /** Sends an open invite again: by the invite's rules (inviteToOwner), checked again now. */
 export async function resendOwnerInvite(accountId: string, inviteId: string): Promise<boolean> {
-  const me = await assertCan({ owner: ["edit"] });
+  const me = await assertCan(OWNER_TEAM);
   const invite = await accountsService.getOpenInvite(
     id(accountId, "Owner"),
     id(inviteId, "Invite")
@@ -500,17 +505,16 @@ export async function resendOwnerInvite(accountId: string, inviteId: string): Pr
 }
 
 export async function cancelOwnerInvite(accountId: string, inviteId: string): Promise<void> {
-  await assertCan({ owner: ["edit"] });
+  await assertCan(OWNER_TEAM);
   await accountsService.cancelInvite(id(accountId, "Owner"), id(inviteId, "Invite"));
 }
 
 /**
- * The owner face's Team: a member's role. Making them an Owner, taking them
- * out of the Owner role, or changing a KOS team login's role at all, needs
- * owner:members. Logged on the owner.
+ * The owner face's Team: a member's role (OWNER_TEAM, as every team change).
+ * Logged on the owner.
  */
 export async function setOwnerMemberRole(accountId: string, memberId: string, role: unknown) {
-  const me = await assertCan({ owner: ["edit"] });
+  const me = await assertCan(OWNER_TEAM);
   const ownerAccountId = id(accountId, "Owner");
   const memberRowId = id(memberId, "Person");
   const to = parseOrThrow(ownerRoleSchema, role);
@@ -532,10 +536,10 @@ export async function setOwnerMemberRole(accountId: string, memberId: string, ro
 /**
  * The owner face's Team: takes someone out of the owner, the last Owner too
  * (the owner then waits for a new invite, and its contact gets its pay
- * meanwhile). Taking out an Owner needs owner:members. Logged on the owner.
+ * meanwhile). OWNER_TEAM, as every team change. Logged on the owner.
  */
 export async function removeOwnerMember(accountId: string, memberId: string): Promise<void> {
-  const me = await assertCan({ owner: ["edit"] });
+  const me = await assertCan(OWNER_TEAM);
   const ownerAccountId = id(accountId, "Owner");
   const memberRowId = id(memberId, "Person");
   const member = await accountsService.getMemberLogin(ownerAccountId, memberRowId);

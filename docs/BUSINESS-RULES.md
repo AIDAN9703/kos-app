@@ -388,35 +388,43 @@ There are three ways, and all three make the same kind of record: a **trip**.
 
 ## 13. Who can do what (staff)
 
-| Action | Broker (sales) | Admin | Super admin |
-|---|---|---|---|
-| Their own clients: add one; leads and quotes for them, priced from the rate card plus add-ons, changed until booked, sent | ✓ | ✓ | ✓ |
-| Every lead, trip and guest; claim one, or assign it to an admin | | ✓ | ✓ |
-| Move a trip or lead to or from a broker; move a client to another broker, or unlink them | | | ✓ |
-| Record a Zelle, cash or check payment | | ✓ | ✓ |
-| The owner's yes, assign a captain or crew, confirm a trip | | ✓ | ✓ |
-| A discount, or a price under the rate card | | ✓ | ✓ |
-| Change a booked trip, mark it lost or a no-show, reopen it, "pay later", cancel it | | ✓ | ✓ |
-| Owner records, and making someone a captain or crew, or stopping them | | ✓ | ✓ |
-| Make someone an Owner of an owner (invite or promote), or put a KOS team login on an owner's team | | ✓ | ✓ |
-| "Open as owner": an owner's portal as its Owner sees it, money included | | ✓ | ✓ |
-| Move a boat to another owner when trips with owner pay move with it, from the owner page, or as "filed under the wrong owner" | | ✓ | ✓ |
-| Change an owner's contact email or phone, or turn its texts on, while nobody is in its Owner role (the contact then gets the owner's pay), or take someone out of the Owner role | | ✓ | ✓ |
-| Delete a guest record or a login added by mistake (nothing on it: no trips, leads, messages, list consent or history) | | ✓ | ✓ (also a broker's client, and a staff or broker login) |
-| Read the settings | | ✓ | ✓ |
-| Refunds | | | ✓ |
-| Enter or change an owner's Zelle (it waits for a super admin's Approve; the owner's Owners can too) | | ✓ | ✓ |
-| See KOS's margin: owner nets, markup, add-on costs and vendors, a captain's usual trip pay, what KOS keeps | | ✓ | ✓ |
-| Change what sets KOS's margin: rates and owner nets, markup, cleaning fee, add-on costs and vendors | | ✓ | ✓ |
-| See how an owner is paid and their payouts; brokers' rates, Zelle and what they're owed | | ✓ | ✓ |
-| Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | ✓ |
-| Change the settings | | | ✓ |
-| Staff and broker logins: access, adding one, its email, the set-up or password email, deactivating | | | ✓ |
-| The logins of people on an owner's team: email, phone, name, the password email, deactivating | | ✓ | ✓ |
-| Add a broker (with their login and rate) | | | ✓ |
-| Deactivate or delete a broker record with no login (delete only with no commissions and no clients) | | | ✓ |
-| See their own commissions | ✓ | ✓ | ✓ |
-| Set commission rates and a broker's Zelle, record commission payments | | | ✓ |
+| Action | Broker (sales) | Operations | Finance | Marketing | Admin | Super admin |
+|---|---|---|---|---|---|---|
+| Their own clients: add one; leads and quotes for them, priced from the rate card plus add-ons, changed until booked, sent | ✓ | ✓ (every guest's) | | | ✓ | ✓ |
+| Every lead, trip and guest; claim one, or assign it to someone on the team | | ✓ | see only | | ✓ | ✓ |
+| Every trip's team chat | | ✓ | ✓ | | ✓ | ✓ |
+| The guest's side of every trip's money: the price, what they paid, their balance (Money > To collect) | | ✓ | ✓ | | ✓ | ✓ |
+| Move a trip or lead to or from a broker; move a client to another broker, or unlink them | | | | | | ✓ |
+| Record a Zelle, cash or check payment, or take one back entered by mistake | | | ✓ | | ✓ | ✓ |
+| The owner's yes, assign a captain or crew, confirm a trip | | ✓ | | | ✓ | ✓ |
+| A discount, or a price under the rate card | | | | | ✓ | ✓ |
+| Change a booked trip, mark it lost or a no-show, reopen it, "pay later", cancel it | | ✓ (not "pay later", nor cancel a paid trip) | | | ✓ | ✓ |
+| Add guests, captains and crew; change people's names and phones | | ✓ | | | ✓ | ✓ |
+| Owner records, and making someone a captain or crew, or stopping them | | ✓ (an owner's contact details, not its team) | | | ✓ | ✓ |
+| A boat's details and blocked dates (not what sets KOS's margin) | | ✓ | | | ✓ | ✓ |
+| Who is on an owner's team: invite anyone, change a member's role, take one out, delete an owner; put a KOS team login on an owner's team | | | | | ✓ | ✓ |
+| "Open as owner": an owner's portal as its Owner sees it, money included | | | ✓ | | ✓ | ✓ |
+| Move a boat to another owner when trips with owner pay move with it, from the owner page, or as "filed under the wrong owner" | | | | | ✓ | ✓ |
+| Change an owner's contact email or phone, or turn its texts on, while nobody is in its Owner role (the contact then gets the owner's pay) | | | | | ✓ | ✓ |
+| Delete a guest record or a login added by mistake (nothing on it: no trips, leads, messages, list consent or history) | | | | | ✓ | ✓ (also a broker's client, and a staff or broker login) |
+| Read the settings | | ✓ | ✓ | | ✓ | ✓ |
+| Refunds | | | | | | ✓ |
+| Enter or change an owner's Zelle (it waits for a super admin's Approve; the owner's Owners can too) | | | | | ✓ | ✓ |
+| See KOS's margin: owner nets, markup, add-on costs and vendors, a captain's usual trip pay, what KOS keeps | | | ✓ | | ✓ | ✓ |
+| Change what sets KOS's margin: rates and owner nets, markup, cleaning fee, add-on costs and vendors | | | | | ✓ | ✓ |
+| See how an owner is paid and their payouts; brokers' rates, Zelle and what they're owed | | | ✓ | | ✓ | ✓ |
+| Money > Financials and the accountant's CSV; KOS Command | | | ✓ | | ✓ | ✓ |
+| The Dashboard's money: cash position, owner payouts, performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
+| See the company's own income, overhead and take | | | ✓ | | | ✓ |
+| Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | | | | ✓ |
+| Campaigns (the marketing list and email broadcasts) and the Blog | | | | ✓ | ✓ | ✓ |
+| Change the settings (the campaigns' mailing address too) | | | | | | ✓ |
+| Staff (Admin, Super admin, Operations, Finance, Marketing) and broker logins: access, adding one, its email, the set-up or password email, deactivating | | | | | | ✓ |
+| The logins of people on an owner's team: email, phone, name, the password email, deactivating | | | | | ✓ | ✓ |
+| Add a broker (with their login and rate) | | | | | | ✓ |
+| Deactivate or delete a broker record with no login (delete only with no commissions and no clients) | | | | | | ✓ |
+| See their own commissions | ✓ | | | | ✓ | ✓ |
+| Set commission rates and a broker's Zelle, record commission payments | | | | | | ✓ |
 
 - **13.1** Every money action is logged: who, when, and what changed.
 - **13.2** No two-factor sign-in, for anyone (Luke, 2026-11-02).
@@ -445,16 +453,17 @@ There are three ways, and all three make the same kind of record: a **trip**.
   the boat has no rate for is the team's to price, and a trip a broker moves is priced
   from the rate for its new length. A marketplace source (Boatsetter, GetMyBoat, Bach) has
   no service fee, so only the team logs one, unless the lead came in by it.
-- **13.6** **An owner's money stays behind the money permissions** (2026-12-21, so a
-  staff role without them, coming later, can't reach it). Today's admins and super
+- **13.6** **An owner's money stays behind the money permissions** (2026-12-21, so
+  Operations and Marketing, which don't hold them, can't reach it). Admins and super
   admins keep what they had.
   - "Open as owner" shows the owner's money, so it needs the money permissions, checked
     when it starts and on every page it opens.
-  - The Owner role sees an owner's money: inviting someone as an Owner, or making a
-    member one, is an admin's. So is putting anyone with a KOS team login on an owner's
-    team: such a login joins only on an admin's invite, never on an owner's own. Taking
-    someone out of the Owner role (another role, or out of the owner) is an admin's
-    too. Each invite, role change, removal and such a join is on the owner's Activity.
+  - Who is on an owner's team is an admin's, from the staff side: inviting anyone (as
+    an Owner or a Manager), changing a member's role, taking one out, and deleting an
+    owner (its team goes with it). The Owner role sees an owner's money, and a KOS team
+    login joins an owner only on an admin's invite, never on an owner's own. Changing
+    an owner's contact details is Operations' too (within the next rule). Each invite,
+    role change, removal and such a join is on the owner's Activity.
   - While nobody is in an owner's Owner role, its contact email and phone get the
     owner's pay emails and texts. So until someone joins as Owner, changing them, or
     turning texts on, is an admin's, and so is giving a new owner a contact. Every
@@ -470,9 +479,10 @@ There are three ways, and all three make the same kind of record: a **trip**.
     change; the logins of people on an owner's team need the owner's-team permission,
     which admins have.
   - Deleting a guest record is an admin's (its own permission).
-- **13.7** **KOS's margin stays behind the money permissions too** (2026-12-21). Today's
-  admins and super admins see and change everything they did; a staff role without
-  them, coming later, gets the rest of each page and none of the money.
+- **13.7** **KOS's margin stays behind the money permissions too** (2026-12-21). Admins
+  and super admins see and change everything they did; Operations and Marketing get the
+  rest of each page they open and none of the money, and Finance sees it without
+  changing it.
   - KOS's economics (owners' nets, a boat's markup, add-on costs and vendors, a
     captain's usual trip pay, what KOS keeps) are shown only with that permission. A
     boat still says it has an owner's net, so "Can't be quoted" stays right. The
@@ -500,7 +510,76 @@ There are three ways, and all three make the same kind of record: a **trip**.
     company's own income and overhead, which stay with super admins.
 - **13.8** **Team alert emails carry no amounts** (2026-12-21, Luke). They say what
   happened and who it's about, and end with where to see the figures ("Open the trip to
-  see the figures."). Who gets them is unchanged.
+  see the figures."). Who gets them is unchanged, except that an alert about an owner's
+  payouts (held, pulled back, overpaid, split, released, failed, how they're paid) or an
+  owner's new net rates never goes to the person a trip is given to when their role
+  doesn't see that (Operations); the team alert address still gets it.
+- **13.9** **The admin portal goes by permission, not by the Admin label** (2026-12-21).
+  Admins, super admins, Operations, Finance and Marketing open it, each seeing only its
+  own pages.
+  - A trip or lead can be given to, or claimed by, the team whose role takes trips
+    (admins, super admins and Operations). "Every admin" in the team's emails is that
+    team.
+  - Someone in the portal who opens a page that isn't part of their role sees a plain
+    "Not part of your role" page with a way back to their own first page, not an error.
+  - KOS Command reads KOS's figures, so it needs the money permissions as well as the
+    portal.
+- **13.10** **Operations, Finance and Marketing** (2026-12-21). Three staff roles beside
+  Admin and Super admin, each holding only what its work needs (the table above).
+  - One per login: never two of them, and never with Admin, Super admin or Broker.
+    Only a super admin gives or takes one, and their logins are staff logins: a plain
+    admin can't change their email or send them a password email.
+  - **Operations** run the day's work from the rate card: every trip, lead, guest, boat
+    and owner, the calendar and every trip's team chat (they write to guests there).
+    They claim and are given trips.
+    They see what the guest pays, has paid and owes, and never what KOS keeps, owner pay
+    or nets, captain cost, add-on costs, commissions, payouts or company money. They
+    don't discount, put a trip on pay later, cancel a paid trip, record or correct a
+    payment, refund, change what sets the margin, move boats between owners, change who
+    is on an owner's team, change any login's email or roles, delete a guest, change
+    settings, or open Campaigns, the Blog or "Open as owner".
+  - **Finance** read every trip with all its money, Money's tabs and the CSV, the
+    company's own income and overhead, and KOS Command, and record and correct a Zelle,
+    cash or check payment: they open the trip to look at it, not to change it. Nothing
+    else: no trip, lead, price, boat or owner changes, no refunds, no releasing owner
+    pay or paying brokers, no settings. They can read a trip's messages with its guest
+    but don't write there, and reading doesn't mark them read for the team.
+  - **Marketing** have Campaigns and the Blog, and nothing else.
+  - Making someone a captain or crew, or stopping it, is for the team who add people
+    and put captains and crew on trips: admins, super admins and Operations. It isn't
+    Access: the role given is always captain or crew, and it's logged as a role change.
+    Operations do it only on a login they may change: never their own, a staff or
+    broker login, or the login of someone on an owner's team (admins still may on any).
+- **13.11** **Each role sees only what it can use** (2026-12-21). The admin's top bar,
+  the gear's tabs, the + menu and search show each person only what their role opens
+  (PORTALS 3.1, 3.3); a button that would only be refused isn't shown. The checks stay
+  on the server: hiding is never the protection.
+  - Admins, super admins, Operations and Finance start on the Dashboard; Marketing start
+    on Campaigns.
+  - The bell shows to roles that read trips (Marketing have none), Messages to roles that
+    read every trip.
+  - Search finds only the kinds of record the role may read: Finance find no boats,
+    Marketing find no records.
+  - Finance start nothing: no New trip or lead, New boat, New owner or New person, and a
+    lead's Build the trip is the KOS team's.
+  - Adding an owner, or changing a boat's owner, offers their Zelle only to roles that see
+    how owners are paid, and their email, phone and the invite only to admins and super
+    admins. Only they file a boat under the right owner ("Filed under the wrong owner")
+    or move a boat whose upcoming trips carry owner pay.
+
+- **13.12** **Who sees the Dashboard's money** (2026-12-21). One Dashboard for everyone
+  who works every trip (PORTALS 9.1).
+  - Admins, super admins and Finance see its money: cash position, owner payouts,
+    performance, broker commissions, where bookings come from by GMV, and the balance on
+    each upcoming trip's chip. Super admins and Finance also see the company take.
+  - Operations see the day's work with no amounts: the upcoming trips (their money chips
+    say Paid, Balance due, Balance overdue or Not calculated yet), a count of trips by
+    month, and where bookings come from by count. No amount reaches their page.
+  - Marketing go straight to Campaigns.
+  - **Hide money** lets someone who sees the money take it off the Dashboard before
+    sharing their screen; they then see exactly what Operations see. It is a display
+    preference held by that browser, not a permission: it never lets anyone see more, and
+    it covers the Dashboard only (a trip page opened while sharing still shows amounts).
 
 ## 14. Messages
 

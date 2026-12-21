@@ -1,12 +1,36 @@
 /**
  * The command bar's own rows (the pages and the + actions), found by their
- * words. Pure, so it's tested on its own.
+ * words, and the admin's pages each staff member's role opens. Pure, so it's
+ * tested on its own.
  */
+
+import { MessageSquare, Settings, Sparkles, type LucideIcon } from "lucide-react";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import type { SearchScope } from "@/features/admin/search-access";
+import type { PermissionRequest } from "@/shared/lib/auth/permissions";
+import {
+  ADMIN_MESSAGES_ACCESS,
+  ADMIN_MESSAGES_HREF,
+  ADMIN_NAV_ITEMS,
+  ADMIN_SETTINGS_HREF,
+  ADMIN_SETTINGS_TABS,
+  mayAny,
+  type MayDo,
+} from "@/shared/lib/constants/navigation-data";
 
 interface CommandWords {
   label: string;
   /** More words it's found by, space separated. */
   keywords?: string;
+}
+
+/** A page the bar goes to. */
+export interface PageRow extends CommandWords {
+  href: string;
+  icon: LucideIcon;
+  hint?: string;
+  /** Listed before anything is typed. */
+  always?: boolean;
 }
 
 const wordsOf = (text: string) =>
@@ -32,4 +56,118 @@ export function matchCommands<T extends CommandWords>(query: string, items: read
       return aLead - bLead || a.order - b.order;
     })
     .map(({ item }) => item);
+}
+
+/**
+ * Every admin page the bar goes to, with what its page asks: the six pills,
+ * Messages, Settings (its Business rules tab) and the other tabs, and the
+ * Assistant.
+ */
+const ADMIN_COMMAND_PAGES: (PageRow & { access: readonly PermissionRequest[] })[] = [
+  ...ADMIN_NAV_ITEMS.map((p) => ({
+    label: p.label,
+    href: p.href,
+    icon: p.icon,
+    keywords: p.keywords,
+    always: true,
+    access: p.access,
+  })),
+  {
+    label: "Messages",
+    href: ADMIN_MESSAGES_HREF,
+    icon: MessageSquare,
+    keywords: "chat guests inbox unread",
+    always: true,
+    access: ADMIN_MESSAGES_ACCESS,
+  },
+  {
+    label: "Settings",
+    href: ADMIN_SETTINGS_HREF,
+    icon: Settings,
+    keywords: "gear",
+    always: true,
+    access: ADMIN_PAGE_ACCESS.settings,
+  },
+  ...ADMIN_SETTINGS_TABS.filter((t) => t.href !== ADMIN_SETTINGS_HREF).map((t) => ({
+    label: t.label,
+    href: t.href,
+    icon: Settings,
+    hint: "Settings",
+    keywords: `settings ${t.keywords ?? ""}`,
+    access: t.access,
+  })),
+  {
+    label: "Business rules",
+    href: ADMIN_SETTINGS_HREF,
+    icon: Settings,
+    hint: "Settings",
+    keywords: ADMIN_SETTINGS_TABS.find((t) => t.href === ADMIN_SETTINGS_HREF)?.keywords,
+    access: ADMIN_PAGE_ACCESS.settings,
+  },
+  {
+    label: "Assistant",
+    href: "/admin/assistant",
+    icon: Sparkles,
+    keywords: "ask kos ai chat",
+    always: true,
+    access: ADMIN_PAGE_ACCESS.assistant,
+  },
+];
+
+/**
+ * The admin pages this viewer's role opens, as the bar lists them (none
+ * outside the staff portal). A role with none of the pages listed before
+ * anything is typed (Marketing: Campaigns and Blog only) gets all of its
+ * pages listed up front, so the bar is never blank.
+ */
+export function adminCommandPagesFor(may: MayDo): PageRow[] {
+  if (!may({ portal: ["admin"] })) return [];
+  const pages = ADMIN_COMMAND_PAGES.filter((page) => mayAny(may, page.access)).map(
+    ({ access: _access, ...page }) => page
+  );
+  return pages.some((p) => p.always) ? pages : pages.map((p) => ({ ...p, always: true }));
+}
+
+/** "Ask KOS" opens the Assistant, so it's offered only to staff whose role opens it. */
+export function asksKos(may: MayDo): boolean {
+  return mayAny(may, ADMIN_PAGE_ACCESS.assistant);
+}
+
+/** "trips, people" / "trips, people and boats": a list as the bar says it. */
+function listed(words: string[], last: "and" | "or"): string {
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} ${last} ${words[words.length - 1]}`;
+}
+
+/**
+ * What the admin's bar says it searches, from the kinds this role finds
+ * (searchScopesFor): the placeholder ("Search trips, people, boats") and
+ * the "find …" part of its description, naming only what it finds (Finance
+ * find no boats). Null when it finds nothing (Marketing: pages only).
+ */
+export function searchWords(
+  scopes: readonly SearchScope[]
+): { placeholder: string; find: string } | null {
+  const has = (...kinds: SearchScope[]) => kinds.some((k) => scopes.includes(k));
+  if (scopes.length === 0) return null;
+  const groups = [
+    has("trips", "leads") ? "trips" : null,
+    has("guests", "people", "owners") ? "people" : null,
+    has("boats") ? "boats" : null,
+  ].filter((w): w is string => w !== null);
+  const kinds = [
+    has("trips") ? "trip" : null,
+    has("leads") ? "lead" : null,
+    has("guests", "people") ? "person" : null,
+    has("owners") ? "owner" : null,
+    has("boats") ? "boat" : null,
+  ].filter((w): w is string => w !== null);
+  return {
+    // Short enough for a phone; three kinds read as a list, the way the bar always has.
+    placeholder: `Search ${groups.length === 3 ? groups.join(", ") : listed(groups, "and")}`,
+    // An amount finds a trip (the guest's side of its money), so only with trips.
+    find: `find ${/^[aeiou]/.test(kinds[0]) ? "an" : "a"} ${listed(kinds, "or")}${
+      has("trips") ? " (or a trip by an amount)" : ""
+    }`,
+  };
 }

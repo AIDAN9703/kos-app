@@ -10,13 +10,13 @@ import {
 
 /** The profile rail lists a person's places in the one order the menus and the landing use. */
 
-const nobody = { isAdmin: false, isBroker: false, isOwner: false, isCaptain: false, isCrew: false };
+const nobody = { isStaff: false, isBroker: false, isOwner: false, isCaptain: false, isCrew: false };
 
 describe("roleNavItems", () => {
   it("lists admin, then broker, then owner, then the captain dashboard", () => {
     const all = roleNavItems({
       ...nobody,
-      isAdmin: true,
+      isStaff: true,
       isBroker: true,
       isOwner: true,
       isCaptain: true,

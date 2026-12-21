@@ -34,10 +34,10 @@ export function portalCan(
   return rolesCan(user.roles, request) && (portal === "admin" || rolesCan(["broker"], request));
 }
 
-/** Where trips open, and new ones start, in this portal: an admin's /admin/trips, else the broker portal's. */
+/** Where trips open, and new ones start, in this portal: staff's /admin/trips (isStaff), else the broker portal's. */
 export function tripsBaseFor(
-  user: Pick<SessionUser, "isAdmin">,
+  user: Pick<SessionUser, "isStaff">,
   portal: StaffPortal
 ): "/admin/trips" | "/brokers/trips" {
-  return portal === "admin" && user.isAdmin ? "/admin/trips" : "/brokers/trips";
+  return portal === "admin" && user.isStaff ? "/admin/trips" : "/brokers/trips";
 }

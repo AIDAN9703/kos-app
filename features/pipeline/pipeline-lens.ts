@@ -28,6 +28,8 @@ export interface PipelineLens {
   /** The owner's answer and the captain (trip:confirm). */
   canConfirm: boolean;
   canRefund: boolean;
+  /** Start a trip or a lead (trip:create): Trips' New, and a lead's Build the trip. */
+  canCreate: boolean;
 }
 
 export function pipelineLens(
@@ -50,5 +52,6 @@ export function pipelineLens(
     canEdit: lens({ trip: ["edit"] }),
     canConfirm: lens({ trip: ["confirm"] }),
     canRefund: lens({ payment: ["refund"] }),
+    canCreate: lens({ trip: ["create"] }),
   };
 }

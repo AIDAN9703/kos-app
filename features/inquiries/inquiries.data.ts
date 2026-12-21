@@ -197,7 +197,12 @@ async function readInquiryPage(inquiryId: string): Promise<InquiryPageVM> {
           tripHidden
         ),
     canEdit,
-    canBuild: canEdit && open && (await reachesCustomer(db, staffActor(user), inquiry.customerId)),
+    // Build the trip opens the composer, whose door is trip:create.
+    canBuild:
+      canEdit &&
+      open &&
+      can(user, { trip: ["create"] }) &&
+      (await reachesCustomer(db, staffActor(user), inquiry.customerId)),
     canAssign: can(user, { inquiry: ["assign"] }),
     viewerId: user.id,
     portal: admin ? "admin" : "broker",
@@ -266,7 +271,7 @@ export async function assignInquiry(inquiryId: string, userId: string | null): P
   const input = {
     inquiryId: parseOrThrow(id, inquiryId),
     staffUserId: parseOrThrow(
-      z.string().guid("Pick an admin, or the guest's own broker.").nullable(),
+      z.string().guid("Pick someone on the KOS team, or the guest's own broker.").nullable(),
       userId
     ),
   };

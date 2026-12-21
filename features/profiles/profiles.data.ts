@@ -8,25 +8,60 @@ import { promoteCaptainFormSchema } from "@/features/profiles/promote-captain.va
 import { promoteCrewFormSchema } from "@/features/profiles/promote-crew.validation";
 import type { CrewOption } from "@/features/trips/trip-page.types";
 import { takeOffUpcoming } from "@/features/trips/use-cases";
+import { OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
 import { recordRoleChange } from "@/features/users/use-cases";
+import { crewJobsLockedFor } from "@/features/users/login-guard";
 import { removeUserRole } from "@/features/users/user-access.service";
+import { CREW_JOBS } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { EDIT_CAPTAIN_COST } from "@/shared/lib/auth/money-access";
+import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /**
- * Crew data layer: making someone a captain or crew member (admins, which
- * grants the role, so it needs user:set-role; after Add person, it also sends
- * the new login its set-up email) and stopping it, a captain's details
- * (admins, who edit logins: user:update), and the people staff can put on a
- * trip boat. The people themselves are on the People list; assigning them to a
+ * Crew data layer: making someone a captain or crew member and stopping it
+ * (CREW_JOBS: the team who add people and put captains and crew on trips,
+ * admins, super admins and Operations; the role given is always captain or
+ * crew, so it isn't user:set-role, which is Access's; Operations only on a
+ * login that isn't their own, a staff or broker one, or on an owner's team,
+ * assertMayGiveJobs; after Add person, it also sends the new login its
+ * set-up email), a captain's details (the team
+ * who edit logins: user:update), and the people staff can put on a trip
+ * boat. The people themselves are on the People list; assigning them to a
  * trip is the trip page's (trip.data.ts), which re-checks each one.
  */
+
+/**
+ * `me` gives the jobs (CREW_JOBS) and may on this login (crewJobsLockedFor):
+ * an admin on any login, as before; Operations not on their own, a staff or
+ * broker login, or one on an owner's team. Before anything is written, so a
+ * refusal changes nothing (no trips taken off, no set-up email).
+ */
+async function assertMayGiveJobs(userId: string): Promise<SessionUser> {
+  const me = await assertCan(CREW_JOBS);
+  if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
+  const login = await userService.loginGuardOf(userId);
+  if (!login) throw new UserFacingError("User not found", 404);
+  const locked = crewJobsLockedFor({
+    isSelf: userId === me.id,
+    maySetRoles: can(me, { user: ["set-role"] }),
+    mayManageTeam: can(me, { team: ["manage"] }),
+    mayManageOwnerTeams: can(me, OWNER_MEMBERS),
+    roles: login.roles,
+    onOwnerTeam: login.onOwnerTeam,
+  });
+  if (locked) {
+    throw new AccessDenied(
+      "Only an admin can make this person a captain or crew, or stop it. Ask an admin."
+    );
+  }
+  return me;
+}
 
 /**
  * After Add person made a captain or crew login and the profile is saved
@@ -52,8 +87,7 @@ export async function promoteToCaptain(
   raw: unknown,
   setUpEmail = false
 ): Promise<SetUpEmailSent> {
-  const admin = await assertCan({ user: ["set-role"] });
-  if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
+  const admin = await assertMayGiveJobs(userId);
   const input = parseOrThrow(promoteCaptainFormSchema, raw);
   const roles = await captainProfileService.promoteFromAdmin(userId, input, admin.id);
   if (!roles) throw new UserFacingError("User not found", 404);
@@ -66,8 +100,7 @@ export async function promoteToCrew(
   raw: unknown,
   setUpEmail = false
 ): Promise<SetUpEmailSent> {
-  const admin = await assertCan({ user: ["set-role"] });
-  if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
+  const admin = await assertMayGiveJobs(userId);
   const roles = await crewProfileService.promoteFromAdmin(
     userId,
     parseOrThrow(promoteCrewFormSchema, raw)
@@ -78,9 +111,10 @@ export async function promoteToCrew(
 }
 
 /**
- * ⋯ Stop being a captain / Stop being crew (admins, who make captains and
- * crew; it takes people off trips, so trip:confirm too). In this order,
- * because the role is Better Auth's and outside any transaction: one use
+ * ⋯ Stop being a captain / Stop being crew (CREW_JOBS: whoever makes captains
+ * and crew, on a login they may (assertMayGiveJobs); it takes people off
+ * trips, which is trip:confirm's). In this order, because the role is
+ * written outside the use case's transaction (removeUserRole): one use
  * case takes them off their upcoming trips (listUpcomingJobBoats) and sets
  * the profile INACTIVE, keeping the license and notes; then the role goes;
  * then the change is logged ("Roles changed: removed Captain"). If the role
@@ -89,8 +123,9 @@ export async function promoteToCrew(
  * they came off ("KOS-1006"), as the use case found them under its locks.
  */
 export async function endJob(raw: unknown): Promise<{ trips: string[] }> {
-  const admin = await assertCan({ user: ["set-role"], trip: ["confirm"] });
+  await assertCan(CREW_JOBS);
   const { userId, job } = parseOrThrow(endJobSchema, raw);
+  const admin = await assertMayGiveJobs(userId);
   const actor = staffActor(admin);
   const { trips } = await runUseCase(takeOffUpcoming, { userId, job }, actor);
   const roles = await removeUserRole(userId, job);
@@ -102,7 +137,8 @@ export async function endJob(raw: unknown): Promise<{ trips: string[] }> {
 /**
  * Change a captain's details from their person page (schema review 4.1):
  * the license, max passengers, the usual trip cost and staff notes, one row
- * at a time. Admins only. The expiry is a day ("2027-03-31").
+ * at a time. The team who edit logins (user:update); the usual trip cost is
+ * KOS's economics (EDIT_CAPTAIN_COST). The expiry is a day ("2027-03-31").
  */
 export async function updateCaptainDetails(userId: string, raw: unknown): Promise<void> {
   const me = await assertCan({ user: ["update"] });

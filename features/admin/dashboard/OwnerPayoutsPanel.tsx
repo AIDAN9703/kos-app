@@ -1,6 +1,6 @@
 import { moneyTabHref } from "@/features/money/components/money-href";
 import { PairRows } from "@/features/money/components/MoneyRow";
-import type { CashVM } from "@/features/reports/dashboard.types";
+import type { OwnerPayoutsVM } from "@/features/reports/dashboard.types";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
@@ -14,7 +14,13 @@ const SHOWN = 8;
  * trips still to sail, most owed now first; each opens the owner. Whole
  * dollars, like every figure on the dashboard; To pay has the cents.
  */
-export function OwnerPayoutsPanel({ data, allRegions }: { data: CashVM; allRegions: boolean }) {
+export function OwnerPayoutsPanel({
+  data,
+  allRegions,
+}: {
+  data: OwnerPayoutsVM;
+  allRegions: boolean;
+}) {
   const owners = data.owners.slice(0, SHOWN);
   const aside = <RightNow href={moneyTabHref("pay")} label="To pay" allRegions={allRegions} />;
   if (owners.length === 0) {

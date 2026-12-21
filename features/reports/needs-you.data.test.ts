@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Role } from "@/shared/lib/auth/permissions";
+import { holdsAdminPortal, type Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import type { Policy } from "@/shared/domain/policy";
 import type { NeedsYouFacts } from "./domain/needs-you";
@@ -54,6 +54,7 @@ function staff(id: string, roles: Role[]): SessionUser {
     phoneVerified: false,
     emailVerified: true,
     roles,
+    isStaff: holdsAdminPortal(roles),
     isAdmin: roles.includes("admin"),
     isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),

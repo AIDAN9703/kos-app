@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { SourceShares } from "@/features/reports/dashboard.types";
+import type { SourceCounts, SourceShares } from "@/features/reports/dashboard.types";
 import { slotPeriod } from "@/shared/domain/period";
 import {
   METRICS,
   REST,
+  TRIPS_METRIC,
   axisTick,
   metricWords,
   paymentParts,
@@ -167,6 +168,32 @@ describe("sourceSlices", () => {
 
   it("is empty with no bookings", () => {
     expect(sourceSlices({ total: 0, totalGrossCents: 0, rows: [] }, "count")).toEqual([]);
+  });
+});
+
+/** The same bookings as `shares`, counted only (sourceCounts' shape: no gross). */
+const counts: SourceCounts = {
+  total: shares.total,
+  rows: shares.rows.map((r) => ({ source: r.source, count: r.count, share: r.share })),
+};
+
+describe("sources counted only", () => {
+  it("rank and slice exactly as by bookings with money", () => {
+    expect(rankedSources(counts, "count")).toEqual(rankedSources(shares, "count"));
+    expect(sourceSlices(counts, "count")).toEqual(sourceSlices(shares, "count"));
+  });
+
+  it("carry no gross anywhere", () => {
+    expect(JSON.stringify(rankedSources(counts, "count"))).not.toMatch(/gross/i);
+    expect(sourceSlices({ total: 0, rows: [] }, "count")).toEqual([]);
+  });
+});
+
+describe("TRIPS_METRIC", () => {
+  it("is Performance's Trips tab, and reads a bar that carries only trips", () => {
+    expect(METRICS.at(-1)).toBe(TRIPS_METRIC);
+    expect(TRIPS_METRIC.money).toBe(false);
+    expect(TRIPS_METRIC.of({ trips: 7 })).toBe(7);
   });
 });
 

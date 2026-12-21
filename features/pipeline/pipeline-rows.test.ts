@@ -398,6 +398,17 @@ describe("rows", () => {
       // The broker portal never tags a broker; the admin lists add it (pipeline.data).
       assigned: { userId: "u-1", name: "Staff", broker: false },
     });
+    // A role that doesn't start trips (Finance) sees whose job it is, not a door that refuses it.
+    expect(leadRow(lead, build, admin, now, { startsTrips: false }).next).toEqual({
+      kind: "chip",
+      party: "us",
+      label: "KOS team · build the trip",
+    });
+    expect(leadRow(lead, reply, admin, now, { startsTrips: false }).next).toEqual({
+      kind: "link",
+      label: "Reply",
+      href: "/admin/trips/leads/l-1?reply=1",
+    });
     expect(leadRow({ ...lead, status: "CLOSED" }, { kind: "none" }, admin, now)).toMatchObject({
       closed: true,
       next: { kind: "none", label: "Closed" },

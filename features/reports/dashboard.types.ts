@@ -7,12 +7,33 @@ import type { BrokerRowVM, HeldNowVM, SourceShares } from "@/features/money/mone
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { PeriodPick } from "@/shared/domain/period";
 import type { RegionId } from "@/shared/domain/values";
-import type { DashboardTotals, DayCount, PaymentsSplit, SeriesSlot } from "./domain/dashboard";
+import type {
+  DashboardTotals,
+  DayCount,
+  PaymentsSplit,
+  SeriesSlot,
+  SourceCounts,
+  TripSlot,
+  UpcomingCounts,
+} from "./domain/dashboard";
 import type { DepartureDay } from "./domain/today";
 
 export type { SourceShares } from "@/features/money/money.types";
-export type { DashboardTotals, DayCount, PaymentsSplit, SeriesSlot } from "./domain/dashboard";
-export type { DepartureDay, ReadinessChip } from "./domain/today";
+export type {
+  ChartSlot,
+  DashboardTotals,
+  DayCount,
+  PaymentsSplit,
+  SeriesSlot,
+  SourceCount,
+  SourceCounts,
+  TripSlot,
+  UpcomingCounts,
+  UpcomingTab,
+  WeekBand,
+} from "./domain/dashboard";
+export type { DashboardBlock, DashboardPlan, MoneyView } from "./domain/dashboard-plan";
+export type { DepartureDay, DepartureRow, ReadinessChip } from "./domain/today";
 
 /** Every period-scoped block says which period and region it is for, as the link picked it. */
 interface PeriodScoped {
@@ -39,9 +60,22 @@ export interface PerformanceVM extends PeriodScoped {
   companyTakeCents: number | null;
 }
 
-/** Trips booked in the period (by when they were booked), by source. */
-export interface SourcesVM extends PeriodScoped {
-  sources: SourceShares;
+/**
+ * Trips booked in the period (by when they were booked), by source: with
+ * GMV for a viewer who sees the economics with money shown, counted only
+ * otherwise (no gross in it at all).
+ */
+export type SourcesVM = PeriodScoped &
+  ({ money: true; sources: SourceShares } | { money: false; sources: SourceCounts });
+
+/** The money-free Trips chart (Operations, or money hidden): trips sailing by month or year. */
+export interface TripsVM extends PeriodScoped {
+  /** The period's trips: its bars added up. */
+  total: number;
+  /** Oldest first, every slot present. */
+  series: TripSlot[];
+  /** Trips whose figures are being worked out again (figuresBehind). */
+  behind: number;
 }
 
 /** Commission by broker: earned on the trips sailing in the period, paid in it. Most earned first. */
@@ -49,11 +83,17 @@ export interface BrokersVM extends PeriodScoped {
   rows: BrokerRowVM[];
 }
 
-/** Booked boats leaving over the next `span` days. */
+/**
+ * Booked boats leaving over the next `span` days. Amounts only in the
+ * money chips' words, and only for a viewer who sees the economics with
+ * money shown; there is no cents field.
+ */
 export interface UpcomingVM {
   span: number;
   /** Trips leaving across them (a trip with two boats counts once). */
   trips: number;
+  /** The tabs' numbers (upcomingCounts): Next 30 days, Next 7 days, Not ready, Balance overdue. */
+  counts: UpcomingCounts;
   /** Only the days with departures, soonest first. */
   days: DepartureDay[];
   /** The team's today, which the list calls "Today". */
@@ -66,3 +106,8 @@ export interface UpcomingVM {
 
 /** Guest money as it stands now, every region's. */
 export type CashVM = HeldNowVM;
+
+/** The owners owed as it stands now, every region's, most owed now first (payout:view). */
+export interface OwnerPayoutsVM {
+  owners: HeldNowVM["owners"];
+}

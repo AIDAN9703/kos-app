@@ -2,7 +2,12 @@ import { and, asc, eq, gt, inArray, lt, ne, not, notInArray, or, sql, type SQL }
 import type { Queryable } from "@/database/client";
 import { customers, inquiries, messages, ownerAccounts, trips, users } from "@/database/schema";
 import type { MessageChannel } from "@/shared/domain/values";
-import { parseRoles } from "@/shared/lib/auth/permissions";
+import {
+  holdsAdminPortal,
+  parseRoles,
+  rolesCan,
+  type PermissionRequest,
+} from "@/shared/lib/auth/permissions";
 import type { ConsentFacts } from "../deliver";
 import type { OutgoingMessage } from "../send";
 
@@ -101,7 +106,10 @@ export async function getRecipientConsent(
   if (audience === "owner") {
     if (!links.ownerAccountId) return null;
     const [owner] = await q
-      .select({ smsConsentAt: ownerAccounts.smsConsentAt, smsOptedOutAt: ownerAccounts.smsOptedOutAt })
+      .select({
+        smsConsentAt: ownerAccounts.smsConsentAt,
+        smsOptedOutAt: ownerAccounts.smsOptedOutAt,
+      })
       .from(ownerAccounts)
       .where(eq(ownerAccounts.id, links.ownerAccountId))
       .limit(1);
@@ -168,8 +176,9 @@ export async function staffOwnerEmails(
 }
 
 /**
- * Of these addresses (lowercased), the ones whose user is a broker and not an
- * admin. Their alert links go to the broker portal: /admin sends them to /403.
+ * Of these addresses (lowercased), the ones whose user is a broker and not
+ * staff (a role that opens the admin portal). Their alert links go to the
+ * broker portal: /admin sends them to /403.
  */
 export async function brokerOnlyAddresses(q: Queryable, addresses: string[]): Promise<Set<string>> {
   if (addresses.length === 0) return new Set();
@@ -181,8 +190,30 @@ export async function brokerOnlyAddresses(q: Queryable, addresses: string[]): Pr
     rows
       .filter((r) => {
         const roles = parseRoles(r.role);
-        return roles.includes("broker") && !roles.includes("admin");
+        return roles.includes("broker") && !holdsAdminPortal(roles);
       })
+      .map((r) => r.email.trim().toLowerCase())
+  );
+}
+
+/**
+ * Of these addresses (lowercased), the ones whose user's roles don't hold
+ * `needs` (rolesCan): a trip's staff owner whose role may not see what an
+ * alert is about (an Operations login and an owner's payouts, say).
+ */
+export async function addressesLacking(
+  q: Queryable,
+  addresses: string[],
+  needs: PermissionRequest
+): Promise<Set<string>> {
+  if (addresses.length === 0) return new Set();
+  const rows = await q
+    .select({ email: users.email, role: users.role })
+    .from(users)
+    .where(inArray(sql`lower(${users.email})`, addresses));
+  return new Set(
+    rows
+      .filter((r) => !rolesCan(parseRoles(r.role), needs))
       .map((r) => r.email.trim().toLowerCase())
   );
 }

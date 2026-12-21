@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 /**
  * Where someone lands when they can't open a page (the proxy and
- * requireAdmin for /admin, a trip page's AccessDenied). Signed in, one
+ * requireStaffPortal for /admin, a trip page's AccessDenied). Signed in, one
  * button to their own area (landingFor); signed out, Sign in.
  */
 export default async function ForbiddenPage() {

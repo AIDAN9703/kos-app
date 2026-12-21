@@ -224,7 +224,9 @@ type FreeBoatsAction =
       /** Glass by default: a button on every row; gold only where one row's action is the page's next step. */
       tone?: "gold" | "glass";
     }
-  | { kind: "pick"; picked: readonly string[]; onPick: (boat: FreeBoatCard) => void };
+  | { kind: "pick"; picked: readonly string[]; onPick: (boat: FreeBoatCard) => void }
+  /** Rows to read only: for a role that doesn't start trips (Finance on the Calendar). */
+  | { kind: "none" };
 
 function RowCard({
   boat,
@@ -233,11 +235,11 @@ function RowCard({
   canSeeEconomics,
 }: {
   boat: FreeBoatCard;
-  action: Extract<FreeBoatsAction, { kind: "link" }>;
+  action: Extract<FreeBoatsAction, { kind: "link" }> | null;
   length: string;
   canSeeEconomics: boolean;
 }) {
-  const gold = action.tone === "gold";
+  const gold = action?.tone === "gold";
   return (
     <li className="min-w-0 border-t border-glass-border py-1.5">
       <div className="-mx-2 flex min-w-0 gap-3.5 rounded-xl px-2 py-2 transition-colors hover:bg-glass-inset">
@@ -269,9 +271,11 @@ function RowCard({
               />
               <Keeps boat={boat} canSeeEconomics={canSeeEconomics} />
             </div>
-            <Button asChild variant={gold ? "default" : "glass"} size="pill-sm">
-              <Link href={action.href(boat)}>{action.label}</Link>
-            </Button>
+            {action ? (
+              <Button asChild variant={gold ? "default" : "glass"} size="pill-sm">
+                <Link href={action.href(boat)}>{action.label}</Link>
+              </Button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -497,7 +501,7 @@ export function FreeBoats({
             className={cn(
               "grid grid-cols-1",
               // Link rows are hairline rows; picks are cards.
-              action.kind === "link" ? "gap-x-6" : "gap-3",
+              action.kind === "pick" ? "gap-3" : "gap-x-6",
               layout === "cards"
                 ? "sm:grid-cols-2 min-[1400px]:grid-cols-3"
                 : columns === 2
@@ -506,11 +510,11 @@ export function FreeBoats({
             )}
           >
             {shown.map((boat) =>
-              action.kind === "link" ? (
+              action.kind !== "pick" ? (
                 <RowCard
                   key={boat.boatId}
                   boat={boat}
-                  action={action}
+                  action={action.kind === "link" ? action : null}
                   length={length}
                   canSeeEconomics={result.canSeeEconomics}
                 />

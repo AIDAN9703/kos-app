@@ -11,8 +11,9 @@
  *   ... --dry-run                                                                       shows who would change, changes nothing
  *
  * A super admin is stored with admin ("admin,superadmin"), so giving it adds
- * both. Taking it away keeps admin, and is refused for the last active super
- * admin. The change is on the person's Activity as a role change by the
+ * both, and takes off Operations, Finance or Marketing, which stand alone on
+ * a login (it says so). Taking it away keeps admin, and is refused for the
+ * last active super admin. The change is on the person's Activity as a role change by the
  * system, the way the Access row logs one (recordRoleChange). Roles are read
  * on every request, so it applies on their next click.
  *
@@ -128,6 +129,7 @@ async function main() {
     }
     const { before, after } = change;
     console.log(`Login: ${who}. Roles: ${storedRoles(before)} -> ${change.stored}.`);
+    if (change.note) console.log(change.note);
     if (remove) {
       const others = await client.query(
         `SELECT 1 FROM "user"

@@ -36,8 +36,8 @@ import { listUpcomingJobBoats } from "@/features/trips/queries/trip-boats.reads"
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
 import { onOwnerTeam } from "@/features/users/queries/login-history.reads";
-import { loginLockedFor } from "@/features/users/login-guard";
-import { isTeamLogin } from "@/features/users/user-roles.constants";
+import { crewJobsLockedFor, loginLockedFor } from "@/features/users/login-guard";
+import { CREW_JOBS, isTeamLogin } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import type { AdminUserAccount } from "@/features/users/user.types";
 import { isFollowableAddress, normalizeEmail } from "@/shared/domain/contact";
@@ -60,7 +60,7 @@ import {
   SEE_ECONOMICS,
   SEE_PAYOUTS,
 } from "@/shared/lib/auth/money-access";
-import { hasAdminRole } from "@/shared/lib/auth/permissions";
+import { claimsTrips, hasAdminRole } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import config from "@/shared/lib/config";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
@@ -244,6 +244,8 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
           notEarning: notEarning({
             isTeam: n.isTeam,
             userId: r.userId,
+            // The row's chips, a label: the Brokers pill already leaves out every staff
+            // login (PORTAL_ROLES, people.reads.ts).
             loginIsAdmin: hasAdminRole(r.roles),
           }),
           owedCents: t ? owedOf(t) : 0,
@@ -372,9 +374,10 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     dealings: theirs.total > 0 || allLeads.length > 0,
   });
 
-  // Staff: the open trips assigned to them, less their own (listed in Trips).
-  const isStaff = userRoles.includes("admin") || userRoles.includes("broker");
-  const assignedIds = isStaff
+  // Who takes trips (the team, trip:claim, or a broker): the open trips assigned to them,
+  // less their own (listed in Trips).
+  const takesTrips = claimsTrips(userRoles) || userRoles.includes("broker");
+  const assignedIds = takesTrips
     ? await listTripIds(
         db,
         { staff: userId!, stages: [...OPEN_STAGES], sort: "start", page: 1, pageSize: LISTED },
@@ -476,16 +479,20 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
 
   // Someone else's staff or broker login is a super admin's to change, and one on an owner's
   // team needs owner:members (user.data.ts, loginLockedFor).
-  const teamLoginLocked =
-    account !== null &&
-    loginLockedFor({
-      isSelf: userId === me.id,
-      mayManageTeam: can(me, { team: ["manage"] }),
-      mayManageOwnerTeams: can(me, OWNER_MEMBERS),
-      roles: account.roles,
-      onOwnerTeam: account.owners.some((o) => !o.isHouse),
-    });
+  const lockFacts = account && {
+    isSelf: userId === me.id,
+    mayManageTeam: can(me, { team: ["manage"] }),
+    mayManageOwnerTeams: can(me, OWNER_MEMBERS),
+    roles: account.roles,
+    onOwnerTeam: account.owners.some((o) => !o.isHouse),
+  };
+  const teamLoginLocked = lockFacts !== null && loginLockedFor(lockFacts);
   const editLogin = can(me, { user: ["update"] }) && !teamLoginLocked;
+  // Captain and crew: Operations only on a login they may change, never their own (profiles.data.ts).
+  const crewJobs =
+    can(me, CREW_JOBS) &&
+    (lockFacts === null ||
+      !crewJobsLockedFor({ ...lockFacts, maySetRoles: can(me, { user: ["set-role"] }) }));
 
   const deleting = await mayDelete(me, {
     kind: person.kind,
@@ -562,6 +569,8 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
       moveClient,
       editLogin,
       editLoginEmail: editLogin && can(me, { user: ["set-email"] }),
+      deactivate: editLogin && can(me, { user: ["ban"] }),
+      crewJobs,
       setRoles: can(me, { team: ["manage"] }),
       editCommission: can(me, { commission: ["manage"] }),
       isSelf: userId === me.id,
@@ -634,9 +643,14 @@ async function mayDelete(
 /** One read per request: the page and its tab title share it. */
 export const getPersonPage = cache(readPersonPage);
 
-/** What Add person offers the viewer: the team's (a broker adds a client with a trip or lead). */
-export async function getAddPersonChoices(): Promise<AddPersonChoices> {
-  const me = await assertCan({ customer: ["edit", "view-all"] });
+/**
+ * What Add person offers the viewer: the team's (a broker adds a client with
+ * a trip or lead). Null for staff who can't add a guest (Finance, which only
+ * reads People): no + and no sheet.
+ */
+export async function getAddPersonChoices(): Promise<AddPersonChoices | null> {
+  const me = await assertCan({ portal: ["admin"] });
+  if (!can(me, { customer: ["edit", "view-all"] })) return null;
   return {
     staff: can(me, { team: ["manage"] }),
     broker: can(me, { team: ["manage"], commission: ["manage"] }),

@@ -18,6 +18,7 @@ describe("pipelineLens", () => {
       canEdit: true,
       canConfirm: true,
       canRefund: false,
+      canCreate: true,
     });
     const founder = pipelineLens(viewer("admin", "superadmin"), "admin");
     expect(founder.canRefund).toBe(true);
@@ -42,6 +43,8 @@ describe("pipelineLens", () => {
         canEdit: false,
         canConfirm: false,
         canRefund: false,
+        // A broker starts their own clients' trips and leads, so an admin there does too.
+        canCreate: true,
       });
     }
   });
@@ -55,6 +58,15 @@ describe("pipelineLens", () => {
     expect(broker.movesBrokers).toBe(false);
     expect(broker.canEdit).toBe(false);
     expect(broker.canConfirm).toBe(false);
+  });
+
+  it("lets Finance read every trip and lead but start none; Operations start them", () => {
+    const finance = pipelineLens(viewer("finance"), "admin");
+    expect(finance.scope.trips.viewAll).toBe(true);
+    expect(finance.canCreate).toBe(false);
+    expect(finance.canEdit).toBe(false);
+    expect(pipelineLens(viewer("ops"), "admin").canCreate).toBe(true);
+    expect(pipelineLens(viewer("broker"), "broker").canCreate).toBe(true);
   });
 
   it("reads no leads for someone who can't see them", () => {

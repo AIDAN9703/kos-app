@@ -1,4 +1,9 @@
-import { expensesCents, slotKeys, slotTotals } from "@/features/money/domain/financials";
+import {
+  expensesCents,
+  slotKeys,
+  slotTotals,
+  sourceShares,
+} from "@/features/money/domain/financials";
 import type { SailTotals } from "@/features/money/queries/finance.reads";
 import {
   addDays,
@@ -15,13 +20,15 @@ import {
   type Period,
   type PeriodPick,
 } from "@/shared/domain/period";
+import type { BookingSource } from "@/shared/domain/values";
 import { monthName, shortDayWords } from "@/shared/domain/when-words";
-import type { DepartureDay } from "./today";
+import type { DepartureDay, DepartureRow } from "./today";
 
 /**
  * The dashboard (PORTALS 9.1), folded from the finance reads: the period's
- * totals, the chart's slots, the guests' payments and the trips per day
- * ahead. Expenses, the slots' sums and bookings by source are Financials'
+ * totals, the chart's slots, the guests' payments, the trips per day ahead
+ * with Upcoming's tabs and week bands, and the money-free shapes (trip
+ * counts by slot, bookings by source without GMV). Expenses, the slots' sums and bookings by source are Financials'
  * own functions (money/domain/financials.ts), so the two pages agree. Every amount is a sum SQL took over
  * trip_figures; nothing here applies a money rule, it only lays the sums out
  * and takes differences. Pure and client-safe.
@@ -71,22 +78,51 @@ export function dashboardTotals(t: SailTotals): DashboardTotals {
 
 type SeriesGrain = "month" | "year";
 
-/** A bar of the chart: a month or a year. */
-export interface SeriesSlot {
+/** What every bar of a chart has, whatever it measures: a month or a year. */
+export interface ChartSlot {
   /** The period link it opens: "2026-11" or "2026". */
   key: string;
   /** "November 2026" or "2026". */
   label: string;
   /** The axis's word: "Nov" or "2026". */
   shortLabel: string;
-  gmvCents: number;
-  expensesCents: number;
-  revenueCents: number;
-  trips: number;
   /** In the picked period (the picked month; every bar of a year or all time). */
   inPeriod: boolean;
   /** After the team's current month: booked ahead. */
   ahead: boolean;
+}
+
+/** A bar of Performance's chart, with its four figures. */
+export interface SeriesSlot extends ChartSlot {
+  gmvCents: number;
+  expensesCents: number;
+  revenueCents: number;
+  trips: number;
+}
+
+/** A bar of the money-free Trips chart: the trips sailing in it, and no amount. */
+export interface TripSlot extends ChartSlot {
+  trips: number;
+}
+
+/**
+ * Performance's bars with their money taken off: the same slots, so the
+ * Trips chart and Performance's Trips tab never disagree.
+ */
+export function toTripSlots(slots: readonly SeriesSlot[]): TripSlot[] {
+  return slots.map((s) => ({
+    key: s.key,
+    label: s.label,
+    shortLabel: s.shortLabel,
+    trips: s.trips,
+    inPeriod: s.inPeriod,
+    ahead: s.ahead,
+  }));
+}
+
+/** The period's trips: its bars added up (every bar of a year or all time; a month's one). */
+export function periodTrips(slots: readonly Pick<TripSlot, "trips" | "inPeriod">[]): number {
+  return slots.reduce((n, s) => (s.inPeriod ? n + s.trips : n), 0);
 }
 
 /** How many months a month's chart shows before it, and after it. */
@@ -247,4 +283,156 @@ export function tripsPerDay(
 /** Trips leaving across the days (a trip with two boats, or over two days, counts once). */
 export function tripsIn(days: readonly DepartureDay[]): number {
   return new Set(days.flatMap((d) => d.rows.map((r) => r.tripId))).size;
+}
+
+// ── Upcoming's tabs ─────────────────────────────────────────────────────────
+
+/** Upcoming trips' four tabs: the two windows, then Luke's open tasks and money follow-ups. */
+export type UpcomingTab = "next30" | "next7" | "notReady" | "overdue";
+
+export const UPCOMING_TABS: readonly { key: UpcomingTab; label: string }[] = [
+  { key: "next30", label: "Next 30 days" },
+  { key: "next7", label: "Next 7 days" },
+  { key: "notReady", label: "Not ready" },
+  { key: "overdue", label: "Balance overdue" },
+];
+
+/** How many days the strip shows on a tab: a week on Next 7 days, the 30 days on the rest. */
+export function stripDays(tab: UpcomingTab): number {
+  return tab === "next7" ? 7 : 30;
+}
+
+/**
+ * Whether a boat leaving on `dayDate` is listed under `tab`. The upcoming
+ * list holds the 30 days, so Next 30 days lists every row; Next 7 days the
+ * team's today and the six days after (a day just before, in a zone still on
+ * its yesterday, too); Not ready a row whose owner or captain chip is amber
+ * (Waiting on owner, KOS fleet with no OK, No captain); Balance overdue a row
+ * whose money chip is. Every amber chip is counted under one of the last two.
+ */
+export function inTab(
+  row: Pick<DepartureRow, "chips">,
+  tab: UpcomingTab,
+  dayDate: LocalDate,
+  today: LocalDate
+): boolean {
+  switch (tab) {
+    case "next30":
+      return true;
+    case "next7":
+      return dayDate <= addDays(today, 6);
+    case "notReady":
+      return row.chips.some((c) => (c.kind === "owner" || c.kind === "captain") && c.missing);
+    case "overdue":
+      return row.chips.some((c) => c.kind === "money" && c.missing);
+  }
+}
+
+/** The days with only the rows `tab` lists; a day left with none is dropped. */
+export function tabDays(
+  days: readonly DepartureDay[],
+  tab: UpcomingTab,
+  today: LocalDate
+): DepartureDay[] {
+  return days.flatMap((d) => {
+    const rows = d.rows.filter((r) => inTab(r, tab, d.date, today));
+    return rows.length > 0 ? [{ ...d, rows }] : [];
+  });
+}
+
+/**
+ * The days with today among them, so the list always has a Today: as they
+ * are when something sails today, or with an empty Today in its place (by
+ * date, so a day just before it, in a zone still on its yesterday, stays
+ * first).
+ */
+export function withToday(days: readonly DepartureDay[], today: LocalDate): DepartureDay[] {
+  if (days.some((d) => d.date === today)) return [...days];
+  const empty: DepartureDay = { date: today, label: shortDayWords(today), rows: [] };
+  return [...days.filter((d) => d.date < today), empty, ...days.filter((d) => d.date > today)];
+}
+
+export type UpcomingCounts = Record<UpcomingTab, number>;
+
+/** Each tab's number: the trips it lists, a trip with two boats (or over two days) counted once. */
+export function upcomingCounts(days: readonly DepartureDay[], today: LocalDate): UpcomingCounts {
+  return {
+    next30: tripsIn(tabDays(days, "next30", today)),
+    next7: tripsIn(tabDays(days, "next7", today)),
+    notReady: tripsIn(tabDays(days, "notReady", today)),
+    overdue: tripsIn(tabDays(days, "overdue", today)),
+  };
+}
+
+// ── Week bands ──────────────────────────────────────────────────────────────
+
+/**
+ * The Tuesday a day's week starts on (Luke's weeks run Tuesday to Monday):
+ * the day itself on a Tuesday. Calendar arithmetic, so DST never moves it.
+ */
+export function tuesdayOf(date: LocalDate): LocalDate {
+  const back = (middayUtc(date).getUTCDay() - 2 + 7) % 7;
+  return addDays(date, -back);
+}
+
+/** The muted line before a later week's first day: "Week of Tue, Dec 29" and its trips. */
+export interface WeekBand {
+  label: string;
+  trips: number;
+}
+
+/**
+ * The bands of a list of days, keyed by the day each sits before: one
+ * before the first listed day of every Tuesday-to-Monday week after the
+ * first one listed, with that week's trips (a trip with two boats counted
+ * once). A day listed with no rows (Today, when nothing sails) counts as
+ * listed, so its week is the first.
+ */
+export function weekBands(days: readonly DepartureDay[]): Map<LocalDate, WeekBand> {
+  const bands = new Map<LocalDate, WeekBand>();
+  const weeks = new Map<LocalDate, { first: LocalDate; trips: Set<string> }>();
+  for (const day of days) {
+    const week = tuesdayOf(day.date);
+    const entry = weeks.get(week) ?? { first: day.date, trips: new Set<string>() };
+    for (const r of day.rows) entry.trips.add(r.tripId);
+    weeks.set(week, entry);
+  }
+  [...weeks.entries()].slice(1).forEach(([week, { first, trips }]) => {
+    bands.set(first, { label: `Week of ${shortDayWords(week)}`, trips: trips.size });
+  });
+  return bands;
+}
+
+// ── Where bookings come from, without money ─────────────────────────────────
+
+/** A source's part of the period's bookings, counted only. */
+export interface SourceCount {
+  source: BookingSource;
+  count: number;
+  /** count / total, 0 to 1. */
+  share: number;
+}
+
+/** Bookings by source with no GMV: for a viewer without the economics, or with money hidden. */
+export interface SourceCounts {
+  total: number;
+  /** The sources with bookings, most first, then the list's own order. */
+  rows: SourceCount[];
+}
+
+/**
+ * bookingsBySource's rows as counts and shares, with no money in them. Each
+ * gross is zeroed BEFORE ranking: sourceShares breaks ties on gross, so
+ * ranking first would let the order say which source took more.
+ */
+export function sourceCounts(
+  rows: readonly { source: BookingSource; trips: number; grossCents: number }[]
+): SourceCounts {
+  const shares = sourceShares(
+    rows.map((r) => ({ source: r.source, trips: r.trips, grossCents: 0 }))
+  );
+  return {
+    total: shares.total,
+    rows: shares.rows.map((r) => ({ source: r.source, count: r.count, share: r.share })),
+  };
 }

@@ -1,4 +1,15 @@
-import { and, count, desc, eq, ilike, inArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  or,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import {
   boatMakes,
@@ -52,35 +63,46 @@ const userName = sql<string>`coalesce(nullif(btrim(${users.name}), ''), nullif(b
  * lives: customers (with the login and broker record they're linked to),
  * logins (with their customer), and brokers (with their login and customer).
  * Each list is cut at `limit`; the caller merges them into one row per
- * person (mergePeople), customers first.
+ * person (mergePeople), customers first. `from` says which the viewer reads:
+ * the guests (customer records), the people with a login (logins and
+ * brokers), or both (the door's per-kind search).
  */
-export async function searchPeople(q: Queryable, text: string, limit: number): Promise<PersonSearchRow[]> {
+export async function searchPeople(
+  q: Queryable,
+  text: string,
+  limit: number,
+  from: { guests: boolean; logins: boolean } = { guests: true, logins: true }
+): Promise<PersonSearchRow[]> {
   const pattern = likePattern(text);
   const digits = phoneDigits(text);
 
-  const fromCustomers = await q
-    .select({
-      customerId: customers.id,
-      userId: customers.userId,
-      brokerId: brokers.id,
-      name: customers.name,
-      email: customers.email,
-      phone: customers.phone,
-      roles: users.role,
-    })
-    .from(customers)
-    .leftJoin(users, eq(users.id, customers.userId))
-    .leftJoin(brokers, eq(brokers.userId, customers.userId))
-    .where(
-      or(
-        ilike(customers.name, pattern),
-        ilike(customers.email, pattern),
-        ilike(customers.company, pattern),
-        digits ? phoneDigitsLike(customers.phone, digits) : undefined
-      )
-    )
-    .orderBy(desc(customers.updatedAt), desc(customers.id))
-    .limit(limit);
+  const fromCustomers = !from.guests
+    ? []
+    : await q
+        .select({
+          customerId: customers.id,
+          userId: customers.userId,
+          brokerId: brokers.id,
+          name: customers.name,
+          email: customers.email,
+          phone: customers.phone,
+          roles: users.role,
+        })
+        .from(customers)
+        .leftJoin(users, eq(users.id, customers.userId))
+        .leftJoin(brokers, eq(brokers.userId, customers.userId))
+        .where(
+          or(
+            ilike(customers.name, pattern),
+            ilike(customers.email, pattern),
+            ilike(customers.company, pattern),
+            digits ? phoneDigitsLike(customers.phone, digits) : undefined
+          )
+        )
+        .orderBy(desc(customers.updatedAt), desc(customers.id))
+        .limit(limit);
+
+  if (!from.logins) return fromCustomers;
 
   const fromUsers = await q
     .select({
@@ -142,7 +164,11 @@ export interface OwnerSearchRow {
 }
 
 /** Owner records whose name, contact email or phone matches, with how many boats they hold. */
-export async function searchOwners(q: Queryable, text: string, limit: number): Promise<OwnerSearchRow[]> {
+export async function searchOwners(
+  q: Queryable,
+  text: string,
+  limit: number
+): Promise<OwnerSearchRow[]> {
   const pattern = likePattern(text);
   const digits = phoneDigits(text);
   return q
@@ -162,7 +188,12 @@ export async function searchOwners(q: Queryable, text: string, limit: number): P
         digits ? phoneDigitsLike(ownerAccounts.contactPhone, digits) : undefined
       )
     )
-    .groupBy(ownerAccounts.id, ownerAccounts.name, ownerAccounts.isHouse, ownerAccounts.contactEmail)
+    .groupBy(
+      ownerAccounts.id,
+      ownerAccounts.name,
+      ownerAccounts.isHouse,
+      ownerAccounts.contactEmail
+    )
     .orderBy(desc(ownerAccounts.isHouse), ownerAccounts.name)
     .limit(limit);
 }
@@ -177,7 +208,11 @@ export interface BoatSearchRow {
 }
 
 /** Boats whose name, listing title, make, model or place matches. */
-export async function searchBoats(q: Queryable, text: string, limit: number): Promise<BoatSearchRow[]> {
+export async function searchBoats(
+  q: Queryable,
+  text: string,
+  limit: number
+): Promise<BoatSearchRow[]> {
   const pattern = likePattern(text);
   return q
     .select({
@@ -254,12 +289,26 @@ export interface PaymentAmountRow {
 }
 
 /** Payments of exactly this amount on visible trips, newest first. */
-export async function paymentsOfAmount(q: Queryable, cents: number, limit: number): Promise<PaymentAmountRow[]> {
+export async function paymentsOfAmount(
+  q: Queryable,
+  cents: number,
+  limit: number
+): Promise<PaymentAmountRow[]> {
   return q
-    .select({ tripId: payments.tripId, receivedAt: payments.receivedAt, createdAt: payments.createdAt })
+    .select({
+      tripId: payments.tripId,
+      receivedAt: payments.receivedAt,
+      createdAt: payments.createdAt,
+    })
     .from(payments)
     .innerJoin(trips, eq(trips.id, payments.tripId))
-    .where(and(eq(payments.amountCents, cents), inArray(payments.state, LANDED), eq(trips.hiddenUntilPaid, false)))
+    .where(
+      and(
+        eq(payments.amountCents, cents),
+        inArray(payments.state, LANDED),
+        eq(trips.hiddenUntilPaid, false)
+      )
+    )
     .orderBy(desc(payments.createdAt), desc(payments.id))
     .limit(limit);
 }

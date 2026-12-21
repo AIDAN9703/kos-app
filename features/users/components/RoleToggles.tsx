@@ -10,11 +10,12 @@ import {
 } from "@/features/users/user-roles.constants";
 
 /**
- * The admin / super admin / broker checklist (a super admin's Access row; Add
- * person > Staff offers Admin and Super admin only): a soft card per role
- * with a round check, neutral when on (gold is the form's button). Super
- * admin ticks Admin too, and unticking Admin unticks it
- * (toggleAssignableRole).
+ * The role checklist (a super admin's Access row: Admin, Super admin,
+ * Operations, Finance, Marketing, Broker; Add person > Staff offers all but
+ * Broker): a soft card per role with a round check, neutral when on (gold is
+ * the form's button). Super admin ticks Admin too, and unticking Admin
+ * unticks it; Operations, Finance and Marketing each stand alone, so ticking
+ * one unticks the rest (toggleAssignableRole).
  */
 export function RoleToggles({
   value,
@@ -25,7 +26,7 @@ export function RoleToggles({
   value: AssignableRole[];
   onChange: (next: AssignableRole[]) => void;
   disabled?: boolean;
-  /** The roles offered, in this order (all three unless said). */
+  /** The roles offered, in this order (every assignable role unless said). */
   options?: readonly AssignableRole[];
 }) {
   return (

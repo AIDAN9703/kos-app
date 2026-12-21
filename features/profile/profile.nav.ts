@@ -27,7 +27,7 @@ export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
 
 /** The places a person's roles open up, in the one order the menus use too (areasFor). */
 export function roleNavItems(roles: {
-  isAdmin: boolean;
+  isStaff: boolean;
   isBroker: boolean;
   isOwner: boolean;
   isCaptain: boolean;

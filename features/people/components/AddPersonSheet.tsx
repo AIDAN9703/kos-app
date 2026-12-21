@@ -59,7 +59,8 @@ const emailedNow = (what: What) => what === "staff" || what === "broker";
  *   sign in. Staff and brokers are emailed straight away; captains and crew
  *   then fill in their profile on their page, and saving it sends theirs, so
  *   it names the role.
- * - Staff are an Admin or a Super admin, picked here (none ticked at first).
+ * - Staff are an Admin, a Super admin, or one of Operations, Finance and
+ *   Marketing (each stands alone), picked here (none ticked at first).
  * - A broker comes with their commission rate (required: with none, their
  *   trips earn nothing). An earlier broker record with no login and their
  *   email becomes theirs. An email that's already someone's login is
@@ -123,7 +124,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
       return;
     }
     if (what === "staff" && roles.length === 0) {
-      setError("Pick Admin or Super admin.");
+      setError("Pick their role.");
       return;
     }
     setSaving(true);

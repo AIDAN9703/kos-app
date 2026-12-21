@@ -59,6 +59,7 @@ function signedIn(flags: Partial<AppSession["user"]> = {}): AppSession {
       phoneVerified: false,
       emailVerified: true,
       roles: ["customer"],
+      isStaff: false,
       isAdmin: false,
       isSuperAdmin: false,
       isBroker: false,
@@ -86,13 +87,13 @@ beforeEach(() => {
 describe("the (auth) layout", () => {
   it("lets a booking's callback win, as the text-code action's re-render sees it", async () => {
     const booking = "/bookings/b1/details?start=2026-12-01T10:00&end=2026-12-01T14:00&guests=6";
-    state.session = signedIn({ isAdmin: true });
+    state.session = signedIn({ isStaff: true, isAdmin: true });
     state.store = rendering("/sign-in", `?callbackUrl=${encodeURIComponent(booking)}&_rsc=abc`);
     await expect(render()).rejects.toThrow(redirectTo(booking));
   });
 
   it("sends someone with no callback to their own area, not the profile", async () => {
-    state.session = signedIn({ isAdmin: true });
+    state.session = signedIn({ isStaff: true, isAdmin: true });
     await expect(render()).rejects.toThrow(/^REDIRECT \/admin$/);
     state.session = signedIn({ isBroker: true });
     state.store = rendering("/sign-up");

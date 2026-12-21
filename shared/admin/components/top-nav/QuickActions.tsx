@@ -9,15 +9,19 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
-import { ADMIN_QUICK_ACTIONS } from "@/shared/lib/constants/navigation-data";
+import { quickActionsFor } from "@/shared/lib/constants/navigation-data";
+import { useAdminCan } from "../AdminAccess";
 import { circleClass } from "./controls";
 
 /**
  * The + circle (PORTALS 3.3): start a trip, log a lead, or add a boat, an
- * owner or a person from anywhere. New owner opens its sheet in place.
+ * owner or a person from anywhere. New owner opens its sheet in place. Only
+ * what the viewer's role may start (quickActionsFor); with nothing, no +.
  */
 export function QuickActions() {
   const { openNewOwner } = useCommandBar();
+  const actions = quickActionsFor(useAdminCan());
+  if (actions.length === 0) return null;
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -26,7 +30,7 @@ export function QuickActions() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={10} className="w-max max-w-[calc(100vw-2rem)]">
-        {ADMIN_QUICK_ACTIONS.map((action) => {
+        {actions.map((action) => {
           const Icon = action.icon;
           const body = (
             <>

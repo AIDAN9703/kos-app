@@ -11,6 +11,8 @@ import {
 } from "@/database/schema";
 import { staffDraftSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import type { ChatSender, TripStage } from "@/shared/domain/values";
+import { PORTAL_ROLES } from "@/shared/lib/auth/permissions";
+import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 import { inboxSide, type ChatInbox, type ChatSide } from "../domain/chat-access";
 import { unreadSenders } from "../domain/unread";
 
@@ -39,16 +41,17 @@ const nudgedAt = (side: ChatSide) =>
 /**
  * A line a broker may read: anything but another broker's message (rule
  * 13.4: a trip a super admin moved from one broker to another shows the new
- * one the guest's messages, the admins' and the updates, never what the old
- * one wrote). `line` names the line's sender, its writer and the writer's
- * roles as the query has them.
+ * one the guest's messages, the staff's and the updates, never what the old
+ * one wrote). The staff are the roles that open the admin portal
+ * (PORTAL_ROLES). `line` names the line's sender, its writer and the
+ * writer's roles as the query has them.
  */
 function seenByBroker(
   brokerId: string,
   line: { sender: SQL; authorId: SQL; authorRole: SQL }
 ): SQL {
   return sql`NOT (${line.sender} = 'TEAM' AND ${line.authorId} IS DISTINCT FROM ${brokerId}
-    AND NOT (string_to_array(coalesce(${line.authorRole}, ''), ',') && ARRAY['admin', 'superadmin']))`;
+    AND NOT ${holdsAnyRoleSql(line.authorRole, PORTAL_ROLES)})`;
 }
 
 /** The lines one side hasn't read yet, of a conversation in the query (unread.ts says the same). */

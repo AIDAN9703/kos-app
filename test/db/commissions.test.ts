@@ -443,7 +443,7 @@ describe("Commission payouts", () => {
     await linkClient((await tripRow(quoted.tripId))!.customerId, broker.brokerId);
     await expect(
       runUseCase(assignTrip, { tripId: quoted.tripId, staffUserId: broker.userId }, staff.actor)
-    ).rejects.toThrow("Pick an admin, or the guest's own broker.");
+    ).rejects.toThrow("Pick someone on the KOS team, or the guest's own broker.");
     await linkClient((await tripRow(quoted.tripId))!.customerId, null);
 
     // One written before that, as the data kept it, on a trip since completed.

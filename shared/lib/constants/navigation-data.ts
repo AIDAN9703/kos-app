@@ -18,6 +18,8 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import type { PermissionRequest } from "@/shared/lib/auth/permissions";
 
 // ============================================
 // NAVIGATION STRUCTURE
@@ -235,15 +237,50 @@ export interface AdminNavItem {
 }
 
 /**
- * The admin's six pills (PORTALS 3.2): the daily nouns, always labelled.
- * Settings is the gear, and the Assistant is opened from search.
+ * The viewer's permission check, `can(user, …)` on the server, the admin
+ * layout's roles in the browser (useAdminCan). The admin's shell asks it of
+ * each entry, so a pill, a tab, a + item or a search row shows only to staff
+ * whose role holds what its page or door needs.
  */
-export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
+export type MayDo = (request: PermissionRequest) => boolean;
+
+/**
+ * Any one of `anyOf` (a page opens for any of its main doors, as requirePage
+ * asks). An empty list: nobody, so an entry never shows by mistake.
+ */
+export const mayAny = (may: MayDo, anyOf: readonly PermissionRequest[]) => anyOf.some(may);
+
+/**
+ * An entry of the admin's shell: what it needs, as the page it opens asks it
+ * (ADMIN_PAGE_ACCESS, the doors' own permissions), any one of the list.
+ */
+interface StaffEntry {
+  access: readonly PermissionRequest[];
+}
+
+/** The admin portal itself (requireStaffPortal). */
+const STAFF_PORTAL: PermissionRequest = { portal: ["admin"] };
+
+/**
+ * The entries this viewer may use, in their order: none outside the staff
+ * portal (portal:admin), whatever else the role holds (a broker reads trips,
+ * but in their own portal).
+ */
+const allowed = <T extends StaffEntry>(entries: readonly T[], may: MayDo): T[] =>
+  may(STAFF_PORTAL) ? entries.filter((entry) => mayAny(may, entry.access)) : [];
+
+/**
+ * The admin's six pills (PORTALS 3.2): the daily nouns, always labelled.
+ * Settings is the gear, and the Assistant is opened from search. Each shows
+ * only to staff whose role opens its page (adminNavFor).
+ */
+export const ADMIN_NAV_ITEMS: (AdminNavItem & StaffEntry)[] = [
   {
     label: "Dashboard",
     href: "/admin",
     icon: LayoutDashboard,
     keywords: "today home desk numbers",
+    access: ADMIN_PAGE_ACCESS.dashboard,
   },
   {
     label: "Trips",
@@ -251,28 +288,44 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: Route,
     // Leads are Trips' New lane; the old Inquiries, Leads and Bookings links redirect here.
     keywords: "leads inquiries bookings deals quotes",
+    access: ADMIN_PAGE_ACCESS.trips,
   },
   {
     label: "Calendar",
     href: "/admin/calendar",
     icon: CalendarDays,
     keywords: "schedule availability month",
+    access: ADMIN_PAGE_ACCESS.calendar,
   },
-  { label: "Boats", href: "/admin/boats", icon: Sailboat, keywords: "fleet yachts" },
+  {
+    label: "Boats",
+    href: "/admin/boats",
+    icon: Sailboat,
+    keywords: "fleet yachts",
+    access: ADMIN_PAGE_ACCESS.boats,
+  },
   {
     label: "People",
     href: "/admin/people",
     icon: Users,
     // The old Customers, Users and Owners pages redirect here.
     keywords: "customers guests users owners brokers captains crew staff contacts",
+    access: ADMIN_PAGE_ACCESS.people,
   },
   {
     label: "Money",
     href: "/admin/money",
     icon: Banknote,
     keywords: "payments balances payouts zelle collect pay",
+    // Any one of its tabs; Money shows only the tabs the viewer holds (MONEY_TAB_ACCESS).
+    access: ADMIN_PAGE_ACCESS.money,
   },
 ];
+
+/** The pills this viewer's role opens, in the bar's order. */
+export function adminNavFor(may: MayDo): AdminNavItem[] {
+  return allowed(ADMIN_NAV_ITEMS, may);
+}
 
 /**
  * Messages, the circle beside the bell (PORTALS 3.6, 5.1): the trips the
@@ -282,58 +335,155 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 export const ADMIN_MESSAGES_HREF = "/admin/messages";
 export const BROKER_MESSAGES_HREF = "/brokers/messages";
 
+/** Who sees Messages, its count and its search row: the team side of every trip (the page's door). */
+export const ADMIN_MESSAGES_ACCESS = ADMIN_PAGE_ACCESS.messages;
+
+/**
+ * Who sees the bell (Needs you): staff whose role works trips (trip:view, as
+ * its door asks). Its rows then follow the viewer's money permissions
+ * (getNeedsYou): Operations get the work without owner pay or payouts;
+ * Marketing get no bell.
+ */
+export const ADMIN_BELL_ACCESS: readonly PermissionRequest[] = [{ trip: ["view"] }];
+
+/**
+ * Where an admin page sends staff whose role it isn't for (requirePage):
+ * one plain page in the admin's own look, with the way back to the Dashboard.
+ */
+export const ADMIN_NOT_FOR_ROLE_HREF = "/admin/not-for-your-role";
+
 /** The gear's page, and its tabs (PORTALS 3.3). */
 export const ADMIN_SETTINGS_HREF = "/admin/settings";
 
-export const ADMIN_SETTINGS_TABS: { label: string; href: string; keywords?: string }[] = [
+export interface AdminSettingsTab extends StaffEntry {
+  label: string;
+  href: string;
+  keywords?: string;
+}
+
+/**
+ * The gear's tabs, each for staff whose role opens it: Business rules,
+ * Regions and Automations need the settings to read; Add-ons the boats;
+ * Campaigns and Blog their own permissions, so Marketing has those two and
+ * no other.
+ */
+export const ADMIN_SETTINGS_TABS: AdminSettingsTab[] = [
   {
     label: "Business rules",
     href: ADMIN_SETTINGS_HREF,
     keywords: "settings service fee deposit balance quote hold reminders owner answer rounding",
+    access: ADMIN_PAGE_ACCESS.settings,
   },
-  { label: "Add-ons", href: "/admin/settings/add-ons", keywords: "extras catalog" },
+  {
+    label: "Add-ons",
+    href: "/admin/settings/add-ons",
+    keywords: "extras catalog",
+    access: ADMIN_PAGE_ACCESS.addOns,
+  },
   {
     label: "Campaigns",
     href: "/admin/settings/campaigns",
     keywords: "marketing email broadcasts import list",
+    access: ADMIN_PAGE_ACCESS.campaigns,
   },
-  { label: "Blog", href: "/admin/settings/blog", keywords: "news posts" },
+  {
+    label: "Blog",
+    href: "/admin/settings/blog",
+    keywords: "news posts",
+    access: ADMIN_PAGE_ACCESS.blog,
+  },
   {
     label: "Regions",
     href: "/admin/settings/regions",
     keywords: "miami chicago connecticut greece",
+    access: ADMIN_PAGE_ACCESS.settings,
   },
-  { label: "Automations", href: "/admin/settings/automations", keywords: "jobs cron runs" },
+  {
+    label: "Automations",
+    href: "/admin/settings/automations",
+    keywords: "jobs cron runs",
+    access: ADMIN_PAGE_ACCESS.settings,
+  },
 ];
 
-/** What the + menu (and search) can start. "New owner" opens the New owner sheet in place. */
-export type AdminQuickAction = { label: string; icon: LucideIcon; keywords?: string } & (
-  | { href: string; opens?: never }
-  | { opens: "new-owner"; href?: never }
-);
+/** The settings tabs this viewer's role opens, in the gear's order. */
+export function settingsTabsFor(may: MayDo): AdminSettingsTab[] {
+  return allowed(ADMIN_SETTINGS_TABS, may);
+}
 
-/** The + menu in the admin top bar (PORTALS 3.3). One door for a trip or a lead: the composer saves a lead when there's no boat yet. */
-export const ADMIN_QUICK_ACTIONS: AdminQuickAction[] = [
+/**
+ * Where the gear goes for this viewer: the first tab their role opens
+ * (Business rules for most, Campaigns for Marketing); null with none, and
+ * then there's no gear.
+ */
+export function settingsHomeFor(may: MayDo): string | null {
+  return settingsTabsFor(may)[0]?.href ?? null;
+}
+
+/** What the + menu (and search) can start. "New owner" opens the New owner sheet in place. */
+export type AdminQuickAction = {
+  label: string;
+  icon: LucideIcon;
+  keywords?: string;
+} & ({ href: string; opens?: never } | { opens: "new-owner"; href?: never });
+
+/**
+ * The + menu in the admin top bar (PORTALS 3.3). One door for a trip or a
+ * lead: the composer saves a lead when there's no boat yet. Each item needs
+ * what its door does (and the page it lands on): the composer trip:create,
+ * a boat boat:edit, an owner owner:edit (and the owner page), a person Add
+ * person's customer:edit with People to read.
+ */
+export const ADMIN_QUICK_ACTIONS: (AdminQuickAction & StaffEntry)[] = [
   {
     label: "New trip or lead",
     href: "/admin/trips/new",
     icon: Route,
     keywords: "booking quote charter lead inquiry question log",
+    access: ADMIN_PAGE_ACCESS.newTrip,
   },
   {
     label: "New boat",
     href: "/admin/boats?new=1",
     icon: Sailboat,
     keywords: "yacht listing fleet",
+    // createBoat, on the Boats page.
+    access: ADMIN_PAGE_ACCESS.boats,
   },
-  { label: "New owner", opens: "new-owner", icon: KeyRound, keywords: "owner account" },
+  {
+    label: "New owner",
+    opens: "new-owner",
+    icon: KeyRound,
+    keywords: "owner account",
+    // createOwnerAccount, then the new owner's page.
+    access: [{ owner: ["view", "edit"], trip: ["view-all"] }],
+  },
   {
     label: "New person",
     href: "/admin/people?new=1",
     icon: UserPlus,
     keywords: "customer guest user broker captain crew staff",
+    // Add person (getAddPersonChoices, addGuest), on the People page.
+    access: [{ user: ["list"], customer: ["view", "view-all", "edit"], owner: ["view"] }],
   },
 ];
+
+/** The + items this viewer's role may start; none, and there's no + at all. */
+export function quickActionsFor(may: MayDo): AdminQuickAction[] {
+  return allowed(ADMIN_QUICK_ACTIONS, may);
+}
+
+/**
+ * Where this staff member's admin starts (the table in the staff roles
+ * spec): the Dashboard for admins, super admins, Operations and Finance; for
+ * a role without it, the first pill, then the first settings tab, their role
+ * opens (Marketing: Campaigns). Null when their role opens none of them.
+ * Signing in, the logo, /admin itself and "not for your role" all go here.
+ */
+export function adminHomeFor(may: MayDo): { href: string; label: string } | null {
+  const first = adminNavFor(may)[0] ?? settingsTabsFor(may)[0];
+  return first ? { href: first.href, label: first.label } : null;
+}
 
 /**
  * The broker portal (/brokers, PORTALS 5.1): their trips and leads in one
@@ -390,9 +540,11 @@ export const BROKER_QUICK_ACTIONS: (AdminQuickAction & { href: string })[] = [
 /**
  * The portals one person can move between from the title's switcher (Luke's
  * idea, 2026-10-28): the admin, the broker portal and the owner portal. Each
- * shows only to people who hold that role; someone with one portal sees no
- * switcher. "Open as owner" (an admin looking at someone else's portal) is
- * not a portal of theirs and stays on the owner's page.
+ * shows only to people it's for: the admin to staff (portal:admin, isStaff),
+ * the broker portal to brokers, the owner portal to an owner's team; someone
+ * with one portal sees no switcher. "Open as owner" (staff looking at
+ * someone else's portal) is not a portal of theirs and stays on the owner's
+ * page.
  */
 export type PortalKey = "admin" | "broker" | "owner";
 
@@ -408,12 +560,12 @@ export const PORTAL_LINKS: Record<PortalKey, { label: string; href: string; blur
 
 /** The portals this person may open, in the switcher's order. */
 export function portalsFor(user: {
-  isAdmin: boolean;
+  isStaff: boolean;
   isBroker: boolean;
   isOwner: boolean;
 }): PortalKey[] {
   return (["admin", "broker", "owner"] as const).filter((key) =>
-    key === "admin" ? user.isAdmin : key === "broker" ? user.isBroker : user.isOwner
+    key === "admin" ? user.isStaff : key === "broker" ? user.isBroker : user.isOwner
   );
 }
 
@@ -449,7 +601,7 @@ export function profileAreasFor(user: { isCaptain: boolean; isCrew: boolean }): 
 
 /** The places this person may open (AREA_LINKS), in that order. */
 export function areasFor(user: {
-  isAdmin: boolean;
+  isStaff: boolean;
   isBroker: boolean;
   isOwner: boolean;
   isCaptain: boolean;

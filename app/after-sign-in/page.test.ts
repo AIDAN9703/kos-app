@@ -32,6 +32,7 @@ function signedIn(flags: Partial<AppSession["user"]> = {}): AppSession {
       phoneVerified: false,
       emailVerified: true,
       roles: ["customer"],
+      isStaff: false,
       isAdmin: false,
       isSuperAdmin: false,
       isBroker: false,
@@ -61,7 +62,7 @@ describe("/after-sign-in", () => {
   });
 
   it("sends them on to the page they asked for", async () => {
-    state.session = signedIn({ isAdmin: true });
+    state.session = signedIn({ isStaff: true, isAdmin: true });
     const booking = "/bookings/b1/details?start=2026-12-01T10%3A00&guests=6";
     await expect(visit({ callbackUrl: booking })).rejects.toThrow(redirectTo(booking));
     // A repeated ?callbackUrl=: the first one counts.

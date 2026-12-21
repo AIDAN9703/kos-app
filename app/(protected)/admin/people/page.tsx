@@ -17,6 +17,8 @@ import { peopleSearchParamsCache } from "@/features/people/searchParams";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassPage } from "@/shared/admin/components/glass";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { requirePage } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "People · Admin" };
 
@@ -34,6 +36,7 @@ export default async function PeoplePage({
   const params = await peopleSearchParamsCache.parse(searchParams);
 
   if (params.list === "email") {
+    await requirePage(...ADMIN_PAGE_ACCESS.emailList);
     const contacts = await contactSearchParamsCache.parse(searchParams);
     // A ?page= or ?limit= out of range is brought back in rather than failing the page.
     const { page, limit } = resolveAdminListPagination(contacts);
@@ -54,7 +57,7 @@ export default async function PeoplePage({
         <AdminListShell
           toolbar={
             <>
-              <PeopleToolbar />
+              <PeopleToolbar canAdd={addable !== null} />
               <ContactsToolbar
                 lists={summary.lists.map((l) => l.source)}
                 actions={
@@ -77,11 +80,12 @@ export default async function PeoplePage({
         >
           <ContactsTable contacts={result.contacts} />
         </AdminListShell>
-        <AddPersonSheet can={addable} />
+        {addable ? <AddPersonSheet can={addable} /> : null}
       </GlassPage>
     );
   }
 
+  await requirePage(...ADMIN_PAGE_ACCESS.people);
   // Only the filters the pill uses (the toolbar shows no others), so nothing hidden narrows the list.
   const only = peopleFiltersFor(params.role).filter((key) => params[key]);
   const { page, limit } = resolveAdminListPagination(params);
@@ -94,7 +98,7 @@ export default async function PeoplePage({
   return (
     <GlassPage fill>
       <AdminListShell
-        toolbar={<PeopleToolbar />}
+        toolbar={<PeopleToolbar canAdd={addable !== null} />}
         pagination={
           <PeoplePagination
             total={list.total}
@@ -112,7 +116,7 @@ export default async function PeoplePage({
           searching={Boolean(text) || only.length > 0}
         />
       </AdminListShell>
-      <AddPersonSheet can={addable} />
+      {addable ? <AddPersonSheet can={addable} /> : null}
     </GlassPage>
   );
 }

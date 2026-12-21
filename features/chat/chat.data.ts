@@ -11,6 +11,8 @@ import { assertSignedIn } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import {
   chatAccess,
+  chatAuthor,
+  chatViewer,
   inboxAccess,
   inboxSide,
   type ChatAccess,
@@ -42,33 +44,28 @@ function allowed(access: ChatAccess): void {
   if (!access.ok) throw new AccessDenied(access.message, access.status);
 }
 
-const viewerOf = (user: SessionUser) => ({
-  userId: user.id,
-  isAdmin: user.isAdmin,
-  isBroker: user.isBroker,
-});
-
 /** The signed-in person on this side of the trip's conversation, as the rule lets them in. */
 async function onTrip(tripId: string, side: ChatSide) {
   const user = await assertSignedIn();
   const trip = isUuid(tripId) ? await chatTrip(db, tripId) : null;
-  allowed(chatAccess(viewerOf(user), side, trip));
+  allowed(chatAccess(chatViewer(user), side, trip));
   const actor: Actor = side === "team" ? staffActor(user) : guestActor(user);
   return { user, trip: trip!, actor };
 }
 
 /**
- * The person's login when they read the team's side as a broker, not an
- * admin: other brokers' messages are left out (rule 13.4, chat.reads.ts).
+ * The person's login when they read the team's side as a broker, not as
+ * staff (portal:admin): other brokers' messages are left out (rule 13.4,
+ * chat.reads.ts).
  */
 function brokerOf(user: SessionUser, side: ChatSide): string | null {
-  return side === "team" && !user.isAdmin ? user.id : null;
+  return side === "team" && !user.isStaff ? user.id : null;
 }
 
 /** The signed-in person, when the rule lets them read this inbox. */
 async function withInbox(inbox: ChatInbox): Promise<SessionUser> {
   const user = await assertSignedIn();
-  allowed(inboxAccess(viewerOf(user), inbox));
+  allowed(inboxAccess(chatViewer(user), inbox));
   return user;
 }
 
@@ -120,7 +117,7 @@ async function getUnread(inbox: ChatInbox): Promise<LiveRows<ChatUnreadRow>> {
 
 /** A trip's thread, as this side reads it (empty before its first line). */
 export async function getThread(tripId: string, side: ChatSide): Promise<ChatThread> {
-  const { user, trip } = await onTrip(tripId, side);
+  const { user, trip, actor } = await onTrip(tripId, side);
   const query = threadQuery(db, tripId, brokerOf(user, side));
   const thread = await readLive(
     query,
@@ -136,6 +133,7 @@ export async function getThread(tripId: string, side: ChatSide): Promise<ChatThr
     timezone: trip.timezone,
     readMark: side === "guest" ? trip.guestReadAt : trip.teamReadAt,
     readAt: new Date(),
+    writes: chatAuthor(actor, side) !== null,
   };
 }
 

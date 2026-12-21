@@ -4,7 +4,7 @@ import { db } from "@/database/client";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { userService } from "@/features/users/user.service";
 import { staffActor } from "@/shared/lib/auth/actor";
-import { hasAdminRole, type Role } from "@/shared/lib/auth/permissions";
+import { holdsAdminPortal, type Role } from "@/shared/lib/auth/permissions";
 import { InvalidFields, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
@@ -132,7 +132,7 @@ function emailHasLogin(login: {
 }): EmailHasLogin {
   const message = login.roles.includes("broker")
     ? "They're already a broker: open their page."
-    : hasAdminRole(login.roles)
+    : holdsAdminPortal(login.roles)
       ? "That's a KOS team login, and admins don't earn commission."
       : login.deactivated
         ? "They already have a login, and it's deactivated: open their page, reactivate it, then turn on Broker in Access."

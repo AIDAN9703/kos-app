@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Role } from "@/shared/lib/auth/permissions";
+import { holdsAdminPortal, type Role } from "@/shared/lib/auth/permissions";
 import { parsePortal, portalCan, tripsBaseFor } from "./staff-portal";
 
-const viewer = (...roles: Role[]) => ({ roles, isAdmin: roles.includes("admin") });
+const viewer = (...roles: Role[]) => ({ roles, isStaff: holdsAdminPortal(roles) });
 
 describe("parsePortal", () => {
   it("reads only 'broker' as the broker portal", () => {
@@ -63,5 +63,11 @@ describe("tripsBaseFor", () => {
 
   it("keeps a broker under /brokers even when a caller says admin", () => {
     expect(tripsBaseFor(viewer("broker"), "admin")).toBe("/brokers/trips");
+  });
+
+  it("opens the admin's trips for staff by the portal permission, super admins included", () => {
+    expect(tripsBaseFor(viewer("superadmin"), "admin")).toBe("/admin/trips");
+    expect(tripsBaseFor(viewer("admin", "superadmin"), "admin")).toBe("/admin/trips");
+    expect(tripsBaseFor(viewer("captain"), "admin")).toBe("/brokers/trips");
   });
 });

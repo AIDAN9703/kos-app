@@ -657,7 +657,7 @@ export async function resolveLegacyAdminLink(
   portal: StaffPortal = "admin"
 ): Promise<string | null> {
   const user = await assertCan({ trip: ["view"] });
-  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
+  if (!user.isStaff && !user.isBroker) throw new AccessDenied();
   const found = await resolveLegacyId(db, id);
   if (!found) return null;
   const trips = tripsBaseFor(user, portal);
@@ -708,7 +708,7 @@ async function composerViewer(
   portal: StaffPortal
 ): Promise<{ user: SessionUser; viewer: ComposerVM["viewer"]; policy: Policy }> {
   const user = await assertCan({ trip: ["create"] });
-  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
+  if (!user.isStaff && !user.isBroker) throw new AccessDenied();
   const policy = await getPolicy(db);
   const lens = (request: Parameters<typeof portalCan>[2]) => portalCan(user, portal, request);
   return {

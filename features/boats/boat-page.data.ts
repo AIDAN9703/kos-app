@@ -13,7 +13,7 @@ import { AccessDenied } from "@/shared/lib/errors";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { BoatPageExtras } from "./boat-page.types";
-import { listBoatTripBoatsIn } from "./queries/boat-page.reads";
+import { listBoatTripBoatsIn, saleMovesOwnerPay } from "./queries/boat-page.reads";
 
 /** The boat page's Trips block: this many of the next ones. */
 const NEXT_TRIPS = 5;
@@ -22,7 +22,9 @@ const NEXT_TRIPS = 5;
  * The boat page's header figures and its Trips block (PORTALS 9.8). The
  * year is the boat's own calendar year, on its clock. Guests' names are on
  * it, so it needs trip:view-all as well as boat:edit (admins). What KOS
- * keeps is blank without trip:view-economics.
+ * keeps is blank without trip:view-economics. Whether a sale of the boat
+ * would move owner pay (a yes or no) decides if Set owner is offered to a
+ * role without owner:move-boats.
  */
 export async function getBoatPageExtras(boatId: string, timezone: string): Promise<BoatPageExtras> {
   const user = await assertCan({ boat: ["edit"], trip: ["view-all"] });
@@ -50,5 +52,6 @@ export async function getBoatPageExtras(boatId: string, timezone: string): Promi
     year: { ...figures, kosKeepsCents: can(user, SEE_ECONOMICS) ? figures.kosKeepsCents : null },
     nextTrips,
     nextTripsTotal: next.total,
+    saleMovesOwnerPay: await saleMovesOwnerPay(db, boatId, now),
   };
 }

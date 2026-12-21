@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { getInbox } from "@/features/chat/chat.data";
 import { TeamMessages } from "@/features/chat/components/TeamMessages";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { requirePage } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Messages · Admin" };
 
@@ -11,6 +13,7 @@ export const metadata: Metadata = { title: "Messages · Admin" };
  * read. Each opens its conversation beside the inbox.
  */
 export default async function AdminMessagesPage() {
+  await requirePage(...ADMIN_PAGE_ACCESS.messages);
   const inbox = await getInbox("team");
   return (
     <GlassPage fill>

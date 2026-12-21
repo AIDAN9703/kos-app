@@ -33,16 +33,20 @@ import type {
   PersonKind,
 } from "../domain/people";
 import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
+import { PORTAL_ROLES } from "@/shared/lib/auth/permissions";
+import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 
 /**
  * People reads (PORTALS 9.6). The list is one union over customer (joined to
  * its login), the logins with no customer, the broker records with no login
  * and the owner records. Each row's role facts are worked out here, once, so
  * the pills filter on the same facts the chips show:
- * - Staff: super admins and admins, with a Super admin or an Admin chip.
+ * - Staff: the logins whose roles open the admin portal (PORTAL_ROLES:
+ *   super admins, admins, Operations, Finance and Marketing), each with its
+ *   chip (Super admin, Admin, Operations, Finance, Marketing).
  *   Broker: the broker role, or a broker record. The Brokers pill is the
- *   outside brokers who sign in (the role, not an admin, not a team
- *   record); a broker record with no login is under Everyone only.
+ *   outside brokers who sign in (the role, not staff, not a team record); a
+ *   broker record with no login is under Everyone only.
  * - Owner: in an owner other than KOS fleet, or an owner record.
  * - Guest: a customer with trips or leads, or a login with no other role.
  * - Everyone is people only: the owner records (the businesses KOS pays) are
@@ -80,11 +84,11 @@ function pillCondition(pill: PeoplePill | null): SQL {
     case "crew":
       return sql`(captain OR crew)`;
     case "broker":
-      // isBrokerSql's rule, with the role: no record with no login, no admin, no team record.
-      return sql`(broker AND kind IN ('customer', 'login') AND NOT (superadmin OR admin)
+      // isBrokerSql's rule, with the role: no record with no login, no staff, no team record.
+      return sql`(broker AND kind IN ('customer', 'login') AND NOT staff
         AND NOT EXISTS (SELECT 1 FROM broker b WHERE b.user_id = listed.user_id AND b.is_team))`;
     case "staff":
-      return sql`(superadmin OR admin)`;
+      return sql`staff`;
     default:
       // Everyone: people only. The owner records are the Owners pill's.
       return sql`kind <> 'owner'`;
@@ -108,6 +112,10 @@ const PEOPLE_UNION = sql`
       'broker' = ANY(string_to_array(u.role, ',')) AS r_broker,
       'captain' = ANY(string_to_array(u.role, ',')) AS r_captain,
       'crew' = ANY(string_to_array(u.role, ',')) AS r_crew,
+      ${holdsAnyRoleSql(sql`u.role`, PORTAL_ROLES)} AS r_staff,
+      ${holdsAnyRoleSql(sql`u.role`, ["ops"])} AS r_ops,
+      ${holdsAnyRoleSql(sql`u.role`, ["finance"])} AS r_finance,
+      ${holdsAnyRoleSql(sql`u.role`, ["marketing"])} AS r_marketing,
       EXISTS (
         SELECT 1 FROM owner_account_member m
         JOIN owner_account oa ON oa.id = m.owner_account_id
@@ -129,6 +137,10 @@ const PEOPLE_UNION = sql`
       coalesce(u.owner_member, false) AS owner,
       coalesce(u.r_captain, false) AS captain,
       coalesce(u.r_crew, false) AS crew,
+      coalesce(u.r_staff, false) AS staff,
+      coalesce(u.r_ops, false) AS ops,
+      coalesce(u.r_finance, false) AS finance,
+      coalesce(u.r_marketing, false) AS marketing,
       (EXISTS (SELECT 1 FROM trip t WHERE t.customer_id = c.id AND NOT t.hidden_until_paid)
         OR EXISTS (SELECT 1 FROM inquiry i WHERE i.customer_id = c.id)) AS dealings,
       false AS is_house,
@@ -145,13 +157,13 @@ const PEOPLE_UNION = sql`
       coalesce(nullif(btrim(u.name), ''), nullif(btrim(concat_ws(' ', u.first_name, u.last_name)), ''), ''),
       u.email, u.phone_number, u.profile_image, NULL,
       true, u.banned, u.r_superadmin, u.r_admin AND NOT u.r_superadmin, u.r_broker,
-      u.owner_member, u.r_captain, u.r_crew,
+      u.owner_member, u.r_captain, u.r_crew, u.r_staff, u.r_ops, u.r_finance, u.r_marketing,
       false, false, false, false, u.active_at
     FROM u
     WHERE NOT EXISTS (SELECT 1 FROM customer c WHERE c.user_id = u.id)
     UNION ALL
     SELECT 'broker', b.id, NULL, NULL, b.id, b.name, b.email, b.phone, NULL, NULL,
-      false, NOT b.is_active, false, false, true, false, false, false,
+      false, NOT b.is_active, false, false, true, false, false, false, false, false, false, false,
       false, false, false, false,
       greatest(b.updated_at, (SELECT max(cm.updated_at) FROM commission cm WHERE cm.broker_id = b.id))
     FROM broker b
@@ -159,7 +171,7 @@ const PEOPLE_UNION = sql`
     UNION ALL
     SELECT 'owner', oa.id, NULL, NULL, NULL, oa.name, oa.contact_email, oa.contact_phone, NULL, NULL,
       EXISTS (SELECT 1 FROM owner_account_member m WHERE m.owner_account_id = oa.id), false,
-      false, false, false, true, false, false,
+      false, false, false, true, false, false, false, false, false, false,
       false, oa.is_house, false, false,
       greatest(oa.updated_at,
         (SELECT max(tb.updated_at) FROM trip_boat tb WHERE tb.owner_account_id = oa.id),
@@ -170,7 +182,8 @@ const PEOPLE_UNION = sql`
     SELECT p.*,
       (p.kind IN ('customer', 'login')
         AND (p.dealings
-          OR NOT (p.superadmin OR p.admin OR p.broker OR p.owner OR p.captain OR p.crew))) AS guest
+          OR NOT (p.staff OR p.superadmin OR p.admin OR p.broker OR p.owner OR p.captain
+            OR p.crew))) AS guest
     FROM p
   )`;
 
@@ -191,6 +204,11 @@ interface PeopleRow extends Record<string, unknown> {
   owner: boolean;
   captain: boolean;
   crew: boolean;
+  /** Their roles open the admin portal (PORTAL_ROLES): the Staff pill. */
+  staff: boolean;
+  ops: boolean;
+  finance: boolean;
+  marketing: boolean;
   guest: boolean;
   is_house: boolean;
   active_at: Date | string | null;
@@ -254,6 +272,9 @@ export async function listPeople(
         deactivated: r.deactivated,
         superadmin: r.superadmin,
         admin: r.admin,
+        ops: r.ops,
+        finance: r.finance,
+        marketing: r.marketing,
         broker: r.broker,
         owner: r.owner,
         captain: r.captain,

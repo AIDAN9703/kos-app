@@ -55,7 +55,8 @@ import type { TermsAgreed } from "@/features/trips/trip.types";
 import { createTrip } from "@/features/trips/use-cases/create-trip";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { GuestActor, StaffActor } from "@/shared/lib/auth/actor";
-import type { Role } from "@/shared/lib/auth/permissions";
+import { holdsAdminPortal, PORTAL_ROLES, type Role } from "@/shared/lib/auth/permissions";
+import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 
@@ -471,7 +472,9 @@ async function checkTripFigures(): Promise<void> {
  * alerts and escalations go to, one send apiece. A full run that left each file's admins
  * active had the later files' jobs writing to hundreds of them, and a test ran out of time
  * on that alone (automation-notices, 2026-12-18). Blocked, a fixture is nobody's "every
- * admin" any more. Every fixture's email ends in .test, which no real login's does.
+ * admin" any more. Every fixture's email ends in .test, which no real login's does. Every
+ * staff fixture goes (a role that opens the admin portal, PORTAL_ROLES), which covers
+ * everyone "every admin" can be.
  */
 async function retireFixtureAdmins(): Promise<void> {
   await db
@@ -480,7 +483,7 @@ async function retireFixtureAdmins(): Promise<void> {
     .where(
       and(
         like(users.email, "%.test"),
-        sql`'admin' = ANY(string_to_array(${users.role}, ','))`,
+        holdsAnyRoleSql(users.role, PORTAL_ROLES),
         sql`${users.banned} IS NOT TRUE`
       )
     );
@@ -571,7 +574,10 @@ export async function makeStaff(
   return { actor: { kind: "STAFF", userId: row.id, roles }, userId: row.id, email };
 }
 
-/** The session a door's mocked assertCan returns for this login (each file mocks auth-utils). */
+/**
+ * The session a door's mocked assertCan returns for this login (each file mocks auth-utils).
+ * isStaff is the session builder's (holdsAdminPortal: the roles open the admin portal).
+ */
 export function sessionOf(id: string, roles: Role[]): SessionUser {
   return {
     id,
@@ -584,6 +590,7 @@ export function sessionOf(id: string, roles: Role[]): SessionUser {
     phoneVerified: false,
     emailVerified: true,
     roles,
+    isStaff: holdsAdminPortal(roles),
     isAdmin: roles.includes("admin"),
     isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),

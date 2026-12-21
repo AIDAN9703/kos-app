@@ -78,7 +78,7 @@ const leadDoor = await import("@/features/inquiries/inquiries.data");
 /** How the composer saves: unpriced, nothing sent. */
 const SAVE = { canSetOwnerPay: true, priced: false, send: null, acknowledgeWarnings: false };
 
-const PICK = "Pick an admin, or the guest's own broker.";
+const PICK = "Pick someone on the KOS team, or the guest's own broker.";
 const SUPER_ADMIN = "Only a super admin can move a trip or lead to or from a broker.";
 const TEAM_ONLY = "Only the KOS team can do that.";
 

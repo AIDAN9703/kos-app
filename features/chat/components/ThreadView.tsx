@@ -31,7 +31,9 @@ import { UpdateLine } from "./UpdateLine";
  * for the guest) and an avatar by the last bubble. The trip's updates are
  * centred text. A sent message shows at once, faded, until it's saved.
  * Opening the thread, and each line that arrives while it's open, marks it
- * read for the reader's side. The bubbles are the theme's tokens, light
+ * read for the reader's side; someone who only reads it (`writes` false:
+ * Finance on the team's side) gets a line instead of the composer and
+ * marks nothing read. The bubbles are the theme's tokens, light
  * greys on the site and dark ones in the portals.
  *
  * It fills its parent, the lines scrolling between a header and the composer
@@ -90,10 +92,12 @@ export function ThreadBody({
   const readMark = useRef(thread.readMark);
   const newestUnread = rows.find((m) => unreadSenders(thread.side).includes(m.sender));
   useEffect(() => {
+    // Someone who only reads this side (Finance) leaves it unread for those who reply.
+    if (!thread.writes) return;
     if (!newestUnread || !isUnread(newestUnread, thread.side, readMark.current)) return;
     readMark.current = newestUnread.created_at;
     void markChatReadAction({ tripId: thread.tripId, side: thread.side });
-  }, [newestUnread, thread.side, thread.tripId]);
+  }, [newestUnread, thread.side, thread.tripId, thread.writes]);
 
   // Opening shows "New", else the newest line; after that a new line scrolls into
   // view while the reader is at the bottom, and always when it's their own.
@@ -192,14 +196,20 @@ export function ThreadBody({
 
       {stopped ? <LiveStopped className="px-4 py-3 lg:px-8" /> : null}
 
-      <ChatComposer
-        placeholder={
-          thread.side === "guest" ? "Write a message…" : `Write to ${guestFirst ?? "the guest"}…`
-        }
-        onSend={send}
-        // The team writes from the portals' glass panels.
-        glass={thread.side === "team"}
-      />
+      {thread.writes ? (
+        <ChatComposer
+          placeholder={
+            thread.side === "guest" ? "Write a message…" : `Write to ${guestFirst ?? "the guest"}…`
+          }
+          onSend={send}
+          // The team writes from the portals' glass panels.
+          glass={thread.side === "team"}
+        />
+      ) : (
+        <p className="border-t border-glass-border px-4 py-3 text-center text-meta text-muted-foreground lg:px-8">
+          You can read these messages. Replying to guests isn&apos;t part of your role.
+        </p>
+      )}
     </div>
   );
 }

@@ -465,6 +465,33 @@ describe("the team", () => {
     expect(await unreadIn("team", trip.tripId)).toBe(0);
   });
 
+  it("lets Finance read every trip's team side, but never write there or mark it read; Operations write", async () => {
+    const finance = await staffMember(["finance"]);
+    const ops = await staffMember(["ops"]);
+    const trip = await tripWithGuest();
+    signIn(trip.guest);
+    await send(trip.tripId, "guest", "Can we bring a cake?");
+
+    signIn(finance);
+    const thread = await chat.getThread(trip.tripId, "team");
+    expect(thread.rows[0].body).toBe("Can we bring a cake?");
+    expect(thread.writes).toBe(false);
+    expect(await unreadIn("team", trip.tripId)).toBe(1);
+    await denied(send(trip.tripId, "team", "Finance here."), 403, TEAM_ONLY);
+    await denied(chat.markRead({ tripId: trip.tripId, side: "team" }), 403, TEAM_ONLY);
+    // Still unread for everyone on the team, and nothing written.
+    signIn(admin);
+    expect(await unreadIn("team", trip.tripId)).toBe(1);
+    expect((await linesOf(trip.tripId)).map((l) => l.body)).not.toContain("Finance here.");
+
+    signIn(ops);
+    expect((await chat.getThread(trip.tripId, "team")).writes).toBe(true);
+    await send(trip.tripId, "team", "Yes, bring the cake.");
+    signIn(admin);
+    expect(await unreadIn("team", trip.tripId)).toBe(0);
+    expect((await chat.getThread(trip.tripId, "team")).writes).toBe(true);
+  });
+
   it("counts updates as unread for the guest only, and lists a trip with updates alone for the guest only", async () => {
     const trip = await tripWithGuest();
     signIn(trip.guest);

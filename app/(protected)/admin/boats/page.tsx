@@ -12,11 +12,14 @@ import { getRegionChoices } from "@/features/settings/regions.data";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassPage } from "@/shared/admin/components/glass";
 import { isUuid } from "@/shared/lib/utils/general-utils";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { requirePage } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Boats · Admin" };
 
 /** The fleet, with the ops filters and the New boat sheet (PORTALS 9.8, wave 3). */
 export default async function BoatsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requirePage(...ADMIN_PAGE_ACCESS.boats);
   const params = await boatSearchParamsCache.parse(searchParams);
 
   const [result, owners, regions, catalog] = await Promise.all([

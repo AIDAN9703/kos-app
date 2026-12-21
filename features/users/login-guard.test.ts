@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { emailWouldChange, loginLockedFor } from "./login-guard";
+import type { Role } from "@/shared/lib/auth/permissions";
+import { crewJobsLockedFor, emailWouldChange, loginLockedFor } from "./login-guard";
 
 /**
  * Who may change someone's login (staff roles spec, money 3): someone
@@ -44,6 +45,46 @@ describe("loginLockedFor", () => {
     expect(
       loginLockedFor({ ...otherStaff, isSelf: true, roles: ["admin"], onOwnerTeam: true })
     ).toBe(false);
+  });
+});
+
+describe("crewJobsLockedFor", () => {
+  /** Operations: CREW_JOBS, no user:set-role, team:manage or owner:members. */
+  const ops = { maySetRoles: false, mayManageTeam: false, mayManageOwnerTeams: false };
+  const admin = { maySetRoles: true, mayManageTeam: false, mayManageOwnerTeams: true };
+  const on = (roles: Role[], o: { isSelf?: boolean; onOwnerTeam?: boolean } = {}) => ({
+    roles,
+    isSelf: o.isSelf ?? false,
+    onOwnerTeam: o.onOwnerTeam ?? false,
+  });
+
+  it("leaves Operations a guest's, captain's or crew member's login", () => {
+    for (const roles of [["customer"], ["captain"], ["crew"], ["captain", "crew"]] as Role[][]) {
+      expect(crewJobsLockedFor({ ...ops, ...on(roles) }), roles.join()).toBe(false);
+    }
+  });
+
+  it("locks Operations out of a staff or broker login, an owner's team's, and their own", () => {
+    for (const roles of [
+      ["admin", "superadmin"],
+      ["admin"],
+      ["ops"],
+      ["finance"],
+      ["marketing"],
+      ["broker"],
+    ] as Role[][]) {
+      expect(crewJobsLockedFor({ ...ops, ...on(roles) }), roles.join()).toBe(true);
+    }
+    expect(crewJobsLockedFor({ ...ops, ...on(["crew"], { onOwnerTeam: true }) })).toBe(true);
+    // Their own login: giving themselves a role is changing their own roles.
+    expect(crewJobsLockedFor({ ...ops, ...on(["ops"], { isSelf: true }) })).toBe(true);
+  });
+
+  it("never locks an admin or a super admin (user:set-role), on any login, as before", () => {
+    for (const roles of [["admin", "superadmin"], ["broker"], ["customer"]] as Role[][]) {
+      expect(crewJobsLockedFor({ ...admin, ...on(roles, { onOwnerTeam: true }) })).toBe(false);
+      expect(crewJobsLockedFor({ ...admin, ...on(roles, { isSelf: true }) })).toBe(false);
+    }
   });
 });
 

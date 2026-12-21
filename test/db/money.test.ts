@@ -13,6 +13,7 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { StaffActor } from "@/shared/lib/auth/actor";
+import { holdsAdminPortal } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -62,13 +63,13 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
       if (!rolesCan(session.user.roles, request)) throw new AccessDenied();
       return session.user;
     },
-    can: (user: SessionUser, request: Parameters<typeof rolesCan>[1]) => rolesCan(user.roles, request),
+    can: (user: SessionUser, request: Parameters<typeof rolesCan>[1]) =>
+      rolesCan(user.roles, request),
   };
 });
 
-const { getFinancials, getFinancialsCsv, getMoneyToCollect, getMoneyToPay, markHandRefundSent } = await import(
-  "@/features/money/money.data"
-);
+const { getFinancials, getFinancialsCsv, getMoneyToCollect, getMoneyToPay, markHandRefundSent } =
+  await import("@/features/money/money.data");
 const { approveOwnerPayoutDetails, recordOwnerZellePayout } = await import(
   "@/features/owner-payouts/owner-payouts.data"
 );
@@ -85,6 +86,7 @@ function sessionOf(id: string, roles: SessionUser["roles"]): SessionUser {
     phoneVerified: false,
     emailVerified: true,
     roles,
+    isStaff: holdsAdminPortal(roles),
     isAdmin: roles.includes("admin"),
     isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),
@@ -115,7 +117,14 @@ function clockAt(at: Date) {
 async function payByZelle(staff: StaffActor, tripId: string, amountCents: number) {
   return runUseCase(
     recordManualPayment,
-    { tripId, amountCents, method: "ZELLE", receivedAt: new Date(), reference: unique("zelle"), idempotencyKey: unique("pay") },
+    {
+      tripId,
+      amountCents,
+      method: "ZELLE",
+      receivedAt: new Date(),
+      reference: unique("zelle"),
+      idempotencyKey: unique("pay"),
+    },
     staff
   );
 }
@@ -127,8 +136,13 @@ describe("Money > To collect", () => {
     const trip = await makeQuotedTrip(staff.actor, boat.boatId, { window: tripWindow(30) });
     expect((await payByZelle(staff.actor, trip.tripId, DEPOSIT_CENTS)).reserve).toBe("reserved");
 
-    const row = (await getMoneyToCollect()).groups.flatMap((g) => g.rows).find((r) => r.tripId === trip.tripId);
-    expect(row).toMatchObject({ balanceCents: TOTAL_CENTS - DEPOSIT_CENTS, send: { email: true, sms: false } });
+    const row = (await getMoneyToCollect()).groups
+      .flatMap((g) => g.rows)
+      .find((r) => r.tripId === trip.tripId);
+    expect(row).toMatchObject({
+      balanceCents: TOTAL_CENTS - DEPOSIT_CENTS,
+      send: { email: true, sms: false },
+    });
 
     // The button sends exactly what the row says it can.
     await runUseCase(sendBalanceLink, { tripId: trip.tripId, ...row!.send! }, staff.actor);
@@ -144,10 +158,18 @@ describe("Money > To collect", () => {
     const boat = await makeBoat();
     const trip = await makeQuotedTrip(staff.actor, boat.boatId, { window: tripWindow(31) });
     await payByZelle(staff.actor, trip.tripId, DEPOSIT_CENTS);
-    const [t] = await db.select({ customerId: trips.customerId }).from(trips).where(eq(trips.id, trip.tripId));
-    await db.update(customers).set({ email: null, phone: null }).where(eq(customers.id, t.customerId));
+    const [t] = await db
+      .select({ customerId: trips.customerId })
+      .from(trips)
+      .where(eq(trips.id, trip.tripId));
+    await db
+      .update(customers)
+      .set({ email: null, phone: null })
+      .where(eq(customers.id, t.customerId));
 
-    const row = (await getMoneyToCollect()).groups.flatMap((g) => g.rows).find((r) => r.tripId === trip.tripId);
+    const row = (await getMoneyToCollect()).groups
+      .flatMap((g) => g.rows)
+      .find((r) => r.tripId === trip.tripId);
     expect(row?.send).toBeNull();
   });
 });
@@ -170,8 +192,12 @@ describe("Money > To pay: Mark sent", () => {
     const dayAfter = new Date(tb.endsAt.getTime() + 20 * HOUR_MS);
     clockAt(dayAfter);
 
-    const send = (await getMoneyToPay({ checkStripe: false })).groups.find((g) => g.key === "ZELLE");
-    const row = send?.rows.find((r) => r.kind === "ZELLE" && r.tripBoatId === tb.id) as ZelleRow | undefined;
+    const send = (await getMoneyToPay({ checkStripe: false })).groups.find(
+      (g) => g.key === "ZELLE"
+    );
+    const row = send?.rows.find((r) => r.kind === "ZELLE" && r.tripBoatId === tb.id) as
+      | ZelleRow
+      | undefined;
     expect(row).toMatchObject({
       ownerAccountId: trip.ownerAccountId,
       amountCents: RATE.ownerNetCents,
@@ -211,7 +237,12 @@ describe("Money > To pay: Mark sent", () => {
       notifyOwner: false,
     });
     const [payout] = await db.select().from(ownerPayouts).where(eq(ownerPayouts.tripBoatId, tb.id));
-    expect(payout).toMatchObject({ amountCents: RATE.ownerNetCents, method: "ZELLE", status: "PAID", reference: "ZL-1042" });
+    expect(payout).toMatchObject({
+      amountCents: RATE.ownerNetCents,
+      method: "ZELLE",
+      status: "PAID",
+      reference: "ZL-1042",
+    });
 
     const after = (await getMoneyToPay({ checkStripe: false })).groups.flatMap((g) => g.rows);
     expect(after.some((r) => r.kind === "ZELLE" && r.tripBoatId === tb.id)).toBe(false);
@@ -236,11 +267,21 @@ describe("A guest's refund paid back by hand", () => {
       staff.actor
     );
     expect(done.toSend).toEqual([
-      { paymentId: trip.zelleId, amountCents: DEPOSIT_CENTS, method: "Zelle", refundId: expect.any(String) },
+      {
+        paymentId: trip.zelleId,
+        amountCents: DEPOSIT_CENTS,
+        method: "Zelle",
+        refundId: expect.any(String),
+      },
     ]);
     const refundId = done.toSend[0].refundId;
     const [pending] = await db.select().from(refunds).where(eq(refunds.id, refundId));
-    expect(pending).toMatchObject({ status: "PENDING", refundedAt: null, stripeRefundId: null, amountCents: DEPOSIT_CENTS });
+    expect(pending).toMatchObject({
+      status: "PENDING",
+      refundedAt: null,
+      stripeRefundId: null,
+      amountCents: DEPOSIT_CENTS,
+    });
 
     // Paid still counts it (it hasn't gone out); kept, KOS keeps and the owner's share don't.
     const facts = await loadOneTripMoneyFacts(db, trip.tripId);
@@ -261,9 +302,9 @@ describe("A guest's refund paid back by hand", () => {
 
     // To pay: under Send by Zelle, with the owner's decision waiting beside it.
     const pay = await getMoneyToPay({ checkStripe: false });
-    const row = pay.groups.flatMap((g) => g.rows).find((r) => r.kind === "REFUND" && r.refundId === refundId) as
-      | RefundRow
-      | undefined;
+    const row = pay.groups
+      .flatMap((g) => g.rows)
+      .find((r) => r.kind === "REFUND" && r.refundId === refundId) as RefundRow | undefined;
     expect(row).toMatchObject({
       tripRef: formatTripRef(trip.number),
       guestName: "Test Guest",
@@ -272,8 +313,13 @@ describe("A guest's refund paid back by hand", () => {
       daysWaiting: 0,
     });
     expect(pay.groups.find((g) => g.key === "ZELLE")?.rows).toContain(row);
-    const decision = pay.groups.flatMap((g) => g.rows).find((r) => r.kind === "DECISION" && r.tripBoatId === trip.tripBoatId);
-    expect(decision).toMatchObject({ why: "CANCELLED", suggestedCents: line.suggestedAfterCancelCents });
+    const decision = pay.groups
+      .flatMap((g) => g.rows)
+      .find((r) => r.kind === "DECISION" && r.tripBoatId === trip.tripBoatId);
+    expect(decision).toMatchObject({
+      why: "CANCELLED",
+      suggestedCents: line.suggestedAfterCancelCents,
+    });
 
     // A broker can't mark it sent, nor an admin, who sees it on To pay without Mark sent.
     session.user = sessionOf(staff.userId, ["broker"]);
@@ -281,7 +327,10 @@ describe("A guest's refund paid back by hand", () => {
       markHandRefundSent({ refundId, sentOn: localDate(new Date(), NY), notifyGuest: true })
     ).rejects.toBeInstanceOf(AccessDenied);
     session.user = sessionOf(staff.userId, ["admin"]);
-    expect(await getMoneyToPay({ checkStripe: false })).toMatchObject({ canRefund: false, canPayOwners: false });
+    expect(await getMoneyToPay({ checkStripe: false })).toMatchObject({
+      canRefund: false,
+      canPayOwners: false,
+    });
     await expect(
       markHandRefundSent({ refundId, sentOn: localDate(new Date(), NY), notifyGuest: true })
     ).rejects.toBeInstanceOf(AccessDenied);
@@ -289,7 +338,12 @@ describe("A guest's refund paid back by hand", () => {
 
     // Mark sent: it went out today.
     expect(
-      await markHandRefundSent({ refundId, sentOn: localDate(new Date(), NY), reference: "Z-9", notifyGuest: true })
+      await markHandRefundSent({
+        refundId,
+        sentOn: localDate(new Date(), NY),
+        reference: "Z-9",
+        notifyGuest: true,
+      })
     ).toEqual({ tripId: trip.tripId, amountCents: DEPOSIT_CENTS, alreadySent: false });
     const [sent] = await db.select().from(refunds).where(eq(refunds.id, refundId));
     expect(sent.status).toBe("SUCCEEDED");
@@ -304,7 +358,9 @@ describe("A guest's refund paid back by hand", () => {
     const logged = (await eventsOf(trip.tripId, EVENT_TYPES.REFUND_ISSUED)).filter(
       (e) => (e.data as { markedSent?: boolean } | null)?.markedSent
     );
-    expect(logged.map((e) => [e.summary, e.content])).toEqual([[`Refund sent by Zelle: $519.95`, "Confirmation Z-9"]]);
+    expect(logged.map((e) => [e.summary, e.content])).toEqual([
+      [`Refund sent by Zelle: $519.95`, "Confirmation Z-9"],
+    ]);
 
     // A second click changes nothing and says nothing.
     expect(
@@ -364,8 +420,15 @@ describe("Money > Financials and its CSV", () => {
       return tripEconomics(f);
     };
     const o = await econ(owners.tripId);
-    expect(ownersRow).toMatchObject({ fleet: false, kosKeepsCents: o.kosKeepsCents, kosNetCents: o.kosNetCents });
-    expect(fleetRow).toMatchObject({ fleet: true, kosKeepsCents: (await econ(fleet.tripId)).kosKeepsCents });
+    expect(ownersRow).toMatchObject({
+      fleet: false,
+      kosKeepsCents: o.kosKeepsCents,
+      kosNetCents: o.kosNetCents,
+    });
+    expect(fleetRow).toMatchObject({
+      fleet: true,
+      kosKeepsCents: (await econ(fleet.tripId)).kosKeepsCents,
+    });
     // The columns add up to all trips, and the trips to the statement; cancelled ones aren't counted.
     const { all, owners: ownersColumn, fleet: fleetColumn } = financials.statement;
     if (!ownersColumn || !fleetColumn) throw new Error("the month has both kinds of boat");
@@ -395,7 +458,9 @@ describe("Money > Financials and its CSV", () => {
       csvAmount(o.kosNetCents),
     ]);
     expect(ownersLine).toContain(",Owners' boats,");
-    expect(lines.find((l) => l.startsWith(`${formatTripRef(fleet.number)},`))).toContain(",KOS fleet,");
+    expect(lines.find((l) => l.startsWith(`${formatTripRef(fleet.number)},`))).toContain(
+      ",KOS fleet,"
+    );
     expect(lines.at(-1)).toMatch(new RegExp(`^"Total, ${all.trips} trips?",`));
   });
 
@@ -406,10 +471,16 @@ describe("Money > Financials and its CSV", () => {
     expect(year.breakdown.grain === "month" && year.breakdown.rows).toHaveLength(12);
     expect(year.company).toMatchObject({ canManage: true, entries: null });
     expect(year.company?.takeCents).toBe(
-      year.statement.all.kosNetCents + (year.company?.incomeCents ?? 0) - (year.company?.overheadCents ?? 0)
+      year.statement.all.kosNetCents +
+        (year.company?.incomeCents ?? 0) -
+        (year.company?.overheadCents ?? 0)
     );
     const allTime = await getFinancials({ period: "all" });
-    expect(allTime).toMatchObject({ period: { kind: "all" }, breakdown: { grain: "year" }, boats: null });
+    expect(allTime).toMatchObject({
+      period: { kind: "all" },
+      breakdown: { grain: "year" },
+      boats: null,
+    });
     // A bad period is this month, with its entries.
     const fallback = await getFinancials({ period: "soon" });
     expect(fallback.period.kind).toBe("month");
@@ -432,7 +503,9 @@ describe("Money > Financials and its CSV", () => {
     const [miami, greece] = [await view("miami"), await view("greece")];
     expect(miami.sources.total - miamiBefore.sources.total).toBe(1);
     expect(greece.sources).toEqual(greeceBefore.sources);
-    expect(miami.brokers.find((b) => b.brokerId === broker.brokerId)).toMatchObject({ paidCents: 12_345 });
+    expect(miami.brokers.find((b) => b.brokerId === broker.brokerId)).toMatchObject({
+      paidCents: 12_345,
+    });
     expect(greece.brokers.some((b) => b.brokerId === broker.brokerId)).toBe(false);
   });
 

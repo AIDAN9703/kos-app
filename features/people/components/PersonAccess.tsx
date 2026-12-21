@@ -3,24 +3,34 @@
 import { useState } from "react";
 import { Loader2, Pencil } from "lucide-react";
 import { RoleToggles } from "@/features/users/components/RoleToggles";
-import { ASSIGNABLE_ROLES, type AssignableRole } from "@/features/users/user-roles.constants";
+import {
+  ASSIGNABLE_ROLES,
+  departmentLabel,
+  type AssignableRole,
+} from "@/features/users/user-roles.constants";
 import { setUserAccess } from "@/features/users/user.actions";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { Role } from "@/shared/lib/auth/permissions";
 import { ReadOnlyRow } from "./PersonRows";
 
-/** "Super admin and broker", "Admin", "Broker", or "No admin or broker access" with neither. */
+/**
+ * "Super admin and broker", "Admin", "Broker", "Operations" (Finance,
+ * Marketing: each stands alone), or "No staff or broker access" with none.
+ */
 function accessWords(roles: readonly AssignableRole[]): string {
+  const department = departmentLabel(roles);
+  if (department) return department;
   const broker = roles.includes("broker");
   // A super admin is an admin too.
-  if (!roles.includes("admin")) return broker ? "Broker" : "No admin or broker access";
+  if (!roles.includes("admin")) return broker ? "Broker" : "No staff or broker access";
   const admin = roles.includes("superadmin") ? "Super admin" : "Admin";
   return broker ? `${admin} and broker` : admin;
 }
 
 /**
- * Login details' first row: their admin, super admin and broker access. Its
+ * Login details' first row: their staff role (Admin, Super admin,
+ * Operations, Finance, Marketing) and broker access. Its
  * pencil opens the checklist in the row, with Save and Cancel, the way
  * EditableField opens; captain and crew come from the ⋯ menu, an owner's
  * team from the owner page. Only a super admin edits it (team:manage);

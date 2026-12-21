@@ -254,7 +254,18 @@ export function nextCell(next: Next, c: CellContext): NextCell {
   return { kind: "link", label: next.label, href: c.href };
 }
 
-export function leadRow(l: InquiryRow, next: Next, p: RowPaths, now: Date): PipelineLeadRow {
+/**
+ * A lead's row. Its Build the trip opens the composer for a viewer who may
+ * start one (`startsTrips`, trip:create); for anyone else it reads as the
+ * KOS team's job, as a trip row's verbs do.
+ */
+export function leadRow(
+  l: InquiryRow,
+  next: Next,
+  p: RowPaths,
+  now: Date,
+  o: { startsTrips: boolean } = { startsTrips: true }
+): PipelineLeadRow {
   const href = `${p.leadsBase}/${l.id}`;
   const ask = leadAsk(l, now);
   const received = receivedWords(l.createdAt, now, TEAM_TIMEZONE);
@@ -274,7 +285,9 @@ export function leadRow(l: InquiryRow, next: Next, p: RowPaths, now: Date): Pipe
     next:
       closed && next.kind === "none"
         ? { kind: "none", label: "Closed" }
-        : nextCell(next, { href, newTripHref: `${p.tripsBase}/new?leadId=${l.id}` }),
+        : next.kind === "do" && next.verb === "BUILD_TRIP" && !o.startsTrips
+          ? whoseChip("KOS team", next.label)
+          : nextCell(next, { href, newTripHref: `${p.tripsBase}/new?leadId=${l.id}` }),
     closed,
     assigned: l.staffUserId
       ? { userId: l.staffUserId, name: l.staffName?.trim() || "Staff", broker: false }

@@ -67,7 +67,7 @@ One word per idea, on every screen, in every email, in the assistant and in the 
 |---|---|---|
 | "Owner" for the staff member (board, inquiries, Log sheet) | **Assigned** | The staff member working the deal |
 | "Owner" for the boat's owner | **Owner** | Only ever the boat's owner (a person or a company) |
-| Customer, User | **Person** | Anyone KOS deals with. Their roles are chips: Guest, Owner, Captain, Crew, Broker, Admin, Super admin. A login is a fact on their page. |
+| Customer, User | **Person** | Anyone KOS deals with. Their roles are chips: Guest, Owner, Captain, Crew, Broker, Admin, Super admin, Operations, Finance, Marketing. A login is a fact on their page. |
 | Inquiry | **Lead** | A question with no boat or price yet |
 | House account, "KOS Yachts" | **KOS fleet** | The owner record for boats KOS itself owns |
 | Economics + Breakdown + Payments | **Money** (one card) | |
@@ -97,12 +97,22 @@ every use, and the code's words match the screen's.
 - **Below `md`:** Dashboard stays visible. The other five go into a sheet behind a round
   menu button. Search, + and the bell stay visible.
 - **Brokers** get their own portal with four pills (section 5).
+- **Each role sees its own bar** (since 2026-12-21, BUSINESS-RULES 13.11). Every pill,
+  settings tab, + item and search row names the permission its page or door needs, and the
+  layout shows only those the viewer's role holds. Admins and super admins see the whole
+  bar. Operations see the six pills, every + item and the bell. Finance see Dashboard,
+  Trips, Calendar, People and Money and the bell, with no + (they start nothing) and no
+  Boats. Marketing see no pills, no +, no bell and no Messages: the gear opens Campaigns,
+  and its tabs are Campaigns and Blog only.
+- **Where each role starts:** the Dashboard for admins, super admins, Operations and
+  Finance; Campaigns (`/admin/settings/campaigns`) for Marketing. Signing in, `/admin`
+  itself (the proxy redirects), the logo and "not for your role"'s back button go there.
 
 ### 3.2 The six pills
 
 | Pill | What it holds | What was merged in or removed |
 |---|---|---|
-| **Dashboard** `/admin` (Today until 2026-11-19) | <ul><li>The period's Performance (GMV, Expenses, Revenue, Trips), where bookings come from and broker commissions, for a month, a year or all time (9.1)</li><li>Right now: upcoming trips over 30 days, cash position, owner payouts</li></ul> | <ul><li>Removed: the greeting and its emoji, Total users, Total boats</li><li>`DeskCalendar` moves to the Calendar pill</li><li>`NeedsAttention` became Needs you, which lives in the bell</li><li>2026-11-19: the hero, Needs you, Next 7 days, Business and Recent money gave way to the dashboard</li></ul> |
+| **Dashboard** `/admin` (Today until 2026-11-19) | <ul><li>Upcoming trips from today, with Luke's four tabs: Next 30 days, Next 7 days, Not ready, Balance overdue (9.1)</li><li>With money (admins, super admins, Finance): Cash position and Owner payouts right now, then the period's Performance (GMV, Expenses, Revenue, Trips), broker commissions and where bookings come from, for a month, a year or all time</li><li>Without money (Operations, or Hide money on): a Trips chart and where bookings come from, counts only</li></ul> | <ul><li>Removed: the greeting and its emoji, Total users, Total boats</li><li>`DeskCalendar` moves to the Calendar pill</li><li>`NeedsAttention` became Needs you, which lives in the bell</li><li>2026-11-19: the hero, Needs you, Next 7 days, Business and Recent money gave way to the dashboard</li><li>2026-12-21: rebuilt for the staff roles, with the Hide money switch</li></ul> |
 | **Trips** `/admin/trips` | <ul><li>**Every lead and every trip in one list**, from the first message to Done</li><li>The trip page and its lead face</li><li>The composer</li></ul> | <ul><li>**Inquiries is merged in.** A lead is the first stage of this list.</li><li>"Log an inquiry" and "New trip" become one door</li><li>The staff "Owner" column becomes Assigned</li><li>The Trips calendar view moves to Calendar</li></ul> |
 | **Calendar** `/admin/calendar` | <ul><li>A boats × days grid</li><li>**Find a free boat:** date, time, length, guests</li><li>Click an empty cell to start a trip there</li></ul> | <ul><li>The Trips calendar view, `DeskCalendar`, the per-boat calendar page and the showcase heat map: four calendars become one component</li></ul> |
 | **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region, owner, live, needs setup, no nets, insurance due</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
@@ -136,13 +146,26 @@ more often than that, Campaigns can come back as a seventh pill.
   - and, as the last row, **"Ask KOS: …"**, which opens the Assistant with the question.
 
   The Assistant pill goes away; `/admin/assistant` stays as the full view.
+
+  Search asks kind by kind (`SEARCH_SCOPE_ACCESS`, `features/admin/search-access.ts`), so
+  each role finds only what it may read and open: trips need every trip, leads every lead,
+  guests and people the person page's permissions, owners the owner page's, boats the
+  boat page's (Finance find no boats). The pages, + actions and Ask KOS it offers follow
+  the role too (Ask KOS only with the Assistant). Marketing's bar finds no records: it
+  reads "Go to a page" and lists Campaigns and Blog.
 - **The bell** is Needs you: every group (Now, Today, This week), with Mine or Everyone
   for admins. The badge counts Now and Today, red when something is in Now. Brokers see
-  only their own items.
+  only their own items. It shows only to roles that read trips (`trip:view`): Operations
+  get the trip, lead and request items without the owner-pay ones (they need the
+  economics and payouts); Marketing get no bell.
 - **Messages**, the speech-bubble circle beside the bell, opens `/admin/messages` (3.6).
   Its corner bubble counts the guests' messages the team hasn't read, across every trip,
   live, "9+" past nine. It's a circle, not a seventh pill: a seventh label would crowd the
-  bar at 1024px. Search finds it too.
+  bar at 1024px. Search finds it too. It shows only to roles that read every trip
+  (admins, super admins, Operations, Finance), and its count isn't read for anyone else.
+- **The gear** shows only to roles with a settings tab, and opens their first one
+  (Business rules; Campaigns for Marketing). Finance's tabs are Business rules, Regions
+  and Automations; Operations' add Add-ons.
 
 ### 3.4 Admin URL map
 
@@ -175,6 +198,7 @@ more often than that, Campaigns can come back as a seventh pill.
 | `/admin/settings` | `/admin/settings` (Business rules tab) |
 | *(new)* | `/admin/calendar`, `/admin/money?tab=collect\|pay\|commissions\|financials`, `/admin/people/owners/[id]`, `/admin/trips/leads/[id]` |
 | *(new, 2026-11-07)* | `/admin/messages` (3.6) |
+| *(new, 2026-12-21)* | `/admin/not-for-your-role` (3.5): where `requirePage` sends staff whose role holds none of a page's permissions |
 | `/admin/bookings/**`, `/brokers/deals/[id]` | Legacy redirects stay, for old email links. An old link opens only a trip or lead the viewer can open; anyone else's is not found |
 
 ### 3.5 Admin and super admin
@@ -190,10 +214,53 @@ admin · refund $120" in Trips' Next,
 "Only a super admin can move a broker's trip." on a broker's trip or lead, and a
 person's Broker row with no ⋯. Who holds which statement is ARCHITECTURE section 9.
 
+**Who opens the admin** (since 2026-12-21, BUSINESS-RULES 13.9): anyone whose role
+holds the admin portal (`portal:admin`: admins, super admins, Operations, Finance and
+Marketing), not the Admin label. Each page asks the permission its main door checks (`ADMIN_PAGE_ACCESS`,
+`features/admin/page-access.ts`); someone in the portal whose role holds none of a
+page's lands on `/admin/not-for-your-role`: "Not part of your role", "This page is for
+another part of the KOS team. If you need it for your work, ask a super admin." and
+a button back to their own first page (Back to Dashboard; Back to Campaigns for
+Marketing). The Assistant also needs the money permissions (it reads KOS's figures).
+Links and buttons that would only lead there, or to a refusal, aren't shown to that role
+(BUSINESS-RULES 13.11).
+
+**Operations, Finance and Marketing** (since 2026-12-21, BUSINESS-RULES 13.10): staff
+roles with only what their work needs, one per login, never with Admin, Super admin or
+Broker. A super admin gives one on the Access row or in Add person > Staff, where each
+is a card beside Admin and Super admin ("Operations": runs trips and leads at rate-card
+prices and adds guests, captains and crew, sees what guests pay, never what KOS keeps,
+owner pay or payouts; "Finance": sees all the money, every Money tab and the
+accountant's CSV, records Zelle, cash and check payments; "Marketing": Campaigns and the
+blog), and ticking one unticks the
+rest. The Access row then reads "Operations", "Finance" or "Marketing"; the person's
+chip and the profile rail say the same, and the set-up email says "You've been added to
+KOS Yachts as part of the operations team" (finance, marketing). Operations are given
+and claim trips like admins, see and write every trip's team chat, and make captains and
+crew, though not on their own login, a staff or broker login, or one on an owner's team
+(the person page's ⋯ shows Make a captain, Make crew and Stop only where they may;
+Deactivate only with that permission). Finance read the team chat without a composer
+("You can read these messages…") and their reading doesn't mark it read for the team.
+Finance see People but add no one: People has no + for them.
+On an owner page, its Team is read-only for anyone who may not change who is on it
+(Operations, Finance), and its Details have no pencils for Finance; the contact email
+and phone (and turning texts on) have none for Operations while nobody is in the
+owner's Owner role, as they decide who gets the pay. New owner (the + menu, Add person,
+the New boat form's owner picker) shows the Zelle only to roles that see how owners are
+paid, and the contact email, phone and invite only to admins and super admins; for
+anyone else a line says an admin adds them. Set owner on a boat page does the same, and
+offers "Filed under the wrong owner" only to admins and super admins (owner:move-boats):
+for anyone else a KOS fleet boat starts on no choice, and the pencil isn't there at all
+while the boat's upcoming trips carry owner pay. Operations don't get Delete boat in a
+boat's ⋯. Finance get no New trip anywhere (Trips, the Calendar's cells and Find a free
+boat, a guest's page) and a lead's Build the trip reads "KOS team · build the trip".
+
 **Team alert emails carry no amounts** (since 2026-12-21, BUSINESS-RULES 13.8): a
 payment, a refund, a dispute, an owner's payout problem or a new net rate is named,
 never priced, and the email ends "Open the trip to see the figures." (or the lead, the
-boat, the owner's page). Who gets them is unchanged.
+boat, the owner's page). Who gets them is unchanged, but an owner's payouts and net rates
+go to the trip's assignee only when their role sees them (`alertTeam`'s `ALERT_NEEDS`):
+an Operations assignee doesn't hear them, the team alert address does.
 
 **`/admin/people/[id]`** takes a customer, user or broker id and redirects to one canonical
 person: the customer id when there is one, otherwise the user id, otherwise the broker
@@ -202,8 +269,8 @@ family. So an owner has one home, and no URL has to guess which table an id belo
 
 ### 3.6 Messages on a trip (2026-11-07)
 Each trip has one conversation: its guest on one side, the KOS team on the other. The
-team is the admins and super admins, plus the broker the trip is assigned to (their
-client's trip). Owners, captains and crew aren't in it. The trip's key updates post into
+team is the staff who see every trip (admins, super admins, Operations and Finance),
+plus the broker the trip is assigned to (their client's trip). Owners, captains and crew aren't in it. The trip's key updates post into
 the same thread. Plain text only: no attachments, no editing or deleting, no typing
 indicators. Live with Neon Realtime where the branch has it (ARCHITECTURE 7.1);
 elsewhere an open thread or list reads its messages again every 8 seconds (only those,
@@ -810,69 +877,131 @@ These are the 12 screens to mock up, plus notes for the rest.
   docs/UI-GUIDE.md, updated 2026-10-30).
 - **Controls:** round, fat pill controls. Glass secondary buttons, never outline.
 - **Chips:** coloured text chips with no icon circles. Role chips: Super admin gold, Admin
-  indigo, Broker violet, Owner pink, Captain cyan, Crew emerald, Guest sky, Deactivated red.
+  indigo, Operations blue, Finance lime, Marketing fuchsia, Broker violet, Owner pink,
+  Captain cyan, Crew emerald, Guest sky, Deactivated red.
 - **No eyebrows, no subtitles.**
 - **Mock dates:** "today" is Thu Nov 5, 2026 unless a screen says otherwise.
 
 ### 9.1 Admin Dashboard, `/admin`
-**Purpose:** how the business is doing in a period, and what stands right now: the
-trips ahead, the cash, the owners owed. Rebuilt 2026-11-19 from Luke's spreadsheet
-(it was Today: a hero, Needs you, Next 7 days, Business and Recent money). Needs you
-lives in the bell now (it lists every group, with Mine or Everyone).
+**Purpose:** the day's work first (Luke's Charter Dash: the trips coming up, what still
+needs doing, the counts), then how the business is doing in a period for those who see
+the money. Rebuilt 2026-11-19 from Luke's spreadsheet (it was Today: a hero, Needs you,
+Next 7 days, Business and Recent money), and again 2026-12-21 for the staff roles (the
+judge's design, `kosi-review-2026-12-09/backend/DASHBOARD-DESIGN-2026-12-21.md`). Needs
+you lives in the bell (it lists every group, with Mine or Everyone), never on the page.
+
+**Who sees what** (BUSINESS-RULES 13.12)
+
+| Viewer | Sees |
+|---|---|
+| Super admin, Admin, Finance (every trip + the economics), money on | The period row with Hide money; Upcoming trips beside Right now (Cash position, Owner payouts); then Performance and Broker commissions beside Where bookings come from (Bookings \| GMV) |
+| The same, with Hide money on | Exactly what Operations see, with the switch showing as on |
+| Operations (every trip, no economics) | The period row (no switch); Upcoming trips (chips in words, no amounts) beside Trips (a count chart) and Where bookings come from (counts only) |
+| Marketing | Sent to Campaigns (`/admin/settings/campaigns`) |
+| Any other admin login without every trip | Sent to its own first page, or `/403` with none |
+
+Super admins and Finance also get **Company take** in Performance's aside (company view
+and every region); admins don't. The page asks `getMoneyView` once and mounts only the
+blocks `blocksFor` lists (`features/reports/domain/dashboard-plan.ts`): a money block that
+isn't mounted never calls its door, so with money off no money is read and none reaches
+the page. The mixed doors (Upcoming trips, Where bookings come from, Trips) decide for
+themselves and send shapes with no amount: chip words, counts, trip slots.
 
 **Regions**
 - An sr-only h1 "Dashboard"; the tab title is "Dashboard".
-- One full-width header row: on the left the period's words as the h2 ("November 2026")
+- **Row 1, the period row:** on the left the period's words as the h2 ("November 2026")
   with ‹ › steps; on the right **Month · Year · All time** and the regions when more than
   one is active (`PeriodControls`, the same as Money > Financials; the URL is the state:
-  `?period=2026-11|2026|all&region=miami`). It wraps under itself on a phone.
-- Below it, `GlassColumns split="7/5"`: the main column is the period's, the side isn't
-  (its asides say "Next 30 days" and "Right now"). One column below xl, main first.
+  `?period=2026-11|2026|all&region=miami`), and, for someone who sees the money, the
+  **Hide money** pill at the end. It wraps under itself on a phone.
+- **Row 2, right now:** `GlassColumns split="7/5"`: Upcoming trips in the main column;
+  the side is Cash position and Owner payouts ("Right now") with money, or Trips and Where
+  bookings come from without.
+- **Row 3, the period's (money only):** `GlassColumns split="7/5"`: Performance and
+  Broker commissions in the main column, Where bookings come from in the side.
+- One column below xl, in that order.
 
-**Main column (the period's)**
-1. **Performance**: four tabs in one row, **GMV · Expenses · Revenue · Trips**, each its
-   period total; the active one carries the gold. Under them one column chart of the
-   active metric (never two axes): a month shows the 12 months around it, a year its
-   months, all time one bar per year; the period's bars gold, the rest muted, months
-   booked ahead paler. Hover or focus shows the slot's four figures; a click opens that
-   month or year. Expenses = GMV − KOS net (tax, owners, captains, add-ons, trip costs,
-   commissions, card fees), so GMV = Expenses + Revenue. Super admins see the company
-   take in the title's aside. At the foot Luke's month block: **Total · Paid · Balance
-   · Due on trips ahead · Owed on sailed trips**, with a thin segmented bar, and a link
-   to To collect. "N trips still being worked out" when figures are behind.
-2. **Where bookings come from**: trips booked in the period (by when they were booked,
-   as Financials) by source, a donut with the total in the middle and a ranked list
-   (count, share, a thin bar); **Bookings | GMV** pills. Direct, Referral, Broker,
-   Website, Boatsetter and GetMyBoat have their own hue; the rest share "Everything
-   else" in the donut but keep their rows.
-3. **Broker commissions**: earned on the period's trips, by broker, as ranked bars,
-   "est." while an estimate, paid beside it; a link to Commissions. Empty: "No
-   commissions in November 2026".
+**Hide money**
+- A round glass pill, "Hide money" with a switch (on = hidden), titled "Hides every
+  amount on the Dashboard, for sharing your screen". Nothing under it.
+- On, the page redraws in the same round trip as Operations see it. It's a cookie on this
+  browser (`kos_hide_money`, path `/admin`, a year; off deletes it), not an account
+  setting: no migration. Only someone who sees the money can set it (`setHideMoney`).
+- It covers the Dashboard only: trip pages, Money, People, the bell and KOS Command still
+  show amounts (KOS Command's `/api/admin/assistant` never receives the cookie).
 
-**Side column (right now)**
-1. **Upcoming trips** (aside "Next 30 days · N trips"): a strip of 30 columns, today
-   first, a gold bar on each day with trips, weekends faintly marked. Hover or focus
-   says "Sat, Nov 22 · 3 trips"; a click or Enter scrolls the list to that day and lights
-   it briefly (one tab stop; the arrows, Home and End move along it). Under it every boat
-   leaving, by day (sticky day headers, "Today", "Tomorrow", then "Sat, Nov 22"), scrolling
-   inside the panel from xl (about 640px): time, boat, trip ref; guest · guests; the
-   readiness chips (owner OK or KOS fleet, captain, money; amber when missing). A row
-   opens the trip. Empty: "Nothing sails in the next 30 days."
-2. **Cash position** (aside "Right now", a link to Financials' Right now): Luke's ledger
-   as four figures, two by two: **Held for trips not sailed**, **Already sent to
-   owners**, **Should be on hand**, **Guests still owe** (→ To collect). Every region's.
-3. **Owner payouts** (aside "Right now", a link to Money > To pay): the 8 owners owed
-   most now, with what they're owed now and for trips still to sail; each opens the
-   owner. Empty: "No owner is owed anything right now."
+**Blocks**
+1. **Upcoming trips** (everyone, row 2's main column): four figure tabs in Performance's
+   style (label over a big number, the gold rule on the active one, two by two below a
+   44rem panel), each the trips it lists, a two-boat trip once:
+   - **Next 30 days** (the default): every trip leaving in the 30 days.
+   - **Next 7 days**: today and the six days after.
+   - **Not ready** (amber above zero): a trip in the 30 days with an amber owner chip
+     (Waiting on owner, KOS fleet, no OK) or No captain.
+   - **Balance overdue** (amber above zero): a trip in the 30 days whose balance is
+     overdue.
+   Every amber chip belongs to a trip counted under Not ready or Balance overdue. Under
+   the tabs the tab's days as a strip (7 columns on Next 7 days, 30 otherwise, the first
+   12 on a phone): a gold bar on each day with trips, weekends faintly marked; hover or
+   focus says "Sat, Nov 22 · 3 trips"; a click or Enter scrolls the list to that day and
+   lights it briefly. Then every boat the tab lists, by day (sticky headers "Today",
+   "Tomorrow", "Sat, Dec 26", with "N trips"), scrolling inside the panel from xl (about
+   640px). On the two window tabs Today is always first ("Nothing sails today." when
+   nothing does). Before the first day of each later Tuesday-to-Monday week a muted line:
+   "Week of Tue, Dec 29" and its trips. A row: the boat's photo (40px, a ship without
+   one); the time out ("10:00 AM–2:00 PM"), the boat and the trip ref; guest · N guests ·
+   "Pickup at Bayside Marina" when set; plain chips, amber only when missing: **Underway**
+   while it's out today, **Owner OK / Waiting on owner / KOS fleet / KOS fleet, no OK**,
+   **Capt. Luis / No captain**, and the money: **Paid / $1,200 due / $1,200 overdue / Not
+   calculated yet** with money shown, **Paid / Balance due / Balance overdue / Not
+   calculated yet** without. A row opens the trip. Empty: "Nothing sails in the next 30
+   days." (no tabs); per tab "Nothing sails in the next 7 days.", "Every trip in the next
+   30 days has its owner's OK and a captain.", "No balance is overdue."
+2. **Trips** (no money only, row 2's side): Luke's charters per month, counts only. Aside
+   "42 trips" (the period's). One column chart: the 12 months around a picked month, a
+   year's months, or a bar per year for all time; the period's bars gold, the rest muted,
+   booked-ahead months paler; the tooltip says the trips only; a click or Enter opens that
+   month or year. The same bars as Performance's Trips tab. "N trips are being
+   recalculated" when figures are behind.
+3. **Where bookings come from** (everyone; row 2's side without money, row 3's with):
+   trips booked in the period (by when they were booked, as Financials) by source, a donut
+   with the total in the middle and a ranked list (count, share, a thin bar). With money,
+   **Bookings | GMV** pills. Without, no pills and no GMV anywhere: the door zeroes the
+   gross before ranking, so even the order of a tie doesn't say which source took more.
+   Direct, Referral, Broker, Website, Boatsetter and GetMyBoat have their own hue; the rest
+   share "Everything else" in the donut but keep their rows. Empty: "No trips booked in
+   December 2026."
+4. **Cash position** (money, row 2's side, aside "Right now", a link to Financials' Right
+   now): Luke's ledger as four figures, two by two: **Held for trips not sailed**,
+   **Already sent to owners**, **Should be on hand**, **Guests still owe** (→ To collect).
+   Every region's, saying so when a region is picked.
+5. **Owner payouts** (money and payout view, row 2's side, a link to Money > To pay): the
+   8 owners owed most now, with what they're owed now and for trips still to sail; each
+   opens the owner. Its own door (`getOwnerPayouts`), so a role without payout view loses
+   only this block. Empty: "No owner is owed anything right now."
+6. **Performance** (money, row 3's main column): four tabs in one row, **GMV · Expenses ·
+   Revenue · Trips**, each its period total; the active one carries the gold. Under them
+   one column chart of the active metric (never two axes): a month shows the 12 months
+   around it, a year its months, all time one bar per year; the period's bars gold, the
+   rest muted, months booked ahead paler. Hover or focus shows the slot's four figures; a
+   click opens that month or year. Expenses = GMV − KOS net (tax, owners, captains,
+   add-ons, trip costs, commissions, card fees), so GMV = Expenses + Revenue. "Revenue"
+   is KOS net. Super admins and Finance see the company take in the title's aside. At the
+   foot Luke's month block: **Total · Paid · Balance · Due on trips ahead · Owed on sailed
+   trips**, with a thin segmented bar, and a link to To collect.
+7. **Broker commissions** (money and commission view-all, row 3's main column): earned
+   on the period's trips, by broker, as ranked bars, "est." while an estimate, paid beside
+   it; a link to Commissions. Empty: "No commissions in November 2026".
 
 **States**
-- Loading: each block has a skeleton the size of the real one; blocks rise in one
-  after another.
+- Loading: each block has a skeleton the size of the real one (Upcoming's with its tab
+  row); blocks rise in one after another.
 - Error: a "Couldn't load this · Retry" pill inside the block; the other blocks still
   render.
 
-**Mobile:** one column, the header row wrapping, the strip and the charts scaled down,
-the upcoming list at its natural height; no sideways scroll.
+**Mobile:** one column, the period row wrapping (the Hide money pill on its own line),
+Upcoming's tabs two by two, the strip scaled down, the upcoming list at its natural
+height with the chips wrapping under the photo; no sideways scroll.
 
 ### 9.2 Trips, the one place leads and trips live, `/admin/trips`
 **Purpose:** every lead and trip, and who has the ball.
@@ -1190,8 +1319,11 @@ An admin who opens `/brokers/calendar` sees the same.
     toast says so. An email that's already a login's is refused on the Email field, with
     **Open their page** ("They already have a login: open their page and turn on Broker
     in Access."; a broker, an admin and a deactivated login each get their own words).
-  - **Staff** is Admin or Super admin. A broker isn't added as staff, and one login
-    can't be both an admin and a broker (admins don't earn).
+  - **Staff** is Admin, Super admin, Operations, Finance or Marketing (one of the last
+    three, alone). A broker isn't added as staff, and one login can't be both an admin
+    and a broker (admins don't earn). With none picked: "Pick their role."
+  - Staff who can't add a guest (Finance, Marketing) get no **+** and no sheet.
+    Operations get Guest, Owner, Captain and Crew.
   - **Captain** and **Crew** make the login, then the page opens Make a captain or Make
     crew, which ask for notes only. A captain's license goes in Captain details later;
     a trip still refuses a captain with no license expiry on file.
@@ -1206,8 +1338,8 @@ An admin who opens `/brokers/calendar` sees the same.
   chip, "No login"; no screen makes one since 2026-11-06, and its ⋯ deletes it). A person who only
   uses the owner portal gets a row too, with the pink Owner chip. The Owner chip means
   "on an owner account's team"; their page says which ("Owner of Test Owner").
-- **Staff lists the super admins and admins only,** each with a Super admin or an Admin
-  chip. A broker who signs in is under Brokers.
+- **Staff lists the logins that open the admin portal,** each with its chip: Super
+  admin, Admin, Operations, Finance or Marketing. A broker who signs in is under Brokers.
 - **Brokers lists outside brokers who sign in** (the broker role, not an admin, not a team
   record; since 2026-11-06), deactivated ones too with their red chip. A broker record
   with no login is only under Everyone.
@@ -1228,7 +1360,7 @@ An admin who opens `/brokers/calendar` sees the same.
 | Owners | Owner (+ "Kept by KOS") · Phone · Boats · Paid by (Direct deposit / Zelle / **Not set** in amber) · Owed now · **People** |
 | Crew | Person · Captain or Crew · Next trip · Trips this month · License expires |
 | Brokers | Broker · Phone · Commission ("Not set" with no rate) · Owed · Paid this year (Team or Outside went on 2026-11-06) |
-| Staff | Person · Super admin or Admin · Open leads and trips |
+| Staff | Person · Phone · Open leads and trips (the role is the chip) |
 
 Since 2026-12-21 the money columns follow the viewer's permissions (BUSINESS-RULES 13.7):
 Owed now on Owners needs `payout:view`, and the Brokers pill's Commission, Owed and Paid

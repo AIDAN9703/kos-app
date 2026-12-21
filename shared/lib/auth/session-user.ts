@@ -1,4 +1,4 @@
-import { hasAdminRole, parseRoles, type Role } from "./permissions";
+import { hasAdminRole, holdsAdminPortal, parseRoles, type Role } from "./permissions";
 
 /**
  * The signed-in person as the app sees them, on the server and in the
@@ -16,7 +16,16 @@ export interface SessionUser {
   phoneVerified: boolean;
   emailVerified: boolean;
   roles: Role[];
-  /** Admin or super admin: the admin portal. */
+  /**
+   * Staff: holds portal:admin, so may open the admin portal (admins, super
+   * admins, Operations, Finance, Marketing). Every "may be in the staff portal" door asks this; what
+   * they may do there is each door's own permission.
+   */
+  isStaff: boolean;
+  /**
+   * Admin or super admin: a label (the profile's chips). Doors never ask it:
+   * they ask isStaff and the permissions.
+   */
   isAdmin: boolean;
   isSuperAdmin: boolean;
   isBroker: boolean;
@@ -56,6 +65,7 @@ export function toSessionUser(user: AuthUserRow, isOwner: boolean): SessionUser 
     phoneVerified: Boolean(user.phoneVerified),
     emailVerified: user.emailVerified,
     roles,
+    isStaff: holdsAdminPortal(roles),
     isAdmin: hasAdminRole(roles),
     isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),

@@ -1,10 +1,65 @@
 import { describe, expect, it } from "vitest";
-import { chatAccess, chatAuthor, inboxAccess, TEAM_ONLY } from "./chat-access";
+import { toSessionUser } from "@/shared/lib/auth/session-user";
+import { chatAccess, chatAuthor, chatViewer, inboxAccess, TEAM_ONLY } from "./chat-access";
 
-const admin = { userId: "admin", isAdmin: true, isBroker: false };
-const broker = { userId: "broker", isAdmin: false, isBroker: true };
-const guest = { userId: "guest", isAdmin: false, isBroker: false };
-const otherGuest = { userId: "other", isAdmin: false, isBroker: false };
+/** The chat's view of a login with these roles, as a real sign-in builds it. */
+const viewerOf = (id: string, role: string) =>
+  chatViewer(
+    toSessionUser({ id, email: `${id}@example.com`, name: id, emailVerified: true, role }, false)
+  );
+
+const admin = viewerOf("admin", "admin");
+const superAdmin = viewerOf("super", "admin,superadmin");
+const broker = viewerOf("broker", "broker");
+const guest = viewerOf("guest", "customer");
+const otherGuest = viewerOf("other", "customer");
+
+describe("chatViewer", () => {
+  it("puts staff (portal:admin) on every trip's team side, and a broker on their own", () => {
+    expect(admin).toEqual({ userId: "admin", team: true, everyTrip: true });
+    expect(superAdmin).toEqual({ userId: "super", team: true, everyTrip: true });
+    expect(viewerOf("s", "superadmin")).toMatchObject({ team: true, everyTrip: true });
+    expect(broker).toEqual({ userId: "broker", team: true, everyTrip: false });
+  });
+
+  it("puts Operations and Finance on every trip's team side, and keeps Marketing off it", () => {
+    expect(viewerOf("o", "ops")).toEqual({ userId: "o", team: true, everyTrip: true });
+    expect(viewerOf("f", "finance")).toEqual({ userId: "f", team: true, everyTrip: true });
+    expect(viewerOf("m", "marketing")).toEqual({ userId: "m", team: false, everyTrip: false });
+    expect(inboxAccess(viewerOf("o", "ops"), "team")).toEqual({ ok: true });
+    expect(inboxAccess(viewerOf("m", "marketing"), "team")).toMatchObject({ status: 403 });
+    expect(chatAuthor({ kind: "STAFF", userId: "o", roles: ["ops"] }, "team")).toBe("o");
+    expect(chatAuthor({ kind: "STAFF", userId: "m", roles: ["marketing"] }, "team")).toBeNull();
+  });
+
+  it("lets Finance read the team's side, never write there or mark it read (no trip:send)", () => {
+    expect(inboxAccess(viewerOf("f", "finance"), "team")).toEqual({ ok: true });
+    expect(chatAuthor({ kind: "STAFF", userId: "f", roles: ["finance"] }, "team")).toBeNull();
+    // Admins, super admins, Operations and brokers write there, as before.
+    for (const roles of [["admin"], ["admin", "superadmin"], ["ops"], ["broker"]] as const) {
+      expect(
+        chatAuthor({ kind: "STAFF", userId: "x", roles: [...roles] }, "team"),
+        roles.join()
+      ).toBe("x");
+    }
+  });
+
+  it("keeps guests, captains and crew off the team's side", () => {
+    for (const role of ["customer", "captain", "crew", "captain,crew"]) {
+      expect(viewerOf("x", role), role).toMatchObject({ team: false, everyTrip: false });
+    }
+  });
+
+  it("needs the portal and the trips together: a role that sees trips but isn't staff stays on its own", () => {
+    // What the door reads from the session: staff without trip:view (none today) aren't on the team.
+    expect(
+      chatViewer({ id: "x", roles: ["customer"], isStaff: true, isBroker: false })
+    ).toMatchObject({ team: false, everyTrip: false });
+    expect(
+      chatViewer({ id: "x", roles: ["admin"], isStaff: false, isBroker: false })
+    ).toMatchObject({ team: false, everyTrip: false });
+  });
+});
 
 /** A broker's client's trip, assigned to the broker, with the guest signed up. */
 const trip = { guestUserId: "guest", assigneeUserId: "broker", hidden: false, draft: false };
@@ -12,9 +67,11 @@ const kosTrip = { guestUserId: "guest", assigneeUserId: "admin", hidden: false, 
 const NOT_FOUND = { ok: false, status: 404, message: "That trip doesn't exist." };
 
 describe("chatAccess", () => {
-  it("lets admins in as the team on any trip", () => {
-    expect(chatAccess(admin, "team", trip)).toEqual({ ok: true });
-    expect(chatAccess(admin, "team", { ...trip, assigneeUserId: null })).toEqual({ ok: true });
+  it("lets admins and super admins in as the team on any trip", () => {
+    for (const staff of [admin, superAdmin]) {
+      expect(chatAccess(staff, "team", trip)).toEqual({ ok: true });
+      expect(chatAccess(staff, "team", { ...trip, assigneeUserId: null })).toEqual({ ok: true });
+    }
   });
 
   it("lets a broker in as the team on the trips assigned to them only", () => {
@@ -65,6 +122,7 @@ describe("inboxAccess", () => {
 
   it("gives every trip's inbox to admins, and the assigned one to admins and brokers", () => {
     expect(inboxAccess(admin, "team")).toEqual({ ok: true });
+    expect(inboxAccess(superAdmin, "team")).toEqual({ ok: true });
     expect(inboxAccess(broker, "team")).toEqual({ ok: false, status: 403, message: TEAM_ONLY });
     expect(inboxAccess(broker, "assigned")).toEqual({ ok: true });
     expect(inboxAccess(admin, "assigned")).toEqual({ ok: true });

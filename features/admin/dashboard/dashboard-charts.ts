@@ -2,6 +2,7 @@ import type {
   DashboardTotals,
   PaymentsSplit,
   SeriesSlot,
+  SourceCounts,
   SourceShares,
 } from "@/features/reports/dashboard.types";
 import { BOOKING_SOURCE_LABELS } from "@/features/trips/trip-presentation";
@@ -18,15 +19,25 @@ import { formatCentsAsWholeDollars, formatCentsCompact } from "@/shared/lib/util
 
 export type MetricKey = "gmv" | "expenses" | "revenue" | "trips";
 
-export interface Metric {
+/** A figure the chart can draw, over bars of type S (Performance's by default). */
+export interface Metric<S = SeriesSlot> {
   key: MetricKey;
   label: string;
   money: boolean;
   /** A bar's value. */
-  of: (slot: SeriesSlot) => number;
+  of: (slot: S) => number;
   /** The period's total. */
   total: (totals: DashboardTotals) => number;
 }
+
+/** Trips: the one figure with no money, so the money-free Trips chart draws it too (TripSlot bars). */
+export const TRIPS_METRIC: Metric<Pick<SeriesSlot, "trips">> = {
+  key: "trips",
+  label: "Trips",
+  money: false,
+  of: (s) => s.trips,
+  total: (t) => t.trips,
+};
 
 export const METRICS: readonly Metric[] = [
   { key: "gmv", label: "GMV", money: true, of: (s) => s.gmvCents, total: (t) => t.gmvCents },
@@ -44,7 +55,7 @@ export const METRICS: readonly Metric[] = [
     of: (s) => s.revenueCents,
     total: (t) => t.revenueCents,
   },
-  { key: "trips", label: "Trips", money: false, of: (s) => s.trips, total: (t) => t.trips },
+  TRIPS_METRIC,
 ];
 
 /** A figure in words: whole dollars ("$412,300"), compact only past a million ("$1.65M"). */
@@ -150,13 +161,22 @@ interface Slice {
   hue: string;
 }
 
-const valueOf = (mode: SourceMode) => (r: SourceShares["rows"][number]) =>
-  mode === "count" ? r.count : r.grossCents;
-const shareOf = (mode: SourceMode) => (r: SourceShares["rows"][number]) =>
-  mode === "count" ? r.share : r.grossShare;
+/** Bookings by source: with GMV (SourceShares), or counted only (SourceCounts, count mode only). */
+type AnySources = SourceShares | SourceCounts;
+type AnySourceRow = AnySources["rows"][number];
 
-/** Every source with a value, largest first (ties in the list's order). */
-export function rankedSources(shares: SourceShares, mode: SourceMode): SourceRow[] {
+const valueOf = (mode: SourceMode) => (r: AnySourceRow) =>
+  mode === "gross" && "grossCents" in r ? r.grossCents : r.count;
+const shareOf = (mode: SourceMode) => (r: AnySourceRow) =>
+  mode === "gross" && "grossShare" in r ? r.grossShare : r.share;
+
+/**
+ * Every source with a value, largest first (ties in the list's order).
+ * Counts alone (no GMV) rank by bookings only.
+ */
+export function rankedSources(shares: SourceShares, mode: SourceMode): SourceRow[];
+export function rankedSources(shares: SourceCounts, mode: "count"): SourceRow[];
+export function rankedSources(shares: AnySources, mode: SourceMode): SourceRow[] {
   const value = valueOf(mode);
   const share = shareOf(mode);
   return shares.rows
@@ -174,12 +194,19 @@ export function rankedSources(shares: SourceShares, mode: SourceMode): SourceRow
     );
 }
 
+/** rankedSources for either shape (the overloads keep GMV mode to SourceShares). */
+const ranked = (shares: AnySources, mode: SourceMode): SourceRow[] =>
+  "totalGrossCents" in shares ? rankedSources(shares, mode) : rankedSources(shares, "count");
+
 /**
  * The donut: the sources with a hue in their fixed order, then one
- * "Everything else" for the rest. Slices at zero are left out.
+ * "Everything else" for the rest. Slices at zero are left out. Counts alone
+ * (no GMV) draw bookings only.
  */
-export function sourceSlices(shares: SourceShares, mode: SourceMode): Slice[] {
-  const rows = rankedSources(shares, mode);
+export function sourceSlices(shares: SourceShares, mode: SourceMode): Slice[];
+export function sourceSlices(shares: SourceCounts, mode: "count"): Slice[];
+export function sourceSlices(shares: AnySources, mode: SourceMode): Slice[] {
+  const rows = ranked(shares, mode);
   const own = BOOKING_SOURCES.filter(hasOwnHue).flatMap((s) => {
     const row = rows.find((r) => r.source === s);
     return row

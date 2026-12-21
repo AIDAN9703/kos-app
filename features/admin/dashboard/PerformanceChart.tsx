@@ -13,7 +13,7 @@ import {
   type BarShapeProps,
   type XAxisTickContentProps,
 } from "recharts";
-import type { SeriesSlot } from "@/features/reports/dashboard.types";
+import type { ChartSlot } from "@/features/reports/dashboard.types";
 import {
   ChartContainer,
   ChartLineKey,
@@ -22,40 +22,41 @@ import {
 } from "@/shared/components/ui/chart";
 import { periodWords, type PeriodPick } from "@/shared/domain/period";
 import { cn } from "@/shared/lib/utils/general-utils";
-import {
-  METRICS,
-  THIN_TICKS_FROM,
-  axisTick,
-  metricWords,
-  slotTick,
-  type Metric,
-} from "./dashboard-charts";
+import { THIN_TICKS_FROM, axisTick, metricWords, slotTick, type Metric } from "./dashboard-charts";
 
-/** Performance's column chart and its key (PerformancePanel). */
+/**
+ * The Dashboard's column chart and its key: Performance's four figures
+ * (PerformancePanel), and the money-free Trips chart (TripsPanel), whose
+ * bars carry the trips only.
+ */
 
-type Row = SeriesSlot & { value: number };
+type Row<S extends ChartSlot> = S & { value: number };
 
 /** A bar's color: gold in the period, muted outside it; a booked-ahead one outside it is drawn in --chart-ahead. */
-const barColor = (slot: SeriesSlot) =>
+const barColor = (slot: Pick<ChartSlot, "inPeriod" | "ahead">) =>
   slot.inPeriod ? "var(--highlight)" : slot.ahead ? "var(--chart-ahead)" : "var(--chart-muted)";
 
 /**
  * The picked figure over the series: the period's bars gold, the rest
  * muted, booked-ahead months outlined with a faint fill; hovering or
  * focusing a bar dims the others (never below a floor, so none vanishes). Arrow keys move along it (Recharts' keyboard layer), Enter or a
- * click opens the bar's period.
+ * click opens the bar's period. The tooltip lists `tooltipMetrics` only:
+ * the figures the bars carry (all four on Performance, trips alone on
+ * Trips), so none reads as missing.
  */
-export function MetricChart({
+export function MetricChart<S extends ChartSlot>({
   series,
   metric,
+  tooltipMetrics,
   onOpen,
 }: {
-  series: SeriesSlot[];
-  metric: Metric;
+  series: S[];
+  metric: Metric<S>;
+  tooltipMetrics: readonly Metric<S>[];
   onOpen: (key: string) => void;
 }) {
   const [active, setActive] = useState<string | null>(null);
-  const rows = useMemo<Row[]>(
+  const rows = useMemo<Row<S>[]>(
     () => series.map((s) => ({ ...s, value: metric.of(s) })),
     [series, metric]
   );
@@ -134,8 +135,10 @@ export function MetricChart({
             cursor={{ radius: 6 }}
             isAnimationActive={false}
             content={({ active: on, payload }) => {
-              const row = payload?.[0]?.payload as Row | undefined;
-              return on && row ? <SlotTooltip row={row} metric={metric} /> : null;
+              const row = payload?.[0]?.payload as Row<S> | undefined;
+              return on && row ? (
+                <SlotTooltip row={row} metric={metric} metrics={tooltipMetrics} />
+              ) : null;
             }}
           />
           {/* Animation "auto": off for reduced motion. */}
@@ -145,7 +148,7 @@ export function MetricChart({
             animationDuration={500}
             animationEasing="ease-out"
             shape={(props: BarShapeProps) => {
-              const row = props.payload as Row;
+              const row = props.payload as Row<S>;
               const color = barColor(row);
               const dim = active !== null && active !== row.key ? (row.inPeriod ? 0.45 : 0.6) : 1;
               return (
@@ -184,7 +187,7 @@ export function ChartKey({
   hint,
 }: {
   period: PeriodPick;
-  series: SeriesSlot[];
+  series: readonly Pick<ChartSlot, "inPeriod" | "ahead">[];
   hint: ReactNode;
 }) {
   const others = series.some((s) => !s.inPeriod);
@@ -225,9 +228,17 @@ function ActiveSlot({ onChange }: { onChange: (key: string | null) => void }) {
   return null;
 }
 
-/** The bar's four figures, the picked one first and strongest. */
-function SlotTooltip({ row, metric }: { row: Row; metric: Metric }) {
-  const ordered = [metric, ...METRICS.filter((m) => m.key !== metric.key)];
+/** The bar's figures (`metrics`), the picked one first and strongest. */
+function SlotTooltip<S extends ChartSlot>({
+  row,
+  metric,
+  metrics,
+}: {
+  row: Row<S>;
+  metric: Metric<S>;
+  metrics: readonly Metric<S>[];
+}) {
+  const ordered = [metric, ...metrics.filter((m) => m.key !== metric.key)];
   return (
     <ChartTooltipFrame className="min-w-44">
       <div className="flex items-baseline justify-between gap-4 font-medium text-muted-foreground">

@@ -147,6 +147,7 @@ function sessionUser(id: string, o: { admin?: boolean; owner?: boolean } = {}): 
     phoneVerified: false,
     emailVerified: true,
     roles: o.admin ? ["admin"] : ["customer"],
+    isStaff: Boolean(o.admin),
     isAdmin: Boolean(o.admin),
     isSuperAdmin: false,
     isBroker: false,
@@ -605,7 +606,7 @@ describe("An owner's team and boats from the owner face (staff roles spec 2, 5)"
     return row ?? null;
   }
 
-  it("needs owner:members to invite an Owner or anyone on the KOS team, and logs each invite", async () => {
+  it("needs owner:members to invite anyone to an owner, and logs each invite", async () => {
     const { ownerAccountId } = await makeOwner();
     const asOwner = `${unique("as-owner")}@owners.test`;
     const outsider = `${unique("manager")}@owners.test`;
@@ -613,15 +614,20 @@ describe("An owner's team and boats from the owner face (staff roles spec 2, 5)"
     signIn(admin);
     request.withheld = { owner: ["members"] };
     await denied(ownersData.inviteToOwner(ownerAccountId, { email: asOwner, role: "OWNER" }), 403);
-    // staff.email is a login that opens the admin portal: any role needs owner:members.
+    // staff.email is a login that opens the admin portal.
     await denied(
       ownersData.inviteToOwner(ownerAccountId, { email: staff.email, role: "MANAGER" }),
       403
     );
-    // A Manager from outside the team is owner:edit's.
-    await ownersData.inviteToOwner(ownerAccountId, { email: outsider, role: "MANAGER" });
+    // A Manager from outside the team too: who is on an owner's team is OWNER_TEAM's
+    // (Operations' owner:edit is the owner's contact details).
+    await denied(
+      ownersData.inviteToOwner(ownerAccountId, { email: outsider, role: "MANAGER" }),
+      403
+    );
 
     signIn(admin);
+    await ownersData.inviteToOwner(ownerAccountId, { email: outsider, role: "MANAGER" });
     await ownersData.inviteToOwner(ownerAccountId, { email: asOwner, role: "OWNER" });
 
     const lines = await teamLines(ownerAccountId, EVENT_TYPES.OWNER_MEMBER_INVITED);
@@ -696,11 +702,13 @@ describe("An owner's team and boats from the owner face (staff roles spec 2, 5)"
     await denied(ownersData.removeOwnerMember(ownerAccountId, (await rowOf(first)).id), 403);
     expect((await rowOf(first)).role).toBe("OWNER");
     expect((await rowOf(second)).role).toBe("OWNER");
-    // A Manager is owner:edit's to take out.
-    await ownersData.removeOwnerMember(ownerAccountId, (await rowOf(manager)).id);
-    expect(await membership(ownerAccountId, manager.id)).toBeNull();
+    // A Manager too: taking anyone out is OWNER_TEAM's.
+    await denied(ownersData.removeOwnerMember(ownerAccountId, (await rowOf(manager)).id), 403);
+    expect((await rowOf(manager)).role).toBe("MANAGER");
 
     signIn(admin);
+    await ownersData.removeOwnerMember(ownerAccountId, (await rowOf(manager)).id);
+    expect(await membership(ownerAccountId, manager.id)).toBeNull();
     await ownersData.setOwnerMemberRole(ownerAccountId, (await rowOf(second)).id, "MANAGER");
     await ownersData.removeOwnerMember(ownerAccountId, (await rowOf(first)).id);
     expect(await membership(ownerAccountId, first.id)).toBeNull();

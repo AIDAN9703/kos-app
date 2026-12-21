@@ -48,7 +48,8 @@ const dollars = (cents: number) =>
  * sheet). Then this year's booked and KOS keeps, each only once there's
  * money in it (KOS keeps only for a viewer who sees the economics: the door
  * sends null otherwise), and the actions: New trip on this boat (gold),
- * Public page while it's live (in ⋯ on a phone) and ⋯ (Hide, Delete).
+ * Public page while it's live (in ⋯ on a phone) and ⋯ (Hide, Delete). The
+ * pencil shows only when the viewer may change the owner (`setsOwner`).
  */
 export function BoatHero({
   boat,
@@ -56,6 +57,8 @@ export function BoatHero({
   year,
   rates,
   owners,
+  canMoveBoats,
+  setsOwner,
 }: {
   boat: BoatHeroFacts;
   /** How the owner is paid, in words (none for KOS fleet). */
@@ -63,6 +66,13 @@ export function BoatHero({
   year: { bookedCents: number; kosKeepsCents: number | null };
   rates: BoatRatesEditorVM;
   owners: OwnerAccountOption[];
+  /** owner:move-boats: the Set owner sheet offers a correction too. */
+  canMoveBoats: boolean;
+  /**
+   * The pencil: anyone with owner:move-boats, and anyone else while a sale
+   * would move no owner pay (the door would refuse it otherwise).
+   */
+  setsOwner: boolean;
 }) {
   const [settingOwner, setSettingOwner] = useState(false);
   // A hidden boat's public page is a 404, so it's only offered while the boat is live.
@@ -117,14 +127,16 @@ export function BoatHero({
                 >
                   {boat.ownerName}
                 </Link>
-                <button
-                  type="button"
-                  aria-label="Change owner"
-                  onClick={() => setSettingOwner(true)}
-                  className="-my-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
-                >
-                  <Pencil className="size-3.5" />
-                </button>
+                {setsOwner ? (
+                  <button
+                    type="button"
+                    aria-label="Change owner"
+                    onClick={() => setSettingOwner(true)}
+                    className="-my-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
+                ) : null}
               </span>
               {paidBy ? (
                 <span className="flex items-center gap-2">
@@ -190,17 +202,20 @@ export function BoatHero({
         </div>
       </div>
 
-      <SetOwnerSheet
-        open={settingOwner}
-        onOpenChange={setSettingOwner}
-        boat={{
-          id: boat.id,
-          name: boat.name,
-          ownerAccountId: boat.ownerAccountId,
-        }}
-        rates={rates}
-        owners={owners}
-      />
+      {setsOwner ? (
+        <SetOwnerSheet
+          open={settingOwner}
+          onOpenChange={setSettingOwner}
+          boat={{
+            id: boat.id,
+            name: boat.name,
+            ownerAccountId: boat.ownerAccountId,
+          }}
+          rates={rates}
+          owners={owners}
+          canMoveBoats={canMoveBoats}
+        />
+      ) : null}
     </GlassHero>
   );
 }

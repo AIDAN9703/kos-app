@@ -68,6 +68,9 @@ const minutes = (n: number) => (n === 1 ? "1 minute" : `${n} minutes`);
 /** The roles a setup email names, in this order; a super admin is an admin. */
 const ADDED_AS: readonly { roles: readonly Role[]; words: string }[] = [
   { roles: ["admin", "superadmin"], words: "an admin" },
+  { roles: ["ops"], words: "part of the operations team" },
+  { roles: ["finance"], words: "part of the finance team" },
+  { roles: ["marketing"], words: "part of the marketing team" },
   { roles: ["broker"], words: "a broker" },
   { roles: ["captain"], words: "a captain" },
   { roles: ["crew"], words: "crew" },

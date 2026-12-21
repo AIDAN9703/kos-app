@@ -8,7 +8,13 @@ import {
   resendOwnerInviteAction,
   setOwnerMemberRoleAction,
 } from "@/features/owner-accounts/owner-accounts.actions";
-import { MOVE_BOATS, OPEN_AS_OWNER } from "@/features/owner-accounts/domain/staff-access";
+import {
+  contactGetsOwnerPay,
+  MOVE_BOATS,
+  OPEN_AS_OWNER,
+  OWNER_MEMBERS,
+  OWNER_TEAM,
+} from "@/features/owner-accounts/domain/staff-access";
 import {
   getOwnerAccount,
   listMovableBoats,
@@ -25,7 +31,8 @@ import { getOwnerPayouts } from "@/features/owner-payouts/owner-payouts.data";
 import { getOwnerFaceExtras } from "@/features/people/owner-face.data";
 import { GlassColumns, GlassPage } from "@/shared/admin/components/glass";
 import { SEE_ECONOMICS, SEE_PAYOUTS } from "@/shared/lib/auth/money-access";
-import { can, requireAuth } from "@/shared/lib/utils/auth-utils";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { can, requirePage } from "@/shared/lib/utils/auth-utils";
 
 /** The owner's name · Admin: the same read as the page (cached). */
 export async function generateMetadata({
@@ -54,7 +61,9 @@ export async function generateMetadata({
  * KOS (trip:view-all and trip:view-economics).
  */
 export default async function OwnerFacePage({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, session] = await Promise.all([params, requireAuth()]);
+  // The page as a whole needs every trip (getOwnerFaceExtras): a role without it gets the
+  // "not for your role" page.
+  const [{ id }, session] = await Promise.all([params, requirePage(...ADMIN_PAGE_ACCESS.owner)]);
   const account = await getOwnerAccount(id);
   if (!account) notFound();
   const me = session.user;
@@ -70,7 +79,20 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
   // Shown only with something in it, at the end of the side.
   const activity =
     extras.timeline.length > 0 ? <ActivityTimeline items={extras.timeline} now={now} /> : null;
-  const details = <OwnerDetailsPanel account={account} />;
+  // Pencils only where the doors would take the change (updateOwnerAccount, setOwnerTextsAgreed):
+  // owner:edit, and while nobody is in the Owner role, owner:members for the contact.
+  const contactPays = contactGetsOwnerPay(
+    account.members.filter((m) => m.role === "OWNER").map((m) => m.email)
+  );
+  const details = (
+    <OwnerDetailsPanel
+      account={account}
+      may={{
+        edit: can(me, { owner: ["edit"] }),
+        contact: !contactPays || can(me, OWNER_MEMBERS),
+      }}
+    />
+  );
 
   return (
     <GlassPage>
@@ -99,6 +121,7 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
                   currentUserId={session.user.id}
                   suggestedEmail={account.contactEmail}
                   memberHrefBase="/admin/people/"
+                  readOnly={!can(me, OWNER_TEAM)}
                   actions={{
                     invite: inviteToOwnerAction.bind(null, account.id),
                     resend: resendOwnerInviteAction.bind(null, account.id),

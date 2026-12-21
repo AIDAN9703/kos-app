@@ -51,8 +51,9 @@ export const statement = {
   owner: [
     "view",
     "edit",
-    // Make someone an Owner of an owner (invite or promote: the Owner role sees the owner's
-    // money), and put a login that opens the admin portal in an owner at all.
+    // Who is on an owner's team: invite anyone, change a member's role, take one out (the
+    // Owner role sees the owner's money), and put a login that opens the admin portal in an
+    // owner at all.
     "members",
     // Move boats between owners when who is paid moves with them: a correction, or trips
     // that carry owner pay (owner:edit alone sets up a boat's owner when nothing is paid yet).
@@ -71,7 +72,7 @@ export const statement = {
   blog: ["edit"], // write, publish and delete news posts
   marketing: ["send"], // marketing contacts and email campaigns
   settings: ["view", "edit"], // business rules, regions, automations, the mailing address
-  team: ["manage"], // who holds admin, super admin or broker, and changes to those logins
+  team: ["manage"], // who holds a staff role (admin, super admin, ops, finance, marketing) or broker, and changes to those logins
   company: ["view", "manage"], // money not tied to a trip (other income, overhead) and the company take: see it, enter it
 } as const;
 
@@ -114,6 +115,70 @@ export const roles = {
     team: [...statement.team],
     company: [...statement.company],
   }),
+  // The department roles (staff roles spec, "The roles"). Each is written out in
+  // full, never spread from the admin's set: roles add up (rolesCan), and the
+  // admin's carries Better Auth's set-role, ban, impersonate, delete and
+  // set-password. One per login, never with Admin or Broker (user.validation).
+  // None holds owner:members, owner:move-boats, boat:edit-rates, payout:manage
+  // or team:manage, which stay with admins and super admins.
+  //
+  // Operations: the day's work, with no KOS money. Every trip, lead, guest,
+  // boat and owner, the guest's side of the money (the price, what they paid,
+  // their balance), the settings to read. Works trips and leads from the rate
+  // card, claims and is given trips, the owner's yes, captains and crew,
+  // confirms, marks lost, sets the payment schedule; edits boats (not what sets
+  // the margin), blocks dates and owners' contact details (never who is on an
+  // owner's team); adds guests, captains and crew and changes names and phones
+  // (user create and update: never a login's email, roles or deletion).
+  ops: ac.newRole({
+    portal: ["admin"],
+    user: ["list", "get", "create", "update"],
+    inquiry: ["view", "view-all", "create", "edit", "claim", "assign"],
+    customer: ["view", "view-all", "edit"],
+    trip: [
+      "view",
+      "view-all",
+      "create",
+      "draft",
+      "edit",
+      "price",
+      "send",
+      "claim",
+      "assign",
+      "confirm",
+      "mark-lost",
+      "set-schedule",
+    ],
+    owner: ["view", "edit"],
+    boat: ["view", "edit", "block"],
+    settings: ["view"],
+  }),
+  // Finance: reads every trip with all its money, Money (To collect, To pay,
+  // Commissions, Financials and the CSV), the company's own money, and records
+  // and corrects a Zelle, cash or check payment. Changes nothing else: no
+  // trip, price, boat or owner, no refunds, no paying owners or brokers.
+  finance: ac.newRole({
+    portal: ["admin"],
+    user: ["list", "get"],
+    customer: ["view", "view-all"],
+    inquiry: ["view", "view-all"],
+    trip: ["view", "view-all", "view-economics"],
+    owner: ["view"],
+    boat: ["view"],
+    payment: ["record-manual", "correct"],
+    payout: ["view"],
+    commission: ["view-all"],
+    company: ["view"],
+    settings: ["view"],
+  }),
+  // Marketing: Campaigns (the marketing contacts and email broadcasts) and the
+  // Blog, and nothing else. The campaigns' mailing address stays a super
+  // admin's (settings:edit).
+  marketing: ac.newRole({
+    portal: ["admin"],
+    marketing: ["send"],
+    blog: ["edit"],
+  }),
   // An outside broker, in the broker portal (/brokers): quotes for their own
   // clients. Adds a lead or a trip, prices it from the rate card plus add-ons,
   // changes it until it's booked (draft), sends the quote and the pay link,
@@ -146,17 +211,48 @@ export function parseRoles(value: string | null | undefined): Role[] {
   return parsed.length > 0 ? parsed : [DEFAULT_ROLE];
 }
 
-/** An admin or a super admin: on the team (a super admin is an admin too). Roles or People's chips. */
+/**
+ * An admin or a super admin (a super admin is an admin too): a label only,
+ * for the words a screen shows (the Access row, the profile's chips). Doors
+ * never ask it: who may open the admin portal is holdsAdminPortal, and what
+ * they may do there is the permissions.
+ */
 export function hasAdminRole(list: readonly string[]): boolean {
   return list.includes("admin") || list.includes("superadmin");
 }
 
 /**
- * These roles open the admin portal (portal:admin): admins and super admins
- * today. Brokers have their own portal.
+ * These roles open the admin portal (portal:admin): the staff. Admins, super
+ * admins, Operations, Finance and Marketing. Brokers have their own portal.
  */
 export function holdsAdminPortal(list: readonly Role[]): boolean {
   return rolesCan([...list], { portal: ["admin"] });
+}
+
+/** Every role that grants all of `request` on its own, in the role table's order. */
+export function rolesHolding(request: PermissionRequest): Role[] {
+  return (Object.keys(roles) as Role[]).filter((role) => roles[role].authorize(request).success);
+}
+
+/**
+ * The roles that open the admin portal (portal:admin), worked out from the
+ * role table: admin, super admin, ops, finance and marketing. Any query that needs the staff's
+ * role names takes them from here (shared/lib/auth/role-sql.ts), never
+ * typed out. (STAFF_ROLES, in features/users, is Add person's own list.)
+ */
+export const PORTAL_ROLES: readonly Role[] = rolesHolding({ portal: ["admin"] });
+
+/**
+ * The roles a trip or a lead can be given to, and who claim one
+ * (trip:claim): the KOS team who take the work. Admin, super admin and
+ * Operations. A broker isn't one of them: a broker is given only their own
+ * clients' work (features/pipeline/use-cases/assignee.ts).
+ */
+export const TRIP_CLAIM_ROLES: readonly Role[] = rolesHolding({ trip: ["claim"] });
+
+/** These roles take trips (trip:claim): a trip or a lead may be given to them. */
+export function claimsTrips(list: readonly Role[]): boolean {
+  return rolesCan([...list], { trip: ["claim"] });
 }
 
 /** Inverse of parseRoles; "customer" only when nothing else applies. */

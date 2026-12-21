@@ -6,6 +6,7 @@ import { getChatRoot } from "@/features/chat/chat.data";
 import { ChatRoot } from "@/features/chat/components/ChatRoot";
 import { ProfileShell } from "@/features/profile/components/ProfileShell";
 import { getMyAccount } from "@/features/profile/profile.data";
+import { departmentLabel } from "@/features/users/user-roles.constants";
 
 /**
  * /profile: the customer's own account area. The site's header, then the
@@ -28,8 +29,10 @@ export default async function ProfileLayout({ children }: { children: ReactNode 
       <ProfileShell
         account={account}
         roles={{
+          isStaff: session.user.isStaff,
           isAdmin: session.user.isAdmin,
           isSuperAdmin: session.user.isSuperAdmin,
+          department: departmentLabel(session.user.roles),
           isBroker: session.user.isBroker,
           isOwner: session.user.isOwner,
           isCaptain: session.user.isCaptain,

@@ -225,6 +225,14 @@ export interface PersonPageVM {
     editLogin: boolean;
     /** The email their login signs in with: editLogin and user:set-email. */
     editLoginEmail: boolean;
+    /** Deactivate and reactivate their login: editLogin and user:ban. */
+    deactivate: boolean;
+    /**
+     * Make a captain, Make crew, and Stop being a captain or crew (CREW_JOBS:
+     * admins, super admins and Operations; Operations not on their own
+     * login, a staff or broker one, or one on an owner's team).
+     */
+    crewJobs: boolean;
     /** Their Access row (team:manage). */
     setRoles: boolean;
     editCommission: boolean;
@@ -254,7 +262,7 @@ export type PersonPageResult = { redirect: string } | { page: PersonPageVM };
 
 /** Who Add person may add besides guests, owners, captains and crew: a super admin's. */
 export interface AddPersonChoices {
-  /** A login with admin or super admin access (team:manage). */
+  /** A staff login: Admin, Super admin, Operations, Finance or Marketing (team:manage). */
   staff: boolean;
   /** A broker: their login, broker record and rate (team:manage and commission:manage). */
   broker: boolean;

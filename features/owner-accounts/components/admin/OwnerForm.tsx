@@ -40,17 +40,35 @@ const KINDS = (Object.keys(OWNER_KIND_LABELS) as OwnerAccountKind[]).map((k) => 
 }));
 
 /**
+ * Which parts of the form the viewer's role may fill in (the door leaves out
+ * or refuses the rest): `zelle`, how the owner is paid (payout:view);
+ * `contact`, their email, phone and the invite (owner:members: a new owner's
+ * contact gets its pay until someone joins as its Owner, and the invite
+ * makes them that Owner).
+ */
+export interface OwnerFormFields {
+  zelle: boolean;
+  contact: boolean;
+}
+
+const ALL_FIELDS: OwnerFormFields = { zelle: true, contact: true };
+
+/**
  * Who the owner is and how to reach them, basic details only: their Zelle is
- * optional, and Send invite (on) shows once an email is typed.
+ * optional, and Send invite (on) shows once an email is typed. Each part
+ * shows only to a role that may fill it in (`fields`); without the contact,
+ * a line says who adds it.
  */
 export function OwnerForm({
   values,
   onChange,
   errors = {},
+  fields = ALL_FIELDS,
 }: {
   values: OwnerFormValues;
   onChange: (next: OwnerFormValues) => void;
   errors?: Record<string, string[] | undefined>;
+  fields?: OwnerFormFields;
 }) {
   const set =
     <K extends keyof OwnerFormValues>(key: K) =>
@@ -79,40 +97,48 @@ export function OwnerForm({
           onChange={(kind) => onChange({ ...values, kind })}
         />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          label="Contact email"
-          htmlFor="owner-email"
-          optional
-          hint="Gets every booking request, and the invite."
-          error={errors.contactEmail?.[0]}
-        >
-          <Input
-            id="owner-email"
-            type="email"
-            value={values.contactEmail}
-            onChange={set("contactEmail")}
-            placeholder="name@example.com"
-            aria-invalid={errors.contactEmail ? true : undefined}
-          />
-        </Field>
-        <Field
-          label="Contact phone"
-          htmlFor="owner-phone"
-          optional
-          error={errors.contactPhone?.[0]}
-        >
-          <Input
-            id="owner-phone"
-            type="tel"
-            value={values.contactPhone}
-            onChange={set("contactPhone")}
-            placeholder="+1 305 555 0123"
-            aria-invalid={errors.contactPhone ? true : undefined}
-          />
-        </Field>
-      </div>
-      {values.contactEmail.trim() ? (
+      {fields.contact ? null : (
+        <p className="text-sm text-muted-foreground">
+          An admin adds their email and phone and sends the invite: until someone joins as their
+          Owner, the owner&apos;s pay emails go there.
+        </p>
+      )}
+      {fields.contact ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Contact email"
+            htmlFor="owner-email"
+            optional
+            hint="Gets every booking request, and the invite."
+            error={errors.contactEmail?.[0]}
+          >
+            <Input
+              id="owner-email"
+              type="email"
+              value={values.contactEmail}
+              onChange={set("contactEmail")}
+              placeholder="name@example.com"
+              aria-invalid={errors.contactEmail ? true : undefined}
+            />
+          </Field>
+          <Field
+            label="Contact phone"
+            htmlFor="owner-phone"
+            optional
+            error={errors.contactPhone?.[0]}
+          >
+            <Input
+              id="owner-phone"
+              type="tel"
+              value={values.contactPhone}
+              onChange={set("contactPhone")}
+              placeholder="+1 305 555 0123"
+              aria-invalid={errors.contactPhone ? true : undefined}
+            />
+          </Field>
+        </div>
+      ) : null}
+      {fields.contact && values.contactEmail.trim() ? (
         <label className="flex items-center justify-between gap-3">
           <span className="flex flex-col">
             <span className="text-sm font-medium text-foreground">Send invite</span>
@@ -127,22 +153,24 @@ export function OwnerForm({
           />
         </label>
       ) : null}
-      <Field
-        label="Zelle"
-        htmlFor="owner-zelle"
-        optional
-        hint="The email or phone their Zelle uses, if they're paid by Zelle. It can wait: direct deposit is set up by the owner in their portal, on Stripe's site."
-        error={errors.zelleContact?.[0]}
-      >
-        <Input
-          id="owner-zelle"
-          value={values.zelleContact}
-          onChange={set("zelleContact")}
-          placeholder="jane@example.com"
-          maxLength={200}
-          aria-invalid={errors.zelleContact ? true : undefined}
-        />
-      </Field>
+      {fields.zelle ? (
+        <Field
+          label="Zelle"
+          htmlFor="owner-zelle"
+          optional
+          hint="The email or phone their Zelle uses, if they're paid by Zelle. It can wait: direct deposit is set up by the owner in their portal, on Stripe's site."
+          error={errors.zelleContact?.[0]}
+        >
+          <Input
+            id="owner-zelle"
+            value={values.zelleContact}
+            onChange={set("zelleContact")}
+            placeholder="jane@example.com"
+            maxLength={200}
+            aria-invalid={errors.zelleContact ? true : undefined}
+          />
+        </Field>
+      ) : null}
       <Field label="Notes" htmlFor="owner-notes" optional hint="Only KOS sees these.">
         <Textarea
           id="owner-notes"

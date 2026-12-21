@@ -4,8 +4,13 @@ import { Chip } from "./Chip";
 import { Monogram } from "./Monogram";
 
 export interface ProfileRoles {
+  /** Opens the admin portal (portal:admin): the rail's Admin link. */
+  isStaff: boolean;
+  /** The Admin or Super admin chip: a label. */
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  /** "Operations", "Finance" or "Marketing": their staff role's chip (departmentLabel). */
+  department?: string | null;
   isBroker: boolean;
   isOwner: boolean;
   isCaptain: boolean;
@@ -26,6 +31,7 @@ export function ProfileIdentity({ account, roles }: ProfileIdentityProps) {
     roles.isCaptain && "Captain",
     roles.isCrew && "Crew",
     roles.isAdmin && (roles.isSuperAdmin ? "Super admin" : "Admin"),
+    roles.department,
   ].filter((chip): chip is string => Boolean(chip));
 
   return (

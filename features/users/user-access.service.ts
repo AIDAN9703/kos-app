@@ -7,13 +7,16 @@ import { db } from "@/database/client";
 import { users } from "@/database/schema";
 import { auth } from "@/shared/lib/auth/auth";
 import { formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
-import type { AssignableRole } from "./user-roles.constants";
+import type { AssignableRole, CrewJobRole } from "./user-roles.constants";
 
 /**
- * Admin changes to someone's roles, through Better Auth's admin API, which
- * checks the caller may do it (user:set-role).
+ * Changes to someone's roles. Access (admin, super admin, the department
+ * roles, broker) goes through Better Auth's admin API, which checks the
+ * caller may do it (user:set-role; the door checks team:manage too). Captain
+ * and crew are written here instead, after the door's own check (CREW_JOBS,
+ * features/profiles/profiles.data.ts): the role is fixed by the server, and
+ * Operations, who make captains and crew, hold no user:set-role.
  */
-
 
 /** WHERE clause: the user holds `role`. */
 export function hasRoleSql(role: Role): SQL {
@@ -33,37 +36,58 @@ export async function setUserRoles(userId: string, list: Role[]): Promise<void> 
 }
 
 /**
- * Gives someone one more role. Returns their roles before and after, for the
- * caller to log (recordRoleChange), or null when there's no such user.
+ * Writes a captain or crew change to the login's roles. No cookie caches the
+ * session (auth.ts), so it applies on their next request, as Better Auth's
+ * setRole would.
+ */
+async function writeJobRoles(userId: string, list: Role[]): Promise<void> {
+  await db
+    .update(users)
+    .set({ role: formatRoles(list), updatedAt: new Date() })
+    .where(eq(users.id, userId));
+}
+
+/**
+ * Makes someone a captain or crew (the door checked CREW_JOBS). Returns their
+ * roles before and after, for the caller to log (recordRoleChange), or null
+ * when there's no such user.
  */
 export async function addUserRole(
   userId: string,
-  role: Role
+  role: CrewJobRole
 ): Promise<{ before: Role[]; after: Role[] } | null> {
-  const [current] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+  const [current] = await db
+    .select({ role: users.role })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
   if (!current) return null;
   const list = parseRoles(current.role);
   if (list.includes(role)) return { before: list, after: list };
   const after = [...list, role];
-  await setUserRoles(userId, after);
+  await writeJobRoles(userId, after);
   return { before: list, after };
 }
 
 /**
- * Takes one role away (Stop being a captain or crew), read fresh so nothing
- * else changes. Returns their roles before and after, for the caller to log
- * (recordRoleChange), or null when there's no such user.
+ * Takes captain or crew away (Stop being a captain or crew), read fresh so
+ * nothing else changes. Returns their roles before and after, for the caller
+ * to log (recordRoleChange), or null when there's no such user.
  */
 export async function removeUserRole(
   userId: string,
-  role: Role
+  role: CrewJobRole
 ): Promise<{ before: Role[]; after: Role[] } | null> {
-  const [current] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+  const [current] = await db
+    .select({ role: users.role })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
   if (!current) return null;
   const list = parseRoles(current.role);
   if (!list.includes(role)) return { before: list, after: list };
   const after = parseRoles(formatRoles(list.filter((r) => r !== role)));
-  await setUserRoles(userId, after);
+  await writeJobRoles(userId, after);
   return { before: list, after };
 }
 

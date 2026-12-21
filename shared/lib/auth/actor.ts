@@ -32,9 +32,12 @@ export function systemActor(reason: string): SystemActor {
   return { kind: "SYSTEM", reason };
 }
 
-/** An admin or broker. Anyone else is refused (AccessDenied, 403). */
+/**
+ * Staff (portal:admin, isStaff) or a broker. Anyone else is refused
+ * (AccessDenied, 403). Past this, every use case asks its own permission.
+ */
 export function staffActor(user: SessionUser): StaffActor {
-  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
+  if (!user.isStaff && !user.isBroker) throw new AccessDenied();
   return { kind: "STAFF", userId: user.id, roles: [...user.roles] };
 }
 

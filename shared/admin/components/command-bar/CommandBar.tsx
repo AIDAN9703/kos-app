@@ -10,13 +10,13 @@ import {
   MessageSquare,
   Route,
   Sailboat,
-  Settings,
   Sparkles,
   User,
   type LucideIcon,
 } from "lucide-react";
 import { groupHits } from "@/features/admin/admin-search.rank";
 import type { AdminSearchHit, AdminSearchKind } from "@/features/admin/admin-search.types";
+import { searchScopesFor } from "@/features/admin/search-access";
 import {
   Command,
   CommandGroup,
@@ -32,17 +32,21 @@ import {
 } from "@/shared/components/ui/dialog";
 import { cn } from "@/shared/lib/utils/general-utils";
 import {
-  ADMIN_MESSAGES_HREF,
-  ADMIN_NAV_ITEMS,
-  ADMIN_QUICK_ACTIONS,
-  ADMIN_SETTINGS_HREF,
-  ADMIN_SETTINGS_TABS,
   BROKER_MESSAGES_HREF,
   BROKER_QUICK_ACTIONS,
   brokerNavItems,
+  quickActionsFor,
   type AdminQuickAction,
+  type MayDo,
 } from "@/shared/lib/constants/navigation-data";
-import { matchCommands } from "./commands";
+import { useAdminCan } from "../AdminAccess";
+import {
+  adminCommandPagesFor,
+  asksKos,
+  matchCommands,
+  searchWords,
+  type PageRow,
+} from "./commands";
 
 const KIND_HEADINGS: Record<AdminSearchKind, string> = {
   trip: "Trips",
@@ -60,91 +64,62 @@ const KIND_ICONS: Record<AdminSearchKind, LucideIcon> = {
   boat: Sailboat,
 };
 
-interface PageRow {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-  hint?: string;
-  keywords?: string;
-  /** Listed before anything is typed. */
-  always?: boolean;
+export type CommandBarPortal = "admin" | "broker";
+
+/** What a portal's bar searches and offers this viewer. */
+interface Bar {
+  searchUrl: string;
+  /** The viewer finds records here (else the bar goes to pages and actions only). */
+  searches: boolean;
+  pages: PageRow[];
+  actions: AdminQuickAction[];
+  ask: boolean;
+  placeholder: string;
+  about: string;
+}
+
+/** "Find …, go to a page, or ask KOS.": the parts given, as one sentence. */
+function sentence(parts: (string | null)[]): string {
+  const said = parts.filter((p): p is string => p !== null);
+  const last = said.pop() ?? "";
+  const text = said.length > 0 ? `${said.join(", ")}, or ${last}` : last;
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
 /**
- * Every admin page the bar goes to: the six pills, Messages, Settings and its
- * tabs, and the Assistant.
- */
-const PAGES: PageRow[] = [
-  ...ADMIN_NAV_ITEMS.map((p) => ({
-    label: p.label,
-    href: p.href,
-    icon: p.icon,
-    keywords: p.keywords,
-    always: true,
-  })),
-  {
-    label: "Messages",
-    href: ADMIN_MESSAGES_HREF,
-    icon: MessageSquare,
-    keywords: "chat guests inbox unread",
-    always: true,
-  },
-  { label: "Settings", href: ADMIN_SETTINGS_HREF, icon: Settings, keywords: "gear", always: true },
-  ...ADMIN_SETTINGS_TABS.filter((t) => t.href !== ADMIN_SETTINGS_HREF).map((t) => ({
-    label: t.label,
-    href: t.href,
-    icon: Settings,
-    hint: "Settings",
-    keywords: `settings ${t.keywords ?? ""}`,
-  })),
-  {
-    label: "Business rules",
-    href: ADMIN_SETTINGS_HREF,
-    icon: Settings,
-    hint: "Settings",
-    keywords: ADMIN_SETTINGS_TABS.find((t) => t.href === ADMIN_SETTINGS_HREF)?.keywords,
-  },
-  {
-    label: "Assistant",
-    href: "/admin/assistant",
-    icon: Sparkles,
-    keywords: "ask kos ai chat",
-    always: true,
-  },
-];
-
-export type CommandBarPortal = "admin" | "broker";
-
-/**
- * What each portal's bar searches and offers. The broker's (PORTALS 5.1):
- * their own trips and leads, their pages (Clients only when they take
+ * What each portal's bar searches and offers. The admin's follows the
+ * viewer's role (`may`): the kinds of record it may read (searchScopesFor),
+ * the pages it opens, the + items it may start, and Ask KOS only with the
+ * Assistant. Marketing's goes to Campaigns and the Blog. The broker's (PORTALS
+ * 5.1): their own trips and leads, their pages (Clients only when they take
  * clients) and Messages, and New trip or lead; no Ask KOS (the Assistant
  * reads the whole company).
  */
-const BARS: Record<
-  CommandBarPortal,
-  {
-    searchUrl: string;
-    pages: (showsClients: boolean) => PageRow[];
-    actions: AdminQuickAction[];
-    ask: boolean;
-    placeholder: string;
-    about: string;
-  }
-> = {
-  admin: {
-    searchUrl: "/api/admin/search",
-    pages: () => PAGES,
-    actions: ADMIN_QUICK_ACTIONS,
-    ask: true,
-    // Short enough for a phone (an amount finds its trip too, as the description says).
-    placeholder: "Search trips, people, boats",
-    about:
-      "Find a trip, lead, person, owner or boat (or a trip by an amount), go to a page, start something new, or ask KOS.",
+const BARS: Record<CommandBarPortal, (showsClients: boolean, may: MayDo) => Bar> = {
+  admin: (_showsClients, may) => {
+    const words = searchWords(searchScopesFor(may));
+    const actions = quickActionsFor(may);
+    const ask = asksKos(may);
+    return {
+      searchUrl: "/api/admin/search",
+      searches: words !== null,
+      pages: adminCommandPagesFor(may),
+      actions,
+      ask,
+      // Only the kinds this role finds (Finance: no boats).
+      placeholder: words?.placeholder ?? "Go to a page",
+      about: sentence([
+        words?.find ?? null,
+        "go to a page",
+        actions.length > 0 ? "start something new" : null,
+        ask ? "ask KOS" : null,
+      ]),
+    };
   },
-  broker: {
+  broker: (showsClients) => ({
     searchUrl: "/api/brokers/search",
-    pages: (showsClients) => [
+    searches: true,
+    pages: [
       ...brokerNavItems(showsClients).map((p) => ({
         label: p.label,
         href: p.href,
@@ -164,7 +139,7 @@ const BARS: Record<
     ask: false,
     placeholder: "Search your trips and leads",
     about: "Find one of your trips or leads, go to a page, or start something new.",
-  },
+  }),
 };
 
 async function fetchHits(
@@ -248,8 +223,9 @@ export function CommandBar({
   onOpenChange: (open: boolean) => void;
   onNewOwner: () => void;
 }) {
-  const bar = BARS[portal];
-  const barPages = useMemo(() => bar.pages(showsClients), [bar, showsClients]);
+  const may = useAdminCan();
+  const bar = useMemo(() => BARS[portal](showsClients, may), [portal, showsClients, may]);
+  const barPages = bar.pages;
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -265,12 +241,12 @@ export function CommandBar({
   const search = useQuery({
     queryKey: [portal, "search", settled],
     queryFn: ({ signal }) => fetchHits(bar.searchUrl, settled, signal),
-    enabled: open && settled.length >= 2,
+    enabled: open && bar.searches && settled.length >= 2,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
 
-  const searching = typed.length >= 2;
+  const searching = bar.searches && typed.length >= 2;
   // Hits count only once they're for what's typed now. While the debounce or
   // the fetch is pending, keepPreviousData shows the last query's hits: they
   // stay on screen dimmed and can't be picked, so Enter never opens a record
@@ -289,9 +265,11 @@ export function CommandBar({
     [typed, barPages]
   );
   const actions = useMemo(() => matchCommands(typed, bar.actions), [typed, bar.actions]);
-  // A search that found nothing says so (the broker's bar has no Ask KOS row to fall back on).
+  // A search that found nothing says so (the broker's bar has no Ask KOS row to fall back on);
+  // so does a bar that searches no records, once its pages and actions match nothing typed.
+  const answered = bar.searches ? current : typed.length > 0;
   const nothing =
-    current &&
+    answered &&
     groups.length === 0 &&
     pages.length === 0 &&
     actions.length === 0 &&
@@ -345,7 +323,8 @@ export function CommandBar({
               </CommandGroup>
             ) : nothing ? (
               <p className="px-3 py-2 text-sm text-muted-foreground">
-                Nothing matches “{typed}”. Try a guest&apos;s name or the full KOS- number.
+                Nothing matches “{typed}”.
+                {bar.searches ? " Try a guest's name or the full KOS- number." : null}
               </p>
             ) : null}
 

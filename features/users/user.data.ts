@@ -131,7 +131,7 @@ export async function createUser(
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);
   // Every assignable role is the team's.
   if (parsed.data.roles.length > 0 && !can(me, { team: ["manage"] })) {
-    throw new AccessDenied("Only a super admin can add admins and brokers.");
+    throw new AccessDenied("Only a super admin can add staff and brokers.");
   }
   const { id, email } = await userService.createUser(parsed.data);
   const emailed = parsed.data.roles.length > 0;
@@ -175,7 +175,8 @@ export async function updateUserDetails(id: string, input: UpdateUserDetailsInpu
 }
 
 /**
- * Set someone's admin, super admin and broker access (super admins). You
+ * Set someone's staff role (Admin, Super admin, Operations, Finance,
+ * Marketing) and broker access (super admins). You
  * can't take away your own admin or super admin, so a super admin is always
  * left: only a super admin can take it from someone else.
  */

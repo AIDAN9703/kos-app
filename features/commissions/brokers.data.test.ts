@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { holdsAdminPortal } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, InvalidFields, UserFacingError } from "@/shared/lib/errors";
 
@@ -59,6 +60,7 @@ const staff = (roles: SessionUser["roles"]): SessionUser => ({
   phoneVerified: false,
   emailVerified: true,
   roles,
+  isStaff: holdsAdminPortal(roles),
   isAdmin: roles.includes("admin"),
   isSuperAdmin: roles.includes("superadmin"),
   isBroker: roles.includes("broker"),

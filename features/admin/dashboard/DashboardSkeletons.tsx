@@ -16,27 +16,34 @@ export function PeriodSkeleton() {
   );
 }
 
+/** The four figure tabs (FigureTabs): two by two, four across from 44rem. Inside an @container. */
+function TabsSkeleton({ figure = "w-28" }: { figure?: string }) {
+  return (
+    <div className="grid grid-cols-2 border-y border-glass-border @[44rem]:grid-cols-4">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div
+          key={i}
+          className={cn(
+            "flex h-[86px] flex-col gap-3 border-glass-border px-5 pt-4",
+            i % 2 === 0 && "border-r",
+            i === 1 && "@[44rem]:border-r",
+            i < 2 && "@max-[44rem]:border-b"
+          )}
+        >
+          <div className={cn(bar, "h-3 w-16")} />
+          <div className={cn(bar, "h-6", figure)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Performance: the four tabs, the chart and its key, then the payments heading, bar and five figures. */
 export function PerformanceSkeleton() {
   return (
     <GlassPanel title="Performance" flush>
       <div aria-busy className="@container">
-        <div className="grid grid-cols-2 border-y border-glass-border @[44rem]:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div
-              key={i}
-              className={cn(
-                "flex h-[86px] flex-col gap-3 border-glass-border px-5 pt-4",
-                i % 2 === 0 && "border-r",
-                i === 1 && "@[44rem]:border-r",
-                i < 2 && "@max-[44rem]:border-b"
-              )}
-            >
-              <div className={cn(bar, "h-3 w-16")} />
-              <div className={cn(bar, "h-6 w-28")} />
-            </div>
-          ))}
-        </div>
+        <TabsSkeleton />
         <div className="px-5 pt-4 pb-3">
           <div className={cn(block, "h-56 rounded-xl sm:h-60")} />
           <div className={cn(bar, "mt-3 h-3 w-64")} />
@@ -100,23 +107,42 @@ export function PanelSkeleton({ title, rows }: { title: string; rows: number }) 
   );
 }
 
-/** Upcoming trips: the strip, then a day's header over its rows. */
+/** Upcoming trips: the four tabs, the strip, then rows with their photo, two lines and the chips. */
 export function UpcomingSkeleton() {
   return (
     <GlassPanel title="Upcoming trips" flush>
-      <div aria-busy>
-        <div className="px-5 pb-4">
+      <div aria-busy className="@container">
+        <TabsSkeleton figure="w-12" />
+        <div className="px-5 pt-4 pb-4">
           <div className={cn(block, "h-[94px] rounded-lg")} />
         </div>
         <div className="divide-y divide-glass-border border-t border-glass-border">
           {Array.from({ length: 5 }, (_, i) => (
-            <div key={i} className="flex flex-col gap-2 px-5 py-3">
-              <div className={cn(bar, "h-3.5 w-48")} />
-              <div className={cn(bar, "ml-[5.5rem] h-3 w-32")} />
-              <div className={cn(bar, "ml-[5.5rem] h-6 w-56")} />
+            <div
+              key={i}
+              className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 px-5 py-3"
+            >
+              <div className={cn(block, "row-span-2 size-10 rounded-xl")} />
+              <div className={cn(bar, "h-3.5 w-56")} />
+              <div className={cn(bar, "h-3 w-40")} />
+              <div
+                className={cn(bar, "col-start-2 h-6 w-64 max-sm:col-span-2 max-sm:col-start-1")}
+              />
             </div>
           ))}
         </div>
+      </div>
+    </GlassPanel>
+  );
+}
+
+/** Trips: the title and its count, then the chart and its key. */
+export function TripsSkeleton() {
+  return (
+    <GlassPanel title="Trips">
+      <div aria-busy>
+        <div className={cn(block, "h-56 rounded-xl sm:h-60")} />
+        <div className={cn(bar, "mt-3 h-3 w-48")} />
       </div>
     </GlassPanel>
   );

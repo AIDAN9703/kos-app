@@ -27,6 +27,28 @@ describe("assignableRolesSchema (a person's Access row)", () => {
     }
     expect(assignableRolesSchema.safeParse(["superadmin"]).success).toBe(false);
   });
+
+  it("takes Operations, Finance or Marketing on its own", () => {
+    for (const role of ["ops", "finance", "marketing"] as const) {
+      expect(assignableRolesSchema.parse([role])).toEqual([role]);
+    }
+  });
+
+  it("refuses two department roles, or one with Admin, Super admin or Broker", () => {
+    for (const roles of [
+      ["ops", "finance"],
+      ["finance", "marketing"],
+      ["ops", "admin"],
+      ["ops", "admin", "superadmin"],
+      ["marketing", "superadmin"],
+      ["finance", "broker"],
+    ]) {
+      const messages = assignableRolesSchema.safeParse(roles).error?.issues.map((i) => i.message);
+      expect(messages, roles.join("+")).toContain(
+        "Operations, Finance and Marketing each stand alone: pick one, without Admin, Super admin or Broker."
+      );
+    }
+  });
 });
 
 describe("createUserSchema (Add person: staff, captains, crew)", () => {
@@ -39,5 +61,14 @@ describe("createUserSchema (Add person: staff, captains, crew)", () => {
     expect(
       createUserSchema.safeParse({ ...person, roles: ["broker"] }).error?.issues[0]?.message
     ).toBe("Add a broker with Add person > Broker, which takes their rate.");
+  });
+
+  it("adds staff as Operations, Finance or Marketing, one at a time", () => {
+    expect(createUserSchema.parse({ ...person, roles: ["ops"] }).roles).toEqual(["ops"]);
+    expect(createUserSchema.parse({ ...person, roles: ["finance"] }).roles).toEqual(["finance"]);
+    expect(createUserSchema.parse({ ...person, roles: ["marketing"] }).roles).toEqual([
+      "marketing",
+    ]);
+    expect(createUserSchema.safeParse({ ...person, roles: ["ops", "admin"] }).success).toBe(false);
   });
 });

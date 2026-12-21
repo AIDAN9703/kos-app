@@ -17,6 +17,7 @@ import { BoatTripsPanel } from "@/features/boats/components/boat-page/BoatTripsP
 import { GoLivePanel } from "@/features/boats/components/boat-page/GoLivePanel";
 import { boatPageMonth, goLiveSteps } from "@/features/boats/domain/boat-page";
 import { paidBy } from "@/features/owner-accounts/components/admin/OwnerFaceHeader";
+import { MOVE_OWNER_PAY } from "@/features/owner-accounts/domain/staff-access";
 import {
   getOwnerAccount,
   listOwnerAccountOptions,
@@ -24,6 +25,8 @@ import {
 import { getRegionChoices } from "@/features/settings/regions.data";
 import { GlassColumns, GlassPage } from "@/shared/admin/components/glass";
 import { localDate } from "@/shared/domain/local-time";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { can, requirePage } from "@/shared/lib/utils/auth-utils";
 
 /** The boat's name · Admin: the same read as the page (cached). */
 export async function generateMetadata({
@@ -51,6 +54,7 @@ export default async function BoatPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const { user } = await requirePage(...ADMIN_PAGE_ACCESS.boats);
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const boat = await getBoatDetail(id);
   if (!boat) notFound();
@@ -75,6 +79,8 @@ export default async function BoatPage({
     Boolean(p)
   );
   const awaitingSetup = !boat.active && boat.listingStatus !== "APPROVED";
+  // A correction, or a sale that moves owner pay, is owner:move-boats' (moveBoats checks it).
+  const canMoveBoats = can(user, MOVE_OWNER_PAY);
 
   return (
     <GlassPage>
@@ -97,6 +103,8 @@ export default async function BoatPage({
           year={extras.year}
           rates={rates}
           owners={owners}
+          canMoveBoats={canMoveBoats}
+          setsOwner={canMoveBoats || !extras.saleMovesOwnerPay}
         />
 
         {boat.active ? null : (

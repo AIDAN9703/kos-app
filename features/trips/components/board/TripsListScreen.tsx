@@ -59,7 +59,7 @@ export async function TripsListScreen({
             portal={portal}
             counts={vm.counts}
             lane={vm.lane}
-            newHref={`${vm.tripsBase}/new`}
+            newHref={vm.canCreate ? `${vm.tripsBase}/new` : null}
             staff={[...admins, ...choices.brokers]}
             regions={regions}
             choices={choices}

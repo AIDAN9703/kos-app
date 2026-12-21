@@ -1,57 +1,133 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
+import { BoatThumb } from "@/features/availability/components/FreeBoats";
 import { useRovingIndex } from "@/features/admin/hooks/useRovingIndex";
 import type {
   DayCount,
   DepartureDay,
+  DepartureRow,
   ReadinessChip,
+  UpcomingTab,
   UpcomingVM,
 } from "@/features/reports/dashboard.types";
+import {
+  UPCOMING_TABS,
+  stripDays,
+  tabDays,
+  tripsPerDay,
+  weekBands,
+  withToday,
+} from "@/features/reports/domain/dashboard";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { ChartTable } from "@/shared/components/ui/chart";
 import { useIsMobile } from "@/shared/lib/hooks/use-mobile";
-import { addDays } from "@/shared/domain/local-time";
+import { addDays, type LocalDate } from "@/shared/domain/local-time";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { plural } from "@/shared/lib/utils/plural";
+import { FigureTabs } from "./FigureTabs";
 
 /** How long a picked day stays lit after the list scrolls to it. */
 const FLASH_MS = 1400;
 
+/** What a tab says when it lists nothing. */
+const EMPTY_TAB: Record<UpcomingTab, string> = {
+  next30: "Nothing sails in the next 30 days.",
+  next7: "Nothing sails in the next 7 days.",
+  notReady: "Every trip in the next 30 days has its owner's OK and a captain.",
+  overdue: "No balance is overdue.",
+};
+
+/** What the day strip counts on each tab, for its screen-reader name and table. */
+const STRIP_WORDS: Record<UpcomingTab, string> = {
+  next30: "Trips",
+  next7: "Trips",
+  notReady: "Trips not ready",
+  overdue: "Trips with a balance overdue",
+};
+
+/** The tabs whose number asks for work: amber above zero. */
+const WORK_TABS: ReadonlySet<UpcomingTab> = new Set(["notReady", "overdue"]);
+
+/** The window tabs, which always list Today first. */
+const WINDOW_TABS: ReadonlySet<UpcomingTab> = new Set(["next30", "next7"]);
+
 /**
- * Upcoming trips (PORTALS 9.1): the next 30 days as a strip, a column a
- * day, then every boat leaving by day with its readiness. Picking a day on
- * the strip scrolls the list to it and lights it briefly. Not period-scoped:
- * it always starts today.
+ * Upcoming trips (PORTALS 9.1), Luke's Charter Dash: four tabs over the
+ * list, each with how many trips it lists (Next 30 days, Next 7 days, Not
+ * ready, Balance overdue; the last two amber above zero). Under them the
+ * tab's days as a strip, a column a day, then every boat it lists by day,
+ * Today first on the two window tabs, a muted line before each later
+ * Tuesday-to-Monday week. Picking a day on the strip scrolls the list to it
+ * and lights it briefly. Not period-scoped: it always starts today. The tabs
+ * switch over what is already loaded; amounts are in the chips only when
+ * the door put them there.
  */
 export function UpcomingTripsPanel({ data }: { data: UpcomingVM }) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const [flash, setFlash] = useState<string | null>(null);
-  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [tab, setTab] = useState<UpcomingTab>("next30");
+  const ids = useId();
   const title = "Upcoming trips";
-  const aside = (
-    <span className="text-[13px] text-muted-foreground">
-      Next {data.span} days{data.trips > 0 ? ` · ${plural(data.trips, "trip")}` : ""}
-    </span>
-  );
 
   if (data.days.length === 0) {
     return (
-      <GlassPanel title={title} aside={aside}>
+      <GlassPanel title={title}>
         <EmptyLine>Nothing sails in the next {data.span} days.</EmptyLine>
       </GlassPanel>
     );
   }
 
-  const tripsOn = new Map(data.perDay.map((d) => [d.date, d.trips]));
+  return (
+    <GlassPanel flush title={title}>
+      {/* A container, so the tabs lay out by the panel's width, not the page's. */}
+      <div className="@container">
+        <FigureTabs
+          label="Which trips to list"
+          tabs={UPCOMING_TABS.map((t) => ({
+            key: t.key,
+            label: t.label,
+            figure: data.counts[t.key].toLocaleString("en-US"),
+            warn: WORK_TABS.has(t.key) && data.counts[t.key] > 0,
+          }))}
+          active={tab}
+          onPick={setTab}
+          idOf={(key) => `${ids}-${key}`}
+          panelId={`${ids}-list`}
+        />
+        <div role="tabpanel" id={`${ids}-list`} aria-labelledby={`${ids}-${tab}`}>
+          {/* Keyed by the tab: a fresh strip, list and scroll for each. */}
+          <TabList key={tab} tab={tab} days={data.days} today={data.today} />
+        </div>
+      </div>
+    </GlassPanel>
+  );
+}
+
+/** A tab's strip and list, from the days already loaded. */
+function TabList({
+  tab,
+  days,
+  today,
+}: {
+  tab: UpcomingTab;
+  days: DepartureDay[];
+  today: LocalDate;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const listed = tabDays(days, tab, today);
+  if (listed.length === 0) {
+    return <EmptyLine className="px-5 py-5">{EMPTY_TAB[tab]}</EmptyLine>;
+  }
+
+  const sections = WINDOW_TABS.has(tab) ? withToday(listed, today) : listed;
+  const bands = weekBands(sections);
+  const perDay = tripsPerDay(listed, today, stripDays(tab));
   const dayName = (day: DepartureDay) =>
-    day.date === data.today
-      ? "Today"
-      : day.date === addDays(data.today, 1)
-        ? "Tomorrow"
-        : day.label;
+    day.date === today ? "Today" : day.date === addDays(today, 1) ? "Tomorrow" : day.label;
 
   /** Scrolls the list to a day (inside its own scroller from xl, the page below), then lights it. */
   const pick = (date: string) => {
@@ -69,73 +145,112 @@ export function UpcomingTripsPanel({ data }: { data: UpcomingVM }) {
   };
 
   return (
-    <GlassPanel flush title={title} aside={aside}>
-      <DayStrip days={data.perDay} onPick={pick} />
+    <>
+      <div className="pt-4">
+        <DayStrip days={perDay} what={STRIP_WORDS[tab]} onPick={pick} />
+      </div>
       <div
         ref={listRef}
         className="relative border-t border-glass-border xl:max-h-[640px] xl:overflow-y-auto xl:[scrollbar-width:thin]"
       >
-        {data.days.map((day, i) => (
-          <section
-            key={day.date}
-            data-day={day.date}
-            aria-label={dayName(day)}
-            className="scroll-mt-24 xl:scroll-mt-0"
-          >
-            <h3 className="z-10 flex items-baseline justify-between gap-3 border-b border-glass-border bg-glass-surface px-5 py-2 text-[13px] font-semibold text-foreground xl:sticky xl:top-0">
-              {dayName(day)}
-              {dayName(day) !== day.label ? (
-                <span className="mr-auto font-normal text-muted-foreground">{day.label}</span>
-              ) : null}
-              <span className="font-normal tabular-nums text-muted-foreground">
-                {plural(
-                  tripsOn.get(day.date) ?? new Set(day.rows.map((r) => r.tripId)).size,
-                  "trip"
-                )}
-              </span>
-            </h3>
-            <ul
-              className={cn(
-                "divide-y divide-glass-border transition-colors duration-700",
-                // The last day runs to the panel's foot.
-                i < data.days.length - 1 && "border-b border-glass-border",
-                flash === day.date && "bg-highlight/10 duration-150"
-              )}
+        {sections.map((day, i) => {
+          const band = bands.get(day.date);
+          const trips = new Set(day.rows.map((r) => r.tripId)).size;
+          const last = i === sections.length - 1;
+          return (
+            <section
+              key={day.date}
+              data-day={day.date}
+              aria-label={dayName(day)}
+              className="scroll-mt-24 xl:scroll-mt-0"
             >
-              {day.rows.map((r) => (
-                <li
-                  key={r.tripBoatId}
-                  className="relative grid grid-cols-[4.25rem_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1 px-5 py-2.5 transition-colors hover:bg-glass-inset"
+              {/* A later week starts: Luke's weeks run Tuesday to Monday. */}
+              {band ? (
+                <div className="flex items-baseline justify-between gap-3 border-b border-glass-border px-5 pt-3 pb-1.5 text-xs text-muted-foreground">
+                  <span>{band.label}</span>
+                  <span className="tabular-nums">{plural(band.trips, "trip")}</span>
+                </div>
+              ) : null}
+              <h3 className="z-10 flex items-baseline justify-between gap-3 border-b border-glass-border bg-glass-surface px-5 py-2 text-[13px] font-semibold text-foreground xl:sticky xl:top-0">
+                {dayName(day)}
+                {dayName(day) !== day.label ? (
+                  <span className="mr-auto font-normal text-muted-foreground">{day.label}</span>
+                ) : null}
+                {trips > 0 ? (
+                  <span className="font-normal tabular-nums text-muted-foreground">
+                    {plural(trips, "trip")}
+                  </span>
+                ) : null}
+              </h3>
+              {day.rows.length === 0 ? (
+                <EmptyLine className={cn("px-5 py-3", !last && "border-b border-glass-border")}>
+                  Nothing sails today.
+                </EmptyLine>
+              ) : (
+                <ul
+                  className={cn(
+                    "divide-y divide-glass-border transition-colors duration-700",
+                    // The last day runs to the panel's foot.
+                    !last && "border-b border-glass-border",
+                    flash === day.date && "bg-highlight/10 duration-150"
+                  )}
                 >
-                  <span className="text-sm font-semibold tabular-nums text-foreground">
-                    {r.time}
-                  </span>
-                  <Link
-                    href={`/admin/trips/${r.tripId}`}
-                    title={`${r.tripRef} · ${r.boatName}`}
-                    className="min-w-0 truncate text-sm font-semibold text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-                  >
-                    {r.boatName}
-                  </Link>
-                  <span className="text-[13px] tabular-nums text-muted-foreground">
-                    {r.tripRef}
-                  </span>
-                  <span className="col-span-2 col-start-2 min-w-0 truncate text-[13px] text-foreground/85">
-                    {r.customerName}
-                    <span className="text-muted-foreground"> · {r.guests}</span>
-                  </span>
-                  <span className="col-span-2 col-start-2 flex flex-wrap gap-1.5 pt-1">
-                    {r.chips.map((c) => (
-                      <Chip key={c.label} chip={c} />
-                    ))}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+                  {day.rows.map((r) => (
+                    <TripRow key={r.tripBoatId} row={r} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
       </div>
-    </GlassPanel>
+    </>
+  );
+}
+
+/** The Underway chip: plain, like a chip that's there. */
+const UNDERWAY: ReadinessChip = { kind: "status", label: "Underway", missing: false };
+
+/**
+ * A boat leaving: its photo; the time it's out, the boat (the row's link)
+ * and the trip ref; the guest, how many, and the pickup when there is one;
+ * then the chips (Underway while it's out, the owner, the captain, the
+ * money). The chips wrap under the photo on a phone.
+ */
+function TripRow({ row: r }: { row: DepartureRow }) {
+  return (
+    <li className="relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-5 py-2.5 transition-colors hover:bg-glass-inset">
+      <BoatThumb image={r.image} sizes="40px" className="row-span-2 size-10 rounded-xl" />
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+        <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
+          {r.timeRange}
+        </span>
+        <Link
+          href={`/admin/trips/${r.tripId}`}
+          title={`${r.tripRef} · ${r.boatName}`}
+          className="min-w-0 truncate text-sm font-semibold text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+        >
+          {r.boatName}
+        </Link>
+      </span>
+      <span className="self-baseline text-[13px] tabular-nums text-muted-foreground">
+        {r.tripRef}
+      </span>
+      <span className="col-span-2 col-start-2 min-w-0 truncate text-[13px] text-foreground/85">
+        {r.customerName}
+        <span className="text-muted-foreground">
+          {" "}
+          · {r.guests}
+          {r.pickup ? ` · Pickup at ${r.pickup}` : ""}
+        </span>
+      </span>
+      <span className="col-span-2 col-start-2 flex flex-wrap gap-1.5 pt-1 max-sm:col-span-3 max-sm:col-start-1">
+        {r.underway ? <Chip chip={UNDERWAY} /> : null}
+        {r.chips.map((c) => (
+          <Chip key={c.kind} chip={c} />
+        ))}
+      </span>
+    </li>
   );
 }
 
@@ -175,12 +290,22 @@ function captionAt(i: number, n: number) {
 
 /**
  * The strip: a column a day, today first, the days with trips in gold,
- * weekends marked under the baseline; 30 days, the first 12 on a phone. One tab stop:
+ * weekends marked under the baseline; the tab's 7 or 30 days, at most the
+ * first 12 on a phone. One tab stop:
  * the arrows, Home and End move along it. Hover, focus or a tap names the
  * day in the caption under it; a click or Enter on a day with trips picks
  * it. A day with none says so and is marked disabled.
  */
-function DayStrip({ days, onPick }: { days: DayCount[]; onPick: (date: string) => void }) {
+function DayStrip({
+  days,
+  what,
+  onPick,
+}: {
+  days: DayCount[];
+  /** What it counts, as the tab lists it: "Trips", "Trips not ready". */
+  what: string;
+  onPick: (date: string) => void;
+}) {
   const phone = useIsMobile();
   const count = phone ? Math.min(PHONE_DAYS, days.length) : days.length;
   const roving = useRovingIndex(count);
@@ -192,7 +317,7 @@ function DayStrip({ days, onPick }: { days: DayCount[]; onPick: (date: string) =
     <div className="px-5 pb-4">
       <div
         role="group"
-        aria-label={`Trips per day, next ${days.length} days`}
+        aria-label={`${what} per day, next ${days.length} days`}
         onKeyDown={roving.onKeyDown}
         onMouseLeave={() => setTip(null)}
         onBlur={(e) => {
@@ -269,7 +394,7 @@ function DayStrip({ days, onPick }: { days: DayCount[]; onPick: (date: string) =
         )}
       </div>
       <ChartTable
-        caption={`Trips per day, next ${days.length} days (days not listed have none)`}
+        caption={`${what} per day, next ${days.length} days (days not listed have none)`}
         columns={["Day", "Trips"]}
         rows={days
           .filter((d) => d.trips > 0)

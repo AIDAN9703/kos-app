@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { isClientModule, modulesReachedFrom } from "@/test/module-graph";
-import { afterSignInPath, landingFor, wrongDoorPath } from "./landing";
+import { toSessionUser } from "@/shared/lib/auth/session-user";
+import { afterSignInPath, landingFor, staffHomeHref, wrongDoorPath } from "./landing";
 
 /** Where signing in takes each person: the plan's table, two-role logins, and the callback rule. */
 
 type Flags = {
-  isAdmin: boolean;
+  isStaff: boolean;
   isBroker: boolean;
   isOwner: boolean;
   isCaptain: boolean;
@@ -14,7 +15,7 @@ type Flags = {
 };
 
 const NOBODY: Flags = {
-  isAdmin: false,
+  isStaff: false,
   isBroker: false,
   isOwner: false,
   isCaptain: false,
@@ -22,8 +23,8 @@ const NOBODY: Flags = {
 };
 const who = (flags: Partial<Flags>): Flags => ({ ...NOBODY, ...flags });
 
-const superAdmin = who({ isAdmin: true });
-const admin = who({ isAdmin: true });
+const superAdmin = who({ isStaff: true });
+const admin = who({ isStaff: true });
 const broker = who({ isBroker: true });
 const owner = who({ isOwner: true });
 const captain = who({ isCaptain: true });
@@ -41,21 +42,53 @@ describe("landingFor", () => {
     expect(landingFor(crew)).toEqual({ href: "/profile/crew", label: "Crew trips" });
   });
 
+  it("lands everyone whose roles open the admin portal on /admin, as a real sign-in builds them", () => {
+    const row = { id: "u1", email: "someone@example.com", name: "Someone", emailVerified: true };
+    for (const role of ["admin", "admin,superadmin", "superadmin"]) {
+      expect(landingFor(toSessionUser({ ...row, role }, false)).href, role).toBe("/admin");
+    }
+    expect(landingFor(toSessionUser({ ...row, role: "broker" }, false)).href).toBe("/brokers");
+    expect(landingFor(toSessionUser({ ...row, role: "customer" }, false)).href).toBe("/profile");
+  });
+
+  it("lands each staff role on its own first page: the Dashboard, or Campaigns for Marketing", () => {
+    const row = { id: "u1", email: "someone@example.com", name: "Someone", emailVerified: true };
+    const landing = (role: string) => landingFor(toSessionUser({ ...row, role }, false));
+    for (const role of ["admin", "admin,superadmin", "superadmin", "ops", "finance"]) {
+      expect(landing(role), role).toEqual({ href: "/admin", label: "Admin" });
+    }
+    expect(landing("marketing")).toEqual({ href: "/admin/settings/campaigns", label: "Admin" });
+    // A callback still wins; without one, Marketing goes to Campaigns.
+    const marketing = toSessionUser({ ...row, role: "marketing" }, false);
+    expect(afterSignInPath(marketing, null)).toBe("/admin/settings/campaigns");
+    expect(afterSignInPath(marketing, "/admin/settings/blog")).toBe("/admin/settings/blog");
+  });
+
+  it("answers the Dashboard for a staff role that opens it, and the first page of one that doesn't", () => {
+    expect(staffHomeHref(["admin"])).toBe("/admin");
+    expect(staffHomeHref(["superadmin"])).toBe("/admin");
+    expect(staffHomeHref(["ops"])).toBe("/admin");
+    expect(staffHomeHref(["finance"])).toBe("/admin");
+    expect(staffHomeHref(["marketing"])).toBe("/admin/settings/campaigns");
+    // Outside the staff portal there's no admin page of theirs: the admin's own door answers.
+    expect(staffHomeHref(["broker"])).toBe("/admin");
+  });
+
   it("sends guests to their profile", () => {
     expect(landingFor(guest)).toEqual({ href: "/profile", label: "Your profile" });
   });
 
   it("takes admin first, then broker, then owner, then the captain dashboard, then the crew page", () => {
-    expect(landingFor(who({ isAdmin: true, isBroker: true }))).toMatchObject({ href: "/admin" });
-    expect(landingFor(who({ isAdmin: true, isOwner: true }))).toMatchObject({ href: "/admin" });
-    expect(landingFor(who({ isAdmin: true, isCaptain: true }))).toMatchObject({ href: "/admin" });
+    expect(landingFor(who({ isStaff: true, isBroker: true }))).toMatchObject({ href: "/admin" });
+    expect(landingFor(who({ isStaff: true, isOwner: true }))).toMatchObject({ href: "/admin" });
+    expect(landingFor(who({ isStaff: true, isCaptain: true }))).toMatchObject({ href: "/admin" });
     expect(landingFor(who({ isBroker: true, isOwner: true }))).toMatchObject({ href: "/brokers" });
     expect(landingFor(who({ isBroker: true, isCaptain: true }))).toMatchObject({
       href: "/brokers",
     });
     expect(landingFor(who({ isOwner: true, isCaptain: true }))).toMatchObject({ href: "/owner" });
     expect(
-      landingFor({ isAdmin: true, isBroker: true, isOwner: true, isCaptain: true, isCrew: true })
+      landingFor({ isStaff: true, isBroker: true, isOwner: true, isCaptain: true, isCrew: true })
     ).toMatchObject({ href: "/admin" });
     // The captain dashboard lists the trips they're crew on too.
     expect(landingFor(who({ isCaptain: true, isCrew: true }))).toMatchObject({

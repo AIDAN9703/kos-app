@@ -1,11 +1,19 @@
 import type { Actor } from "@/shared/lib/auth/actor";
-import { hasAdminRole } from "@/shared/lib/auth/permissions";
+import {
+  holdsAdminPortal,
+  rolesCan,
+  type PermissionRequest,
+  type Role,
+} from "@/shared/lib/auth/permissions";
 
 /**
  * Who may read and write a trip's messages: the one rule every chat door
  * applies (ARCHITECTURE 7.1).
- * - The KOS team's side: admins and super admins on any trip; a broker on
- *   the trips assigned to them (their own clients', BUSINESS-RULES 13.3).
+ * - The KOS team's side: staff in the admin portal (portal:admin) who see
+ *   every trip (trip:view-all) on any trip; a broker on the trips assigned
+ *   to them (their own clients', BUSINESS-RULES 13.3). Writing there, and
+ *   marking it read, is for those who also write to guests (trip:send):
+ *   Finance read it only (chatAuthor).
  * - The guest's side: the trip's guest, signed in as the login its customer
  *   is linked to, on their own trip only.
  * - A trip still in checkout (a hidden Instant Book trip) has no messages.
@@ -29,11 +37,31 @@ export type ChatInbox = "guest" | "team" | "assigned";
 /** The side an inbox is read from. */
 export const inboxSide = (inbox: ChatInbox): ChatSide => (inbox === "guest" ? "guest" : "team");
 
-/** The person asking, from their session. */
-interface ChatViewer {
+/** The person asking, from their session (chatViewer). */
+export interface ChatViewer {
   userId: string;
-  isAdmin: boolean;
+  /**
+   * On the KOS team's side at all: staff (portal:admin) or a broker, who
+   * see trips (trip:view).
+   */
+  team: boolean;
+  /** Every trip's team side, not only the ones assigned to them: staff with trip:view-all. */
+  everyTrip: boolean;
+}
+
+/** The chat's view of a signed-in person: their roles decide both, the way every door asks. */
+export function chatViewer(user: {
+  id: string;
+  roles: readonly Role[];
+  isStaff: boolean;
   isBroker: boolean;
+}): ChatViewer {
+  const team = (user.isStaff || user.isBroker) && rolesCan([...user.roles], { trip: ["view"] });
+  return {
+    userId: user.id,
+    team,
+    everyTrip: team && user.isStaff && rolesCan([...user.roles], { trip: ["view-all"] }),
+  };
 }
 
 /** The trip asked about. Null: there's no such trip. */
@@ -60,29 +88,43 @@ export function chatAccess(
   side: ChatSide,
   trip: ChatTripFacts | null
 ): ChatAccess {
-  if (side === "team" && !viewer.isAdmin && !viewer.isBroker) return REFUSED;
+  if (side === "team" && !viewer.team) return REFUSED;
   if (!trip || trip.hidden) return NOT_FOUND;
   if (side === "guest") {
     return trip.guestUserId === viewer.userId && !trip.draft ? OK : NOT_FOUND;
   }
-  return viewer.isAdmin || trip.assigneeUserId === viewer.userId ? OK : NOT_FOUND;
+  return viewer.everyTrip || trip.assigneeUserId === viewer.userId ? OK : NOT_FOUND;
 }
 
-/** The same rule for an inbox: anyone signed in has their own; the team's are the team's. */
+/**
+ * The same rule for an inbox: anyone signed in has their own; every trip's
+ * is for staff who see every trip; the assigned one is the team's.
+ */
 export function inboxAccess(viewer: ChatViewer, inbox: ChatInbox): ChatAccess {
   if (inbox === "guest") return OK;
-  if (inbox === "team") return viewer.isAdmin ? OK : REFUSED;
-  return viewer.isAdmin || viewer.isBroker ? OK : REFUSED;
+  if (inbox === "team") return viewer.everyTrip ? OK : REFUSED;
+  return viewer.team ? OK : REFUSED;
 }
+
+/**
+ * Writing on the team's side, and marking it read for the whole team: the
+ * roles that write to guests (trip:send) as well as see trips. Admins, super
+ * admins, Operations and brokers; Finance read it and don't (staff roles
+ * spec: Finance change nothing but payments).
+ */
+const TEAM_WRITES: PermissionRequest = { trip: ["view", "send"] };
 
 /**
  * The same rule for a use case's actor (the door built it after
  * chatAccess): who writes on this side, by their login, or null for anyone
- * the rule keeps out.
+ * the rule keeps out. On the team's side that's TEAM_WRITES: someone who
+ * only reads it (Finance) is null, so they neither write nor mark it read.
  */
 export function chatAuthor(actor: Actor, side: ChatSide): string | null {
   if (side === "guest") return actor.kind === "GUEST" ? actor.userId : null;
   const team =
-    actor.kind === "STAFF" && (hasAdminRole(actor.roles) || actor.roles.includes("broker"));
+    actor.kind === "STAFF" &&
+    (holdsAdminPortal(actor.roles) || actor.roles.includes("broker")) &&
+    rolesCan([...actor.roles], TEAM_WRITES);
   return team ? actor.userId : null;
 }

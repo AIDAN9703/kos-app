@@ -1,7 +1,7 @@
 import "server-only";
 
 import { APIError } from "better-auth/api";
-import { and, desc, eq, like, or } from "drizzle-orm";
+import { and, desc, eq, like } from "drizzle-orm";
 import { headers } from "next/headers";
 
 import { db } from "@/database/client";
@@ -16,7 +16,6 @@ import { loginMarksOf } from "@/features/auth/queries/login-marks.reads";
 import { membershipsWithBoats } from "@/features/owner-accounts/owner-accounts.service";
 import { loginHasNoRecords, onOwnerTeamSql } from "@/features/users/queries/login-history.reads";
 import {
-  hasRoleSql,
   mergeAssignableRoles,
   notDeactivatedSql,
   setUserRoles,
@@ -26,7 +25,14 @@ import type { AssignableRole } from "@/features/users/user-roles.constants";
 import type { AdminUserAccount, LoginDetailChange } from "@/features/users/user.types";
 import type { CreateUserData, UpdateUserDetailsInput } from "@/features/users/user.validation";
 import { auth } from "@/shared/lib/auth/auth";
-import { formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
+import {
+  DEFAULT_ROLE,
+  formatRoles,
+  parseRoles,
+  TRIP_CLAIM_ROLES,
+  type Role,
+} from "@/shared/lib/auth/permissions";
+import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 import { displayName } from "@/shared/lib/auth/session-user";
 import { pgErrorCode, UserFacingError } from "@/shared/lib/errors";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
@@ -113,16 +119,21 @@ class UserService {
    * Create an account with no password, holding its roles. Returns its id and
    * address. Nothing is emailed here: user.data.ts sends the set-up email
    * (sendPasswordEmail) and links their customer and broker rows afterwards.
+   * Better Auth checks the caller's session: user:create, and user:set-role
+   * only when roles are given (staff, a super admin's). A login with none
+   * (a captain or crew member to be, from Add person) is made with the
+   * default role, so Operations, who hold no set-role, can add one too.
    */
   async createUser(input: CreateUserData): Promise<{ id: string; email: string }> {
     const email = input.email.trim().toLowerCase();
+    const roles = parseRoles(formatRoles(input.roles));
     let createdId: string;
     try {
       const { user } = await auth.api.createUser({
         body: {
           email,
           name: displayName(input.firstName, input.lastName, email),
-          role: parseRoles(formatRoles(input.roles)),
+          ...(roles.some((role) => role !== DEFAULT_ROLE) ? { role: roles } : {}),
           data: {
             firstName: input.firstName,
             lastName: input.lastName,
@@ -208,7 +219,10 @@ class UserService {
     return { changes };
   }
 
-  /** Replace the admin, super admin and broker roles (captain and crew are kept). Returns the roles before and after. */
+  /**
+   * Replace the assignable roles (admin, super admin, the department roles,
+   * broker; captain and crew are kept). Returns the roles before and after.
+   */
   async setAssignableRoles(
     id: string,
     picked: AssignableRole[]
@@ -284,8 +298,12 @@ class UserService {
     return true;
   }
 
-  /** The admins a trip or an inquiry can be assigned to: active admins and super admins. */
-  async getAdmins() {
+  /**
+   * The team a trip or an inquiry can be assigned to: active logins whose
+   * roles take trips (trip:claim, TRIP_CLAIM_ROLES: admins, super admins and
+   * Operations).
+   */
+  async getTripTakers() {
     return db
       .select({
         id: users.id,
@@ -295,7 +313,7 @@ class UserService {
         profileImage: users.profileImage,
       })
       .from(users)
-      .where(and(or(hasRoleSql("admin"), hasRoleSql("superadmin")), notDeactivatedSql()))
+      .where(and(holdsAnyRoleSql(users.role, TRIP_CLAIM_ROLES), notDeactivatedSql()))
       .orderBy(desc(users.createdAt))
       .limit(50);
   }
