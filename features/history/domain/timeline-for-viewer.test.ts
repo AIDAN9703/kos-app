@@ -14,7 +14,7 @@ function event(type: string, summary: string, over: Partial<TimelineItem> = {}):
     type,
     summary,
     content: null,
-    actorName: "Ann",
+    actorName: "Robin",
     actorKind: "STAFF",
     data: { amountCents: 99_999, before: { x: 1 } },
     ...over,
