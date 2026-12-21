@@ -5,7 +5,6 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { SlotTakenError } from "@/shared/lib/errors";
 import { trySavepoint, type UseCase } from "@/shared/lib/use-case";
-import { formatCents } from "@/shared/money";
 import { lockTrip, updateTrip } from "../queries/trips.writes";
 import type { ReserveOutcome } from "../trip.types";
 import { captainClashesOnTrip } from "./captain-checks";
@@ -95,13 +94,13 @@ export const reserveIfPaid: UseCase<
       heading: "A paid trip couldn't be reserved",
       lines: [
         { label: "Trip", value: ref },
-        { label: "Paid", value: formatCents(money.paidCents) },
         {
           label: "Taken by",
           value: claim.error.conflicts.map((c) => c.tripRef ?? c.kind).join(", ") || null,
         },
       ],
       note: "Move the trip to a free boat or time, or refund it.",
+      figures: "trip",
       link: adminTripUrl(trip.id),
       tripId: trip.id,
       dedupeKey: `team:slot_taken:${trip.id}`,

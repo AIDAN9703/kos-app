@@ -6,7 +6,6 @@ import { retrieveSessionForFulfill } from "@/features/payments/stripe/checkout";
 import { stripeFacts } from "@/features/payments/stripe/facts";
 import { cronActor, STRIPE_ACTOR, type Actor } from "@/shared/lib/auth/actor";
 import { runUseCase } from "@/shared/lib/use-case";
-import { formatCents } from "@/shared/money";
 import type { FulfillOutcome, FulfillSource, PaymentRow } from "../payment.types";
 import { attachCheckoutSession } from "./attach-checkout-session";
 import { expireCheckout } from "./expire-checkout";
@@ -80,23 +79,22 @@ export async function fulfillCheckoutFlow(
   );
 }
 
-/** A paid session nobody here started: the team hears the amount and the email (4.2). */
+/**
+ * A paid session nobody here started: the team hears the email and the session (4.2); the
+ * amount is in the Stripe Dashboard (team alerts carry no amounts).
+ */
 async function alertUnknownSession(session: Stripe.Checkout.Session): Promise<void> {
   await alertTeam({
     kind: "unknown_session",
     subject: "A Stripe checkout we can't match to a trip",
     heading: "Someone paid a checkout that belongs to no trip",
     lines: [
-      {
-        label: "Amount",
-        value: session.amount_total === null ? null : formatCents(session.amount_total),
-      },
       { label: "Email", value: session.customer_details?.email ?? null },
       { label: "Name", value: session.customer_details?.name ?? null },
       { label: "Session", value: session.id },
       { label: "Trip ref", value: session.metadata?.trip_ref ?? null },
     ],
-    note: "Find the trip in the Stripe Dashboard, then record the payment by hand or refund it.",
+    note: "Find the session in the Stripe Dashboard to see the amount and the trip, then record the payment by hand or refund it.",
     dedupeKey: `team:unknown_session:${session.id}`,
   });
 }

@@ -93,7 +93,7 @@ export default async function BoatPage({
             ownerIsHouse: boat.ownerIsHouse,
             managedBy: boat.managedBy,
           }}
-          paidBy={owner && !owner.isHouse ? paidBy(owner) : null}
+          paidBy={owner?.payoutSetup && !owner.isHouse ? paidBy(owner.payoutSetup) : null}
           year={extras.year}
           rates={rates}
           owners={owners}
@@ -132,6 +132,7 @@ export default async function BoatPage({
                   boatId={boat.id}
                   catalog={catalog}
                   availableAddOns={addOns}
+                  addOnCosts={rates.canEditRates}
                   values={{
                     name: boat.name,
                     displayTitle: boat.displayTitle,

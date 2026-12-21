@@ -50,7 +50,8 @@ function ExpiryValue({ captain, now }: { captain: PersonCaptain; now: Date }) {
  * they take, what KOS usually pays them for a trip (a new trip boat's
  * captain cost starts here) and staff notes. A captain with no expiry on
  * file, or one that has run out, can't be put on a trip; the panel says so
- * on its title row. Every admin edits them (user:update).
+ * on its title row. Every admin edits them (user:update); the usual trip
+ * pay is KOS's economics (`captain.tripCost`, TripCostRow).
  */
 export function CaptainDetails({
   userId,
@@ -187,41 +188,7 @@ export function CaptainDetails({
           </RowField>
         )}
       />
-      <EditRow
-        label="Usual trip pay"
-        editLabel="Edit usual trip pay"
-        value={
-          captain.defaultTripCostCents === null ? (
-            <Muted>Not set</Muted>
-          ) : (
-            <span className="tabular-nums">{formatCents(captain.defaultTripCostCents)}</span>
-          )
-        }
-        initial={centsToInput(captain.defaultTripCostCents)}
-        onSave={(text) => {
-          // Empty clears it; anything else that isn't an amount is said on the row.
-          const cents = inputToCents(text);
-          if (cents === null && text.trim() !== "") {
-            return Promise.resolve(fail("defaultTripCostCents", "Enter an amount, like 350."));
-          }
-          return save({ defaultTripCostCents: cents });
-        }}
-        edit={(draft, set) => (
-          <RowField
-            label="What KOS usually pays them for a trip"
-            htmlFor="captain-trip-cost"
-            hint="A boat's captain cost starts here when they're put on a trip."
-          >
-            <MoneyInput
-              id="captain-trip-cost"
-              value={draft}
-              onChange={(e) => set(e.target.value)}
-              className="max-w-40"
-              autoFocus
-            />
-          </RowField>
-        )}
-      />
+      {captain.tripCost === "hidden" ? null : <TripCostRow captain={captain} save={save} />}
       <EditRow
         label="Notes"
         stacked
@@ -252,6 +219,58 @@ export function CaptainDetails({
         )}
       />
     </GlassPanel>
+  );
+}
+
+/**
+ * What KOS usually pays a captain for a trip: KOS's economics, so it shows
+ * only for a viewer with trip:view-economics, and changes only with
+ * trip:edit too (the door refuses anyone else).
+ */
+function TripCostRow({
+  captain,
+  save,
+}: {
+  captain: PersonCaptain;
+  save: (patch: CaptainDetailsInput) => Promise<ActionResponse<null>>;
+}) {
+  return (
+    <EditRow
+      label="Usual trip pay"
+      editLabel="Edit usual trip pay"
+      readOnly={captain.tripCost !== "edit"}
+      value={
+        captain.defaultTripCostCents === null ? (
+          <Muted>Not set</Muted>
+        ) : (
+          <span className="tabular-nums">{formatCents(captain.defaultTripCostCents)}</span>
+        )
+      }
+      initial={centsToInput(captain.defaultTripCostCents)}
+      onSave={(text) => {
+        // Empty clears it; anything else that isn't an amount is said on the row.
+        const cents = inputToCents(text);
+        if (cents === null && text.trim() !== "") {
+          return Promise.resolve(fail("defaultTripCostCents", "Enter an amount, like 350."));
+        }
+        return save({ defaultTripCostCents: cents });
+      }}
+      edit={(draft, set) => (
+        <RowField
+          label="What KOS usually pays them for a trip"
+          htmlFor="captain-trip-cost"
+          hint="A boat's captain cost starts here when they're put on a trip."
+        >
+          <MoneyInput
+            id="captain-trip-cost"
+            value={draft}
+            onChange={(e) => set(e.target.value)}
+            className="max-w-40"
+            autoFocus
+          />
+        </RowField>
+      )}
+    />
   );
 }
 

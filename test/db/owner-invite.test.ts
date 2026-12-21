@@ -5,12 +5,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { db } from "@/database/client";
 import {
   accounts,
+  events,
   messages,
   ownerAccountInvites,
   ownerAccountMembers,
   rateLimits,
   users,
 } from "@/database/schema";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { inTransaction } from "@/shared/lib/use-case";
 import { outside, unique } from "./setup";
 
@@ -19,7 +21,8 @@ import { outside, unique } from "./setup";
  * them: Better Auth's own route and endpoints, the browser's cookies, and the
  * invite page's doors. Only the request's headers and cookie jar are
  * stand-ins.
- * - New owner with an email invites them straight away; with none, nobody.
+ * - New owner with an email invites them straight away (logged on the
+ *   owner: the invite makes them its Owner); with none, nobody.
  * - The invite page knows whether the signed-in person has the invited
  *   email, never what it is.
  * - A new account made on the invite with a password uses the invited email;
@@ -254,6 +257,16 @@ describe("New owner (Batch 6)", () => {
       .from(ownerAccountInvites)
       .where(eq(ownerAccountInvites.ownerAccountId, made.ownerAccountId));
     expect(invites).toEqual([{ email, role: "OWNER" }]);
+    const logged = await db
+      .select({ summary: events.summary })
+      .from(events)
+      .where(
+        and(
+          eq(events.ownerAccountId, made.ownerAccountId),
+          eq(events.type, EVENT_TYPES.OWNER_MEMBER_INVITED)
+        )
+      );
+    expect(logged).toEqual([{ summary: `Invited ${email} as Owner` }]);
 
     const staff = await login("admin");
     await signInWithPassword(staff.email);

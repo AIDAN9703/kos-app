@@ -7,9 +7,10 @@ import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
  * person page's rows): the real save (userService.updateDetails) against a
  * stand-in database, and the Activity line it leaves. A line only when the
  * saved value really changed, compared the way the save stores it, and none
- * when the save fails. And the team's logins: only a super admin gives
- * access, adds an admin or broker, or changes someone else's staff or
- * broker login.
+ * when the save fails. A new sign-in email needs user:set-email too. And
+ * the team's logins: only a super admin gives access, adds an admin or
+ * broker, or changes someone else's staff or broker login; the login of
+ * someone on an owner's team needs owner:members (admins hold it).
  */
 
 interface Row {
@@ -18,10 +19,14 @@ interface Row {
   email: string;
   phoneNumber: string | null;
   role?: string;
+  /** On an owner's team (loginGuardOf's onOwnerTeam). */
+  onOwnerTeam?: boolean;
 }
 
 const mocks = vi.hoisted(() => ({
   user: null as SessionUser | null,
+  /** Statements the signed-in user is treated as not holding: a staff role without them. */
+  withheld: {} as Record<string, string[]>,
   current: null as Row | null,
   saved: [] as Record<string, unknown>[],
   saveError: null as unknown,
@@ -56,14 +61,19 @@ vi.mock("@/features/customers/use-cases", () => ({ linkCustomerToUser: {}, delet
 vi.mock("@/features/users/use-cases", () => ({ recordRoleChange: {}, deleteLogin: {} }));
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
+  type Request = Parameters<typeof rolesCan>[1];
+  const allowed = (user: SessionUser, request: Request) =>
+    rolesCan(user.roles, request) &&
+    !Object.entries(request).some(([key, actions]) =>
+      (actions as string[]).some((a) => mocks.withheld[key]?.includes(a))
+    );
   return {
-    assertCan: async (request: Parameters<typeof rolesCan>[1]) => {
+    assertCan: async (request: Request) => {
       if (!mocks.user) throw new AccessDenied("Sign in first.", 401);
-      if (!rolesCan(mocks.user.roles, request)) throw new AccessDenied("Not allowed.");
+      if (!allowed(mocks.user, request)) throw new AccessDenied("Not allowed.");
       return mocks.user;
     },
-    can: (user: SessionUser, request: Parameters<typeof rolesCan>[1]) =>
-      rolesCan(user.roles, request),
+    can: (user: SessionUser, request: Request) => allowed(user, request),
   };
 });
 
@@ -110,6 +120,7 @@ const lines = () => mocks.logEvent.mock.calls.map(([, e]) => (e as { summary: st
 beforeEach(() => {
   mocks.logEvent.mockReset();
   mocks.user = admin;
+  mocks.withheld = {};
   mocks.current = {
     firstName: "Maria",
     lastName: "Alvarez",
@@ -182,6 +193,19 @@ describe("updateUserDetails", () => {
     expect(mocks.logEvent).not.toHaveBeenCalled();
   });
 
+  it("needs set-email for a new sign-in email, not for the same one or a phone or name", async () => {
+    // Staff with user:update but not user:set-email (a role without it).
+    mocks.withheld = { user: ["set-email"] };
+    await expect(updateUserDetails(MARIA, { email: "me@takeover.com" })).rejects.toThrow(
+      "Only an admin can change the email someone signs in with."
+    );
+    expect(mocks.saved).toHaveLength(0);
+    await updateUserDetails(MARIA, { email: "MARIA@old.com", phoneNumber: "305-555-0199" });
+    await updateUserDetails(MARIA, { firstName: "Maria", lastName: "Alvarez-Ruiz" });
+    expect(mocks.saved).toHaveLength(2);
+    expect(mocks.saved[0]).not.toHaveProperty("email");
+  });
+
   it("refuses a broker before saving anything", async () => {
     mocks.user = { ...admin, id: "broker-1", roles: ["broker"], isAdmin: false, isBroker: true };
     await expect(updateUserDetails(MARIA, { email: "b@new.com" })).rejects.toBeInstanceOf(
@@ -220,6 +244,29 @@ describe("the team's logins", () => {
   it("leaves an admin changing guests, captains and crew", async () => {
     mocks.current!.role = "captain,crew";
     await updateUserDetails(MARIA, { email: "maria@new.com" });
+    expect(mocks.saved).toHaveLength(1);
+  });
+
+  it("leaves an admin the login of someone on an owner's team, as today", async () => {
+    mocks.current!.onOwnerTeam = true;
+    await updateUserDetails(MARIA, { phoneNumber: "305-555-0199" });
+    await updateUserDetails(MARIA, { email: "maria@new.com" });
+    expect(mocks.saved).toHaveLength(2);
+  });
+
+  it("refuses it to staff without owner:members: email, phone, password email, deactivate", async () => {
+    const owners = "Only an admin can change the login of someone on an owner's team.";
+    mocks.current!.onOwnerTeam = true;
+    mocks.withheld = { owner: ["members"] };
+    await expect(updateUserDetails(MARIA, { email: "me@takeover.com" })).rejects.toThrow(owners);
+    await expect(updateUserDetails(MARIA, { phoneNumber: "305-555-0199" })).rejects.toThrow(owners);
+    await expect(sendUserPasswordEmail(MARIA)).rejects.toThrow(owners);
+    await expect(setUserDeactivated(MARIA, true)).rejects.toThrow(owners);
+    expect(mocks.saved).toHaveLength(0);
+    expect(mocks.logEvent).not.toHaveBeenCalled();
+    // Off an owner's team, the same staff change a guest's phone.
+    mocks.current!.onOwnerTeam = false;
+    await updateUserDetails(MARIA, { phoneNumber: "305-555-0199" });
     expect(mocks.saved).toHaveLength(1);
   });
 

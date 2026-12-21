@@ -4,6 +4,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/database/client";
 import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
+import { timelineForViewer } from "@/features/history/domain/timeline-for-viewer";
 import { listTimeline, type TimelineItem } from "@/features/history/queries/events.reads";
 import { hideOtherBrokers } from "@/features/trips/domain/hide-brokers";
 import { ownTripsOnly } from "@/features/trips/domain/hide-trip-refs";
@@ -20,6 +21,7 @@ import {
   type BookingSource,
 } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
+import { moneyLens } from "@/shared/lib/auth/money-access";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
@@ -173,6 +175,7 @@ function brokerTimeline(
  * may do. Only an admin or the lead's own broker gets this far. A broker's
  * lead that became a trip they can't open (assertInquiryAccess) is theirs
  * to read only; one whose guest is no longer their client can't be built.
+ * Its timeline carries only the money the viewer may see (timelineForViewer).
  */
 async function readInquiryPage(inquiryId: string): Promise<InquiryPageVM> {
   const { user, inquiry } = await assertInquiryAccess(pageId(inquiryId), "view");
@@ -180,7 +183,10 @@ async function readInquiryPage(inquiryId: string): Promise<InquiryPageVM> {
   const tripHidden = inquiry.status === "CONVERTED" && inquiry.convertedTripId === null;
   const canEdit = can(user, { inquiry: ["edit"] }) && !tripHidden;
   const open = inquiry.status === "NEW" || inquiry.status === "REPLIED";
-  const timeline = await listTimeline(db, { inquiryId: inquiry.id });
+  const timeline = timelineForViewer(
+    await listTimeline(db, { inquiryId: inquiry.id }),
+    moneyLens((request) => can(user, request))
+  );
   return {
     ...inquiry,
     timeline: admin

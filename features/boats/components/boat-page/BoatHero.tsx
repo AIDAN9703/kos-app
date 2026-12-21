@@ -46,7 +46,8 @@ const dollars = (cents: number) =>
  * fading in on the right. RecordTitle: Live (or Hidden) and Instant book
  * over the name; the owner line under it (the pencil opens the Set owner
  * sheet). Then this year's booked and KOS keeps, each only once there's
- * money in it, and the actions: New trip on this boat (gold),
+ * money in it (KOS keeps only for a viewer who sees the economics: the door
+ * sends null otherwise), and the actions: New trip on this boat (gold),
  * Public page while it's live (in ⋯ on a phone) and ⋯ (Hide, Delete).
  */
 export function BoatHero({
@@ -59,7 +60,7 @@ export function BoatHero({
   boat: BoatHeroFacts;
   /** How the owner is paid, in words (none for KOS fleet). */
   paidBy: ReactNode;
-  year: { bookedCents: number; kosKeepsCents: number };
+  year: { bookedCents: number; kosKeepsCents: number | null };
   rates: BoatRatesEditorVM;
   owners: OwnerAccountOption[];
 }) {
@@ -68,7 +69,9 @@ export function BoatHero({
   const publicHref = boat.active ? `/boats/${boat.id}` : null;
   const figures = [
     { label: "Booked this year", cents: year.bookedCents, href: `/admin/trips?boat=${boat.id}` },
-    { label: "KOS keeps this year", cents: year.kosKeepsCents, href: null },
+    ...(year.kosKeepsCents === null
+      ? []
+      : [{ label: "KOS keeps this year", cents: year.kosKeepsCents, href: null }]),
   ].filter((f) => Math.round(f.cents / 100) !== 0);
 
   return (

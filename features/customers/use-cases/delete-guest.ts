@@ -15,14 +15,16 @@ import { deleteCustomer, lockCustomer } from "../queries/customers.writes";
  * transaction (releaseLogin), which must have no history apart from this
  * record (its broker record goes too when empty). The record's own Activity
  * goes with it (event.customer_id cascades), so the delete is logged once,
- * on whoever did it, with the name only. `userId`: the login the door
- * checked, or null. Returns the login's id, or null.
+ * on whoever did it, with the name only. Needs customer:delete (admins) as
+ * well as the team's customer:edit and view-all. `userId`: the login the
+ * door checked, or null. Returns the login's id, or null.
  */
 export const deleteGuest: UseCase<
   { customerId: string; userId: string | null },
   { userId: string | null }
 > = async (ctx, input) => {
   requireActorCan(ctx.actor, { customer: ["edit", "view-all"] }, "Only the KOS team can do that.");
+  requireActorCan(ctx.actor, { customer: ["delete"] }, "Only an admin can delete a guest.");
   const by = deletedBy(ctx.actor);
   const customer = await lockCustomer(ctx.tx, input.customerId);
   // The door checked this login (or that there was none): not one linked since.

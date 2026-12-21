@@ -211,10 +211,18 @@ export async function voidOwnerPayout(raw: unknown): Promise<void> {
   await runUseCase(payoutUseCases.voidOwnerPayout, input, staffActor(me));
 }
 
-/** Re-reads an owner's Stripe setup (e.g. after they finish it). */
-export async function refreshOwnerDirectDeposit(accountId: string): Promise<OwnerPayoutSetup> {
-  await assertCan({ owner: ["edit"] });
+/**
+ * Re-reads an owner's Stripe setup (e.g. after they finish it), from the
+ * owner page's How they're paid row, which shows only with payout:view. It
+ * answers only whether direct deposit is ready: the page reloads the rest
+ * through its own doors, so the answer carries no bank or Zelle.
+ */
+export async function refreshOwnerDirectDeposit(
+  accountId: string
+): Promise<Pick<OwnerPayoutSetup, "stripeReady">> {
+  await assertCan({ owner: ["edit"], payout: ["view"] });
   const id = parseOrThrow(accountIdSchema, accountId);
   if (!(await getPayoutAccount(db, id))) throw new AccessDenied("Owner not found", 404);
-  return payoutUseCases.syncStripeAccountFlow(id);
+  const { stripeReady } = await payoutUseCases.syncStripeAccountFlow(id);
+  return { stripeReady };
 }

@@ -58,6 +58,12 @@ export interface BrokerPanelVM {
    *   former broker with nothing owed or paid this year).
    */
   show: "earns" | "team" | "former" | null;
+  /**
+   * The rate, Zelle, owed and paid are shown (commission:view-all). False:
+   * they're null below because the viewer may not see them, not because
+   * they're unset (brokerPanelFor).
+   */
+  money: boolean;
   /** Their usual rate, null when none; a booked trip keeps its own. */
   rateBps: number | null;
   /** Where their Zelle goes, tidy (an email lowercased, a phone +1XXXXXXXXXX), or null. */
@@ -65,12 +71,12 @@ export interface BrokerPanelVM {
   /** Why the record earns nothing (the team's, no login, an admin's), or null: it earns. */
   notEarning: NotEarning | null;
   /** estimateCents (not done), owedCents (locked), payableCents, paidThisYearCents. */
-  totals: CommissionTotals;
+  totals: CommissionTotals | null;
   /** What the Owed row shows: locked and estimate together, as Commissions and Earnings do. */
-  owedCents: number;
+  owedCents: number | null;
   /** "$120.00 locked · $80.00 estimate", or "Nothing owed right now". */
-  owedLine: string;
-  paidThisYearCents: number;
+  owedLine: string | null;
+  paidThisYearCents: number | null;
   /** All their clients. */
   clientCount: number;
   /** Their clients by name, at most 50: the person page's Clients tab. */

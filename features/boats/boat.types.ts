@@ -176,11 +176,19 @@ export interface PaginatedBoatsResponse {
   columns: { owner: boolean };
 }
 
-/** Everything about a boat for staff: its columns, rates with nets, add-ons, owner and map point. */
-export interface BoatDetail extends Omit<BoatRow, "regionId" | "timezone">, BoatMakeAndModel {
+/**
+ * Everything about a boat for staff: its columns, rates with nets, add-ons,
+ * owner and map point. For a viewer without trip:view-economics the markup,
+ * the owner's nets and the add-ons' costs and vendors are blank (getBoatDetail).
+ */
+export interface BoatDetail
+  extends Omit<BoatRow, "regionId" | "timezone" | "markupPercent">,
+    BoatMakeAndModel {
   regionId: RegionId | null;
   /** The region's time zone (America/New_York while the boat has no region). */
   timezone: string;
+  /** The margin on the owner's net; null without trip:view-economics. */
+  markupPercent: number | null;
   rates: BoatRateRow[];
   /** Add-ons this boat offers (joined with the catalog), active or not. */
   boatAddOns: ResolvedBoatAddOn[];

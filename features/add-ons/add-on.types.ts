@@ -10,9 +10,9 @@ export interface AddOnListItem {
   description: string | null;
   category: AddOnCategory;
   defaultPriceCents: number | null;
-  /** What it usually costs KOS, in cents; copied onto the trip line (staff only). */
+  /** What it usually costs KOS, in cents; copied onto the trip line (blank without trip:view-economics). */
   defaultCostCents: number | null;
-  /** Who KOS buys it from (staff only). */
+  /** Who KOS buys it from (blank without trip:view-economics). */
   vendor: string | null;
   isActive: boolean;
   sortOrder: number;
@@ -53,9 +53,12 @@ export interface ResolvedBoatAddOn {
 }
 
 export interface PaginatedAddOnsResponse {
+  /** Their costs and vendors are blank for a viewer without trip:view-economics. */
   addOns: AddOnListItem[];
   totalCount: number;
   page: number;
   limit: number;
   totalPages: number;
+  /** The viewer may change costs and vendors (boat:edit-rates, seeing them: EDIT_MARGIN). */
+  canEditCosts: boolean;
 }

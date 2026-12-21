@@ -666,14 +666,49 @@ describe("the owner templates", () => {
 });
 
 describe("team mail", () => {
-  it("a team alert skips empty lines and links to admin", () => {
+  it("a team alert skips empty lines, says where the figures are, and links to admin", () => {
     const { text, html } = renderEmail("team.alert", SAMPLES["team.alert"]);
     expect(text).toBe(
-      "Maria paid $1,040.00\n\nTrip: KOS-1042\nGuest: Maria Lopez\n\nConfirm the boat with the owner.\n\n" +
+      "Maria paid her deposit\n\nTrip: KOS-1042\nGuest: Maria Lopez\n\n" +
+        "Confirm the boat with the owner. Open the trip to see the figures.\n\n" +
         "Open in admin: https://kos.test/admin/trips/trip-1\n"
     );
     expect(html).toContain('href="https://kos.test/admin/trips/trip-1"');
-    expect(html).toContain(">Maria paid $1,040.00</h1>");
+    expect(html).toContain(">Maria paid her deposit</h1>");
+  });
+
+  it("no team mail carries an amount (Luke's rule), in any sample", () => {
+    for (const s of ALL_SAMPLES.filter(isTeamMail)) {
+      const { email, sms } = run(s);
+      for (const out of [email.subject, email.previewText, email.text, sms]) {
+        expect(out, title(s)).not.toMatch(/\$\s?\d/);
+      }
+    }
+  });
+
+  it("an older stored alert with amounts renders without them", () => {
+    const stored: TemplateData["team.alert"] = {
+      kind: "payout_overpaid",
+      subject: "Owner overpaid: $250.00 · KOS-1042",
+      heading: "Maria paid $1,040.00",
+      lines: [
+        { label: "Trip", value: "KOS-1042 · Azimut 60, Sat, Nov 7" },
+        { label: "Paid above the new pay", value: "$250.00" },
+        { label: "Message", value: "Our budget is about $3,000 for six" },
+      ],
+      note: "Their pay went down to $1,200.00: settle the $250.00 with the owner by hand.",
+      link: "https://kos.test/admin/trips/trip-1",
+      tripId: "trip-1",
+    };
+    const { subject, text } = renderEmail("team.alert", stored);
+    const sms = renderSms("team.alert", stored);
+    for (const out of [subject, text, sms]) expect(out).not.toMatch(/\$\s?\d/);
+    expect(subject).toBe("Owner overpaid: an amount · KOS-1042");
+    expect(text).toContain("Trip: KOS-1042 · Azimut 60, Sat, Nov 7");
+    // A line that's only a figure goes; a sentence keeps its words.
+    expect(text).not.toContain("Paid above the new pay");
+    expect(text).toContain("Message: Our budget is about an amount for six");
+    expect(text).toContain("Open the trip to see the figures.");
   });
 
   it("the jobs' alerts render with every line they pass", () => {

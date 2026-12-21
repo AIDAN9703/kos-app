@@ -59,7 +59,7 @@ export interface MovableBoat {
   ownerName: string;
 }
 
-export interface OwnerAccountDetail extends OwnerPayoutSetup {
+export interface OwnerAccountDetail {
   id: string;
   name: string;
   kind: OwnerAccountKind;
@@ -75,6 +75,11 @@ export interface OwnerAccountDetail extends OwnerPayoutSetup {
   boats: OwnerAccountBoat[];
   members: OwnerAccountMember[];
   invites: OwnerAccountInvite[];
+  /**
+   * How they're paid (their Zelle, bank, what waits for approval): null for a
+   * viewer without payout:view, who gets the rest of the owner (getOwnerAccount).
+   */
+  payoutSetup: OwnerPayoutSetup | null;
 }
 
 /** The people side of an account, for the owner portal's Team tab. */

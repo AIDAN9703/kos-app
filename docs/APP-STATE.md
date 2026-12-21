@@ -716,6 +716,9 @@ what's held, the extra is pulled back at once.
     - Send invite, for a new owner, once an email is typed
 
     A guest price set by hand, or one with no net before, stays as it is.
+  - Since 2026-12-21 moving who is paid needs `owner:move-boats`: every move from the
+    owner page, a correction, and a sale that carries a trip with owner pay. Admins and
+    super admins hold it, so nothing changes for them; staff roles still to come won't.
 
 **Owner confirmation** (since wave 4, PORTALS section 7; every booking since 2026-11-10,
 Luke's B21, B22, B33 and B36)

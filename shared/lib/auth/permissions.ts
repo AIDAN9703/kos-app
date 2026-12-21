@@ -18,8 +18,15 @@ export const statement = {
   ...defaultStatements,
   // The rebuild's statements (ARCHITECTURE section 9). WHICH rows stays a
   // query's job: a broker sees only their own.
+  // May open the admin portal at all (the staff's door). Brokers have their own portal.
+  portal: ["admin"],
   inquiry: ["view", "view-all", "create", "edit", "claim", "assign"],
-  customer: ["view", "view-all", "edit"],
+  customer: [
+    "view",
+    "view-all",
+    "edit",
+    "delete", // delete a guest record added by mistake (one with nothing on it)
+  ],
   trip: [
     "view",
     "view-all",
@@ -41,9 +48,26 @@ export const statement = {
   ],
   payment: ["record-manual", "refund", "correct"],
   payout: ["view", "manage"],
-  owner: ["view", "edit"],
+  owner: [
+    "view",
+    "edit",
+    // Make someone an Owner of an owner (invite or promote: the Owner role sees the owner's
+    // money), and put a login that opens the admin portal in an owner at all.
+    "members",
+    // Move boats between owners when who is paid moves with them: a correction, or trips
+    // that carry owner pay (owner:edit alone sets up a boat's owner when nothing is paid yet).
+    "move-boats",
+  ],
   commission: ["view-own", "view-all", "manage"],
-  boat: ["view", "edit", "delete", "block"],
+  boat: [
+    "view",
+    "edit",
+    "delete",
+    "block",
+    // What sets KOS's margin on a boat: the rates and owner nets, the markup, the cleaning
+    // fee, add-on costs and vendors (boat:edit alone changes the rest of the boat).
+    "edit-rates",
+  ],
   blog: ["edit"], // write, publish and delete news posts
   marketing: ["send"], // marketing contacts and email campaigns
   settings: ["view", "edit"], // business rules, regions, automations, the mailing address
@@ -56,10 +80,13 @@ export const ac = createAccessControl(statement);
 /**
  * An admin's statements: everything but money going out (refunds, owner
  * payouts, broker rates and their pay), changing settings, the team, and the
- * company's own income and overhead.
+ * company's own income and overhead. That includes deleting a guest record
+ * (customer:delete), an owner's team (owner:members) and moving boats
+ * between owners (owner:move-boats), which other staff roles will not get.
  */
 const adminStatements = {
   ...adminAc.statements,
+  portal: ["admin"],
   inquiry: [...statement.inquiry],
   customer: [...statement.customer],
   trip: [...statement.trip],
@@ -122,6 +149,14 @@ export function parseRoles(value: string | null | undefined): Role[] {
 /** An admin or a super admin: on the team (a super admin is an admin too). Roles or People's chips. */
 export function hasAdminRole(list: readonly string[]): boolean {
   return list.includes("admin") || list.includes("superadmin");
+}
+
+/**
+ * These roles open the admin portal (portal:admin): admins and super admins
+ * today. Brokers have their own portal.
+ */
+export function holdsAdminPortal(list: readonly Role[]): boolean {
+  return rolesCan([...list], { portal: ["admin"] });
 }
 
 /** Inverse of parseRoles; "customer" only when nothing else applies. */

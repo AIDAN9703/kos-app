@@ -28,7 +28,6 @@ import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { blankToNull } from "@/shared/lib/utils/general-utils";
-import { formatCents } from "@/shared/money";
 import type { InquiryRow } from "../inquiry.types";
 import { getInquiry } from "../queries/inquiries.reads";
 import * as inquiryWrites from "../queries/inquiries.writes";
@@ -98,9 +97,10 @@ function newInquiryAlert(
       { label: "Date", value: i.preferredDate },
       { label: "Guests", value: i.guestCount === null ? null : String(i.guestCount) },
       { label: "Boat", value: i.boatName },
-      { label: "Budget", value: i.budgetCents === null ? null : formatCents(i.budgetCents) },
       { label: "Message", value: i.message },
     ],
+    // Team alerts carry no amounts: the budget is on the lead.
+    ...(i.budgetCents === null ? {} : { figures: "lead" as const }),
     inquiryId: i.id,
     dedupeKey: `team:new_inquiry:${i.id}`,
     madeBy: by.madeBy,
@@ -151,7 +151,12 @@ export const submitInquiry: UseCase<
   const durationDays = positiveOrNull("durationDays", input.durationDays);
   const budgetCents = positiveOrNull("budgetCents", input.budgetCents, true);
   // A switched-off region takes no new leads (Settings > Regions).
-  await assertRegionTakesNew(ctx.tx, input.regionId, "leads", ctx.actor.kind === "STAFF" ? "staff" : "public");
+  await assertRegionTakesNew(
+    ctx.tx,
+    input.regionId,
+    "leads",
+    ctx.actor.kind === "STAFF" ? "staff" : "public"
+  );
 
   let customerId: string;
   let matchedBy: CustomerMatch | null = null;
@@ -169,7 +174,9 @@ export const submitInquiry: UseCase<
       source: input.contact.source || "inquiry",
     }));
   } else {
-    throw new InvalidFields({ customer: ["Pick the guest, or add their name and how to reach them."] });
+    throw new InvalidFields({
+      customer: ["Pick the guest, or add their name and how to reach them."],
+    });
   }
 
   // The assignee gets the team alert and the inquiry.

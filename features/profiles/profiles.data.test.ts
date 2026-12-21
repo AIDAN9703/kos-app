@@ -5,7 +5,8 @@ import { AccessDenied, InvalidFields, UserFacingError } from "@/shared/lib/error
 
 /**
  * The Captain details door (updateCaptainDetails): admins only, a real user
- * id, and nothing reaches the profile that the schema didn't pass. Make a
+ * id, and nothing reaches the profile that the schema didn't pass; the
+ * usual trip pay needs trip:edit and trip:view-economics too. Make a
  * captain stays an admin's, not only a super admin's (promoteToCaptain), and
  * asks for notes only. Stop being a captain or crew (endJob): an admin's,
  * the trips first, then the role, then the log.
@@ -13,6 +14,8 @@ import { AccessDenied, InvalidFields, UserFacingError } from "@/shared/lib/error
 
 const mocks = vi.hoisted(() => ({
   user: null as SessionUser | null,
+  /** Statements taken from the signed-in user's roles, to stand for a role without them. */
+  withheld: {} as Record<string, string[]>,
   updateDetails: vi.fn(),
   promoteFromAdmin: vi.fn(),
   crewPromoteFromAdmin: vi.fn(),
@@ -38,12 +41,19 @@ vi.mock("@/features/users/user.service", () => ({ userService: {} }));
 vi.mock("@/shared/lib/use-case", () => ({ runUseCase: mocks.runUseCase }));
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
+  type Request = Parameters<typeof rolesCan>[1];
+  const allowed = (user: SessionUser, request: Request) =>
+    rolesCan(user.roles, request) &&
+    !Object.entries(request).some(([resource, actions]) =>
+      (actions as string[]).some((a) => mocks.withheld[resource]?.includes(a))
+    );
   return {
-    assertCan: async (request: Parameters<typeof rolesCan>[1]) => {
+    assertCan: async (request: Request) => {
       if (!mocks.user) throw new AccessDenied("Sign in first.", 401);
-      if (!rolesCan(mocks.user.roles, request)) throw new AccessDenied("Not allowed.");
+      if (!allowed(mocks.user, request)) throw new AccessDenied("Not allowed.");
       return mocks.user;
     },
+    can: (user: SessionUser, request: Request) => allowed(user, request),
   };
 });
 
@@ -76,6 +86,7 @@ function person(roles: Role[]): SessionUser {
 
 beforeEach(() => {
   mocks.user = person(["admin"]);
+  mocks.withheld = {};
   mocks.updateDetails.mockReset();
   mocks.promoteFromAdmin.mockReset();
   mocks.crewPromoteFromAdmin.mockReset();
@@ -277,5 +288,31 @@ describe("updateCaptainDetails", () => {
     await expect(updateCaptainDetails(CAPTAIN, { status: "ACTIVE" })).rejects.toBeInstanceOf(
       InvalidFields
     );
+  });
+
+  it("lets an admin change what KOS usually pays them", async () => {
+    await updateCaptainDetails(CAPTAIN, { defaultTripCostCents: 35_000 });
+    expect(mocks.updateDetails).toHaveBeenCalledWith(CAPTAIN, { defaultTripCostCents: 35_000 });
+  });
+
+  it("refuses the usual trip pay, even a clear, to a role without KOS's economics", async () => {
+    mocks.withheld = { trip: ["view-economics"] };
+    for (const cents of [35_000, null]) {
+      await expect(
+        updateCaptainDetails(CAPTAIN, { defaultTripCostCents: cents })
+      ).rejects.toBeInstanceOf(AccessDenied);
+    }
+    expect(mocks.updateDetails).not.toHaveBeenCalled();
+    // The rest of the details are still theirs to change.
+    await updateCaptainDetails(CAPTAIN, { maxPassengers: 6 });
+    expect(mocks.updateDetails).toHaveBeenCalledWith(CAPTAIN, { maxPassengers: 6 });
+  });
+
+  it("refuses the usual trip pay to a role that sees it but can't edit trips", async () => {
+    mocks.withheld = { trip: ["edit"] };
+    await expect(
+      updateCaptainDetails(CAPTAIN, { defaultTripCostCents: 35_000 })
+    ).rejects.toBeInstanceOf(AccessDenied);
+    expect(mocks.updateDetails).not.toHaveBeenCalled();
   });
 });

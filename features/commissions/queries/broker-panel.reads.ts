@@ -22,7 +22,9 @@ const LISTED = 50;
  * The Broker panel on a broker's person page (BrokerPanelVM): their rate and
  * Zelle, owed and paid this year by the rule Money > Commissions and their
  * Earnings use (loadBrokerTotals), and their clients. `userId` is the record's login
- * (null: none, and no panel). Whether a panel shows, and how, is `show`.
+ * (null: none, and no panel). Whether a panel shows, and how, is `show`. The
+ * money is all here: the person page's door blanks it for a viewer without
+ * commission:view-all (brokerPanelFor).
  */
 export async function loadBrokerPanel(
   q: Queryable,
@@ -57,6 +59,7 @@ export async function loadBrokerPanel(
   return {
     brokerId: o.brokerId,
     show,
+    money: true,
     rateBps: record?.defaultCommissionBps ?? null,
     zelleContact: record?.zelleContact ?? null,
     notEarning: why,

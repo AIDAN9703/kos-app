@@ -8,6 +8,7 @@ import {
   resendOwnerInviteAction,
   setOwnerMemberRoleAction,
 } from "@/features/owner-accounts/owner-accounts.actions";
+import { MOVE_BOATS, OPEN_AS_OWNER } from "@/features/owner-accounts/domain/staff-access";
 import {
   getOwnerAccount,
   listMovableBoats,
@@ -23,7 +24,8 @@ import { OwnerPayoutsPanel } from "@/features/owner-payouts/components/OwnerPayo
 import { getOwnerPayouts } from "@/features/owner-payouts/owner-payouts.data";
 import { getOwnerFaceExtras } from "@/features/people/owner-face.data";
 import { GlassColumns, GlassPage } from "@/shared/admin/components/glass";
-import { requireAuth } from "@/shared/lib/utils/auth-utils";
+import { SEE_ECONOMICS, SEE_PAYOUTS } from "@/shared/lib/auth/money-access";
+import { can, requireAuth } from "@/shared/lib/utils/auth-utils";
 
 /** The owner's name · Admin: the same read as the page (cached). */
 export async function generateMetadata({
@@ -44,18 +46,25 @@ export async function generateMetadata({
  * the money and an owner's details (the long panel), then their team and
  * activity beside them. KOS fleet's short details take the team's place.
  * On a phone the team comes first until someone joins, so the invite is the
- * first thing there.
+ * first thing there. Open as owner and moving boats show only to a viewer
+ * whose permissions allow them (their doors check again). The money loads
+ * block by block, each only for a viewer whose permissions allow it, so a
+ * missing one leaves its block out and the rest of the page stands: how
+ * they're paid and their payouts (payout:view), and KOS fleet's Kept by
+ * KOS (trip:view-all and trip:view-economics).
  */
 export default async function OwnerFacePage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, session] = await Promise.all([params, requireAuth()]);
   const account = await getOwnerAccount(id);
   if (!account) notFound();
+  const me = session.user;
+  const seesKept = can(me, { trip: ["view-all"] }) && can(me, SEE_ECONOMICS);
   const [movable, owners, payouts, extras, keptByKos] = await Promise.all([
     listMovableBoats(),
     listOwnerAccountOptions(),
-    getOwnerPayouts(account.id),
+    can(me, SEE_PAYOUTS) ? getOwnerPayouts(account.id) : null,
     getOwnerFaceExtras(account.id),
-    account.isHouse ? getKeptByKosThisMonth() : null,
+    account.isHouse && seesKept ? getKeptByKosThisMonth() : null,
   ]);
   const now = new Date();
   // Shown only with something in it, at the end of the side.
@@ -66,7 +75,7 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
   return (
     <GlassPage>
       <div className="flex flex-col gap-5">
-        <OwnerFaceHeader account={account} />
+        <OwnerFaceHeader account={account} canOpenAsOwner={can(session.user, OPEN_AS_OWNER)} />
 
         {extras.waiting.length > 0 ? (
           <OwnerWaitingPanel
@@ -110,15 +119,18 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
             boats={account.boats}
             movable={movable}
             owners={owners}
+            canMove={can(session.user, MOVE_BOATS)}
           />
-          <OwnerPayoutsPanel
-            ownerAccountId={account.id}
-            ownerName={account.name}
-            isHouse={account.isHouse}
-            setup={account}
-            payouts={payouts}
-            keptByKos={keptByKos}
-          />
+          {payouts && account.payoutSetup ? (
+            <OwnerPayoutsPanel
+              ownerAccountId={account.id}
+              ownerName={account.name}
+              isHouse={account.isHouse}
+              setup={account.payoutSetup}
+              payouts={payouts}
+              keptByKos={keptByKos}
+            />
+          ) : null}
           {account.isHouse ? null : details}
         </GlassColumns>
       </div>

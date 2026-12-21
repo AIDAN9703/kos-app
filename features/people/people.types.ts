@@ -40,12 +40,13 @@ export interface PeopleListItem extends PersonListRow {
     licenseExpiry: string | null;
     license: LicenseStatus;
   };
+  /** The rate, owed and paid are null for a viewer without commission:view-all (brokerInfoFor). */
   brokerInfo?: {
     commissionBps: number | null;
     /** Why the record earns nothing (the team's, no login, an admin's), or null: it earns. */
     notEarning: NotEarning | null;
-    owedCents: number;
-    paidThisYearCents: number;
+    owedCents: number | null;
+    paidThisYearCents: number | null;
   };
   staffInfo?: {
     openLeads: number;
@@ -60,6 +61,11 @@ export interface PeopleListVM {
   page: number;
   pageSize: number;
   now: Date;
+  /**
+   * The money columns the viewer may see: Owners' Owed now (payout:view),
+   * Brokers' Rate, Owed and Paid this year (commission:view-all).
+   */
+  money: { payouts: boolean; commissions: boolean };
 }
 
 /** The customer side of a person: their contact details, consent and where they came from. */
@@ -134,7 +140,14 @@ export interface PersonCaptain {
   /** The old yes/no box, for a captain whose license type isn't written down. */
   uscg: boolean;
   maxPassengers: number | null;
+  /** What KOS usually pays them for a trip; null when not set, or when `tripCost` is "hidden". */
   defaultTripCostCents: number | null;
+  /**
+   * The usual trip cost is KOS's economics: "hidden" for a viewer without
+   * trip:view-economics (not shown), "read" for one who sees it but may not
+   * change it, "edit" with trip:edit and trip:view-economics (setTripCosts' rule).
+   */
+  tripCost: "hidden" | "read" | "edit";
   notes: string | null;
 }
 
@@ -206,9 +219,12 @@ export interface PersonPageVM {
     moveClient: boolean;
     /**
      * Their login's email, phone and name, a password email, deactivating and
-     * deleting: someone else's staff or broker login only for a super admin.
+     * deleting: someone else's staff or broker login, or the login of someone
+     * on an owner's team, only for a super admin.
      */
     editLogin: boolean;
+    /** The email their login signs in with: editLogin and user:set-email. */
+    editLoginEmail: boolean;
     /** Their Access row (team:manage). */
     setRoles: boolean;
     editCommission: boolean;

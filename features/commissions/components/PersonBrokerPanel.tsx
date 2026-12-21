@@ -27,7 +27,9 @@ const COMMISSIONS_HREF = "/admin/money?tab=commissions";
  * - A record that can't earn (the team's, an admin's): one line.
  * - A former broker still owed something or paid this year: the same rows,
  *   read-only, under "No longer a broker".
- * Nothing when `panel.show` is null. `personId` is the page's own id.
+ * Nothing when `panel.show` is null. `personId` is the page's own id. A
+ * viewer without commission:view-all (`panel.money` false) gets only the
+ * Clients row: the door sends no rate, Zelle, owed or paid.
  */
 export function PersonBrokerPanel({
   personId,
@@ -70,6 +72,34 @@ export function PersonBrokerPanel({
           No longer a broker. What they&apos;re owed is still paid from Commissions.
         </p>
       ) : null}
+      {panel.money ? (
+        <BrokerMoneyRows panel={panel} editable={editable} former={former} save={save} />
+      ) : null}
+      <ReadOnlyRow label="Clients">
+        {panel.clientCount === 0 ? (
+          <span className="text-muted-foreground">None yet</span>
+        ) : (
+          `${panel.clientCount} ${panel.clientCount === 1 ? "client" : "clients"}`
+        )}
+      </ReadOnlyRow>
+    </GlassPanel>
+  );
+}
+
+/** Rate, Zelle, Owed and Paid this year: only for a viewer with commission:view-all. */
+function BrokerMoneyRows({
+  panel,
+  editable,
+  former,
+  save,
+}: {
+  panel: BrokerPanelVM;
+  editable: boolean;
+  former: boolean;
+  save: (values: Record<string, string | null>) => ReturnType<typeof updateBrokerAction>;
+}) {
+  return (
+    <>
       <EditableField
         label="Rate"
         fields={[
@@ -114,20 +144,13 @@ export function PersonBrokerPanel({
         onSave={save}
       />
       <ReadOnlyRow label="Owed">
-        <span className="tabular-nums">{formatCents(panel.owedCents)}</span>
+        <span className="tabular-nums">{formatCents(panel.owedCents ?? 0)}</span>
         <span className="block text-[13px] text-muted-foreground">{panel.owedLine}</span>
       </ReadOnlyRow>
       <ReadOnlyRow label="Paid this year">
-        <span className="tabular-nums">{formatCents(panel.paidThisYearCents)}</span>
+        <span className="tabular-nums">{formatCents(panel.paidThisYearCents ?? 0)}</span>
       </ReadOnlyRow>
-      <ReadOnlyRow label="Clients">
-        {panel.clientCount === 0 ? (
-          <span className="text-muted-foreground">None yet</span>
-        ) : (
-          `${panel.clientCount} ${panel.clientCount === 1 ? "client" : "clients"}`
-        )}
-      </ReadOnlyRow>
-    </GlassPanel>
+    </>
   );
 }
 

@@ -8,6 +8,7 @@ import type { OwnerPayoutLine, TemplateData } from "./index";
 import type { OwnerCharterTemplate } from "./owner";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { monthName, monthWords } from "@/shared/domain/when-words";
+import { figuresSentence, withoutAmounts } from "../alert-figures";
 
 /**
  * Account, owner and team templates: an email draft (laid out by
@@ -348,24 +349,30 @@ export const accountTemplates = {
     };
   },
 
-  "team.alert": (a: TemplateData["team.alert"]): Built => ({
-    email: teamDraft({
-      subject: a.subject,
-      heading: a.heading,
-      rows: a.lines.flatMap((l) =>
-        l.value != null && l.value.trim() !== "" ? [{ label: l.label, value: l.value }] : []
-      ),
-      note: a.note ?? null,
-      link: a.link ?? null,
-    }),
-    sms: `KOS: ${a.subject}${a.link ? ` ${a.link}` : ""}`,
-  }),
+  // No amounts, ever (alert-figures.ts): an older stored alert that had some loses them here.
+  "team.alert": (raw: TemplateData["team.alert"]): Built => {
+    const a = withoutAmounts(raw);
+    const note = [a.note, a.figures ? figuresSentence(a.figures) : null].filter(Boolean).join(" ");
+    return {
+      email: teamDraft({
+        subject: a.subject,
+        heading: a.heading,
+        rows: a.lines.flatMap((l) =>
+          l.value != null && l.value.trim() !== "" ? [{ label: l.label, value: l.value }] : []
+        ),
+        note: note || null,
+        link: a.link ?? null,
+      }),
+      sms: `KOS: ${a.subject}${a.link ? ` ${a.link}` : ""}`,
+    };
+  },
 } satisfies {
-  [K in keyof TemplateData as K extends `guest.${string}` | `captain.${string}` | OwnerCharterTemplate
+  [K in keyof TemplateData as K extends
+    | `guest.${string}`
+    | `captain.${string}`
+    | OwnerCharterTemplate
     ? never
-    : K]: (
-    d: TemplateData[K]
-  ) => Built;
+    : K]: (d: TemplateData[K]) => Built;
 };
 
 /** The team layout: subject, heading, label/value lines, a note and a link (section 7). */

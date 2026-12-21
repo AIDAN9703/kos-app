@@ -20,7 +20,7 @@ import type { FulfillOutcome, StripeFacts } from "../payment.types";
 import { markCheckoutFailed } from "./checkout-payment-failed";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { adminTripUrl } from "@/features/trips/domain/trip-links";
-import { amountLine, methodWords } from "./payment-helpers";
+import { methodWords } from "./payment-helpers";
 import { sendPaymentClearingFlow } from "./payment-messages.flow";
 import { sendReceiptFlow } from "./send-receipt.flow";
 import { syncRefundsFlow } from "./sync-refunds.flow";
@@ -118,11 +118,11 @@ export const recordCheckoutPayment: UseCase<
         lines: [
           { label: "Trip", value: tripRef },
           { label: "Guest", value: guestName },
-          amountLine(facts.amountCents || payment.amountCents),
         ],
         note: slotTaken
           ? "The money isn't in yet, and the boat's time is held by something else. Sort out the dates on the trip page."
           : "The trip's dates are held until the debit clears (usually 4 business days).",
+        figures: "trip",
         link: adminTripUrl(trip.id),
         tripId: trip.id,
         dedupeKey: `team:payment_clearing:${paymentId}`,
@@ -186,7 +186,6 @@ export const recordCheckoutPayment: UseCase<
       lines: [
         { label: "Trip", value: tripRef },
         { label: "Guest", value: guestName },
-        amountLine(amountCents),
         { label: "Booking", value: RESERVE_WORDS[reserve] },
       ],
       note: closed
@@ -194,6 +193,7 @@ export const recordCheckoutPayment: UseCase<
         : reserve === "slot_taken"
           ? "The money is captured, but the dates were taken first. Resolve it on the trip page and refund if needed."
           : undefined,
+      figures: "trip",
       link: adminTripUrl(trip.id),
       tripId: trip.id,
       dedupeKey: `team:payment_received:${paymentId}`,

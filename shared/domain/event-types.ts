@@ -62,6 +62,20 @@ export const EVENT_TYPES = {
   PAYOUT_DETAILS_CHANGED: "owner_account.payout_details_changed",
   /** A super admin approved the owner's Zelle and bank as they stand (B39). */
   PAYOUT_ACCOUNT_APPROVED: "owner_account.payout_account_approved",
+  /**
+   * The KOS team changed an owner's team: invited someone (email, role), changed a member's
+   * role (before/after), took someone out (their role before), or a KOS team login joined one.
+   * On the owner, with who did it.
+   */
+  OWNER_MEMBER_INVITED: "owner_account.member_invited",
+  OWNER_MEMBER_ROLE_CHANGED: "owner_account.member_role_changed",
+  OWNER_MEMBER_REMOVED: "owner_account.member_removed",
+  OWNER_MEMBER_JOINED: "owner_account.member_joined",
+  /**
+   * The KOS team changed an owner's contact email or phone (before/after): while nobody is in
+   * the Owner role, the contact gets the owner's pay emails and texts.
+   */
+  OWNER_CONTACT_CHANGED: "owner_account.contact_changed",
   /** A broker's commission was written at booking, locked, cancelled or worked out again (PORTALS 12.3). */
   COMMISSION_COMPUTED: "commission.computed",
   COMMISSION_PAID: "commission.paid",

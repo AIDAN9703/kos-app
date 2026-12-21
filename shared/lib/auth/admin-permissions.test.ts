@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rolesCan, statement, type PermissionRequest } from "./permissions";
+import { holdsAdminPortal, rolesCan, statement, type PermissionRequest } from "./permissions";
 import { toSessionUser } from "./session-user";
 
 /**
@@ -33,6 +33,35 @@ describe("the admin and super admin roles", () => {
 
   it("still lets an admin make someone a captain or crew (Better Auth's set-role)", () => {
     expect(admin({ user: ["set-role"] })).toBe(true);
+  });
+
+  it("gives admins and super admins the staff statements other staff roles won't all get", () => {
+    // Opening the admin portal; deleting a guest record; an owner's team (making someone an
+    // Owner, or putting a staff login in an owner); changing the email a login signs in with.
+    const KEPT: PermissionRequest[] = [
+      { portal: ["admin"] },
+      { customer: ["delete"] },
+      { owner: ["members"] },
+      // Moving boats between owners when who is paid moves with them.
+      { owner: ["move-boats"] },
+      { user: ["set-email", "delete"] },
+      // What sets KOS's margin on a boat: rates and nets, markup, cleaning fee, add-on costs.
+      { boat: ["edit-rates"] },
+    ];
+    for (const request of KEPT) {
+      expect(admin(request)).toBe(true);
+      expect(superAdmin(request)).toBe(true);
+      expect(rolesCan(["broker"], request)).toBe(false);
+    }
+  });
+
+  it("lets admins open the admin portal, and nobody else", () => {
+    expect(holdsAdminPortal(["admin"])).toBe(true);
+    expect(holdsAdminPortal(["admin", "superadmin"])).toBe(true);
+    expect(holdsAdminPortal(["superadmin"])).toBe(true);
+    for (const role of ["broker", "captain", "crew", "customer"] as const) {
+      expect(holdsAdminPortal([role])).toBe(false);
+    }
   });
 
   it("keeps refunds, owner payouts, broker rates, settings, the team and the company's own money for super admins", () => {

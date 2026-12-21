@@ -44,12 +44,14 @@ import {
  * - A login goes with its empty broker record (a broker added by mistake,
  *   whose roles and rate were logged); a record with a commission (a
  *   cancelled one too) or a client keeps the login.
- * - Who: the team only; a staff or broker login is a super admin's; never
- *   your own.
+ * - Who: the team only, a guest record only with customer:delete (admins);
+ *   a staff or broker login is a super admin's; never your own.
  */
 
 const request = vi.hoisted(() => ({
   user: null as SessionUser | null,
+  /** Statements the signed-in person is treated as not holding (a staff role without them). */
+  withheld: {} as Record<string, string[]>,
   headers: new Headers(),
   /** The account emails' sends, kept alive with waitUntil: awaited before reading the outbox. */
   sending: [] as Promise<unknown>[],
@@ -72,17 +74,23 @@ vi.mock("next/headers", () => ({
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
   const { AccessDenied: Denied } = await import("@/shared/lib/errors");
+  type Asked = Parameters<typeof rolesCan>[1];
   const me = () => {
     if (!request.user) throw new Denied("Not authenticated", 401);
     return request.user;
   };
+  const allowed = (user: SessionUser, asked: Asked) =>
+    rolesCan(user.roles, asked) &&
+    !Object.entries(asked).some(([key, actions]) =>
+      (actions as string[]).some((a) => request.withheld[key]?.includes(a))
+    );
   return {
-    assertCan: async (asked: Parameters<typeof rolesCan>[1]) => {
+    assertCan: async (asked: Asked) => {
       const user = me();
-      if (!rolesCan(user.roles, asked)) throw new Denied();
+      if (!allowed(user, asked)) throw new Denied();
       return user;
     },
-    can: (user: SessionUser, asked: Parameters<typeof rolesCan>[1]) => rolesCan(user.roles, asked),
+    can: (user: SessionUser, asked: Asked) => allowed(user, asked),
   };
 });
 
@@ -97,6 +105,7 @@ let admin: SessionUser;
 
 const as = (who: SessionUser | null) => {
   request.user = who;
+  request.withheld = {};
 };
 
 /** A guest who signs up and in with an emailed code, as the sign-in page does: a login, a session, their guest record. */
@@ -337,6 +346,23 @@ describe("Delete on a guest record", () => {
     expect(await brokerRow(broker.brokerId)).toBeNull();
     const [line] = await deletedLines("customerId", own.customerId);
     expect(line?.data).toMatchObject({ kind: "guest", brokerId: broker.brokerId });
+  });
+
+  it("needs customer:delete: staff without it are refused, and the page offers no Delete", async () => {
+    const guest = await makeClient(null);
+    as(admin);
+    request.withheld = { customer: ["delete"] };
+    await expect(customerDoors.deleteGuest({ customerId: guest.customerId })).rejects.toThrow(
+      "Only an admin can delete a guest."
+    );
+    expect(await customerRow(guest.customerId)).not.toBeNull();
+    const result = await getPersonPage(guest.customerId);
+    if (!("page" in result)) throw new Error("the person page redirected");
+    expect(result.page.can.delete).toBe(false);
+
+    as(admin);
+    await customerDoors.deleteGuest({ customerId: guest.customerId });
+    expect(await customerRow(guest.customerId)).toBeNull();
   });
 
   it("keeps a guest on an owner's team, and never deletes your own", async () => {

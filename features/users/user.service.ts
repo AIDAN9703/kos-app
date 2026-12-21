@@ -14,7 +14,7 @@ import {
 } from "@/database/schema";
 import { loginMarksOf } from "@/features/auth/queries/login-marks.reads";
 import { membershipsWithBoats } from "@/features/owner-accounts/owner-accounts.service";
-import { loginHasNoRecords } from "@/features/users/queries/login-history.reads";
+import { loginHasNoRecords, onOwnerTeamSql } from "@/features/users/queries/login-history.reads";
 import {
   hasRoleSql,
   mergeAssignableRoles,
@@ -300,14 +300,22 @@ class UserService {
       .limit(50);
   }
 
-  /** A login's roles, or null when there's no such login. */
-  async getRoles(id: string): Promise<Role[] | null> {
+  /**
+   * What decides who may change this login (loginLockedFor, user.data.ts):
+   * its roles, the email it signs in with, and whether it's on an owner's
+   * team. Null when there's no such login.
+   */
+  async loginGuardOf(
+    id: string
+  ): Promise<{ roles: Role[]; email: string; onOwnerTeam: boolean } | null> {
     const [row] = await db
-      .select({ role: users.role })
+      .select({ role: users.role, email: users.email, onOwnerTeam: onOwnerTeamSql(users.id) })
       .from(users)
       .where(eq(users.id, id))
       .limit(1);
-    return row ? parseRoles(row.role) : null;
+    return row
+      ? { roles: parseRoles(row.role), email: row.email, onOwnerTeam: row.onOwnerTeam === true }
+      : null;
   }
 
   /** Accounts that have verified this (E.164) number — at most two, enough to spot a shared number. */

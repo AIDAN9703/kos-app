@@ -2,7 +2,6 @@ import { db } from "@/database/client";
 import { alertTeam } from "@/features/messaging/alerts";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { runUseCase } from "@/shared/lib/use-case";
-import { formatCents } from "@/shared/money";
 import { tripBoatLabels } from "../queries/payouts.reads";
 import { sendClaimedTransfer } from "./money-moves.flow";
 import { planPaymentSplit } from "./plan-payment-split";
@@ -34,7 +33,8 @@ export async function splitGuestPaymentFlow(paymentId: string): Promise<void> {
       if (!sent.ok) {
         failed.push({
           label: label ? `${label.tripRef} · ${tripDay(label)}` : claim.tripBoatId,
-          value: `${formatCents(claim.amountCents)}: ${sent.failure}`,
+          // No amounts in a team alert (alert-figures.ts): the trip shows the share.
+          value: sent.failure,
         });
       }
     }
@@ -45,6 +45,7 @@ export async function splitGuestPaymentFlow(paymentId: string): Promise<void> {
         heading: "Owner share not moved at payment",
         lines: failed,
         note: "Nothing is lost: the guest's payment and the trip are fine. The daily run makes the owner's share up from KOS's Stripe balance when the trip is over.",
+        figures: "trip",
         tripId: claims[0].tripId,
         dedupeKey: `team:payout_split:${paymentId}`,
       });

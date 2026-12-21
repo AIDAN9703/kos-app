@@ -28,12 +28,15 @@ import { licenseExpiryDay } from "@/features/profiles/captain-license";
 import type { Job } from "@/features/profiles/end-job.validation";
 import { upcomingJobsFrom } from "@/features/profiles/upcoming-jobs";
 import { findOrCreateCustomer } from "@/features/customers/use-cases";
+import { timelineForViewer } from "@/features/history/domain/timeline-for-viewer";
 import { listTimeline } from "@/features/history/queries/events.reads";
+import { OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
 import { ownerBalances } from "@/features/owner-payouts/queries/payouts.reads";
 import { listUpcomingJobBoats } from "@/features/trips/queries/trip-boats.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
 import { onOwnerTeam } from "@/features/users/queries/login-history.reads";
+import { loginLockedFor } from "@/features/users/login-guard";
 import { isTeamLogin } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import type { AdminUserAccount } from "@/features/users/user.types";
@@ -50,6 +53,13 @@ import {
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
+import {
+  EDIT_CAPTAIN_COST,
+  moneyLens,
+  SEE_COMMISSIONS,
+  SEE_ECONOMICS,
+  SEE_PAYOUTS,
+} from "@/shared/lib/auth/money-access";
 import { hasAdminRole } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import config from "@/shared/lib/config";
@@ -75,6 +85,7 @@ import type {
   PersonPageResult,
   PersonPageVM,
 } from "./people.types";
+import { brokerInfoFor, brokerPanelFor, captainTripCost } from "./domain/people-money";
 import { newGuestSchema, peopleListSchema } from "./people.validation";
 import {
   brokerNumbers,
@@ -178,7 +189,7 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
       now
     );
     // Owed now is money: only for who may see payouts.
-    const balances = can(me, { payout: ["view"] }) ? await ownerBalances(db, now) : null;
+    const balances = can(me, SEE_PAYOUTS) ? await ownerBalances(db, now) : null;
     for (const r of items) {
       const n = numbers.get(r.id);
       if (!n) continue;
@@ -217,22 +228,29 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
       db,
       ids((r) => r.brokerId)
     );
-    // Owed and paid this year by Commissions' rule, as each broker's page shows them.
-    const totals = await loadBrokerTotals(db, {}, now);
+    // Owed and paid this year by Commissions' rule, as each broker's page shows them. The
+    // rate, owed and paid are commission:view-all's (brokerInfoFor).
+    const commissions = can(me, SEE_COMMISSIONS);
+    const totals: Awaited<ReturnType<typeof loadBrokerTotals>> = commissions
+      ? await loadBrokerTotals(db, {}, now)
+      : new Map();
     for (const r of items) {
       const n = r.brokerId ? numbers.get(r.brokerId) : undefined;
       if (!n) continue;
       const t = totals.get(r.brokerId!);
-      r.brokerInfo = {
-        commissionBps: n.defaultCommissionBps,
-        notEarning: notEarning({
-          isTeam: n.isTeam,
-          userId: r.userId,
-          loginIsAdmin: hasAdminRole(r.roles),
-        }),
-        owedCents: t ? owedOf(t) : 0,
-        paidThisYearCents: t?.paidThisYearCents ?? 0,
-      };
+      r.brokerInfo = brokerInfoFor(
+        {
+          commissionBps: n.defaultCommissionBps,
+          notEarning: notEarning({
+            isTeam: n.isTeam,
+            userId: r.userId,
+            loginIsAdmin: hasAdminRole(r.roles),
+          }),
+          owedCents: t ? owedOf(t) : 0,
+          paidThisYearCents: t?.paidThisYearCents ?? 0,
+        },
+        commissions
+      );
     }
   } else if (f.pill === "staff") {
     const numbers = await staffNumbers(
@@ -245,10 +263,23 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
     }
   }
 
-  return { pill: f.pill, rows: items, total, page: f.page, pageSize: f.pageSize, now };
+  return {
+    pill: f.pill,
+    rows: items,
+    total,
+    page: f.page,
+    pageSize: f.pageSize,
+    now,
+    money: { payouts: can(me, SEE_PAYOUTS), commissions: can(me, SEE_COMMISSIONS) },
+  };
 }
 
-function captainVM(c: CaptainDetailsRow, now: Date): PersonCaptain {
+/** A captain's details; their usual trip cost only as `may` allows (captainTripCost). */
+function captainVM(
+  c: CaptainDetailsRow,
+  now: Date,
+  may: { see: boolean; edit: boolean }
+): PersonCaptain {
   return {
     status: c.status,
     licenseType: c.licenseType,
@@ -256,7 +287,7 @@ function captainVM(c: CaptainDetailsRow, now: Date): PersonCaptain {
     ...licenseOf(c.licenseExpiry, now),
     uscg: c.uscg,
     maxPassengers: c.maxPassengers,
-    defaultTripCostCents: c.defaultTripCostCents,
+    ...captainTripCost(c.defaultTripCostCents, may),
     notes: c.adminNotes,
   };
 }
@@ -420,15 +451,20 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
   const panel = brokerRow?.userId
     ? await loadBrokerPanel(db, { brokerId: brokerRow.id, userId: brokerRow.userId }, now)
     : null;
-  const brokerPanel = panel?.show ? panel : null;
+  // Its rate, Zelle, owed and paid are commission:view-all's (brokerPanelFor).
+  const brokerPanel = panel?.show ? brokerPanelFor(panel, can(me, SEE_COMMISSIONS)) : null;
 
   // Their guest record's timeline, a broker's edits (rate, Zelle, contact) and their login's
-  // access (roles, deactivation).
+  // access (roles, deactivation), with only the money the viewer may see (timelineForViewer: a
+  // broker's rate and Zelle are commission:view-all's).
   const customerTimeline = customer ? await listTimeline(db, { customerId: customer.id }) : [];
   const brokerTimeline = brokerRow ? await listTimeline(db, { brokerId: brokerRow.id }) : [];
   const loginTimeline = userId ? await listTimeline(db, { subjectUserId: userId }) : [];
-  const timeline = [...customerTimeline, ...brokerTimeline, ...loginTimeline].sort(
-    (a, b) => b.at.getTime() - a.at.getTime()
+  const timeline = timelineForViewer(
+    [...customerTimeline, ...brokerTimeline, ...loginTimeline].sort(
+      (a, b) => b.at.getTime() - a.at.getTime()
+    ),
+    moneyLens((request) => can(me, request))
   );
 
   // A guest's email follows their login's when it's a real address (relay and stand-in ones aren't).
@@ -438,12 +474,18 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
   const tripEmailLag =
     customer && account && emailFollowsLogin ? await tripEmailLagOf(customer, account) : null;
 
-  // Someone else's staff or broker login is a super admin's to change (user.data.ts).
+  // Someone else's staff or broker login is a super admin's to change, and one on an owner's
+  // team needs owner:members (user.data.ts, loginLockedFor).
   const teamLoginLocked =
     account !== null &&
-    userId !== me.id &&
-    isTeamLogin(account.roles) &&
-    !can(me, { team: ["manage"] });
+    loginLockedFor({
+      isSelf: userId === me.id,
+      mayManageTeam: can(me, { team: ["manage"] }),
+      mayManageOwnerTeams: can(me, OWNER_MEMBERS),
+      roles: account.roles,
+      onOwnerTeam: account.owners.some((o) => !o.isHouse),
+    });
+  const editLogin = can(me, { user: ["update"] }) && !teamLoginLocked;
 
   const deleting = await mayDelete(me, {
     kind: person.kind,
@@ -505,7 +547,12 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     brokerOpenTrips,
     crewWork,
     jobs,
-    captain: captainRow ? captainVM(captainRow, now) : null,
+    captain: captainRow
+      ? captainVM(captainRow, now, {
+          see: can(me, SEE_ECONOMICS),
+          edit: can(me, EDIT_CAPTAIN_COST),
+        })
+      : null,
     crew: crewRow ? { notes: crewRow.adminNotes } : null,
     owners: account?.owners ?? [],
     timeline,
@@ -513,7 +560,8 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     brokerChoices,
     can: {
       moveClient,
-      editLogin: can(me, { user: ["update"] }) && !teamLoginLocked,
+      editLogin,
+      editLoginEmail: editLogin && can(me, { user: ["set-email"] }),
       setRoles: can(me, { team: ["manage"] }),
       editCommission: can(me, { commission: ["manage"] }),
       isSelf: userId === me.id,
@@ -555,7 +603,7 @@ async function mayDelete(
     (!isTeamLogin(p.account.roles) || can(me, { team: ["manage"] }));
 
   if (p.kind === "customer" && p.customer) {
-    if (!can(me, { customer: ["edit", "view-all"] })) return no;
+    if (!can(me, { customer: ["edit", "view-all", "delete"] })) return no;
     const history = await guestHistory(db, p.customer.id);
     if (!history) return no;
     const viewer = { mayDeleteClient: can(me, { commission: ["manage"] }) };

@@ -8,8 +8,9 @@ import { listTripIds } from "@/features/trips/queries/trips.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { addDays, localDate, startOfLocalDay } from "@/shared/domain/local-time";
 import { OPEN_STAGES } from "@/shared/domain/values";
+import { SEE_ECONOMICS } from "@/shared/lib/auth/money-access";
 import { AccessDenied } from "@/shared/lib/errors";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { BoatPageExtras } from "./boat-page.types";
 import { listBoatTripBoatsIn } from "./queries/boat-page.reads";
@@ -20,7 +21,8 @@ const NEXT_TRIPS = 5;
 /**
  * The boat page's header figures and its Trips block (PORTALS 9.8). The
  * year is the boat's own calendar year, on its clock. Guests' names are on
- * it, so it needs trip:view-all as well as boat:edit (admins).
+ * it, so it needs trip:view-all as well as boat:edit (admins). What KOS
+ * keeps is blank without trip:view-economics.
  */
 export async function getBoatPageExtras(boatId: string, timezone: string): Promise<BoatPageExtras> {
   const user = await assertCan({ boat: ["edit"], trip: ["view-all"] });
@@ -44,5 +46,9 @@ export async function getBoatPageExtras(boatId: string, timezone: string): Promi
   );
   const nextTrips =
     next.ids.length > 0 ? await getBoardRows(db, next.ids, now, await getPolicy(db)) : [];
-  return { year: figures, nextTrips, nextTripsTotal: next.total };
+  return {
+    year: { ...figures, kosKeepsCents: can(user, SEE_ECONOMICS) ? figures.kosKeepsCents : null },
+    nextTrips,
+    nextTripsTotal: next.total,
+  };
 }

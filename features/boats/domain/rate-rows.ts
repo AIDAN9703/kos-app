@@ -17,6 +17,11 @@ export interface SavedRate {
   /** False: the guest price follows the owner's net (rule 3.2). */
   guestPriceSetByStaff: boolean;
   isActive: boolean;
+  /**
+   * It has an owner's net, said when `ownerNetCents` is blank for a viewer
+   * without trip:view-economics (BoatRateRow). Left out: the net says.
+   */
+  hasOwnerNet?: boolean;
 }
 
 export interface RateView {
@@ -45,10 +50,13 @@ export function rateViews(
   o: { markupPercent: number; roundToCents: Cents; ownerIsHouse: boolean }
 ): RateView[] {
   return rates.map((r) => {
-    const follows = !r.guestPriceSetByStaff && r.ownerNetCents !== null;
-    const guestCents = follows
-      ? guestPriceFromNet(r.ownerNetCents as Cents, o.markupPercent, o.roundToCents)
-      : r.guestPriceCents;
+    const hasNet = r.hasOwnerNet ?? r.ownerNetCents !== null;
+    const follows = !r.guestPriceSetByStaff && hasNet;
+    // A net that's hidden from the viewer: the saved price, which followed it.
+    const guestCents =
+      follows && r.ownerNetCents !== null
+        ? guestPriceFromNet(r.ownerNetCents, o.markupPercent, o.roundToCents)
+        : r.guestPriceCents;
     return {
       id: r.id,
       unit: r.unit,
@@ -59,7 +67,7 @@ export function rateViews(
       setByHand: !follows,
       marginCents: r.ownerNetCents === null ? null : guestCents - r.ownerNetCents,
       bookable: r.isActive,
-      cantQuote: !o.ownerIsHouse && r.ownerNetCents === null,
+      cantQuote: !o.ownerIsHouse && !hasNet,
     };
   });
 }

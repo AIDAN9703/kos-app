@@ -8,7 +8,7 @@ import type { RateUnit } from "@/shared/domain/values";
 import { actorFields } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { formatCents, guestPriceFromNet } from "@/shared/money";
+import { guestPriceFromNet } from "@/shared/money";
 import { TRIP_LENGTHS } from "../listing.constants";
 import { setTripTerms } from "../queries/listing.writes";
 
@@ -136,9 +136,9 @@ export const saveListingTrips: UseCase<
     after,
   });
   if (boat.listingStatus !== "APPROVED") return;
-  const lines = [...wanted.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([hours, net]) => ({ label: `${hours} hours`, value: `Net ${formatCents(net)}` }));
+  // No amounts: team alerts carry none (the boat's rates show the nets).
+  const lengths = [...wanted.keys()].sort((a, b) => a - b);
+  const lines = [{ label: "Trip lengths", value: lengths.map((h) => `${h} hours`).join(", ") }];
   ctx.after(() =>
     alertTeam({
       kind: "owner_rates_changed",
@@ -146,6 +146,7 @@ export const saveListingTrips: UseCase<
       heading: `The owner of ${boat.name} changed their trips and rates`,
       lines,
       note: "Guest prices follow the net at the boat's markup, except ones staff set by hand. Check the margin. New rates apply to new trips only.",
+      figures: "boat",
       link: `/admin/boats/${boat.id}`,
       dedupeKey: `team:owner_rates_changed:${boat.id}:${eventId}`,
     })

@@ -9,7 +9,9 @@ import { lockBoat, replaceRates } from "../queries/boat-rates.writes";
 import { centsInput, priceFromNet, rateUnit, setByStaff, wholeNumber } from "./rate-inputs";
 
 /**
- * STAFF with boat:edit. The boat's whole set of rates, in the order given.
+ * STAFF with boat:edit and boat:edit-rates (the rates and nets set KOS's
+ * margin), who see the nets they save (trip:view-economics). The boat's
+ * whole set of rates, in the order given.
  * - A guest price left null follows the owner's net (net + the boat's
  *   markup, rounded up to the policy's step, rule 3.2). The editor sends
  *   null for a rate that follows the net (getRates' guestPriceSetByStaff).
@@ -36,7 +38,11 @@ export const setBoatRates: UseCase<
   },
   void
 > = async (ctx, input) => {
-  requireActorCan(ctx.actor, { boat: ["edit"] });
+  requireActorCan(
+    ctx.actor,
+    { boat: ["edit", "edit-rates"], trip: ["view-economics"] },
+    "Only an admin can change a boat's rates or the owner's nets."
+  );
   const boat = await lockBoat(ctx.tx, input.boatId);
   const policy = await getPolicy(ctx.tx);
 

@@ -13,9 +13,10 @@ import { removeUserRole } from "@/features/users/user-access.service";
 import { userService } from "@/features/users/user.service";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { staffActor } from "@/shared/lib/auth/actor";
-import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
+import { EDIT_CAPTAIN_COST } from "@/shared/lib/auth/money-access";
+import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /**
@@ -104,9 +105,13 @@ export async function endJob(raw: unknown): Promise<{ trips: string[] }> {
  * at a time. Admins only. The expiry is a day ("2027-03-31").
  */
 export async function updateCaptainDetails(userId: string, raw: unknown): Promise<void> {
-  await assertCan({ user: ["update"] });
+  const me = await assertCan({ user: ["update"] });
   if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
   const patch = parseOrThrow(captainDetailsSchema, raw);
+  // What KOS usually pays them is KOS's economics: changed as a trip's costs are (setTripCosts).
+  if (patch.defaultTripCostCents !== undefined && !can(me, EDIT_CAPTAIN_COST)) {
+    throw new AccessDenied("Only an admin can change what KOS usually pays a captain.");
+  }
   await captainProfileService.updateDetails(userId, patch);
 }
 

@@ -1,7 +1,6 @@
 import { db } from "@/database/client";
 import { alertTeam } from "@/features/messaging/alerts";
 import { systemActor } from "@/shared/lib/auth/actor";
-import { formatCents } from "@/shared/money";
 import { payoutLines } from "../queries/payouts.reads";
 import { reverseHeld } from "./money-moves.flow";
 import { awaitsDecision, tripDay } from "./payout-rules";
@@ -37,14 +36,15 @@ export async function settleTripBoatPayoutFlow(tripBoatId: string, why: string):
             { label: "Trip", value: `${line.tripRef} · ${tripDay(line)}` },
             {
               label: "Still held (tried again daily)",
-              value: moved.stuckCents > 0 ? formatCents(moved.stuckCents) : null,
+              value: moved.stuckCents > 0 ? "Yes" : null,
             },
             {
               label: "Pulled back after it was released: settle with the owner",
-              value: moved.unrecordedCents > 0 ? formatCents(moved.unrecordedCents) : null,
+              value: moved.unrecordedCents > 0 ? "Yes" : null,
             },
           ],
           note: "Their pay went down. What's still held: Stripe wouldn't pull it back yet (the guest's payment may still be settling); the daily run keeps trying and releases nothing for this boat until it's back. What was pulled back after it was released came out of the owner's Stripe balance after their bank deposit, so their balance may be negative.",
+          figures: "trip",
           tripId: line.tripId,
         });
       }
@@ -56,11 +56,10 @@ export async function settleTripBoatPayoutFlow(tripBoatId: string, why: string):
         kind: "payout_overpaid",
         subject: "An owner was paid more than their new pay",
         heading: "Owner overpaid",
-        lines: [
-          { label: "Trip", value: `${line.tripRef} · ${tripDay(line)}` },
-          { label: "Paid above the new pay", value: formatCents(overpaid) },
-        ],
-        note: `Their pay went down to ${formatCents(line.position.owedCents)}, but ${formatCents(line.position.paidCents)} has already been paid to them. The app can't pull back money that's in their bank: settle the ${formatCents(overpaid)} with the owner by hand.`,
+        // No amounts in a team alert (alert-figures.ts): the trip shows what was paid and owed.
+        lines: [{ label: "Trip", value: `${line.tripRef} · ${tripDay(line)}` }],
+        note: "Their pay went down, but more than the new pay has already been paid to them. The app can't pull back money that's in their bank: settle the difference with the owner by hand.",
+        figures: "trip",
         tripId: line.tripId,
         dedupeKey: `team:payout_overpaid:${tripBoatId}:${overpaid}`,
       });

@@ -11,6 +11,7 @@ import { OPEN_STAGES, type TripStage } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
+import { carriesOwnerPay, MOVE_OWNER_PAY } from "../domain/staff-access";
 
 type MoveInput = { boatIds: string[]; toOwnerAccountId: string };
 type MoveOutput = { movedTripBoatIds: string[] };
@@ -20,7 +21,9 @@ type MoveOutput = { movedTripBoatIds: string[] };
  * A trip boat keeps the owner it had at the time, so who is paid for it moves
  * only with it. Lock order: the trips, then their trip boats, in id order.
  * After commit, money the old owners still hold for the moved trip boats is
- * pulled back, so the new owner is paid instead.
+ * pulled back, so the new owner is paid instead. Who is paid is money, so a
+ * correction, and any move that carries a trip boat with owner pay, needs
+ * owner:move-boats (admins and super admins) as well as owner:edit.
  */
 async function moveBoats(
   ctx: Ctx,
@@ -28,6 +31,13 @@ async function moveBoats(
   mode: "sale" | "correction"
 ): Promise<MoveOutput> {
   requireActorCan(ctx.actor, { owner: ["edit"] });
+  if (mode === "correction") {
+    requireActorCan(
+      ctx.actor,
+      MOVE_OWNER_PAY,
+      "Only an admin can move a boat filed under the wrong owner: its past trips and their pay move too."
+    );
+  }
   const boatIds = [...new Set(input.boatIds)].sort();
   if (boatIds.length === 0) return { movedTripBoatIds: [] };
   const target = await getPayoutAccount(ctx.tx, input.toOwnerAccountId);
@@ -63,6 +73,13 @@ async function moveBoats(
         stage !== undefined &&
         OPEN_STAGES.includes(stage);
       if (!upcomingOpen) continue;
+    }
+    if (carriesOwnerPay(locked)) {
+      requireActorCan(
+        ctx.actor,
+        MOVE_OWNER_PAY,
+        "Only an admin can move a boat whose trips have owner pay set."
+      );
     }
     await updateTripBoat(ctx.tx, locked.id, {
       ownerAccountId: target.id,
@@ -122,15 +139,17 @@ async function moveBoats(
 
 /**
  * A sale: the boats' upcoming trip boats on open trips move to the new owner;
- * past trips stay with the old one. Needs owner:edit. After commit, money the
- * old owner holds for the moved ones is reclaimed.
+ * past trips stay with the old one. Needs owner:edit, and owner:move-boats
+ * when a trip boat that moves has owner pay. After commit, money the old owner
+ * holds for the moved ones is reclaimed.
  */
 export const changeBoatOwner: UseCase<MoveInput, MoveOutput> = (ctx, input) =>
   moveBoats(ctx, input, "sale");
 
 /**
  * A correction: the boats were filed under the wrong owner, so every one of
- * their trip boats moves. Needs owner:edit. After commit, the same reclaim.
+ * their trip boats moves. Needs owner:edit and owner:move-boats. After commit,
+ * the same reclaim.
  */
 export const correctBoatOwner: UseCase<MoveInput, MoveOutput> = (ctx, input) =>
   moveBoats(ctx, input, "correction");

@@ -470,7 +470,7 @@ class BoatService {
       regionId: row.regionId as RegionId | null,
       timezone: timezoneOf(regionTimezone),
       ownerIsHouse: boat.ownerIsHouse ?? false,
-      rates,
+      rates: rates.map((r) => ({ ...r, hasOwnerNet: r.ownerNetCents !== null })),
       boatAddOns: offeredAddOns,
       locationCoordinates:
         latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null,
@@ -612,7 +612,9 @@ class BoatService {
 
   /**
    * Upserts a boat's offered add-ons inside the boat's transaction: updates
-   * rows with ids, inserts new ones, deletes those no longer present.
+   * rows with ids, inserts new ones, deletes those no longer present. An
+   * assignment without `costCents` (left out by a door for a viewer who may
+   * not change it) keeps the cost it has; a new one takes the catalog's.
    */
   private async updateBoatAddOns(
     tx: Tx,
@@ -628,21 +630,26 @@ class BoatService {
     for (const [index, a] of assignments.entries()) {
       const values = {
         priceCents: a.priceCents ?? null,
-        costCents: a.costCents ?? null,
         isComplimentary: a.isComplimentary,
         isActive: a.isActive,
         sortOrder: index,
         updatedAt: new Date(),
       };
+      // Left out: the stored cost stays (an update), or there's none yet (an insert).
+      const cost = a.costCents === undefined ? {} : { costCents: a.costCents };
       if (a.id) {
         await tx
           .update(boatAddOns)
-          .set(values)
+          .set({ ...values, ...cost })
           .where(and(eq(boatAddOns.id, a.id), eq(boatAddOns.boatId, boatId)));
       } else {
-        await tx
-          .insert(boatAddOns)
-          .values({ ...values, boatId, addOnId: a.addOnId, createdAt: new Date() });
+        await tx.insert(boatAddOns).values({
+          ...values,
+          costCents: a.costCents ?? null,
+          boatId,
+          addOnId: a.addOnId,
+          createdAt: new Date(),
+        });
       }
     }
 

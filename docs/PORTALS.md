@@ -190,6 +190,11 @@ admin · refund $120" in Trips' Next,
 "Only a super admin can move a broker's trip." on a broker's trip or lead, and a
 person's Broker row with no ⋯. Who holds which statement is ARCHITECTURE section 9.
 
+**Team alert emails carry no amounts** (since 2026-12-21, BUSINESS-RULES 13.8): a
+payment, a refund, a dispute, an owner's payout problem or a new net rate is named,
+never priced, and the email ends "Open the trip to see the figures." (or the lead, the
+boat, the owner's page). Who gets them is unchanged.
+
 **`/admin/people/[id]`** takes a customer, user or broker id and redirects to one canonical
 person: the customer id when there is one, otherwise the user id, otherwise the broker
 id. **Owner records have their own path**, `/admin/people/owners/[id]`, inside the same
@@ -1225,6 +1230,11 @@ An admin who opens `/brokers/calendar` sees the same.
 | Brokers | Broker · Phone · Commission ("Not set" with no rate) · Owed · Paid this year (Team or Outside went on 2026-11-06) |
 | Staff | Person · Super admin or Admin · Open leads and trips |
 
+Since 2026-12-21 the money columns follow the viewer's permissions (BUSINESS-RULES 13.7):
+Owed now on Owners needs `payout:view`, and the Brokers pill's Commission, Owed and Paid
+this year need `commission:view-all` (without it the pill reads Broker · Email · Phone).
+Admins see them all.
+
 **The Owners pill's People column** (it replaced Portal on 2026-10-30) names the account's
 team: owners before managers, then by when they joined, two names then a muted "+N more"
 ("Test Owner, Aidan Alexander"). A muted "Invited" when only an invite is open, a muted
@@ -1265,13 +1275,18 @@ plus what only admins can do.
   can ask them for OKs" band and its gold Add contact.
 - Actions on the right: glass **Open as owner** (their portal, read-only, as they see it),
   and ⋯ with Delete for an owner with no boats. KOS fleet has neither. Inviting and
-  editing are in the Team and Details blocks.
+  editing are in the Team and Details blocks. Open as owner shows the owner's money, so
+  it's only for staff who see it (`trip:view-economics` and `payout:view`, admins today):
+  the button shows only to them, and the server checks it when the view starts and on
+  every page it opens (since 2026-12-21).
 
 **Blocks, in order** (each only when it has something)
 1. **Waiting on them:** KOS-1055 · Kismet · Sat Nov 28 · 11 AM–3 PM · "answer by Fri
    2:15 PM" [Ask again] [Answer for Bayview].
 2. **Boats:** cards. "Kismet · Azimut 55 · Live · Asks owner · nets 5 of 5 · next Sat
-   Nov 7". "Move boats here" at the bottom.
+   Nov 7". "Move boats here" at the bottom. Moving boats moves who is paid for their
+   trips, so "Move boats here" and each boat's "Move to another owner" need
+   `owner:move-boats` (admins and super admins, as before; since 2026-12-21).
 3. **Money:** the same statement component the owner sees on Earnings: "Next payout
    $2,400 · Sun Nov 8", then rows with the payout words (8.7). Super admins also get
    **Release** on direct deposit for a trip that's over, **Mark Zelle sent** and **Void**
@@ -1283,18 +1298,40 @@ plus what only admins can do.
    Release reads "Approve their bank to release" until then.
 4. **Team:** Rob Hale (Owner), Kim Hale (Manager); Invite, Resend, Remove. Each name
    links to that person's page (`TeamPanel memberHrefBase="/admin/people/"`); the owner
-   portal's own Team page has no links.
+   portal's own Team page has no links. The Owner role sees the owner's money, so
+   inviting someone as an Owner, making a member one, or taking someone out of the Owner
+   role (another role, or Remove) is an admin's (`owner:members`), as is any role for
+   someone with a KOS team login, who joins an owner only on an admin's invite (never on
+   an owner's own). Each invite, role change and removal, and such a join, goes on the
+   Timeline (since 2026-12-21).
 5. **Details:** row editing for kind, contact email and phone, how they're paid, Zelle
    contact (any admin; "A new Zelle waits for a super admin's Approve before anything is
    paid to it"), **Agreed to texts** (with the date), admin notes. The header's "Paid by
    …" adds "· waiting for approval" in amber while it waits. The contact email's line
    says it "Gets every booking request. Once someone has joined, it gets them without
-   the pay." (since 2026-11-09).
+   the pay." (since 2026-11-09). Until someone is in the Owner role, the contact gets
+   the owner's pay emails and texts, so changing the contact email or phone, or ticking
+   Agreed to texts, needs `owner:members` (admins) then; every contact change goes on
+   the Timeline (since 2026-12-21).
 6. **Timeline:** asks, answers, payouts, listing edits ("Rob updated Kismet's photos ·
    Nov 2").
 
 **KOS fleet variant:** Money becomes "Kept by KOS", showing KOS keeps on fleet boats this
 month. No Team, no payout setup, no invite.
+
+**Money by permission** (since 2026-12-21, BUSINESS-RULES 13.7): the page loads its money
+block by block, each only for staff who may see it, so a missing permission leaves that
+block out and the rest of the page shows. How they're paid (the header's "Paid by", the
+Details rows How they're paid and Zelle contact, what waits for approval) and the Money
+block need `payout:view`; Kept by KOS needs `trip:view-economics`. Without `payout:view`
+a Details save keeps their Zelle as it is. The Timeline, like every staff timeline,
+shows someone without the money permissions only the lines listed as money-free: no
+payouts, pay statements or payout-detail changes, no net-rate changes, and an email to
+the owner reads as what it was ("Their pay was sent"), not its subject (BUSINESS-RULES
+13.7, `timelineForViewer`). An owner's own words on their yes, their no or a problem
+they reported show with any dollar figure read as "an amount", and a no for the price
+without the owner's note. Admins see everything as before, except the company's own
+income and overhead (super admins, `company:view`).
 
 **States**
 - An owner with no email or phone: a red row "Add an email or phone so the app can ask
@@ -1344,6 +1381,11 @@ block (with the invite) comes first (since 2026-11-09).
        `team:manage`; Super admin ticks Admin too; Admin and Broker together is refused:
        "Admins don't earn commission: pick Admin or Broker, not both."); then Signs in
        with, and How they sign in. No Joined row; the header says it.
+       Someone else's staff or broker login is read-only except for a super admin, and
+       since 2026-12-21 the login of someone on an owner's team is read-only for staff
+       without `owner:members` (admins have it, so nothing changes for them;
+       `loginLockedFor`). The email they sign in with has a pencil only for staff with
+       `user:set-email` (admins), since a new email and a password link take a login over.
     3. **Broker** (since 2026-11-06), on an outside broker's page, wherever their page is
        (their guest record's when they have one):
        - **Rate** and **Zelle**: a super admin's pencils (the rate's hint: "Of what KOS
@@ -1354,16 +1396,21 @@ block (with the invite) comes first (since 2026-11-09).
          (a count; the list is the Clients tab), worked out the way Money > Commissions
          and the broker's Earnings do. The aside links to Commissions, where Mark paid
          stays.
+       - Rate, Zelle, Owed and Paid this year need `commission:view-all` (admins);
+         without it the panel shows only Clients (since 2026-12-21).
        - A record that can't earn (the team's, an admin's) gets one line, "Doesn't earn:
          on the KOS team". A former broker (the role taken away) still owed something or
          paid this year keeps the panel read-only, under "No longer a broker". A broker
          record with no login keeps its name, email, phone and notes on Details, and has
          no panel.
     4. **Consent** (read-only)
-    5. **Captain details**
+    5. **Captain details** (the Usual trip pay row is KOS's economics: hidden without
+       `trip:view-economics`, read-only without `trip:edit` too; since 2026-12-21)
     6. **Crew notes**
   - **Right: one Activity panel** with pills **Activity · Trips N · Next 30 days N ·
     Assigned N · Clients N**, each only when it applies (a plain "Activity" title when it's alone).
+    Activity holds only the money the viewer may see: without `commission:view-all`, no
+    broker rate or Zelle changes (since 2026-12-21, `timelineForViewer`).
     Clients (since 2026-11-06) lists a broker's clients by name, each with their trips
     with the broker and the next one; it opens the client's page.
     Trips follows the guest rule (open leads first, then trips, then closed leads, with
@@ -1418,7 +1465,8 @@ uses.
 - "Kismet", with chips Live, Asks owner.
 - One line: "Owner **Bayview Marine LLC** (Change) · Paid by direct deposit · Listing run
   by KOS".
-- Two chips: **Booked this year $31,400** · **KOS keeps this year $4,620**.
+- Two chips: **Booked this year $31,400** · **KOS keeps this year $4,620** (only for
+  staff who see KOS's economics, `trip:view-economics`; since 2026-12-21).
 - Actions: gold **New trip on this boat**, glass **Public page**, ⋯ (Hide, Delete).
 
 **Blocks, in order**
@@ -1463,10 +1511,27 @@ create one. It asks for:
 **New owner** (Add person, the + menu, the New boat form's owner picker) asks for the
 same basic details: name, type, contact email and phone, Zelle (optional) and notes.
 Since 2026-11-09 **Send invite** (on) shows once an email is typed, and the owner is
-invited straight away.
+invited straight away. A new owner has nobody in its Owner role, so its contact gets its
+pay: giving it a contact email or phone needs `owner:members` (admins), here and in the
+Set owner sheet, and the Zelle typed is saved only for staff with `payout:view` (since
+2026-12-21).
 
 One save moves the boat with `correctBoatOwner` or `changeBoatOwner`, sets the nets and
-sends the invite.
+sends the invite. "Filed under the wrong owner", and a sale that moves a trip with owner
+pay, need `owner:move-boats` (admins and super admins, as before): anyone else's save
+says so and changes nothing.
+The invite makes them the Owner, so it needs `owner:members` (admins), checked before
+anything is saved (since 2026-12-21).
+
+**Money by permission** (since 2026-12-21, BUSINESS-RULES 13.7). Admins see and change
+everything above. Staff without `trip:view-economics` see the guest prices and the
+cleaning fee, but no margin, owner's nets, Margin column, add-on costs or the owner's
+"Paid by" (that needs `payout:view`); "Can't be quoted" and To go live still count a net
+they can't see. Changing the rates, the margin, the cleaning fee and add-on costs
+(here, in the Set owner sheet's nets, and in Settings > Add-ons' cost and vendor) needs
+`boat:edit-rates` and the economics: without them there's no rates pencil or Fill nets,
+the cleaning fee is read-only, the cost fields aren't shown, and a save keeps the money
+as it was.
 
 **States**
 - An owner's boat with a rate that has no net: an amber "Can't be quoted" chip on the
@@ -1482,7 +1547,11 @@ card per length.
 month's picture.
 
 **Regions:** a list page with pill tabs that carry their totals: **To collect $9,804 · To
-pay $1,850 · Commissions $311.92 · Financials**.
+pay $1,850 · Commissions $311.92 · Financials**. Each tab loads, and shows, only for
+staff who hold its permission (To collect `trip:view-all`, To pay `payout:view`,
+Commissions `commission:view-all`, Financials `trip:view-economics` too; since
+2026-12-21): a missing one leaves its tab out, and its address reads "This part of Money
+isn't open to you." Admins see all four.
 
 **To collect**
 - Groups: Overdue (red), Due this week, Later, Bank payments clearing, Paid but the dates
@@ -1822,7 +1891,8 @@ confirmation, payouts and commissions real.
 2. **Rename the house account "KOS fleet"** and keep only those boats on it. The
    rename is done (wave 0, `0090_kos-fleet`); the boats move with step 3.
 3. **Move every other boat to its real owner** with the Set owner sheet (9.8), filling in
-   the nets as you go. Owner records need no login. (Ask or Pre-approved was chosen here
+   the nets as you go (an admin or super admin: a correction from KOS fleet needs
+   `owner:move-boats`). Owner records need no login. (Ask or Pre-approved was chosen here
    too until 2026-11-10; every booking asks the owner now.)
 4. **Make the owner a required choice on New boat.** Remove the KOS Yachts default
    (`admin-create-edit-boat-form/index.tsx`). Done in wave 0.

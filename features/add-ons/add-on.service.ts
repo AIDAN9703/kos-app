@@ -26,7 +26,9 @@ function normalizeText(text?: string | null): string | null {
 }
 
 export const addOnService = {
-  async getAllAddOns(filters?: AddOnFilterInput): Promise<PaginatedAddOnsResponse> {
+  async getAllAddOns(
+    filters?: AddOnFilterInput
+  ): Promise<Omit<PaginatedAddOnsResponse, "canEditCosts">> {
     const { page, limit, offset } = resolveAdminListPagination(filters);
 
     const where = [];

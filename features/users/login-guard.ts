@@ -1,0 +1,37 @@
+import type { Role } from "@/shared/lib/auth/permissions";
+import { isTeamLogin } from "./user-roles.constants";
+
+/**
+ * Who may change someone's login (its email, phone and name, a password
+ * email, deactivating it). Shared by the doors (user.data.ts) and the person
+ * page, so the page offers only what the door allows. Pure.
+ */
+
+/**
+ * Whether `me` is kept out of someone else's login. A staff or broker login
+ * (isTeamLogin) is a super admin's (team:manage). One on an owner's team
+ * (not KOS fleet's) needs owner:members, which admins hold, as it decides
+ * who sees an owner's money: a new email and a password link to it would
+ * open that owner's portal. Your own is always yours.
+ */
+export function loginLockedFor(p: {
+  isSelf: boolean;
+  /** team:manage */
+  mayManageTeam: boolean;
+  /** owner:members */
+  mayManageOwnerTeams: boolean;
+  roles: readonly Role[];
+  onOwnerTeam: boolean;
+}): boolean {
+  if (p.isSelf) return false;
+  return (isTeamLogin(p.roles) && !p.mayManageTeam) || (p.onOwnerTeam && !p.mayManageOwnerTeams);
+}
+
+/**
+ * Whether saving `typed` changes the email a login signs in with, compared
+ * the way the save stores it (trimmed, lower case). Undefined: not on the
+ * form, so no change.
+ */
+export function emailWouldChange(stored: string, typed: string | undefined): boolean {
+  return typed !== undefined && typed.trim().toLowerCase() !== stored;
+}

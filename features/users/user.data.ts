@@ -3,9 +3,11 @@ import "server-only";
 import { db } from "@/database/client";
 import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
 import { deleteGuest, linkCustomerToUser } from "@/features/customers/use-cases";
+import { OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
 import { deleteLogin, recordRoleChange } from "@/features/users/use-cases";
 import { recordDeactivation } from "@/features/users/use-cases/record-deactivation";
 import { recordLoginDetailsChange } from "@/features/users/use-cases/record-login-details-change";
+import { emailWouldChange, loginLockedFor } from "@/features/users/login-guard";
 import type { PasswordEmail } from "@/features/users/sign-in-state";
 import { isTeamLogin, type AssignableRole } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
@@ -27,10 +29,12 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
 /**
  * Logins (admins): a person's account on their People page, and changes to
  * it. Each function checks Better Auth's user permissions (get, create,
- * update, set-role, ban, delete). The team's logins are a super admin's
- * (team:manage): their access, adding one, and changing a staff or broker
- * login (assertMayChangeLogin). People manage their own accounts through
- * profile.data.ts instead. The People list and the person page read through
+ * update, set-email, set-role, ban, delete). The team's logins are a super
+ * admin's (team:manage): their access, adding one, and changing a staff or
+ * broker login. The login of someone on an owner's team needs owner:members
+ * (admins hold it) (assertMayChangeLogin, loginLockedFor). Changing the email
+ * a login signs in with needs set-email as well as update. People manage their own
+ * accounts through profile.data.ts instead. The People list and the person page read through
  * features/people/people.data.ts.
  *
  * Every role change is logged, and granting the broker role gives them a
@@ -58,17 +62,38 @@ function requireUserId(id: string): void {
 }
 
 /**
- * `me` may change this login: their own, or someone else's staff or broker
- * one only with team:manage, so an admin can't take over a founder's
- * account (a new email, then a password link to it).
+ * `me` may change this login: their own, someone else's staff or broker one
+ * only with team:manage, and one on an owner's team only with owner:members
+ * (loginLockedFor), so an admin can't take over a founder's account, nor
+ * staff without owner:members an owner's and its money in the portal (a new
+ * email, then a password link to it). Returns the
+ * login's email as stored. `forDelete`: a delete leaves an owner's team to
+ * the delete's own rule, which refuses every such login ("remove them there
+ * first").
  */
-async function assertMayChangeLogin(me: SessionUser, id: string): Promise<void> {
+async function assertMayChangeLogin(
+  me: SessionUser,
+  id: string,
+  { forDelete = false }: { forDelete?: boolean } = {}
+): Promise<{ email: string }> {
   requireUserId(id);
-  const roles = await userService.getRoles(id);
-  if (!roles) throw new UserFacingError("User not found", 404);
-  if (id !== me.id && isTeamLogin(roles) && !can(me, { team: ["manage"] })) {
-    throw new AccessDenied("Only a super admin can change a staff or broker login.");
+  const login = await userService.loginGuardOf(id);
+  if (!login) throw new UserFacingError("User not found", 404);
+  const locked = loginLockedFor({
+    isSelf: id === me.id,
+    mayManageTeam: can(me, { team: ["manage"] }),
+    mayManageOwnerTeams: can(me, OWNER_MEMBERS),
+    roles: login.roles,
+    onOwnerTeam: login.onOwnerTeam && !forDelete,
+  });
+  if (locked) {
+    throw new AccessDenied(
+      login.onOwnerTeam && !isTeamLogin(login.roles)
+        ? "Only an admin can change the login of someone on an owner's team."
+        : "Only a super admin can change a staff or broker login."
+    );
   }
+  return { email: login.email };
 }
 
 /**
@@ -78,7 +103,7 @@ async function assertMayChangeLogin(me: SessionUser, id: string): Promise<void> 
  */
 export async function assertMayDeleteLogin(me: SessionUser, id: string): Promise<void> {
   if (!can(me, { user: ["delete"] })) throw new AccessDenied("Only the KOS team can do that.");
-  await assertMayChangeLogin(me, id);
+  await assertMayChangeLogin(me, id, { forDelete: true });
   if (id === me.id) throw new UserFacingError("You can't delete your own account here.");
 }
 
@@ -131,12 +156,20 @@ export async function createUser(
   return { id, emailed, accessIncomplete };
 }
 
-/** Change a person's name, email or phone (one row of their page). */
+/**
+ * Change a person's name, email or phone (one row of their page). A new
+ * email to sign in with needs user:set-email too: it's how a login is taken
+ * over (a password link goes to it next). The same email in other capitals
+ * isn't a change.
+ */
 export async function updateUserDetails(id: string, input: UpdateUserDetailsInput): Promise<void> {
   const me = await assertCan({ user: ["update"] });
-  await assertMayChangeLogin(me, id);
+  const login = await assertMayChangeLogin(me, id);
   const parsed = updateUserDetailsSchema.safeParse(input);
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);
+  if (emailWouldChange(login.email, parsed.data.email) && !can(me, { user: ["set-email"] })) {
+    throw new AccessDenied("Only an admin can change the email someone signs in with.");
+  }
   const { changes } = await userService.updateDetails(id, parsed.data);
   await runUseCase(recordLoginDetailsChange, { userId: id, changes }, staffActor(me));
 }

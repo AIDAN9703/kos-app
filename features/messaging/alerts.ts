@@ -2,17 +2,23 @@ import { randomUUID } from "node:crypto";
 import { db } from "@/database/client";
 import { leadsListTarget } from "@/features/pipeline/domain/legacy-params";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
+import { withoutAmounts, type FiguresPlace } from "./alert-figures";
 import { brokerOnlyAddresses } from "./queries/messages.reads";
 import { teamRecipients } from "./recipients";
 import { sendMessage, type SendResult } from "./send";
 
-/** A team email: one layout of subject, heading, label/value lines, a note and a link. */
+/**
+ * A team email: one layout of subject, heading, label/value lines, a note and a link. It
+ * carries no amounts (alert-figures.ts): an alert about money says `figures` instead.
+ */
 export interface TeamAlert {
   kind: string;
   subject: string;
   heading: string;
   lines: { label: string; value: string | null }[];
   note?: string;
+  /** The alert is about money: its email ends "Open the trip to see the figures." (that place). */
+  figures?: FiguresPlace;
   link?: string;
   tripId?: string;
   inquiryId?: string;
@@ -64,7 +70,8 @@ function alertLink(a: TeamAlert): string {
 export function brokerLink(link: string): string {
   const base = getBaseUrl();
   if (!link.startsWith(base)) return link;
-  const [, path, query = "", hash = ""] = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(link.slice(base.length)) ?? [];
+  const [, path, query = "", hash = ""] =
+    /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(link.slice(base.length)) ?? [];
   if (path === undefined) return link;
   const lead = /^\/admin\/(?:trips\/leads|inquiries)\/([^/]+)\/?$/.exec(path);
   if (lead) return `${base}/brokers/trips/leads/${lead[1]}${query}${hash}`;
@@ -81,7 +88,8 @@ export function brokerLink(link: string): string {
 /**
  * One email to the trip's or inquiry's staff owner plus ADMIN_ALERT_EMAIL
  * (rule 14.5); a staff owner who is a broker only for BROKER_ALERTS, and
- * never the one who made it (`madeBy`). Each
+ * never the one who made it (`madeBy`). It carries no amounts, whoever gets
+ * it: withoutAmounts takes out any the alert still has, before it's stored. Each
  * recipient gets their own message row, keyed `<dedupeKey>:to:<address>`, so
  * with a dedupeKey every recipient is alerted once, even when the recipients
  * change between runs. Without one, every call sends. Never throws: an alert
@@ -94,7 +102,8 @@ export function brokerLink(link: string): string {
 export async function alertTeam(a: TeamAlert): Promise<SendResult[]> {
   const results: SendResult[] = [];
   try {
-    const { madeBy, ...alert } = a;
+    const { madeBy, ...rest } = a;
+    const alert = withoutAmounts(rest);
     const recipients = await teamRecipients(
       db,
       { tripId: a.tripId, inquiryId: a.inquiryId },

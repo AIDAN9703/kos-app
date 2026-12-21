@@ -15,6 +15,7 @@ import {
   getCustomer,
 } from "@/features/customers/queries/customers.reads";
 import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
+import { timelineForViewer } from "@/features/history/domain/timeline-for-viewer";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import { LEAD_BECAME_TEAMS } from "@/features/inquiries/domain/inquiry-status";
 import { assertInquiryAccess } from "@/features/inquiries/inquiry-access";
@@ -25,7 +26,6 @@ import {
 } from "@/features/owner-accounts/domain/owner-name";
 import { nextFor } from "@/features/pipeline/domain/next-move";
 import { keepsLeadTrip } from "@/features/pipeline/queries/assignee.reads";
-import { EVENT_TYPES } from "@/shared/domain/event-types";
 import {
   atLocalMinutes,
   DEFAULT_TIMEZONE,
@@ -46,6 +46,7 @@ import {
   type TripStage,
 } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
+import { moneyLens, type MoneyLens } from "@/shared/lib/auth/money-access";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import config from "@/shared/lib/config";
 import { AccessDenied, parseOrThrow, RuleError, type RuleViolation } from "@/shared/lib/errors";
@@ -222,7 +223,9 @@ function buildTripPage(
   /** Admins: owners by name. Brokers read "the owner" (5.1). */
   seesOwners: boolean,
   /** For a broker: the names of the other brokers on the trip, which they never see. */
-  otherBrokers: readonly string[]
+  otherBrokers: readonly string[],
+  /** The money the viewer may see in this portal: the timeline's lens (timelineForViewer). */
+  lens: MoneyLens
 ): TripPageVM {
   const { trip, moneyFacts: facts } = data;
   const econ = viewer.canSeeEconomics;
@@ -590,42 +593,13 @@ function buildTripPage(
             evidenceDueAt: d.evidenceDueAt,
           })),
       })),
+    // Money first (one rule for every timeline), then who the portal may name.
     timeline: forViewer(
-      econ ? data.timeline : timelineWithoutEconomics(data.timeline, ownBroker ? broker.id : null)
+      timelineForViewer(data.timeline, lens, { ownBrokerId: ownBroker ? broker.id : null })
     ),
     viewer,
     pickers,
   };
-}
-
-/**
- * The timeline for a viewer who may not see economics (rule 13): owner
- * payout events go (their summaries carry owner pay), and so does who
- * brought the trip in (older trips', naming a broker or KOS), the team's
- * alert emails, and any commission but the viewer's own (`ownBrokerId`: a
- * broker sees only theirs, 13.4); no raw event data reaches the page (fees,
- * amounts, before/after), a message keeps only its channel, and an
- * owner-pay note stays with the staff who can see owner pay.
- */
-function timelineWithoutEconomics(
-  items: readonly TimelineItem[],
-  ownBrokerId: string | null
-): TimelineItem[] {
-  const shown = (i: TimelineItem) => {
-    if (i.type.startsWith("owner_payout.") || i.type === "trip.brought_by_set") return false;
-    if (i.kind === "message") return i.type !== "team.alert";
-    if (!i.type.startsWith("commission.")) return true;
-    const brokerId = (i.data as { brokerId?: string } | null)?.brokerId;
-    return ownBrokerId !== null && brokerId === ownBrokerId;
-  };
-  return items.filter(shown).map((i) => ({
-    ...i,
-    content: i.type === EVENT_TYPES.OWNER_PAY_SET ? null : i.content,
-    data:
-      i.kind === "message"
-        ? { channel: (i.data as { channel?: string } | null)?.channel ?? null }
-        : null,
-  }));
 }
 
 /** The add-ons the trip page's and the composer's pickers offer. */
@@ -661,7 +635,8 @@ async function readTripPage(id: string, portal: StaffPortal = "admin"): Promise<
     await loadPickers(),
     new Date(),
     seesOwners,
-    seesOwners ? [] : await getOtherBrokerNames(db, { tripId: id }, user.id)
+    seesOwners ? [] : await getOtherBrokerNames(db, { tripId: id }, user.id),
+    moneyLens((request) => portalCan(user, portal, request))
   );
 }
 

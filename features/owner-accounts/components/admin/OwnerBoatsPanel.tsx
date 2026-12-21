@@ -103,7 +103,9 @@ const LISTED = 8;
  * owner) is on the title row, and "Move to…" in each boat's ⋯. Each move
  * says whether the boat was filed under the wrong owner (every trip moves;
  * the default for boats coming here) or changed hands (only upcoming trips
- * move; the default for a boat leaving).
+ * move; the default for a boat leaving). Moving changes who is paid for the
+ * trips that go with the boat, so the moves show only with `canMove`
+ * (owner:move-boats, which the door checks too).
  */
 export function OwnerBoatsPanel({
   accountId,
@@ -111,12 +113,14 @@ export function OwnerBoatsPanel({
   boats,
   movable,
   owners,
+  canMove,
 }: {
   accountId: string;
   isHouse: boolean;
   boats: OwnerAccountBoat[];
   movable: MovableBoat[];
   owners: OwnerAccountOption[];
+  canMove: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -176,7 +180,7 @@ export function OwnerBoatsPanel({
               All {boats.length}
             </Link>
           ) : null}
-          {isHouse ? null : (
+          {isHouse || !canMove ? null : (
             <Button
               variant="glass"
               size="pill-sm"
@@ -222,30 +226,32 @@ export function OwnerBoatsPanel({
                 {b.name}
               </Link>
               <span className="shrink-0 text-[13px] text-muted-foreground">{statusLabel(b)}</span>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="glass"
-                    size="icon-round"
-                    className="relative z-10"
-                    aria-label={`More for ${b.name}`}
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-60">
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      setMoving(b);
-                      setTarget("");
-                      setModeOut("sale");
-                    }}
-                  >
-                    <ArrowRightLeft className="size-4" />
-                    Move to another owner…
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {canMove ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="glass"
+                      size="icon-round"
+                      className="relative z-10"
+                      aria-label={`More for ${b.name}`}
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-60">
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setMoving(b);
+                        setTarget("");
+                        setModeOut("sale");
+                      }}
+                    >
+                      <ArrowRightLeft className="size-4" />
+                      Move to another owner…
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
             </li>
           ))}
         </ul>

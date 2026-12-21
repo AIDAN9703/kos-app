@@ -4,6 +4,8 @@ import { getCommissionsOwedCents } from "@/features/commissions/commissions.data
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { SegmentedNav } from "@/shared/admin/filters";
 import { AccessDenied } from "@/shared/lib/errors";
+import { can, requireAuth } from "@/shared/lib/utils/auth-utils";
+import { moneyTabsFor } from "../domain/money-tabs";
 import { getFinancials, getMoneyToCollect, getMoneyToPay } from "../money.data";
 import type { MoneyTab } from "../money.types";
 import { moneyTabHref } from "./money-href";
@@ -17,7 +19,8 @@ type Loaded<T> = { ok: true; data: T } | { ok: false };
 
 /**
  * A tab's data, or a failure the tab shows with Retry (the other tab still
- * loads). Access errors and Next's redirects aren't caught.
+ * loads). Access errors and Next's redirects aren't caught: a tab is only
+ * asked for when the viewer may open it (moneyTabsFor).
  */
 async function load<T>(work: Promise<T>, what: string): Promise<Loaded<T>> {
   try {
@@ -39,7 +42,9 @@ const withTotal = (label: string, cents: number | null) =>
  * pill tabs (the first three carry their totals). The lists are glass panels
  * of rows, each only when it has rows, most urgent first. Only the open
  * tab's list is built in full; To pay asks Stripe for the balance only when
- * it's open, and Financials loads only on its own tab.
+ * it's open, and Financials loads only on its own tab. Each tab loads, and
+ * shows, only for a viewer who holds its permission (MONEY_TAB_ACCESS): a
+ * missing one leaves its tab out, and an address to it says so plainly.
  */
 export async function MoneyScreen({
   tab,
@@ -52,14 +57,23 @@ export async function MoneyScreen({
   period: string | null;
   region: string | null;
 }) {
+  const { user } = await requireAuth();
+  const tabs = moneyTabsFor((request) => can(user, request));
+  const may = (t: MoneyTab) => tabs.includes(t);
   const [collect, pay, commissions, financials] = await Promise.all([
-    load(getMoneyToCollect(), "To collect"),
-    load(getMoneyToPay({ checkStripe: tab === "pay" }), "To pay"),
-    load(getCommissionsOwedCents(), "commissions owed"),
-    tab === "financials"
+    may("collect") ? load(getMoneyToCollect(), "To collect") : null,
+    may("pay") ? load(getMoneyToPay({ checkStripe: tab === "pay" }), "To pay") : null,
+    may("commissions") ? load(getCommissionsOwedCents(), "commissions owed") : null,
+    tab === "financials" && may("financials")
       ? load(getFinancials({ period, region }), "the financials")
-      : Promise.resolve(null),
+      : null,
   ]);
+  const totals: Record<MoneyTab, string> = {
+    collect: withTotal("To collect", collect?.ok ? collect.data.totalCents : null),
+    pay: withTotal("To pay", pay?.ok ? pay.data.zelleCents + pay.data.releaseCents : null),
+    commissions: withTotal("Commissions", commissions?.ok ? commissions.data : null),
+    financials: "Financials",
+  };
 
   return (
     <GlassPage>
@@ -70,24 +84,7 @@ export async function MoneyScreen({
             label="Money"
             fill
             activeHref={moneyTabHref(tab)}
-            links={[
-              {
-                href: moneyTabHref("collect"),
-                label: withTotal("To collect", collect.ok ? collect.data.totalCents : null),
-              },
-              {
-                href: moneyTabHref("pay"),
-                label: withTotal(
-                  "To pay",
-                  pay.ok ? pay.data.zelleCents + pay.data.releaseCents : null
-                ),
-              },
-              {
-                href: moneyTabHref("commissions"),
-                label: withTotal("Commissions", commissions.ok ? commissions.data : null),
-              },
-              { href: moneyTabHref("financials"), label: "Financials" },
-            ]}
+            links={tabs.map((t) => ({ href: moneyTabHref(t), label: totals[t] }))}
             // On a phone the pills share the column's width (fill) and scroll in their track
             // when the totals are long. The header's actions row is only as wide as what's in
             // it, so the track asks for the screen's width and its own max-w-full holds it to
@@ -97,8 +94,10 @@ export async function MoneyScreen({
         }
       />
       <div className="flex flex-col gap-5">
-        {tab === "collect" ? (
-          collect.ok ? (
+        {!may(tab) ? (
+          <MoneyNote>This part of Money isn&apos;t open to you.</MoneyNote>
+        ) : tab === "collect" ? (
+          collect?.ok ? (
             <ToCollectList data={collect.data} />
           ) : (
             <MoneyNote retryHref={moneyTabHref("collect")}>
@@ -106,7 +105,7 @@ export async function MoneyScreen({
             </MoneyNote>
           )
         ) : tab === "pay" ? (
-          pay.ok ? (
+          pay?.ok ? (
             <ToPayList data={pay.data} />
           ) : (
             <MoneyNote retryHref={moneyTabHref("pay")}>

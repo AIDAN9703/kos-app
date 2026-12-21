@@ -4,12 +4,14 @@ import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { resolveMakeAndModel } from "@/features/boat-catalog/boat-catalog.service";
+import { OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
 import { ensureAccountFor } from "@/features/owner-accounts/owner-accounts.service";
 import { assertRegionTakesNew } from "@/features/settings/use-cases";
 import { ownerActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertSignedIn } from "@/shared/lib/utils/auth-utils";
+import { holdsAdminPortal } from "@/shared/lib/auth/permissions";
+import { assertSignedIn, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { missingForReview } from "./listing-progress";
 import { defaultListingName } from "./listing.constants";
@@ -64,8 +66,16 @@ async function listingView(
   };
 }
 
+/**
+ * Starts a listing, under an owner they're an Owner of or a new one. A login
+ * that opens the admin portal is put in an owner only with owner:members
+ * (an admin), as with invites (owner-accounts.data.ts).
+ */
 export async function startListing(input: unknown): Promise<string> {
   const me = await assertSignedIn("Sign in to list your boat");
+  if (holdsAdminPortal(me.roles) && !can(me, OWNER_MEMBERS)) {
+    throw new AccessDenied("You're on the KOS team: add boats from the admin instead.");
+  }
   const { make, model, ...basics } = parseOrThrow(basicsSchema, input);
   const ownerAccountId = await ensureAccountFor({
     id: me.id,
@@ -193,7 +203,8 @@ export async function submitMyListing(boatId: string): Promise<void> {
 export async function deleteMyListing(boatId: string): Promise<void> {
   const me = await assertSignedIn();
   const owner = await myListingOwner(me.id, boatId);
-  if (owner.role !== "OWNER") throw new AccessDenied("Only the boat's owner can delete the listing.");
+  if (owner.role !== "OWNER")
+    throw new AccessDenied("Only the boat's owner can delete the listing.");
   await listingService.deleteDraft(me.id, boatId);
 }
 

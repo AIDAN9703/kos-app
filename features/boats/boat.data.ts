@@ -3,7 +3,9 @@ import "server-only";
 import { cache } from "react";
 
 import { db } from "@/database/client";
+import { offeredSaveFor, withoutCosts } from "@/features/add-ons/add-on-costs";
 import { boatService } from "@/features/boats/boat.service";
+import { rateFor } from "@/features/boats/domain/boat-money";
 import { assertRegionTakesNew } from "@/features/settings/use-cases";
 import {
   createBoatSchema,
@@ -17,8 +19,9 @@ import type {
   PaginatedBoatsResponse,
   PublicBoat,
 } from "@/features/boats/boat.types";
+import { EDIT_MARGIN, SEE_ECONOMICS } from "@/shared/lib/auth/money-access";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { cachedFetch, isUuid } from "@/shared/lib/utils/general-utils";
 import { allInFromCents } from "@/shared/money";
 
@@ -29,7 +32,10 @@ import { allInFromCents } from "@/shared/money";
  *
  * - Public: active boats only, public columns, active rates without owner nets.
  * - Staff pickers (boat:view, admins and brokers): picker fields.
- * - Fleet management (boat:edit / boat:delete, admins): everything.
+ * - Fleet management (boat:edit / boat:delete, admins): everything, but the
+ *   markup, the owner's nets and the add-ons' costs and vendors are blank
+ *   without trip:view-economics, and an add-on's cost changes only with
+ *   boat:edit-rates (EDIT_MARGIN): anyone else's save keeps the stored one.
  *
  * Rates and booking settings are saved through boat-rates.data.ts.
  */
@@ -100,10 +106,17 @@ export async function listBoats(filters?: BoatFilterInput): Promise<PaginatedBoa
   return boatService.getAllBoats(filters);
 }
 
-/** Everything about a boat, active or not. */
+/** Everything about a boat, active or not (its money blank without trip:view-economics). */
 async function readBoatDetail(id: string): Promise<BoatDetail | null> {
-  await assertCan({ boat: ["edit"] });
-  return isUuid(id) ? boatService.getBoatDetail(id) : null;
+  const me = await assertCan({ boat: ["edit"] });
+  const detail = isUuid(id) ? await boatService.getBoatDetail(id) : null;
+  if (!detail || can(me, SEE_ECONOMICS)) return detail;
+  return {
+    ...detail,
+    markupPercent: null,
+    rates: detail.rates.map((r) => rateFor(r, false)),
+    boatAddOns: detail.boatAddOns.map(withoutCosts),
+  };
 }
 
 /** One read per request: the page and its tab title share it. */
@@ -120,12 +133,22 @@ export async function createBoat(raw: unknown): Promise<{ id: string }> {
   return boatService.createBoat(input);
 }
 
-/** The boat's listing details and add-ons. */
+/**
+ * The boat's listing details and add-ons. Without EDIT_MARGIN each offered
+ * add-on's cost is left out of the save: one already offered keeps its own,
+ * a new one takes the catalog's.
+ */
 export async function updateBoat(id: string, raw: unknown): Promise<void> {
-  await assertCan({ boat: ["edit"] });
+  const me = await assertCan({ boat: ["edit"] });
   const input = parseOrThrow(updateBoatSchema, raw);
   if (!isUuid(id)) throw new AccessDenied("That boat doesn't exist.", 404);
-  await boatService.updateBoat(id, input);
+  const { boatAddOns } = input;
+  await boatService.updateBoat(
+    id,
+    boatAddOns === undefined
+      ? input
+      : { ...input, boatAddOns: offeredSaveFor(boatAddOns, can(me, EDIT_MARGIN)) }
+  );
 }
 
 export async function deleteBoat(id: string): Promise<void> {

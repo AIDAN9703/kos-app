@@ -5,12 +5,13 @@ import { GlassHero, RecordTitle } from "@/shared/admin/components/glass";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
+import type { OwnerPayoutSetup } from "@/features/owner-payouts/payout.types";
 import { zelleLabel } from "../../owner-accounts.constants";
 import type { OwnerAccountDetail } from "../../owner-accounts.types";
 import { OwnerMenu } from "./OwnerMenu";
 
 /** " · waiting for approval" in amber, while a super admin hasn't approved it (B39). */
-function waitingNote(state: OwnerAccountDetail["zelleApproval"]): ReactNode {
+function waitingNote(state: OwnerPayoutSetup["zelleApproval"]): ReactNode {
   return state === "WAITING" ? (
     <span className="font-semibold text-warning"> · waiting for approval</span>
   ) : null;
@@ -19,11 +20,12 @@ function waitingNote(state: OwnerAccountDetail["zelleApproval"]): ReactNode {
 /**
  * "Paid by direct deposit •••4421", "Paid by Zelle (305) 555-0172", or "Not set up" in amber,
  * with "· waiting for approval" while a super admin hasn't approved it. The owner face's
- * header and the boat page's owner line.
+ * header and the boat page's owner line, for a viewer with payout:view (the setup is
+ * null for anyone else, and the line isn't shown).
  */
 export function paidBy(
   a: Pick<
-    OwnerAccountDetail,
+    OwnerPayoutSetup,
     | "payoutMethod"
     | "zelleContact"
     | "stripeReady"
@@ -74,14 +76,22 @@ function portal(a: OwnerAccountDetail): ReactNode {
  * The owner face's header (PORTALS 9.7), a GlassHero with no photo (people
  * pages have none): RecordTitle with a neutral "Owner account" tag right of
  * the name (pink Owner is only ever a person on a team) and one line of
- * facts under it (how they're paid, who uses the portal), then Open as owner
- * and ⋯ on the right. Their email and phone run along the bottom, each
+ * facts under it (how they're paid, for a viewer with payout:view, and who
+ * uses the portal), then Open as owner
+ * (only for a viewer who may see the owner's money, `canOpenAsOwner`) and ⋯
+ * on the right. Their email and phone run along the bottom, each
  * copying on click, like the trip page's; they're edited on the Details
  * rows. KOS fleet carries "Kept by KOS" and no payout facts or buttons. With
  * no way to reach them, the bottom line says so instead, with the gold Add
  * contact.
  */
-export function OwnerFaceHeader({ account }: { account: OwnerAccountDetail }) {
+export function OwnerFaceHeader({
+  account,
+  canOpenAsOwner,
+}: {
+  account: OwnerAccountDetail;
+  canOpenAsOwner: boolean;
+}) {
   const hasContact = Boolean(account.contactEmail || account.contactPhone);
   const noContact = !account.isHouse && !hasContact;
   const canDelete = !account.isHouse && account.boats.length === 0;
@@ -105,8 +115,12 @@ export function OwnerFaceHeader({ account }: { account: OwnerAccountDetail }) {
                 `${boats} KOS owns or holds`
               ) : (
                 <>
-                  <span className="whitespace-nowrap">{paidBy(account)}</span>
-                  {" · "}
+                  {account.payoutSetup ? (
+                    <>
+                      <span className="whitespace-nowrap">{paidBy(account.payoutSetup)}</span>
+                      {" · "}
+                    </>
+                  ) : null}
                   <span className="whitespace-nowrap">{portal(account)}</span>
                 </>
               )}
@@ -115,7 +129,7 @@ export function OwnerFaceHeader({ account }: { account: OwnerAccountDetail }) {
         />
         {account.isHouse ? null : (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <OpenAsOwnerButton accountId={account.id} />
+            {canOpenAsOwner ? <OpenAsOwnerButton accountId={account.id} /> : null}
             {canDelete ? <OwnerMenu accountId={account.id} name={account.name} /> : null}
           </div>
         )}

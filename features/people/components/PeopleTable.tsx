@@ -10,7 +10,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import { localDayWords } from "@/shared/domain/when-words";
 import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import type { PeoplePill, PersonRole } from "../domain/people";
-import type { PaidBy, PeopleListItem } from "../people.types";
+import type { PaidBy, PeopleListItem, PeopleListVM } from "../people.types";
 import { dayWords, telHref } from "./people-presentation";
 import { PersonRoleChips } from "./PersonRoleChips";
 import { formatBps } from "@/shared/money/cents";
@@ -129,12 +129,13 @@ function PersonCell({ row, hideRole }: { row: PeopleListItem; hideRole: PersonRo
  * the pill's key number stay (Owed now for owners, Next trip for crew, Trips
  * for guests): every other column is WIDE. A column that would only repeat
  * the chips is left out, and so is one with nothing in it on any row of the
- * page.
+ * page, and a money column the viewer may not see (`money`, PeopleListVM).
  */
 function columnsFor(
   pill: PeoplePill | null,
   now: Date,
-  rows: PeopleListItem[]
+  rows: PeopleListItem[],
+  money: PeopleListVM["money"]
 ): ColumnDef<PeopleListItem, unknown>[] {
   const hideRole = (pill && PILL_ROLE[pill]) ?? null;
   const person = col.display({
@@ -224,18 +225,22 @@ function columnsFor(
             );
           },
         }),
-        col.display({
-          id: "owed",
-          header: "Owed now",
-          cell: ({ row }) =>
-            row.original.ownerInfo?.owedNowCents ? (
-              <Num className="font-medium">
-                {formatCentsAsWholeDollars(row.original.ownerInfo.owedNowCents)}
-              </Num>
-            ) : (
-              <Muted>—</Muted>
-            ),
-        }),
+        ...(money.payouts
+          ? [
+              col.display({
+                id: "owed",
+                header: "Owed now",
+                cell: ({ row }) =>
+                  row.original.ownerInfo?.owedNowCents ? (
+                    <Num className="font-medium">
+                      {formatCentsAsWholeDollars(row.original.ownerInfo.owedNowCents)}
+                    </Num>
+                  ) : (
+                    <Muted>—</Muted>
+                  ),
+              }),
+            ]
+          : []),
         col.display({
           id: "people",
           header: "People",
@@ -300,6 +305,8 @@ function columnsFor(
       ];
     }
     case "broker":
+      // Without commission:view-all the rate, owed and paid aren't sent, so they aren't columns.
+      if (!money.commissions) return [person, email, phone];
       return [
         person,
         phone,
@@ -382,16 +389,19 @@ export function PeopleTable({
   rows,
   pill,
   now,
+  money,
   searching,
 }: {
   rows: PeopleListItem[];
   pill: PeoplePill | null;
   now: Date;
+  /** The money columns the viewer may see (PeopleListVM). */
+  money: PeopleListVM["money"];
   /** A search or filter is on: an empty list means nobody matches. */
   searching: boolean;
 }) {
   const router = useRouter();
-  const columns = useMemo(() => columnsFor(pill, now, rows), [pill, now, rows]);
+  const columns = useMemo(() => columnsFor(pill, now, rows, money), [pill, now, rows, money]);
   const empty = searching || !pill ? null : EMPTY[pill];
   // Everyone lists people only, so a search for a business there says where it is.
   const tryWords = pill

@@ -98,13 +98,15 @@ type ListingSave = (
  * guests see it, each row saved on its own (updateBoat takes just the row's
  * fields). All photos opens them to add, reorder (the first is the cover)
  * and remove. `readOnly` (an admin's "Open as owner") shows it all without
- * pencils, and the photos don't open.
+ * pencils, and the photos don't open. `addOnCosts` shows each add-on's cost
+ * to KOS (boat:edit-rates, by someone who sees costs).
  */
 export function BoatListingPanel({
   boatId,
   values: v,
   catalog,
   availableAddOns,
+  addOnCosts = true,
   saveListing = updateBoat,
   forOwner = false,
   readOnly = false,
@@ -113,6 +115,8 @@ export function BoatListingPanel({
   values: BoatListingValues;
   catalog: CatalogMake[];
   availableAddOns: AddOnListItem[];
+  /** Show and change add-ons' costs to KOS; off, the save keeps the boat's (updateBoat). */
+  addOnCosts?: boolean;
   saveListing?: ListingSave;
   /**
    * The owner's Listing tab (PORTALS 4.2): photos, type, size, features,
@@ -436,7 +440,12 @@ export function BoatListingPanel({
             initial={v.addOns}
             onSave={(boatAddOns) => save({ boatAddOns })}
             edit={(d, set) => (
-              <BoatAddOns value={d} onChange={set} availableAddOns={availableAddOns} />
+              <BoatAddOns
+                value={d}
+                onChange={set}
+                availableAddOns={availableAddOns}
+                costs={addOnCosts}
+              />
             )}
           />
         ) : null}

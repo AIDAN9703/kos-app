@@ -9,6 +9,7 @@ import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { getTurnaroundMinutes, tripBusyToRepad } from "../queries/boat-busy.reads";
+import { touchesRateSettings } from "../domain/boat-money";
 import { getRates } from "../queries/boat-rates.reads";
 import {
   approveListing,
@@ -106,6 +107,8 @@ function definedOnly(patch: BoatBookingPatch): BoatBookingPatch {
 /**
  * STAFF with boat:edit. The boat's booking settings: region, markup,
  * cleaning fee, hours, notice, turnaround, insurance, Instant Book, live.
+ * The markup and the cleaning fee set what KOS keeps: they need
+ * boat:edit-rates too.
  * - A live boat needs a region (the boat_live_requires_region CHECK).
  * - A boat can't move into a switched-off region, or go live in one
  *   (assertRegionTakesNew). One already there keeps its other settings.
@@ -125,6 +128,13 @@ export const updateBoatBookingSettings: UseCase<
   void
 > = async (ctx, input) => {
   requireActorCan(ctx.actor, { boat: ["edit"] });
+  if (touchesRateSettings(input.patch)) {
+    requireActorCan(
+      ctx.actor,
+      { boat: ["edit-rates"] },
+      "Only an admin can change a boat's rates, margin or cleaning fee."
+    );
+  }
   await lockTripsToRepad(ctx, input.boatId, input.patch.turnaroundMinutes);
   if (input.patch.regionId !== undefined) await markFiguresStaleForBoat(ctx.tx, input.boatId);
   const boat = await lockBoat(ctx.tx, input.boatId);

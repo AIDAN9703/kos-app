@@ -3,7 +3,6 @@ import { db } from "@/database/client";
 import { alertTeam } from "@/features/messaging/alerts";
 import { cronActor } from "@/shared/lib/auth/actor";
 import { runUseCase } from "@/shared/lib/use-case";
-import { formatCents } from "@/shared/money";
 import { payoutDue } from "../domain/payout-date";
 import type { PayoutLine, PayoutRun } from "../payout.types";
 import {
@@ -91,7 +90,7 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
     problems.push({
       owner: p.ownerName,
       line: label,
-      why: `${formatCents(p.cents)} is held in their Stripe account, but Stripe can't pay it out to them (their payouts are paused or direct deposit was disconnected). Ask them to open their Stripe dashboard (Earnings → Stripe dashboard); it goes to their bank on the next run after that.`,
+      why: "Their pay is held in their Stripe account, but Stripe can't pay it out to them (their payouts are paused or direct deposit was disconnected). Ask them to open their Stripe dashboard (Earnings → Stripe dashboard); it goes to their bank on the next run after that.",
     });
   }
 
@@ -114,7 +113,9 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
     if (line.hold) {
       run.waiting += 1;
       if (line.hold !== "NOT_BOOKED" || line.position.heldCents > 0) {
-        problems.push({ owner: owner.name, line, why: holdReason(line) });
+        // No amounts in a team alert: the trip page shows the suggested pay.
+        const why = holdReason({ ...line, suggestedAfterCancelCents: null });
+        problems.push({ owner: owner.name, line, why });
       }
       continue;
     }
@@ -151,7 +152,7 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
         problems.push({
           owner: owner.name,
           line,
-          why: `${formatCents(gap)} waiting for KOS's Stripe balance to cover it`,
+          why: "Part of their pay is waiting for KOS's Stripe balance to cover it",
         });
       } else {
         const made = await makeUp(line, owner, gap);
@@ -181,14 +182,13 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
         return { reversedCents: 0, stuckCents: excess, unrecordedCents: 0 };
       });
       run.reversedCents += moved.reversedCents;
-      if (moved.unrecordedCents > 0)
-        problems.push(unrecordedProblem(owner.name, line, moved.unrecordedCents));
+      if (moved.unrecordedCents > 0) problems.push(unrecordedProblem(owner.name, line));
       if (moved.stuckCents > 0) {
         // Releasing now would send the excess to their bank too.
         problems.push({
           owner: owner.name,
           line,
-          why: `Their pay went down, but Stripe wouldn't pull back the extra ${formatCents(moved.stuckCents)} yet, so nothing was released for this boat.`,
+          why: "Their pay went down, but Stripe wouldn't pull back the extra yet, so nothing was released for this boat.",
         });
         continue;
       }
@@ -219,7 +219,8 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
         label: owner,
         value: line ? `${tripDay(line)}\n${why}` : why,
       })),
-      note: "Everything is tried again on tomorrow's run. Details are on the owner's page under Payouts.",
+      // No amounts in a team alert (alert-figures.ts): the owner's page has them.
+      note: "Everything is tried again on tomorrow's run. Details and figures are on the owner's page under Payouts.",
       link: "/admin/people?role=owner",
       dedupeKey: `team:owner_payouts:run:${now.toISOString().slice(0, 10)}`,
     });
@@ -230,11 +231,11 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Money that came back from a row released meanwhile: the row can't show it, so the team settles it. */
-function unrecordedProblem(owner: string, line: Problem["line"], cents: number): Problem {
+function unrecordedProblem(owner: string, line: Problem["line"]): Problem {
   return {
     owner,
     line,
-    why: `${formatCents(cents)} was pulled back from their Stripe balance after it was released to their bank (their balance may be negative). Settle it with the owner.`,
+    why: "Money was pulled back from their Stripe balance after it was released to their bank (their balance may be negative). Settle it with the owner.",
   };
 }
 
@@ -303,12 +304,12 @@ async function release(
       if (now.getTime() - firstEnded < SETTLING_DAYS * 24 * HOUR_MS) return { kind: "nothing" };
       return {
         kind: "failed",
-        why: `${formatCents(total)} is held for them, but their Stripe balance can't cover it, more than ${SETTLING_DAYS} days after the trip. Check their Stripe account: money pulled back after a deposit, a dispute, or a new Stripe account would explain it.`,
+        why: `Their pay is held for them, but their Stripe balance can't cover it, more than ${SETTLING_DAYS} days after the trip. Check their Stripe account: money pulled back after a deposit, a dispute, or a new Stripe account would explain it.`,
       };
     }
     return {
       kind: "failed",
-      why: `Release of ${formatCents(total)} to their bank failed: ${deposit.failure}`,
+      why: `Release to their bank failed: ${deposit.failure}`,
     };
   }
   try {
@@ -329,7 +330,7 @@ async function release(
     // The deposit went out; tomorrow's run finds it by its release key and records it then.
     return {
       kind: "failed",
-      why: `A deposit of ${formatCents(total)} went out but wasn't recorded yet: ${messageOf(error)}`,
+      why: `A deposit went out but wasn't recorded yet: ${messageOf(error)}`,
     };
   }
 }
@@ -389,7 +390,7 @@ async function retryReversals(now: Date, problems: Problem[]): Promise<number> {
     if (cents <= 0) return;
     const owner = ownerAccountId ? await getPayoutAccount(db, ownerAccountId) : null;
     const label = (await tripBoatLabels(db, [tripBoatId])).get(tripBoatId) ?? null;
-    problems.push(unrecordedProblem(owner?.name ?? "Previous owner", label, cents));
+    problems.push(unrecordedProblem(owner?.name ?? "Previous owner", label));
   };
   for (const row of await heldForPreviousOwners(db, null)) {
     const moved = await reverseHeld(

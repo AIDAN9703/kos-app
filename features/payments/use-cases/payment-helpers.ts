@@ -1,7 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import type { PaymentTripContext } from "@/features/payments/queries/payments.reads";
 import type { CheckoutOption, PaymentMethod } from "@/shared/domain/values";
-import { formatCents, paymentMethodWords } from "@/shared/money";
+import { paymentMethodWords } from "@/shared/money";
 
 /**
  * Small wording and link helpers the payment use cases and flows share.
@@ -38,9 +38,4 @@ export function describeCheckout(
     parts.push(formatInTimeZone(first.startsAt, trip.timezone, "EEE, MMM d, yyyy"));
   }
   return { label: `${trip.tripRef} · ${what}`, description: parts.join(" · "), what };
-}
-
-/** A team alert's "Amount" line. */
-export function amountLine(cents: number): { label: string; value: string } {
-  return { label: "Amount", value: formatCents(cents) };
 }

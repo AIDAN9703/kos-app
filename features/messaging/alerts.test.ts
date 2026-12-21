@@ -58,7 +58,15 @@ describe("alertTeam", () => {
 
   it("reaches a broker only about a job they can do (BUSINESS-RULES 13.4)", async () => {
     mocks.teamRecipients.mockResolvedValue(["ops@kos.test"]);
-    const team = ["owner_no_answer", "owner_call", "payment_received", "refund_failed", "payout_overpaid", "dispute", "broker_trip"];
+    const team = [
+      "owner_no_answer",
+      "owner_call",
+      "payment_received",
+      "refund_failed",
+      "payout_overpaid",
+      "dispute",
+      "broker_trip",
+    ];
     const theirs = ["new_inquiry", "reply_due", "request_to_book", "overdue"];
     for (const kind of [...team, ...theirs]) await alertTeam({ ...alert, kind });
     // teamRecipients leaves out a staff owner who is only a broker unless `brokers`.
@@ -79,7 +87,9 @@ describe("alertTeam", () => {
   it("makes a path absolute and keeps a full link", async () => {
     mocks.teamRecipients.mockResolvedValue(["ops@kos.test"]);
     await alertTeam({ ...alert, link: "/admin/people/owners/o-1" });
-    expect(mocks.sendMessage.mock.calls[0][0].data.link).toBe("https://kos.test/admin/people/owners/o-1");
+    expect(mocks.sendMessage.mock.calls[0][0].data.link).toBe(
+      "https://kos.test/admin/people/owners/o-1"
+    );
     await alertTeam({ ...alert, link: "https://dashboard.stripe.com/x" });
     expect(mocks.sendMessage.mock.calls[1][0].data.link).toBe("https://dashboard.stripe.com/x");
     await alertTeam({ ...alert, tripId: undefined, inquiryId: "inq-1" });
@@ -111,26 +121,39 @@ describe("alertTeam", () => {
     expect(mocks.sendMessage.mock.calls[4][0].data.link).toBe("https://kos.test/admin/boats/b-1");
     // An old lead link opens the broker's lead; the old Log a lead, their New trip or lead door.
     await alertTeam({ ...alert, link: "/admin/inquiries/inq-2" });
-    expect(mocks.sendMessage.mock.calls[6][0].data.link).toBe("https://kos.test/brokers/trips/leads/inq-2");
+    expect(mocks.sendMessage.mock.calls[6][0].data.link).toBe(
+      "https://kos.test/brokers/trips/leads/inq-2"
+    );
     await alertTeam({ ...alert, link: "/admin/trips/leads?log=true" });
     expect(mocks.sendMessage.mock.calls[8][0].data.link).toBe("https://kos.test/brokers/trips/new");
-    expect(mocks.sendMessage.mock.calls[9][0].data.link).toBe("https://kos.test/admin/trips/leads?log=true");
+    expect(mocks.sendMessage.mock.calls[9][0].data.link).toBe(
+      "https://kos.test/admin/trips/leads?log=true"
+    );
   });
 
   it("maps each team path to the broker portal's (PORTALS 5.2)", () => {
     const cases: [string, string][] = [
       ["https://kos.test/admin/trips/leads/inq-3", "https://kos.test/brokers/trips/leads/inq-3"],
-      ["https://kos.test/admin/trips/leads/inq-3?reply=1", "https://kos.test/brokers/trips/leads/inq-3?reply=1"],
+      [
+        "https://kos.test/admin/trips/leads/inq-3?reply=1",
+        "https://kos.test/brokers/trips/leads/inq-3?reply=1",
+      ],
       ["https://kos.test/admin/inquiries/inq-4/", "https://kos.test/brokers/trips/leads/inq-4"],
       // The old leads list is the New lane, its search and filters kept.
       ["https://kos.test/admin/trips/leads", "https://kos.test/brokers?lane=new"],
-      ["https://kos.test/admin/inquiries?view=CLOSED&search=lopez", "https://kos.test/brokers?lane=closed&search=lopez"],
+      [
+        "https://kos.test/admin/inquiries?view=CLOSED&search=lopez",
+        "https://kos.test/brokers?lane=closed&search=lopez",
+      ],
       ["https://kos.test/admin/trips?waiting=owner", "https://kos.test/brokers?waiting=owner"],
       ["https://kos.test/admin/trips", "https://kos.test/brokers"],
       // An alert with no trip or lead links to /admin: the broker's home, not /403.
       ["https://kos.test/admin", "https://kos.test/brokers"],
       ["https://kos.test/admin/?x=1#top", "https://kos.test/brokers?x=1#top"],
-      ["https://kos.test/admin/trips/new?leadId=inq-5", "https://kos.test/brokers/trips/new?leadId=inq-5"],
+      [
+        "https://kos.test/admin/trips/new?leadId=inq-5",
+        "https://kos.test/brokers/trips/new?leadId=inq-5",
+      ],
       ["https://kos.test/admin/trips/trip-9#money", "https://kos.test/brokers/trips/trip-9#money"],
       // Not a trip or a lead, or not ours: kept.
       ["https://kos.test/admin/money?tab=collect", "https://kos.test/admin/money?tab=collect"],
@@ -155,6 +178,23 @@ describe("alertTeam", () => {
     await expect(alertTeam(alert)).resolves.toEqual(["redirected", "duplicate"]);
     mocks.sendMessage.mockResolvedValue("duplicate");
     await expect(alertTeam(alert)).resolves.toEqual(["duplicate", "duplicate"]);
+  });
+
+  it("stores and sends no amount, whoever gets it, and says where the figures are", async () => {
+    mocks.teamRecipients.mockResolvedValue(["ops@kos.test"]);
+    mocks.sendMessage.mockResolvedValue("sent");
+    await alertTeam({
+      ...alert,
+      heading: "Owner overpaid by $250.00",
+      lines: [...alert.lines, { label: "Paid above the new pay", value: "$250.00" }],
+    });
+    const { data } = mocks.sendMessage.mock.calls[0][0];
+    expect(JSON.stringify(data)).not.toContain("$");
+    expect(data).toMatchObject({
+      heading: "Owner overpaid by an amount",
+      lines: alert.lines,
+      figures: "trip",
+    });
   });
 
   it("sends nothing, and returns no outcomes, when there's nobody to alert", async () => {

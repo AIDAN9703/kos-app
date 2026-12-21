@@ -17,7 +17,7 @@ import { assertCents, formatCents } from "@/shared/money";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { maybeInviteGuestFlow } from "./maybe-invite-guest.flow";
 import { adminTripUrl } from "@/features/trips/domain/trip-links";
-import { amountLine, methodWords } from "./payment-helpers";
+import { methodWords } from "./payment-helpers";
 import { sendReceiptFlow } from "./send-receipt.flow";
 
 /**
@@ -97,9 +97,9 @@ export const recordManualPayment: UseCase<
         lines: [
           { label: "Trip", value: context?.tripRef ?? null },
           { label: "Guest", value: context?.customer.name ?? null },
-          amountLine(input.amountCents),
         ],
         note: "Decide on the trip page whether to reopen the trip or give the money back.",
+        figures: "trip",
         link: adminTripUrl(trip.id),
         tripId: trip.id,
         dedupeKey: `team:payment_on_closed_trip:${payment.id}`,

@@ -200,6 +200,8 @@ describe("runDailyPayoutsFlow and the payout date (8.6)", () => {
     expect(alert.lines).toHaveLength(1);
     expect(alert.lines[0]).toMatchObject({ label: "Paused Owner" });
     expect(alert.lines[0].value).toContain("Sea Ray 42, Sat, Nov 7");
+    // Team alerts carry no amounts: the owner's page has the figures.
+    expect(JSON.stringify(alert)).not.toContain("$");
   });
 });
 

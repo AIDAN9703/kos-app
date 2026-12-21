@@ -16,6 +16,7 @@ import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { refreshOwnerDirectDepositAction } from "@/features/owner-payouts/owner-payouts.actions";
 import { setOwnerTextsAgreedAction, updateOwnerAccountAction } from "../../owner-accounts.actions";
 import { OWNER_KIND_LABELS, zelleLabel } from "../../owner-accounts.constants";
+import type { OwnerPayoutSetup } from "@/features/owner-payouts/payout.types";
 import type { OwnerAccountDetail, OwnerAccountKind } from "../../owner-accounts.types";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
@@ -161,7 +162,7 @@ function textsLine(a: OwnerAccountDetail): string {
  * How they're paid, beyond the header's "Paid by" line: only the cases that
  * need a word more (Stripe still waiting on them, or nothing chosen yet).
  */
-function paidByNote(a: OwnerAccountDetail): string | null {
+function paidByNote(a: OwnerPayoutSetup): string | null {
   if (a.payoutMethod === "ZELLE" || a.stripeReady) return null;
   if (a.stripeStarted) return "Direct deposit, started: Stripe still needs details from them";
   return "Not set up: they choose in their owner portal";
@@ -172,7 +173,7 @@ function paidByNote(a: OwnerAccountDetail): string | null {
  * they're paid, as the header says it, then where Stripe stands. Only
  * STRIPE pays by direct deposit; a Zelle owner may also have started it.
  */
-function stripeLine(a: OwnerAccountDetail): string {
+function stripeLine(a: OwnerPayoutSetup): string {
   if (a.payoutMethod === "ZELLE") {
     return a.stripeReady
       ? "Zelle. Direct deposit is also set up with Stripe"
@@ -186,21 +187,24 @@ function stripeLine(a: OwnerAccountDetail): string {
  * Who the owner is and how KOS pays them (PORTALS 9.7, Details), each row
  * edited in place with its pencil (or its pills or switch). Every save sends
  * the whole owner, with the one row changed. KOS fleet has no type and no
- * payout rows: it's KOS, and it isn't paid out. Anyone here may change
- * their Zelle; nothing is paid to a new one until a super admin approves it
- * on Money (B39). Deleting an owner is in the header's ⋯.
+ * payout rows: it's KOS, and it isn't paid out. Nor does a viewer without
+ * payout:view (`account.payoutSetup` null): their saves send no Zelle, so
+ * the stored one stays. Anyone who sees it may change their Zelle; nothing
+ * is paid to a new one until a super admin approves it on Money (B39).
+ * Deleting an owner is in the header's ⋯.
  */
 export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
+  const setup = account.payoutSetup;
 
   const current = {
     name: account.name,
     kind: account.kind,
     contactEmail: account.contactEmail ?? "",
     contactPhone: account.contactPhone ?? "",
-    zelleContact: account.zelleContact ?? "",
+    ...(setup ? { zelleContact: setup.zelleContact ?? "" } : {}),
     adminNotes: account.adminNotes ?? "",
   };
   const save = (patch: Record<string, string | null>): Promise<ActionResponse<null>> =>
@@ -284,11 +288,11 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
       />
       {account.isHouse ? null : (
         <>
-          {paidByNote(account) || account.stripeStarted ? (
+          {setup && (paidByNote(setup) || setup.stripeStarted) ? (
             <Row
               label="How they're paid"
               aside={
-                account.stripeStarted ? (
+                setup.stripeStarted ? (
                   <Button variant="glass" size="pill-sm" onClick={checkStripe} disabled={pending}>
                     {pending ? <Loader2 className="animate-spin" /> : null}
                     Check with Stripe
@@ -296,20 +300,22 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
                 ) : null
               }
             >
-              {paidByNote(account) ?? (
-                <span className="text-muted-foreground">{stripeLine(account)}</span>
+              {paidByNote(setup) ?? (
+                <span className="text-muted-foreground">{stripeLine(setup)}</span>
               )}
             </Row>
           ) : null}
-          <EditableField
-            label="Zelle contact"
-            fields={[{ key: "zelleContact", label: "The email or phone their Zelle uses" }]}
-            values={{
-              zelleContact: account.zelleContact ? zelleLabel(account.zelleContact) : null,
-            }}
-            description="A new Zelle waits for a super admin's Approve before anything is paid to it."
-            onSave={save}
-          />
+          {setup ? (
+            <EditableField
+              label="Zelle contact"
+              fields={[{ key: "zelleContact", label: "The email or phone their Zelle uses" }]}
+              values={{
+                zelleContact: setup.zelleContact ? zelleLabel(setup.zelleContact) : null,
+              }}
+              description="A new Zelle waits for a super admin's Approve before anything is paid to it."
+              onSave={save}
+            />
+          ) : null}
           <PencilRow<boolean>
             label="Agreed to texts"
             value={textsLine(account)}

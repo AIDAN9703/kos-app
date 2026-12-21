@@ -14,7 +14,6 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { formatCents } from "@/shared/money";
 import { adminTripUrl } from "@/features/trips/domain/trip-links";
-import { amountLine } from "./payment-helpers";
 import { sendPaymentFailedFlow } from "./payment-messages.flow";
 
 /**
@@ -74,12 +73,12 @@ export async function markCheckoutFailed(
       lines: [
         { label: "Trip", value: context?.tripRef ?? null },
         { label: "Guest", value: context?.customer.name ?? null },
-        amountLine(payment.amountCents),
       ],
       note:
         trip.stage === "QUOTED"
           ? "The trip isn't reserved by this payment, and its dates are free again. The guest was asked to pay again from their trip page."
           : "The guest was asked to pay again from their trip page.",
+      figures: "trip",
       link: adminTripUrl(trip.id),
       tripId: trip.id,
       dedupeKey: `team:payment_failed:${payment.id}`,

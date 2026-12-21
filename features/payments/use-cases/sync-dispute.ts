@@ -21,7 +21,6 @@ import { formatCents } from "@/shared/money";
 import { mapDisputeStatus } from "../payment.types";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { adminTripUrl } from "@/features/trips/domain/trip-links";
-import { amountLine } from "./payment-helpers";
 import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 const STATUS_WORDS = { OPEN: "open", WON: "won", LOST: "lost" } as const;
@@ -148,8 +147,8 @@ export const syncDispute: UseCase<{ dispute: Stripe.Dispute }, void> = async (ct
       kind: "dispute",
       subject:
         status === "OPEN"
-          ? `Payment disputed: ${context?.tripRef ?? "a trip"} · ${context?.customer.name ?? amount}`
-          : `Dispute ${STATUS_WORDS[status]}: ${context?.tripRef ?? "a trip"} · ${context?.customer.name ?? amount}`,
+          ? `Payment disputed: ${context?.tripRef ?? "a trip"} · ${context?.customer.name ?? "a guest"}`
+          : `Dispute ${STATUS_WORDS[status]}: ${context?.tripRef ?? "a trip"} · ${context?.customer.name ?? "a guest"}`,
       heading:
         status === "OPEN"
           ? "A guest's bank disputed a card payment"
@@ -157,7 +156,6 @@ export const syncDispute: UseCase<{ dispute: Stripe.Dispute }, void> = async (ct
       lines: [
         { label: "Trip", value: context?.tripRef ?? null },
         { label: "Guest", value: context?.customer.name ?? null },
-        amountLine(dispute.amount),
         { label: "Reason", value: reason },
         { label: "Status", value: dispute.status.replaceAll("_", " ") },
         { label: "Evidence due", value: due },
@@ -169,6 +167,7 @@ export const syncDispute: UseCase<{ dispute: Stripe.Dispute }, void> = async (ct
           : status === "LOST"
             ? "The money went back to the guest. KOS absorbs it; nothing is taken back from the owner automatically."
             : undefined,
+      figures: "trip",
       link: adminTripUrl(trip.id),
       tripId: trip.id,
       dedupeKey: `team:dispute:${dispute.id}:${status}`,

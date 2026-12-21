@@ -718,7 +718,9 @@ What changes:
 - **A boat changes owner (11.8).** `changeBoatOwner` (a sale) moves the upcoming open
   trip boats. `correctBoatOwner` (a correction) moves every trip boat. Both then call
   `reclaimFromPreviousOwnersFlow`. A moved trip boat loses its Release (`NO_RELEASE`), as
-  a swap to another owner's boat does: the new owner waits for their own.
+  a swap to another owner's boat does: the new owner waits for their own. Since it moves
+  who is paid, a correction, and a sale that carries a trip boat with owner pay, need
+  `owner:move-boats` (admins and super admins; section 9).
 - **Released by a super admin (B37, Batch 9, 0099).** `trip_boat.owner_pay_released_at`
   and `_by_user_id` record the Release (`releaseOwnerPay`). It stands while
   `owner_pay_set_at` isn't later (`standingRelease`), so any later decision on owner pay
@@ -980,6 +982,13 @@ broker and not an admin gets only the kinds in `BROKER_ALERTS` (a lead or reques
 answer, a late balance). A trip a broker adds alerts the team (`broker_trip`, "New trip
 from {broker}"); a lead they add is the team's `new_inquiry`, with an Added by line.
 With a `dedupeKey`, it sends once.
+Team alerts carry no amounts (staff roles spec 11): whoever gets one, the figures are on
+the page it links to. `alertTeam` and the `team.alert` template both pass the alert
+through `withoutAmounts` (`features/messaging/alert-figures.ts`): a line that is only a
+figure goes, an amount inside a sentence (a guest's message) reads "an amount", and the
+mail ends with where to look ("Open the trip to see the figures.", from `figures`: trip,
+lead, boat, owner or admin). The callers send no amount lines in the first place; the
+template's pass also cleans an older stored alert when it is sent again.
 
 **Inbound texts.** `/api/webhook/twilio` checks the `X-Twilio-Signature` HMAC with
 `TWILIO_AUTH_TOKEN`.
@@ -1255,15 +1264,18 @@ Hobby doesn't allow, so it's on Pro. W3-7 deleted the three old cron routes and 
 // shared/lib/auth/permissions.ts
 export const statement = {
   ...defaultStatements,
+  portal: ["admin"],   // may open the admin portal (admins today; brokers have their own)
   inquiry: ["view", "view-all", "create", "edit", "claim", "assign"],
-  customer: ["view", "view-all", "edit"],
+  customer: ["view", "view-all", "edit", "delete"],   // delete: a guest record added by mistake
   trip: ["view", "view-all", "create", "draft", "edit", "price", "send", "claim", "assign", "confirm",
          "mark-lost", "cancel-paid", "discount", "pay-later", "set-schedule", "owner-pay", "view-economics"],
   payment: ["record-manual", "refund", "correct"],
   payout: ["view", "manage"],
-  owner: ["view", "edit"],
+  owner: ["view", "edit", "members",   // members: make someone an Owner or take one out, put a staff login on an owner's team
+          "move-boats"],   // move boats between owners when who is paid moves with them
   commission: ["view-own", "view-all", "manage"],
-  boat: ["view", "edit", "delete", "block"],
+  boat: ["view", "edit", "delete", "block",
+         "edit-rates"],   // what sets KOS's margin: rates and nets, markup, cleaning fee, add-on costs and vendors
   blog: ["edit"], marketing: ["send"], settings: ["view", "edit"],
   team: ["manage"],   // who holds admin, super admin or broker, and changes to those logins
   company: ["view", "manage"],   // money not tied to a trip (other income, overhead) and the company take
@@ -1273,7 +1285,7 @@ roles.broker = ac.newRole({
   inquiry: ["view", "create", "edit"], customer: ["view", "edit"],
   trip: ["view", "create", "draft", "price", "send"], boat: ["view"], commission: ["view-own"],
 });
-roles.admin = ac.newRole({ ...adminAc.statements, /* every statement above except: */
+roles.admin = ac.newRole({ ...adminAc.statements, portal: ["admin"], /* every statement above except: */
   payment: ["record-manual", "correct"], payout: ["view"], commission: ["view-own", "view-all"],
   settings: ["view"] /* and no team or company */ });
 roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], payout: ["manage"],
@@ -1307,11 +1319,110 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
     with admin or super admin (`createUser`, Add person > Staff), adding a broker
     (`addBroker`, Add person > Broker, which needs `commission:manage` too), and someone
     else's staff or broker login: its email, phone and name, a password email,
-    deactivating and deleting (`assertMayChangeLogin` in `features/users/user.data.ts`).
-    Admins keep Better Auth's `user:set-role`, so they still make guests captains and
-    crew, and stop them (`endJob`);
+    deactivating and deleting (`assertMayChangeLogin` in `features/users/user.data.ts`,
+    the rule in `loginLockedFor`, `features/users/login-guard.ts`). The login of someone
+    on an owner's team needs `owner:members` instead (admins hold it; a delete leaves an
+    owner's team to its own "remove them there first"). Admins keep Better Auth's
+    `user:set-role`, so they still make guests captains and crew, and stop them
+    (`endJob`);
   - sees and enters money not tied to a trip (`company:view`, `company:manage`): other
     income, overhead and the company take. An admin has neither.
+- **Money behind money permissions (2026-12-21, staff roles spec):** what shows or
+  hands over an owner's money asks for the permissions, not for "is an admin", so a
+  staff role without them (coming later) can't reach it. Today's admins hold every one
+  of these. The shared requests live in `features/owner-accounts/domain/staff-access.ts`.
+  - "Open as owner" needs `OPEN_AS_OWNER` (`owner:view`, `trip:view-economics`,
+    `payout:view`) in both `startOwnerView` and `viewedOwner` (the cookie reader is the
+    real gate), and the view's `canSeeMoney` is `OWNER_MONEY`, never `true`;
+    `assertMyOwnerRole` asks for `canSeeMoney` too.
+  - An owner's team (`owner:members`, `membershipNeedsOwnerMembers`): inviting or
+    promoting anyone to the Owner role, and any role for a login that holds
+    `portal:admin`, in `inviteToOwner`, `resendOwnerInvite`, `setOwnerMemberRole`, and
+    the invites of `createOwnerAccount` and `setBoatOwner` (checked before anything is
+    saved). `acceptOwnerInvite` lets a `portal:admin` login join only with
+    `owner:members` of its own or of whoever sent the invite (an Owner's invite from
+    the portal never lets staff in); `startListing` refuses such a login without it.
+    Taking someone out of the Owner role (`setOwnerMemberRole` to Manager,
+    `removeOwnerMember`) needs it too (`memberChangeNeedsOwnerMembers`). Each staff
+    invite, role change and removal, and such a join, is logged on the owner
+    (`recordOwnerTeamChange`: `owner_account.member_invited`, `member_role_changed`,
+    `member_removed`, `member_joined`).
+  - Where an owner's pay mail goes: while nobody in its Owner role can be emailed, the
+    contact email and phone get the pay emails and texts (`ownerPayRecipients`,
+    `pickOwnerRecipients`; `contactGetsOwnerPay`). Then `updateOwnerAccount` changing
+    the contact, `setOwnerTextsAgreed` ticking texts, and a new owner's contact in
+    `createOwnerAccount` and `setBoatOwner` need `owner:members` (`assertMayRoutePay`;
+    `setOwnerTextsAgreed` checks again). Every staff contact change is logged on the
+    owner (`recordOwnerContactChange`: `owner_account.contact_changed`). A new owner's
+    Zelle in those two doors is saved only with `payout:view`, as in
+    `updateOwnerAccount`.
+  - Moving boats between owners when who is paid moves needs `owner:move-boats`
+    (admins and super admins): every move from the owner page (`moveBoatsToOwner`,
+    `MOVE_BOATS`), and in `moveBoats` (the Set owner sheet too) a correction and any
+    move that carries a trip boat with owner pay (`carriesOwnerPay`, `MOVE_OWNER_PAY`).
+  - A new email to sign in with needs `user:set-email` as well as `user:update`
+    (`updateUserDetails`; the person page's `editLoginEmail`).
+  - Deleting a guest record needs `customer:delete` (`deleteGuest`, door and use case).
+  - KOS's economics, KOS-wide (spec items 4, 6, 8, 9, 10, 13). The requests live in
+    `shared/lib/auth/money-access.ts` (`SEE_ECONOMICS`, `EDIT_RATES`, `EDIT_MARGIN`,
+    `EDIT_CAPTAIN_COST`, `SEE_PAYOUTS`, `SEE_COMMISSIONS`); doors ask with `can(me, …)`.
+    A field a door blanks keeps its stored value when that viewer saves: the door drops
+    it from the save, or refuses a change asked for on purpose.
+    - A boat: without `trip:view-economics`, `getBoatRatesEditor` and `getBoatDetail`
+      blank the owner's nets and the markup (`rateFor`, `features/boats/domain/boat-money.ts`;
+      `hasOwnerNet` keeps Can't be quoted and To go live right), add-on costs and vendors
+      (`withoutCosts`, `features/add-ons/add-on-costs.ts`), and `getBoatPageExtras` its
+      KOS keeps this year. The cleaning fee stays: guests pay it.
+    - Changing the margin needs `boat:edit-rates`: `saveBoatRates` and the `setBoatRates`
+      use case (with the economics too, `EDIT_MARGIN`: the editor saves every net),
+      `saveBoatBookingSettings` and its use case for the markup and cleaning fee
+      (`touchesRateSettings`). Without `EDIT_MARGIN`, `updateBoat` leaves each offered
+      add-on's cost out (`offeredSaveFor`; the service keeps the stored one), the catalog's
+      `createAddOn`/`updateAddOn` leave the cost and vendor out (`catalogSaveFor`), and
+      `setBoatOwner` sends no nets.
+    - Add-ons: `listAddOns`, `listActiveAddOns`, `createAddOn` and `updateAddOn` answer
+      with costs blank without the economics (`addOnFor`); `canEditCosts` tells the form.
+    - A captain's usual trip cost: blank on the person page without the economics
+      (`captainTripCost`, `PersonCaptain.tripCost`), and `updateCaptainDetails` refuses
+      it without `EDIT_CAPTAIN_COST` (`trip:edit` and `trip:view-economics`, as
+      `setTripCosts`).
+    - Brokers: People's Rate, Owed and Paid this year (`brokerInfoFor`) and the person
+      page's Broker panel's rate, Zelle, owed and paid (`brokerPanelFor`, `money: false`)
+      need `commission:view-all`; `features/people/domain/people-money.ts`.
+    - Owners: `getOwnerAccount`'s `payoutSetup` (how they're paid, the Zelle, bank last 4,
+      what waits for approval) is null without `payout:view`; `updateOwnerAccount` then
+      leaves the Zelle out; `refreshOwnerDirectDeposit` needs `payout:view` and answers
+      only `stripeReady`. The owner page loads its payouts (`getOwnerPayouts`) and Kept by
+      KOS (`getKeptByKosThisMonth`) only with their permissions, so a missing one leaves
+      its block out and the page stands.
+    - Timelines (spec 7): the trip page, the lead, the person page and the owner page
+      build their timeline through one helper, `timelineForViewer(items, lens, {
+      ownBrokerId })` in `features/history/domain/timeline-for-viewer.ts`. The lens is
+      `moneyLens(holds)` (`shared/lib/auth/money-access.ts`: economics, payouts,
+      commissions, company; the trip page asks `portalCan`, so an admin in `/brokers`
+      reads a broker's). A viewer with the economics, `payout:view` and
+      `commission:view-all` (today's admins) gets the timeline as it is, less `company.*`
+      without `company:view`. Anyone else gets an allow-list: `EVENT_NEEDS` (keyed by every
+      `EVENT_TYPES` value, so a new type won't compile until someone says what it needs)
+      and `MESSAGE_NEEDS` (every template) name the money each line needs, and an
+      unlisted or `null` type never shows. Off it: `owner_payout.*` and owner pay
+      emails (economics and payouts), payout details (payouts), `commission.*` (but a
+      broker's own), `broker.changed` and `trip.brought_by_set` (commissions),
+      `boat.rates_changed`, `boat.owner_rates_changed` and a markup change in
+      `boat.settings_changed` (economics), `company.*`, `settings.changed`,
+      `team.alert`, an old-app "Financials captured" row. On it, the data goes (a message
+      keeps its channel), an owner-pay note goes, an owner's own words
+      (`trip.owner_confirmed`, `trip.owner_declined`, `trip.owner_reported_problem`) lose their dollar
+      figures without the economics (`scrubAmounts`) and a no for the price loses its
+      note, and a message to an owner reads as its template's label ("Email to sam@…:
+      Their pay was sent"). The trip page's
+      `forViewer` (owner names, other brokers, other trips) runs after it. No boat
+      timeline exists yet; one would use the same helper.
+    - Money: each tab loads, and shows, only with its door's permission
+      (`MONEY_TAB_ACCESS`, `features/money/domain/money-tabs.ts`).
+    - Warnings and flags a money-free viewer sees name the problem without amounts: the
+      trip page and Needs you already drop the owner-pay flags and "Use $480" without the
+      economics, and the boat page's rate notices count, never price.
 - Nobody can take away their own super admin or deactivate their own login, so a super
   admin is always left. The first ones come from
   `database/scripts/set-super-admin.ts <email>` (`--remove` takes it away and refuses the
@@ -1477,7 +1588,7 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
 
   | What | Door | Who | Refused when |
   |---|---|---|---|
-  | A guest record (customer) | `deleteGuest(raw)`, `features/customers/customers.data.ts` → `use-cases/delete-guest.ts` | Admins (`customer:edit` and `customer:view-all`). A broker's client: a super admin (`commission:manage`); an admin reads "They're X's client: a super admin can delete them." | A trip or lead (hidden ones too), an email or text sent, consent, an opt-out or a Resend contact, or their login on an owner's team that isn't KOS fleet (`guestDeleteBlock` in `features/customers/domain/guest-delete.ts`, from `guestHistory`). With a login, the login goes too (`user:delete`; below) |
+  | A guest record (customer) | `deleteGuest(raw)`, `features/customers/customers.data.ts` → `use-cases/delete-guest.ts` | Admins (`customer:edit`, `customer:view-all` and `customer:delete`). A broker's client: a super admin (`commission:manage`); an admin reads "They're X's client: a super admin can delete them." | A trip or lead (hidden ones too), an email or text sent, consent, an opt-out or a Resend contact, or their login on an owner's team that isn't KOS fleet (`guestDeleteBlock` in `features/customers/domain/guest-delete.ts`, from `guestHistory`). With a login, the login goes too (`user:delete`; below) |
   | A login | `deleteUser(id)`, `features/users/user.data.ts` → `deleteGuest` with its guest record, else `use-cases/delete-login.ts` | Admins (`user:delete`); a staff or broker login, a super admin (`assertMayDeleteLogin`); never your own | `loginHasNoRecords` is false (below), or it's on an owner's team (`onOwnerTeam`). Its empty broker record is deleted first (`releaseLogin`), since `broker.user_id` is set null when the login goes |
   | A broker record with no login | `deleteBrokerRecord(raw)`, `features/commissions/brokers.data.ts` → `use-cases/delete-broker.ts` | Super admins (`commission:manage`) | Commissions of any status, or clients (`brokerHistory`); a record with a login ("They sign in: …") |
 
@@ -1550,7 +1661,7 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
   viewer can open; anyone else's is not found (`resolveLegacyAdminLink`).
 - A broker's trip and lead pages have no team alerts and no event data (a message keeps
   its channel), only their own commission's events, and no trace of who brought a trip
-  in before 0095. Another broker who had it reads "another broker" (`hideOtherBrokers`
+  in before 0095 (`timelineForViewer`, section 9's money block). Another broker who had it reads "another broker" (`hideOtherBrokers`
   in `features/trips/domain/hide-brokers.ts`). No other trip's KOS number or imported
   event title reaches them, in a write's error or warnings or on the trip's timeline
   (`features/trips/domain/hide-trip-refs.ts`: `ownTripsOnly` on the doors,
@@ -2964,8 +3075,9 @@ export function startDirectDepositFlow(ownerAccountId: string, email: string): P
 export function listOwnerPayouts(q: Queryable, ownerAccountId: string, now: Date): Promise<OwnerPayouts>; // reads helper
 
 // features/owner-accounts/use-cases/move-boats.ts (11.8)
-export const changeBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;   // upcoming open trip boats; after: reclaim
-export const correctBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;  // every trip boat; after: reclaim
+export const changeBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;   // upcoming open trip boats; owner:move-boats when one has owner pay; after: reclaim
+export const correctBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;  // every trip boat; owner:move-boats; after: reclaim
+export const recordOwnerTeamChange: UseCase<{ ownerAccountId: string; change: OwnerTeamChange; needsMembers: boolean }, { logged: boolean }>;  // a staff invite or role change, or a staff login joining: on the owner
 // features/owner-accounts/use-cases/set-boat-owner.ts (PORTALS 9.8, wave 3): the Set owner sheet's one save
 export const setBoatOwner: UseCase<{ boatId: string; ownerAccountId: string | null; newOwner: { name: string; kind: "INDIVIDUAL" | "BUSINESS";
   contactEmail: string | null; contactPhone: string | null; zelleContact: string | null } | null; mode: "sale" | "correction" | null;
@@ -3136,10 +3248,12 @@ export interface BoatBookingPatch { regionId?: RegionId | null; markupPercent?: 
   insuranceExpiry?: Date | null; instantBook?: boolean; active?: boolean; capacity?: number; feedTokenVersion?: number }
 // features/boats/use-cases
 export const setBoatRates: UseCase<{ boatId: string; rates: { id?: string; unit: RateUnit; quantity: number; ownerNetCents: number | null;
-  guestPriceCents: number | null /* null = from net */; label?: string | null; isActive: boolean }[] }, void>;      // STAFF boat:edit
+  guestPriceCents: number | null /* null = from net */; label?: string | null; isActive: boolean }[] }, void>;
+  // STAFF boat:edit + boat:edit-rates + trip:view-economics
 export const ownerSetNetRates: UseCase<{ boatId: string; rates: { unit: RateUnit; quantity: number; ownerNetCents: number }[] }, { staffNotified: boolean }>;
   // OWNER of the boat; guest price follows the net unless set by staff (3.4); team alert asks to check the margin
-export const updateBoatBookingSettings: UseCase<{ boatId: string; patch: BoatBookingPatch }, void>;   // turning on needs a region (CHECK)
+export const updateBoatBookingSettings: UseCase<{ boatId: string; patch: BoatBookingPatch }, void>;   // turning on needs a region (CHECK);
+  // STAFF boat:edit, and boat:edit-rates for the markup or cleaning fee
 
 // features/commissions/queries/brokers.reads.ts + brokers.writes.ts
 export const isBrokerSql: SQL;   // an outside record whose login isn't an admin's: the only kind that has clients and earns
@@ -3212,7 +3326,7 @@ Each door has a matching `*.actions.ts`.
 | `features/inquiries/inquiries.data.ts` (W3-1) | `listInquiries(raw)`, `getInquiryPage(id)`, `saveLead(raw)`, `claimInquiry(id)`, `assignInquiry(id, userId)`, `replyToLead(raw)`, `addInquiryNote(raw)`, `closeInquiry(raw)`, `reopenInquiry(id)`, `convertInquiry(raw)` |
 | `features/customers/customers.data.ts` (W3-1) | `updateCustomer(raw)`, `setClientBroker(raw)` (the person page's Broker row; `commission:manage`), `deleteGuest(raw)` (2026-11-06: a guest record added by mistake, with its login when it has one; section 9), `searchCustomersForComposer(text)`. The guest list and page are People's (11.18). |
 | `features/commissions/brokers.data.ts` (2026-11-06) | `addBroker(raw)` (Add person > Broker; `EmailHasLogin` when the email is a login's), `updateBrokerRecord(id, patch)` (rate, Zelle, a login-less record's contact; `commission:manage`), `setBrokerRecordActive(id, active)` and `deleteBrokerRecord(id)` (a record with no login; `commission:manage`) |
-| `features/profiles/profiles.data.ts` | `promoteToCaptain(userId, raw, setUpEmail?)` and `promoteToCrew(…)` (notes only since 2026-11-06), `endJob(raw)` (Stop being a captain or crew; `user:set-role` and `trip:confirm`), `updateCaptainDetails(userId, raw)`, `getCrewOptions()` |
+| `features/profiles/profiles.data.ts` | `promoteToCaptain(userId, raw, setUpEmail?)` and `promoteToCrew(…)` (notes only since 2026-11-06), `endJob(raw)` (Stop being a captain or crew; `user:set-role` and `trip:confirm`), `updateCaptainDetails(userId, raw)` (the usual trip cost needs `trip:edit` and `trip:view-economics`), `getCrewOptions()` |
 | `features/users/user.data.ts` | `createUser(raw)` (Add person > Staff, Captain, Crew), `updateUserDetails(id, input)`, `setUserAccess(id, roles)`, `sendUserPasswordEmail(id)`, `setUserDeactivated(id, deactivated)`, `deleteUser(id)` (with their guest record and empty broker record, in one transaction; section 9), and `assertMayDeleteLogin`, which `deleteGuest` shares |
 | `features/customers/clients.data.ts` (2026-11-05) | `showsClients()` (the Clients pill), `getMyClients()` (`ClientsVM`), `addClient(raw)`: a broker's Clients, `customer:view` to read and `customer:edit` to add |
 | `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |

@@ -54,7 +54,8 @@ export function goLiveSteps(
   boat: {
     photoCount: number;
     ownerIsHouse: boolean;
-    rates: readonly { isActive: boolean; ownerNetCents: number | null }[];
+    /** `hasOwnerNet` says a net is there when the viewer can't see it (BoatRateRow). */
+    rates: readonly { isActive: boolean; ownerNetCents: number | null; hasOwnerNet?: boolean }[];
     regionId: string | null;
     insuranceExpiry: Date | null;
   },
@@ -72,7 +73,9 @@ export function goLiveSteps(
     },
     {
       step: "rate",
-      done: boat.rates.some((r) => r.isActive && (boat.ownerIsHouse || r.ownerNetCents !== null)),
+      done: boat.rates.some(
+        (r) => r.isActive && (boat.ownerIsHouse || (r.hasOwnerNet ?? r.ownerNetCents !== null))
+      ),
       label: boat.ownerIsHouse ? "A rate guests can book" : "A rate with the owner's net",
     },
     { step: "region", done: boat.regionId !== null, label: "A region" },

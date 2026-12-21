@@ -35,14 +35,17 @@ export interface SetBoatOwnerOutput {
 
 /**
  * The Set owner sheet's one save (PORTALS 9.8, 7.1). Needs owner:edit and
- * boat:edit.
+ * boat:edit; a move "filed under the wrong owner", or one that carries trips
+ * with owner pay, needs owner:move-boats too (moveBoats checks it).
  * 1. Creates the owner when it's new (their Zelle through saveZelle).
  * 2. Moves the boat with changeBoatOwner (a sale) or correctBoatOwner (filed
  *    under the wrong owner, as with boats KOS fleet only held). Same owner:
  *    no move.
  * 3. Sets the owner's nets on the boat's rates (not on a KOS fleet boat,
  *    which has none). A guest price set by hand, or with no net before,
- *    stays; one that follows the net moves with it (rule 3.2).
+ *    stays; one that follows the net moves with it (rule 3.2). Changing a
+ *    net needs boat:edit-rates (setBoatRates checks it); the door sends no
+ *    nets for anyone without it.
  * The invite, when asked for, is the door's, after commit. Lock order: the
  * move's trips and trip boats, then the boat.
  */
@@ -67,8 +70,11 @@ export const setBoatOwner: UseCase<SetBoatOwnerInput, SetBoatOwnerOutput> = asyn
     if (o.zelleContact) await saveZelle(ctx, { ownerAccountId: id, zelleContact: o.zelleContact });
     target = { id, name: o.name, isHouse: false };
   } else {
-    const account = input.ownerAccountId ? await getPayoutAccount(ctx.tx, input.ownerAccountId) : null;
-    if (!account) throw new InvalidFields({ ownerAccountId: ["Pick the owner, or add a new one."] });
+    const account = input.ownerAccountId
+      ? await getPayoutAccount(ctx.tx, input.ownerAccountId)
+      : null;
+    if (!account)
+      throw new InvalidFields({ ownerAccountId: ["Pick the owner, or add a new one."] });
     target = { id: account.id, name: account.name, isHouse: account.isHouse };
   }
 

@@ -1,11 +1,14 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
 import {
   boats,
   busyTimes,
   customers,
+  events,
+  messages,
   ownerAccountMembers,
+  ownerAccounts,
   tripBoats,
   tripLines,
   trips,
@@ -46,7 +49,18 @@ import {
  *   first name only on the answer link and the calendar of a boat's earlier
  *   owner.
  * - "Open as owner": admins only, the owner's portal as its Owner sees it,
- *   and every write refused, in a server action or out of one.
+ *   and every write refused, in a server action or out of one. Staff who
+ *   see owners but not their money (trip:view-economics, payout:view) can't
+ *   open it, and its cookie means nothing to them.
+ * - An owner's team from the owner face: an Owner, or anyone on the KOS
+ *   team, only with owner:members, each change logged on the owner; a KOS
+ *   team login joins an owner only on an admin's invite. Taking someone out
+ *   of the Owner role needs owner:members too. While nobody is in the Owner
+ *   role the owner's contact gets its pay, so changing the contact or
+ *   turning texts on then needs owner:members, and so does a new owner's
+ *   contact; every contact change is logged. A new owner's Zelle is saved
+ *   only with payout:view. Moving boats from the owner face needs
+ *   owner:move-boats (admins and super admins).
  * - "Problem with this charter? Tell KOS": an event on the trip's timeline
  *   and a team alert, from the portal or the answer link.
  * - Earnings' statement download: the 1st's statement, one owner, a month
@@ -58,23 +72,34 @@ const request = vi.hoisted(() => ({
   user: null as SessionUser | null,
   cookies: new Map<string, string>(),
   headers: new Headers(),
+  /**
+   * Statements the signed-in person is treated as not holding: a staff role that has the
+   * rest of an admin's (until such roles exist, this is how a door is tested against one).
+   */
+  withheld: {} as Record<string, string[]>,
 }));
 
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
   const { AccessDenied: Denied } = await import("@/shared/lib/errors");
+  type Asked = Parameters<typeof rolesCan>[1];
   const me = () => {
     if (!request.user) throw new Denied("Not authenticated", 401);
     return request.user;
   };
+  const allowed = (user: SessionUser, asked: Asked) =>
+    rolesCan(user.roles, asked) &&
+    !Object.entries(asked).some(([key, actions]) =>
+      (actions as string[]).some((a) => request.withheld[key]?.includes(a))
+    );
   return {
     assertSignedIn: async () => me(),
-    assertCan: async (asked: Parameters<typeof rolesCan>[1]) => {
+    assertCan: async (asked: Asked) => {
       const user = me();
-      if (!rolesCan(user.roles, asked)) throw new Denied();
+      if (!allowed(user, asked)) throw new Denied();
       return user;
     },
-    can: (user: SessionUser, asked: Parameters<typeof rolesCan>[1]) => rolesCan(user.roles, asked),
+    can: (user: SessionUser, asked: Asked) => allowed(user, asked),
   };
 });
 
@@ -103,7 +128,10 @@ vi.mock("@/shared/lib/services/imagekit-server", () => ({
 
 const ownerDoor = await import("@/features/owner-dashboard/owner.data");
 const access = await import("@/features/owner-accounts/owner-access");
-const { answerByLink: answerByLinkDoor, getOwnerAnswerPage } = await import("@/features/trips/owner-answer.data");
+const ownersData = await import("@/features/owner-accounts/owner-accounts.data");
+const { answerByLink: answerByLinkDoor, getOwnerAnswerPage } = await import(
+  "@/features/trips/owner-answer.data"
+);
 const { insuranceDocumentLink } = await import("@/features/media/insurance-document.data");
 const { ownerMonthStatement, statementRows } = await import("@/features/jobs/jobs/statement-rows");
 
@@ -129,9 +157,14 @@ function sessionUser(id: string, o: { admin?: boolean; owner?: boolean } = {}): 
 }
 
 /** A person in the owner account, with that role. */
-async function member(ownerAccountId: string, role: "OWNER" | "MANAGER" = "OWNER"): Promise<SessionUser> {
+async function member(
+  ownerAccountId: string,
+  role: "OWNER" | "MANAGER" = "OWNER"
+): Promise<SessionUser> {
   const person = await makeGuest();
-  await inTransaction((tx) => tx.insert(ownerAccountMembers).values({ ownerAccountId, userId: person.userId, role }));
+  await inTransaction((tx) =>
+    tx.insert(ownerAccountMembers).values({ ownerAccountId, userId: person.userId, role })
+  );
   return sessionUser(person.userId, { owner: true });
 }
 
@@ -140,6 +173,7 @@ function signIn(user: SessionUser | null) {
   request.user = user;
   request.cookies.clear();
   request.headers = new Headers();
+  request.withheld = {};
 }
 
 /** The request is a server action (what every portal write is). */
@@ -216,7 +250,10 @@ describe("blockMyDates", () => {
       endsAt: later.endsAt.toISOString(),
     });
     const rows = await blocksOn(mine.boatId);
-    expect(rows.find((r) => r.id === blockId)).toMatchObject({ note: "Family weekend", kind: "OWNER_USE" });
+    expect(rows.find((r) => r.id === blockId)).toMatchObject({
+      note: "Family weekend",
+      kind: "OWNER_USE",
+    });
     expect(rows).toHaveLength(2);
   });
 
@@ -233,10 +270,18 @@ describe("blockMyDates", () => {
       404
     );
     await expect(
-      ownerDoor.blockMyDates({ boatId: theirs.boatId, kind: "BLOCK", startsAt: endsAt, endsAt: startsAt })
+      ownerDoor.blockMyDates({
+        boatId: theirs.boatId,
+        kind: "BLOCK",
+        startsAt: endsAt,
+        endsAt: startsAt,
+      })
     ).rejects.toBeInstanceOf(InvalidFields);
     signIn(null);
-    await denied(ownerDoor.blockMyDates({ boatId: mine.boatId, kind: "BLOCK", startsAt, endsAt }), 401);
+    await denied(
+      ownerDoor.blockMyDates({ boatId: mine.boatId, kind: "BLOCK", startsAt, endsAt }),
+      401
+    );
     expect(await blocksOn(theirs.boatId)).toHaveLength(0);
   });
 });
@@ -259,7 +304,9 @@ describe("updateMyBoatListing", () => {
     signIn(theirs.owner);
     await denied(ownerDoor.updateMyBoatListing(mine.boatId, { description: "Mine now" }), 404);
     signIn(mine.owner);
-    await expect(ownerDoor.updateMyBoatListing(mine.boatId, { active: false })).rejects.toBeInstanceOf(InvalidFields);
+    await expect(
+      ownerDoor.updateMyBoatListing(mine.boatId, { active: false })
+    ).rejects.toBeInstanceOf(InvalidFields);
     const [row] = await db.select().from(boats).where(eq(boats.id, mine.boatId));
     expect(row.description).not.toBe("Mine now");
     expect(row.active).toBe(true);
@@ -286,14 +333,18 @@ describe("the answer doors", () => {
     signIn(mine.manager);
     expect((await ownerDoor.getMyRequests()).map((r) => r.tripBoatId)).toContain(ask.tripBoatId);
     expect((await ownerDoor.getMyCharterView(ask.tripBoatId)).tripBoatId).toBe(ask.tripBoatId);
-    expect(await ownerDoor.answerMyRequest({ tripBoatId: ask.tripBoatId, answer: "YES" })).toMatchObject({
+    expect(
+      await ownerDoor.answerMyRequest({ tripBoatId: ask.tripBoatId, answer: "YES" })
+    ).toMatchObject({
       outcome: "YES",
     });
     const [tb] = await db.select().from(tripBoats).where(eq(tripBoats.id, ask.tripBoatId));
     expect(tb.ownerConfirmedAt).toBeInstanceOf(Date);
     expect(tb.ownerAnsweredVia).toBe("PORTAL");
     expect(tb.ownerConfirmedByUserId).toBe(mine.manager.id);
-    expect(await ownerDoor.answerMyRequest({ tripBoatId: ask.tripBoatId, answer: "YES" })).toMatchObject({
+    expect(
+      await ownerDoor.answerMyRequest({ tripBoatId: ask.tripBoatId, answer: "YES" })
+    ).toMatchObject({
       outcome: "ALREADY",
     });
   });
@@ -303,7 +354,9 @@ describe("the answer doors", () => {
     signIn(theirs.owner);
     await denied(ownerDoor.getMyCharterView(ask.tripBoatId), 404);
     await denied(ownerDoor.answerMyRequest({ tripBoatId: ask.tripBoatId, answer: "YES" }), 404);
-    expect((await ownerDoor.getMyRequests()).map((r) => r.tripBoatId)).not.toContain(ask.tripBoatId);
+    expect((await ownerDoor.getMyRequests()).map((r) => r.tripBoatId)).not.toContain(
+      ask.tripBoatId
+    );
 
     // The link needs no session: the token is the key.
     signIn(null);
@@ -312,18 +365,26 @@ describe("the answer doors", () => {
       await answerByLinkDoor(ask.token, { answer: "NO", reason: "MAINTENANCE", blockDates: false })
     ).toMatchObject({ outcome: "NO" });
     await denied(getOwnerAnswerPage(`${ask.token}x`), 404);
-    await expect(answerByLinkDoor(ask.token, { answer: "MAYBE" })).rejects.toBeInstanceOf(InvalidFields);
+    await expect(answerByLinkDoor(ask.token, { answer: "MAYBE" })).rejects.toBeInstanceOf(
+      InvalidFields
+    );
   });
 });
 
 /** The trip's guest, with a phone on file, and what KOS charges for the trip. */
 async function guestAndPrice(tripId: string) {
-  const [trip] = await db.select({ customerId: trips.customerId }).from(trips).where(eq(trips.id, tripId));
+  const [trip] = await db
+    .select({ customerId: trips.customerId })
+    .from(trips)
+    .where(eq(trips.id, tripId));
   await inTransaction((tx) =>
     tx.update(customers).set({ phone: "+13055550142" }).where(eq(customers.id, trip.customerId))
   );
   const [guest] = await db.select().from(customers).where(eq(customers.id, trip.customerId));
-  const lines = await db.select({ amountCents: tripLines.amountCents }).from(tripLines).where(eq(tripLines.tripId, tripId));
+  const lines = await db
+    .select({ amountCents: tripLines.amountCents })
+    .from(tripLines)
+    .where(eq(tripLines.tripId, tripId));
   return { guest, priceCents: lines.reduce((sum, l) => sum + l.amountCents, 0) };
 }
 
@@ -346,7 +407,9 @@ describe("what owners see of the guest (A2)", () => {
     expect(card?.guest).toEqual(asOwner.guest);
     expect(card?.guestPriceCents).toBe(priceCents);
     expect(card?.payCents).toBeNull();
-    expect((await ownerDoor.getMyCharters()).find((c) => c.id === ask.tripBoatId)?.guestName).toBe(guest.name);
+    expect((await ownerDoor.getMyCharters()).find((c) => c.id === ask.tripBoatId)?.guestName).toBe(
+      guest.name
+    );
 
     // The link works without signing in and can be forwarded: the first name only.
     signIn(null);
@@ -398,7 +461,10 @@ describe("what owners see of the guest (A2)", () => {
     const moved = await makeBoat({ ownerAccountId: theirs.ownerAccountId });
     const earlier = await askedRequest(moved.boatId, 93);
     await inTransaction((tx) =>
-      tx.update(boats).set({ ownerAccountId: mine.ownerAccountId }).where(eq(boats.id, moved.boatId))
+      tx
+        .update(boats)
+        .set({ ownerAccountId: mine.ownerAccountId })
+        .where(eq(boats.id, moved.boatId))
     );
     const movedMonth = localDate(tripWindow(93).startsAt, "America/New_York");
     const theirCharter = (await ownerDoor.getMyBoatMonth(moved.boatId, movedMonth)).items.find(
@@ -438,11 +504,14 @@ describe("Open as owner (PORTALS 9.7)", () => {
     const { startsAt, endsAt } = tripWindow(60, 8);
     const block = { boatId: mine.boatId, kind: "BLOCK", startsAt, endsAt };
     await expect(ownerDoor.blockMyDates(block)).rejects.toBeInstanceOf(access.ReadOnlyView);
-    await expect(ownerDoor.updateMyBoatListing(mine.boatId, { description: "Admin was here" })).rejects.toBeInstanceOf(
-      access.ReadOnlyView
-    );
     await expect(
-      ownerDoor.setMyNetRates({ boatId: mine.boatId, rates: [{ unit: "HOUR", quantity: 4, ownerNetCents: 1 }] })
+      ownerDoor.updateMyBoatListing(mine.boatId, { description: "Admin was here" })
+    ).rejects.toBeInstanceOf(access.ReadOnlyView);
+    await expect(
+      ownerDoor.setMyNetRates({
+        boatId: mine.boatId,
+        rates: [{ unit: "HOUR", quantity: 4, ownerNetCents: 1 }],
+      })
     ).rejects.toBeInstanceOf(access.ReadOnlyView);
 
     // In a server action (every portal write), even a read is refused.
@@ -454,7 +523,9 @@ describe("Open as owner (PORTALS 9.7)", () => {
 
     const [row] = await db.select().from(boats).where(eq(boats.id, mine.boatId));
     expect(row.description).not.toBe("Admin was here");
-    expect((await blocksOn(mine.boatId)).some((b) => b.startsAt.getTime() === startsAt.getTime())).toBe(false);
+    expect(
+      (await blocksOn(mine.boatId)).some((b) => b.startsAt.getTime() === startsAt.getTime())
+    ).toBe(false);
 
     // Back to admin ends it, and says where to go.
     request.headers = new Headers();
@@ -466,8 +537,351 @@ describe("Open as owner (PORTALS 9.7)", () => {
   it("means nothing to anyone but an admin", async () => {
     signIn(theirs.owner);
     request.cookies.set(access.OWNER_VIEW_COOKIE, mine.ownerAccountId);
-    expect(await ownerDoor.getMyOwnerView()).toMatchObject({ accountId: theirs.ownerAccountId, viewOnly: false });
+    expect(await ownerDoor.getMyOwnerView()).toMatchObject({
+      accountId: theirs.ownerAccountId,
+      viewOnly: false,
+    });
     expect(await access.isViewingAsOwner()).toBe(false);
+  });
+
+  it("needs the money permissions: refused at the start, and its cookie means nothing", async () => {
+    const moneyRules: Record<string, string[]>[] = [
+      { trip: ["view-economics"] },
+      { payout: ["view"] },
+    ];
+    for (const withheld of moneyRules) {
+      signIn(admin);
+      request.withheld = withheld;
+      await denied(ownerDoor.openAsOwner(mine.ownerAccountId), 403);
+      expect(request.cookies.has(access.OWNER_VIEW_COOKIE)).toBe(false);
+
+      // A cookie from before (or set by hand) opens nothing: the reader checks too.
+      request.cookies.set(access.OWNER_VIEW_COOKIE, mine.ownerAccountId);
+      expect(await access.isViewingAsOwner()).toBe(false);
+      await denied(ownerDoor.getMyOwnerView(), 403);
+      await denied(ownerDoor.getMyStatement("2024-01"), 403);
+    }
+  });
+});
+
+describe("An owner's team and boats from the owner face (staff roles spec 2, 5)", () => {
+  /** The newest owner.invite email's token for this address. */
+  async function inviteToken(email: string): Promise<string> {
+    const [mail] = await db
+      .select({ data: messages.data })
+      .from(messages)
+      .where(and(eq(messages.toAddress, email), eq(messages.template, "owner.invite")))
+      .orderBy(desc(messages.createdAt))
+      .limit(1);
+    const acceptUrl =
+      (mail?.data as { payload?: { acceptUrl?: string } } | undefined)?.payload?.acceptUrl ?? "";
+    const token = /\/owner-invite\/([A-Za-z0-9_-]+)$/.exec(acceptUrl)?.[1];
+    if (!token) throw new Error(`no invite email to ${email}`);
+    return token;
+  }
+
+  async function teamLines(ownerAccountId: string, type: string) {
+    return db
+      .select({
+        summary: events.summary,
+        actorUserId: events.actorUserId,
+        before: events.before,
+        after: events.after,
+      })
+      .from(events)
+      .where(and(eq(events.ownerAccountId, ownerAccountId), eq(events.type, type)));
+  }
+
+  async function membership(ownerAccountId: string, userId: string) {
+    const [row] = await db
+      .select({ id: ownerAccountMembers.id, role: ownerAccountMembers.role })
+      .from(ownerAccountMembers)
+      .where(
+        and(
+          eq(ownerAccountMembers.ownerAccountId, ownerAccountId),
+          eq(ownerAccountMembers.userId, userId)
+        )
+      );
+    return row ?? null;
+  }
+
+  it("needs owner:members to invite an Owner or anyone on the KOS team, and logs each invite", async () => {
+    const { ownerAccountId } = await makeOwner();
+    const asOwner = `${unique("as-owner")}@owners.test`;
+    const outsider = `${unique("manager")}@owners.test`;
+
+    signIn(admin);
+    request.withheld = { owner: ["members"] };
+    await denied(ownersData.inviteToOwner(ownerAccountId, { email: asOwner, role: "OWNER" }), 403);
+    // staff.email is a login that opens the admin portal: any role needs owner:members.
+    await denied(
+      ownersData.inviteToOwner(ownerAccountId, { email: staff.email, role: "MANAGER" }),
+      403
+    );
+    // A Manager from outside the team is owner:edit's.
+    await ownersData.inviteToOwner(ownerAccountId, { email: outsider, role: "MANAGER" });
+
+    signIn(admin);
+    await ownersData.inviteToOwner(ownerAccountId, { email: asOwner, role: "OWNER" });
+
+    const lines = await teamLines(ownerAccountId, EVENT_TYPES.OWNER_MEMBER_INVITED);
+    expect(lines.map((l) => l.summary).sort()).toEqual(
+      [`Invited ${outsider} as Manager`, `Invited ${asOwner} as Owner`].sort()
+    );
+    expect(lines.every((l) => l.actorUserId === admin.id)).toBe(true);
+  });
+
+  it("needs owner:members to make a member an Owner, and logs the change", async () => {
+    const { ownerAccountId } = await makeOwner();
+    const person = await member(ownerAccountId, "MANAGER");
+    const row = (await membership(ownerAccountId, person.id))!;
+
+    signIn(admin);
+    request.withheld = { owner: ["members"] };
+    await denied(ownersData.setOwnerMemberRole(ownerAccountId, row.id, "OWNER"), 403);
+    expect((await membership(ownerAccountId, person.id))?.role).toBe("MANAGER");
+
+    signIn(admin);
+    await ownersData.setOwnerMemberRole(ownerAccountId, row.id, "OWNER");
+    expect((await membership(ownerAccountId, person.id))?.role).toBe("OWNER");
+    const [line, ...more] = await teamLines(ownerAccountId, EVENT_TYPES.OWNER_MEMBER_ROLE_CHANGED);
+    expect(more).toEqual([]);
+    expect(line).toMatchObject({
+      actorUserId: admin.id,
+      before: { role: "MANAGER" },
+      after: { role: "OWNER" },
+    });
+    expect(line.summary).toMatch(/ changed from Manager to Owner$/);
+  });
+
+  it("lets a KOS team login join an owner only on an admin's invite, and logs the join", async () => {
+    // An Owner's own invite from the portal, to a staff login without owner:members: refused.
+    const ops = await makeStaff();
+    const opsSession = sessionUser(ops.userId, { admin: true });
+    signIn(mine.owner);
+    await ownersData.inviteToMyOwner({ email: opsSession.email, role: "MANAGER" });
+    const fromOwner = await inviteToken(opsSession.email);
+    signIn(opsSession);
+    request.withheld = { owner: ["members"] };
+    await denied(ownersData.acceptOwnerInvite(fromOwner), 403);
+    expect(await membership(mine.ownerAccountId, ops.userId)).toBeNull();
+
+    // An admin's invite from the owner face lets them in, and the join is on the owner's timeline.
+    const { ownerAccountId } = await makeOwner();
+    signIn(admin);
+    await ownersData.inviteToOwner(ownerAccountId, { email: opsSession.email, role: "MANAGER" });
+    const fromAdmin = await inviteToken(opsSession.email);
+    signIn(opsSession);
+    request.withheld = { owner: ["members"] };
+    await ownersData.acceptOwnerInvite(fromAdmin);
+    expect((await membership(ownerAccountId, ops.userId))?.role).toBe("MANAGER");
+    const [joined] = await teamLines(ownerAccountId, EVENT_TYPES.OWNER_MEMBER_JOINED);
+    expect(joined).toMatchObject({ actorUserId: ops.userId });
+    expect(joined.summary).toMatch(/\(a KOS team login\) joined as Manager$/);
+  });
+
+  it("needs owner:members to take someone out of the Owner role, and logs it", async () => {
+    const { ownerAccountId } = await makeOwner();
+    const first = await member(ownerAccountId, "OWNER");
+    const second = await member(ownerAccountId, "OWNER");
+    const manager = await member(ownerAccountId, "MANAGER");
+    const rowOf = async (person: SessionUser) => (await membership(ownerAccountId, person.id))!;
+
+    signIn(admin);
+    request.withheld = { owner: ["members"] };
+    await denied(
+      ownersData.setOwnerMemberRole(ownerAccountId, (await rowOf(second)).id, "MANAGER"),
+      403
+    );
+    await denied(ownersData.removeOwnerMember(ownerAccountId, (await rowOf(first)).id), 403);
+    expect((await rowOf(first)).role).toBe("OWNER");
+    expect((await rowOf(second)).role).toBe("OWNER");
+    // A Manager is owner:edit's to take out.
+    await ownersData.removeOwnerMember(ownerAccountId, (await rowOf(manager)).id);
+    expect(await membership(ownerAccountId, manager.id)).toBeNull();
+
+    signIn(admin);
+    await ownersData.setOwnerMemberRole(ownerAccountId, (await rowOf(second)).id, "MANAGER");
+    await ownersData.removeOwnerMember(ownerAccountId, (await rowOf(first)).id);
+    expect(await membership(ownerAccountId, first.id)).toBeNull();
+
+    const removed = await teamLines(ownerAccountId, EVENT_TYPES.OWNER_MEMBER_REMOVED);
+    expect(removed.map((l) => l.before)).toEqual(
+      expect.arrayContaining([{ role: "MANAGER" }, { role: "OWNER" }])
+    );
+    expect(removed).toHaveLength(2);
+    expect(removed.every((l) => l.actorUserId === admin.id)).toBe(true);
+    const [demoted] = await teamLines(ownerAccountId, EVENT_TYPES.OWNER_MEMBER_ROLE_CHANGED);
+    expect(demoted).toMatchObject({ before: { role: "OWNER" }, after: { role: "MANAGER" } });
+  });
+
+  it("while nobody is in the Owner role, changing the contact or turning texts on needs owner:members", async () => {
+    const { ownerAccountId } = await makeOwner();
+    const [{ name }] = await db
+      .select({ name: ownerAccounts.name })
+      .from(ownerAccounts)
+      .where(eq(ownerAccounts.id, ownerAccountId));
+    const details = (over: Record<string, unknown>) => ({
+      name,
+      kind: "INDIVIDUAL",
+      contactEmail: null,
+      contactPhone: null,
+      ...over,
+    });
+    const stored = async () =>
+      (
+        await db
+          .select({
+            contactEmail: ownerAccounts.contactEmail,
+            contactPhone: ownerAccounts.contactPhone,
+            smsConsentAt: ownerAccounts.smsConsentAt,
+          })
+          .from(ownerAccounts)
+          .where(eq(ownerAccounts.id, ownerAccountId))
+      )[0];
+
+    // The contact gets the owner's pay: staff without owner:members can't point it anywhere.
+    signIn(admin);
+    request.withheld = { owner: ["members"] };
+    await denied(
+      ownersData.updateOwnerAccount(ownerAccountId, details({ contactEmail: "ops@kos.test" })),
+      403
+    );
+    await denied(
+      ownersData.updateOwnerAccount(ownerAccountId, details({ contactPhone: "305-555-0100" })),
+      403
+    );
+    await denied(ownersData.setOwnerTextsAgreed(ownerAccountId, { agreed: true }), 403);
+    expect(await stored()).toEqual({ contactEmail: null, contactPhone: null, smsConsentAt: null });
+    // Everything else stays owner:edit's: the contact sent as stored isn't a change.
+    await ownersData.updateOwnerAccount(ownerAccountId, details({ adminNotes: "Prefers calls" }));
+
+    signIn(admin);
+    await ownersData.updateOwnerAccount(
+      ownerAccountId,
+      details({ contactEmail: "sam@bayview.test" })
+    );
+
+    // Once someone is in the Owner role, the contact reads like a Manager's: owner:edit's.
+    await member(ownerAccountId, "OWNER");
+    signIn(admin);
+    request.withheld = { owner: ["members"] };
+    await ownersData.updateOwnerAccount(
+      ownerAccountId,
+      details({ contactEmail: "office@bayview.test", contactPhone: "305-555-0100" })
+    );
+    await ownersData.setOwnerTextsAgreed(ownerAccountId, { agreed: true });
+    expect(await stored()).toMatchObject({
+      contactEmail: "office@bayview.test",
+      contactPhone: "305-555-0100",
+    });
+    expect((await stored()).smsConsentAt).not.toBeNull();
+
+    const lines = await teamLines(ownerAccountId, EVENT_TYPES.OWNER_CONTACT_CHANGED);
+    expect(lines.map((l) => l.summary).sort()).toEqual(
+      [
+        "Contact email added: sam@bayview.test",
+        "Contact email changed from sam@bayview.test to office@bayview.test",
+        "Contact phone added: 305-555-0100",
+      ].sort()
+    );
+    expect(lines.every((l) => l.actorUserId === admin.id)).toBe(true);
+  });
+
+  it("a new owner's contact needs owner:members, and their Zelle payout:view", async () => {
+    const zelleAndContact = async (ownerAccountId: string) =>
+      (
+        await db
+          .select({
+            zelleContact: ownerAccounts.zelleContact,
+            contactEmail: ownerAccounts.contactEmail,
+          })
+          .from(ownerAccounts)
+          .where(eq(ownerAccounts.id, ownerAccountId))
+      )[0];
+
+    // New owner: with a contact, owner:members; without one, owner:edit.
+    signIn(admin);
+    request.withheld = { owner: ["members"] };
+    const refused = `Owner ${unique("new-contact")}`;
+    await denied(
+      ownersData.createOwnerAccount({
+        name: refused,
+        kind: "INDIVIDUAL",
+        contactEmail: "ops@kos.test",
+      }),
+      403
+    );
+    expect(await db.select().from(ownerAccounts).where(eq(ownerAccounts.name, refused))).toEqual(
+      []
+    );
+    await ownersData.createOwnerAccount({ name: refused, kind: "INDIVIDUAL" });
+
+    // Without payout:view the Zelle typed is left out; the contact is saved and logged.
+    signIn(admin);
+    request.withheld = { payout: ["view"] };
+    const made = await ownersData.createOwnerAccount({
+      name: `Owner ${unique("new-zelle")}`,
+      kind: "INDIVIDUAL",
+      contactEmail: "sam@bayview.test",
+      zelleContact: "sam@zelle.test",
+    });
+    expect(await zelleAndContact(made.ownerAccountId)).toEqual({
+      zelleContact: null,
+      contactEmail: "sam@bayview.test",
+    });
+    expect(
+      (await teamLines(made.ownerAccountId, EVENT_TYPES.OWNER_CONTACT_CHANGED)).map(
+        (l) => l.summary
+      )
+    ).toEqual(["Contact email added: sam@bayview.test"]);
+
+    // The Set owner sheet's new owner: the same two rules.
+    const { ownerAccountId: from } = await makeOwner();
+    const { boatId } = await makeBoat({ ownerAccountId: from });
+    const sheet = (name: string) => ({
+      boatId,
+      ownerAccountId: null,
+      name,
+      kind: "INDIVIDUAL",
+      contactEmail: "sam@bayview.test",
+      paidBy: "ZELLE",
+      zelleContact: "sam@zelle.test",
+      mode: "sale",
+    });
+    signIn(admin);
+    request.withheld = { owner: ["members"] };
+    await denied(ownersData.setBoatOwner(sheet(`Owner ${unique("set-refused")}`)), 403);
+    expect(
+      (await db.select({ o: boats.ownerAccountId }).from(boats).where(eq(boats.id, boatId)))[0].o
+    ).toBe(from);
+
+    signIn(admin);
+    request.withheld = { payout: ["view"] };
+    const out = await ownersData.setBoatOwner(sheet(`Owner ${unique("set-zelle")}`));
+    expect(await zelleAndContact(out.ownerAccountId)).toEqual({
+      zelleContact: null,
+      contactEmail: "sam@bayview.test",
+    });
+  });
+
+  it("moves boats between owners with owner:move-boats: an admin's, as today", async () => {
+    const { ownerAccountId: from } = await makeOwner();
+    const { ownerAccountId: to } = await makeOwner();
+    const { boatId } = await makeBoat({ ownerAccountId: from });
+    const ownerOf = async () =>
+      (await db.select({ o: boats.ownerAccountId }).from(boats).where(eq(boats.id, boatId)))[0].o;
+
+    signIn(admin);
+    request.withheld = { owner: ["move-boats"] };
+    await denied(ownersData.moveBoatsToOwner(to, { boatIds: [boatId], mode: "sale" }), 403);
+    expect(await ownerOf()).toBe(from);
+
+    signIn(admin);
+    expect(await ownersData.moveBoatsToOwner(to, { boatIds: [boatId], mode: "sale" })).toEqual({
+      movedTrips: 0,
+    });
+    expect(await ownerOf()).toBe(to);
   });
 });
 
@@ -488,11 +902,15 @@ describe("Problem with this charter? Tell KOS", () => {
     });
     expect(event.summary).toMatch(/ reported a problem$/);
     // To the trip's assigned person and ADMIN_ALERT_EMAIL, once each.
-    const alerts = (await messagesKeyed("team:owner_problem:")).filter((m) => m.tripId === trip.tripId);
-    expect(alerts.map((m) => m.toAddress).sort()).toEqual(["alerts@kos.test", staff.email].sort());
-    expect(alerts.every((m) => m.template === "team.alert" && / reported a problem · KOS-/.test(m.subject ?? ""))).toBe(
-      true
+    const alerts = (await messagesKeyed("team:owner_problem:")).filter(
+      (m) => m.tripId === trip.tripId
     );
+    expect(alerts.map((m) => m.toAddress).sort()).toEqual(["alerts@kos.test", staff.email].sort());
+    expect(
+      alerts.every(
+        (m) => m.template === "team.alert" && / reported a problem · KOS-/.test(m.subject ?? "")
+      )
+    ).toBe(true);
     const sent = outside.emails.find((e) => / reported a problem · KOS-/.test(e.subject));
     expect(sent?.text).toContain("The swim ladder is broken.");
     expect(sent?.text).toContain(`/admin/trips/${trip.tripId}`);
@@ -501,11 +919,14 @@ describe("Problem with this charter? Tell KOS", () => {
   it("refuses another owner's charter, an empty note, and the read-only view", async () => {
     const trip = await makeQuotedTrip(staff.actor, mine.boatId, { window: tripWindow(71) });
     signIn(theirs.owner);
-    await denied(ownerDoor.reportCharterProblem({ tripBoatId: trip.tripBoatId, message: "Hello" }), 404);
-    signIn(mine.owner);
-    await expect(ownerDoor.reportCharterProblem({ tripBoatId: trip.tripBoatId, message: "   " })).rejects.toBeInstanceOf(
-      InvalidFields
+    await denied(
+      ownerDoor.reportCharterProblem({ tripBoatId: trip.tripBoatId, message: "Hello" }),
+      404
     );
+    signIn(mine.owner);
+    await expect(
+      ownerDoor.reportCharterProblem({ tripBoatId: trip.tripBoatId, message: "   " })
+    ).rejects.toBeInstanceOf(InvalidFields);
     signIn(admin);
     request.cookies.set(access.OWNER_VIEW_COOKIE, mine.ownerAccountId);
     await expect(
@@ -519,7 +940,10 @@ describe("Problem with this charter? Tell KOS", () => {
     signIn(null);
     await ownerDoor.reportProblemByLink(ask.token, { message: "Can the guests bring a dog?" });
     const [event] = await eventsOf(ask.tripId, EVENT_TYPES.OWNER_REPORTED_PROBLEM);
-    expect(event).toMatchObject({ content: "Can the guests bring a dog?", tripBoatId: ask.tripBoatId });
+    expect(event).toMatchObject({
+      content: "Can the guests bring a dog?",
+      tripBoatId: ask.tripBoatId,
+    });
     expect(event.data).toMatchObject({ via: "LINK" });
     await denied(ownerDoor.reportProblemByLink(`${ask.token}x`, { message: "Hi" }), 404);
     expect(await eventsOf(ask.tripId, EVENT_TYPES.OWNER_REPORTED_PROBLEM)).toHaveLength(1);
@@ -531,9 +955,17 @@ describe("Download a monthly statement", () => {
     const window = tripWindow(80);
     const month = localDate(window.startsAt, "America/New_York").slice(0, 7);
     const trip = await makeQuotedTrip(staff.actor, mine.boatId, { window });
-    await runUseCase(reserveWithoutPayment, { tripId: trip.tripId, reason: "Paying cash on the day" }, staff.actor);
+    await runUseCase(
+      reserveWithoutPayment,
+      { tripId: trip.tripId, reason: "Paying cash on the day" },
+      staff.actor
+    );
     const other = await makeQuotedTrip(staff.actor, theirs.boatId, { window });
-    await runUseCase(reserveWithoutPayment, { tripId: other.tripId, reason: "Paying cash on the day" }, staff.actor);
+    await runUseCase(
+      reserveWithoutPayment,
+      { tripId: other.tripId, reason: "Paying cash on the day" },
+      staff.actor
+    );
 
     const now = new Date(window.startsAt.getTime() + 40 * 86_400_000);
     const rows = await statementRows(month, now, { ownerAccountId: mine.ownerAccountId });
@@ -549,7 +981,14 @@ describe("Download a monthly statement", () => {
     expect(statement?.trips.map((t) => t.tripRef)).toEqual([`KOS-${trip.number}`]);
     expect(statement?.ownerPayCents).toBe(RATE.ownerNetCents);
     // While the month runs, there's no statement yet.
-    expect(await ownerMonthStatement({ ownerAccountId: mine.ownerAccountId, ownerName: "Bayview", month, now: new Date() })).toBeNull();
+    expect(
+      await ownerMonthStatement({
+        ownerAccountId: mine.ownerAccountId,
+        ownerName: "Bayview",
+        month,
+        now: new Date(),
+      })
+    ).toBeNull();
   });
 
   it("is for the Owner role, a month that's over, and the admin's read-only view", async () => {

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
-import { brokers, commissions, users } from "@/database/schema";
+import { brokers, commissions, ownerAccountMembers, users } from "@/database/schema";
 import { loadBrokerPanel } from "@/features/commissions/queries/broker-panel.reads";
 import { canPromoteToCaptain, canPromoteToCrew } from "@/features/profiles/promote-eligibility";
 import { assignCaptain, markTripLost, setCrew } from "@/features/trips/use-cases";
@@ -17,6 +17,7 @@ import {
   makeCaptain,
   makeClient,
   makeLogin,
+  makeOwner,
   makeQuotedTrip,
   makeStaff,
   paidCommissionToday,
@@ -47,6 +48,8 @@ import {
 const request = vi.hoisted(() => ({
   user: null as SessionUser | null,
   headers: new Headers(),
+  /** Statements the viewer is treated as not holding: a staff role without them (none yet). */
+  withheld: {} as Record<string, string[]>,
 }));
 
 vi.mock("@vercel/functions", () => ({ waitUntil: (work: Promise<unknown>) => work }));
@@ -63,18 +66,24 @@ vi.mock("react", async (original) => ({
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
   const { AccessDenied: Denied } = await import("@/shared/lib/errors");
+  type Asked = Parameters<typeof rolesCan>[1];
   const me = () => {
     if (!request.user) throw new Denied("Not authenticated", 401);
     return request.user;
   };
+  const allowed = (user: SessionUser, asked: Asked) =>
+    rolesCan(user.roles, asked) &&
+    !Object.entries(asked).some(([key, actions]) =>
+      (actions as string[]).some((a) => request.withheld[key]?.includes(a))
+    );
   return {
     assertSignedIn: async () => me(),
-    assertCan: async (asked: Parameters<typeof rolesCan>[1]) => {
+    assertCan: async (asked: Asked) => {
       const user = me();
-      if (!rolesCan(user.roles, asked)) throw new Denied();
+      if (!allowed(user, asked)) throw new Denied();
       return user;
     },
-    can: (user: SessionUser, asked: Parameters<typeof rolesCan>[1]) => rolesCan(user.roles, asked),
+    can: (user: SessionUser, asked: Asked) => allowed(user, asked),
     hasRole: (user: SessionUser, role: Role) => user.roles.includes(role),
     authRequestHeaders: async () => request.headers,
   };
@@ -91,9 +100,10 @@ let admin: SessionUser;
 let superAdmin: SessionUser;
 let staff: Awaited<ReturnType<typeof makeStaff>>;
 
-/** The page as `viewer` reads it; a redirect fails the test. */
-async function pageOf(id: string, viewer: SessionUser) {
+/** The page as `viewer` reads it, without the `withheld` statements; a redirect fails the test. */
+async function pageOf(id: string, viewer: SessionUser, withheld: Record<string, string[]> = {}) {
   request.user = viewer;
+  request.withheld = withheld;
   const result = await getPersonPage(id);
   if (!("page" in result)) throw new Error(`${id} redirected to ${result.redirect}`);
   return result.page;
@@ -132,6 +142,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   request.user = admin;
+  request.withheld = {};
 });
 
 describe("The Broker panel on the person page", () => {
@@ -372,5 +383,25 @@ describe("Delete and the Broker panel's edit, per viewer", () => {
     // The rate and Zelle: a super admin's only.
     expect((await pageOf(guest.id, admin)).can.editCommission).toBe(false);
     expect((await pageOf(guest.id, superAdmin)).can.editCommission).toBe(true);
+  });
+
+  it("leaves the login of someone on an owner's team to owner:members (an admin's), as the doors do", async () => {
+    const person = await makeLogin();
+    const { ownerAccountId } = await makeOwner();
+    await inTransaction((tx) =>
+      tx.insert(ownerAccountMembers).values({ ownerAccountId, userId: person.id, role: "OWNER" })
+    );
+    // An admin and a super admin change it, as today.
+    for (const viewer of [admin, superAdmin]) {
+      expect((await pageOf(person.id, viewer)).can).toMatchObject({
+        editLogin: true,
+        editLoginEmail: true,
+      });
+    }
+    // Staff without owner:members don't.
+    expect((await pageOf(person.id, admin, { owner: ["members"] })).can).toMatchObject({
+      editLogin: false,
+      editLoginEmail: false,
+    });
   });
 });

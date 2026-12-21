@@ -6,8 +6,9 @@ import type { RateUnit } from "@/shared/domain/values";
 import { actorFields } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { formatCents, guestPriceFromNet } from "@/shared/money";
+import { guestPriceFromNet } from "@/shared/money";
 import { rateLength } from "../boat-presentation";
+import { netChangeWords } from "../domain/net-change";
 import { getRates } from "../queries/boat-rates.reads";
 import { lockBoat, replaceRates } from "../queries/boat-rates.writes";
 import { centsInput, rateUnit, wholeNumber } from "./rate-inputs";
@@ -158,24 +159,15 @@ export const ownerSetNetRates: UseCase<
       heading: `The owner of ${boat.name} changed their net rates`,
       lines: changes.map((c) => ({
         label: rateLength(c.unit, c.quantity),
-        value: describeChange(c),
+        value: netChangeWords(c),
       })),
       note: kept
         ? "Some guest prices were set by hand and didn't move with the net. Check the margin on those rates. New rates apply to new trips only."
         : "Guest prices followed the net at the boat's markup. New rates apply to new trips only.",
+      figures: "boat",
       link: `/admin/boats/${boat.id}`,
       dedupeKey: `team:owner_rates_changed:${boat.id}:${eventId}`,
     })
   );
   return { staffNotified: true };
 };
-
-function describeChange(c: NetChange): string {
-  const net = c.added
-    ? `New rate, net ${formatCents(c.netAfter)}`
-    : `Net ${c.netBefore === null ? "not set" : formatCents(c.netBefore)} → ${formatCents(c.netAfter)}`;
-  const guest = c.guestKept
-    ? `guest price ${formatCents(c.guestAfter)} kept (set by staff): check the margin`
-    : `guest price ${c.guestBefore === null || c.guestBefore === c.guestAfter ? "" : `${formatCents(c.guestBefore)} → `}${formatCents(c.guestAfter)}`;
-  return `${net} · ${guest}`;
-}

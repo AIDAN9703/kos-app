@@ -108,6 +108,7 @@ export default async function PeoplePage({
           rows={list.rows}
           pill={list.pill}
           now={list.now}
+          money={list.money}
           searching={Boolean(text) || only.length > 0}
         />
       </AdminListShell>

@@ -9,10 +9,14 @@ import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
 import { ownerRecipients } from "@/features/owner-accounts/queries/owner-recipients.reads";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { formatTripRef } from "@/shared/domain/trip-ref";
-import type { OwnerAnswerVia, OwnerDeclineReason, StaffAnswerVia, TripStage } from "@/shared/domain/values";
+import type {
+  OwnerAnswerVia,
+  OwnerDeclineReason,
+  StaffAnswerVia,
+  TripStage,
+} from "@/shared/domain/values";
 import { SlotTakenError } from "@/shared/lib/errors";
 import { trySavepoint, type Ctx } from "@/shared/lib/use-case";
-import { formatCents } from "@/shared/money";
 import { NO_OWNER_ANSWER, staffOwnerYes } from "../domain/confirmation";
 import {
   ANSWER_VIA_WORDS,
@@ -349,7 +353,11 @@ export async function recordYes(
       ? `${boat.ownerConfirmedAt ? "Owner's OK recorded again" : "Owner's OK recorded"} ${ANSWER_VIA_WORDS[who.via]}`
       : `${owner} said yes ${ANSWER_VIA_WORDS[who.via]}`,
     content: note,
-    before: { ownerConfirmedAt: boat.ownerConfirmedAt, via: boat.ownerAnsweredVia, note: boat.ownerConfirmationNote },
+    before: {
+      ownerConfirmedAt: boat.ownerConfirmedAt,
+      via: boat.ownerAnsweredVia,
+      note: boat.ownerConfirmationNote,
+    },
     after: { ownerConfirmedAt: ctx.now, via: who.via, note },
   });
 
@@ -380,7 +388,12 @@ export async function recordYes(
   }
   const tripConfirmed = await confirmIfReady(ctx, trip.id);
   if (staffVia) {
-    await tellAnswerRecorded(ctx, f, { answer: "YES", via: staffVia, userId: who.userId, reason: null });
+    await tellAnswerRecorded(ctx, f, {
+      answer: "YES",
+      via: staffVia,
+      userId: who.userId,
+      reason: null,
+    });
   }
   return { outcome: "YES", quoteSent, tripConfirmed };
 }
@@ -449,9 +462,8 @@ export async function recordNo(
   });
   queueTeamAlert(ctx, {
     kind: "owner_declined",
-    subject:
-      `${owner} can't do ${ref} · ${day} · ${why}` +
-      (booked ? ` · paid ${formatCents(money.paidCents)}` : ""),
+    // No amounts in a team alert (alert-figures.ts): "paid", and the trip shows how much.
+    subject: `${owner} can't do ${ref} · ${day} · ${why}${booked ? " · paid" : ""}`,
     heading: `${owner} can't do it`,
     lines: [
       { label: "Trip", value: ref },
@@ -464,6 +476,7 @@ export async function recordNo(
       : o.reason === "PRICE"
         ? "Change the owner pay and ask again, or offer another boat."
         : "Offer another boat, or mark the trip lost.",
+    ...(booked ? { figures: "trip" as const } : {}),
     link: adminTripUrl(trip.id),
     tripId: trip.id,
     dedupeKey: ownerKeys.declined(boat.id, ctx.now),
@@ -507,7 +520,13 @@ async function tellAnswerRecorded(
       template: "owner.answer_recorded",
       dedupeKey: ownerKeys.recorded(f.tripBoatId, ctx.now),
       url: ownerCharterUrl(f.tripBoatId),
-      data: (charter) => ({ charter, answer: o.answer, via: o.via, recordedBy: first, reason: o.reason }),
+      data: (charter) => ({
+        charter,
+        answer: o.answer,
+        via: o.via,
+        recordedBy: first,
+        reason: o.reason,
+      }),
       text: false,
     })
   );
@@ -568,7 +587,11 @@ interface ChangedBoat {
  * Otherwise the ask is cleared, so no older link answers for the new slot: a
  * KOS fleet boat's owner isn't asked by link, and staff record their OK.
  */
-export async function askAfterChange(ctx: Ctx, tripId: string, changes: ChangedBoat[]): Promise<void> {
+export async function askAfterChange(
+  ctx: Ctx,
+  tripId: string,
+  changes: ChangedBoat[]
+): Promise<void> {
   if (changes.length === 0) return;
   const all = await getTripOwnerAskFacts(ctx.tx, tripId);
   const asking = all.some((b) => b.ownerAnswerDueAt !== null && b.ownerConfirmedAt === null);

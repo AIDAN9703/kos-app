@@ -284,17 +284,20 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     changedBy: "Sam Rivera",
     earningsUrl: "https://kos.test/owner/earnings",
   },
+  // Team alerts carry no amounts: one about money says where to see the figures.
   "team.alert": {
     kind: "payment",
     subject: "Payment received: KOS-1042",
-    heading: "Maria paid $1,040.00",
+    heading: "Maria paid her deposit",
     lines: [
       { label: "Trip", value: "KOS-1042" },
       { label: "Guest", value: "Maria Lopez" },
       { label: "Empty", value: null },
     ],
     note: "Confirm the boat with the owner.",
+    figures: "trip",
     link: "https://kos.test/admin/trips/trip-1",
+    tripId: "trip-1",
   },
 };
 

@@ -49,13 +49,16 @@ function marginOf(text: string): number | null {
  * shows the guest prices it would give before it's saved. The pencil opens
  * every rate to change at once (RatesEditGrid). A KOS fleet boat has no
  * owner's net, so it shows only its guest prices: the margin, the nets and
- * the margins come back if one of its rates ever has a net.
+ * the margins come back if one of its rates ever has a net. A viewer who
+ * doesn't see KOS's economics (`editor.economics`) gets only the guest
+ * prices too, and one who can't change the rates (`editor.canEditRates`)
+ * gets no pencil, no Fill nets and a read-only cleaning fee.
  */
 export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
   const router = useRouter();
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
-  const [margin, setMargin] = useState(String(editor.markupPercent));
+  const [margin, setMargin] = useState(String(editor.markupPercent ?? ""));
   const [marginError, setMarginError] = useState<string | null>(null);
   const [savingMargin, startMargin] = useTransition();
   const [filling, setFilling] = useState(false);
@@ -63,11 +66,17 @@ export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
 
   const trying = marginOf(margin);
   const marginChanged = trying !== null && trying !== editor.markupPercent;
-  const shownMargin = trying ?? editor.markupPercent;
+  // Without the economics there's no margin, and no net for a price to follow (rateViews).
+  const savedMargin = editor.markupPercent ?? 0;
+  const shownMargin = trying ?? savedMargin;
   const facts = { roundToCents: editor.priceRoundingCents, ownerIsHouse: editor.ownerIsHouse };
   const views = rateViews(editor.rates, { ...facts, markupPercent: shownMargin });
-  const toFill = fillNets(editor.rates, { ...facts, markupPercent: editor.markupPercent });
-  const nets = !editor.ownerIsHouse || editor.rates.some((r) => r.ownerNetCents !== null);
+  const toFill = editor.canEditRates
+    ? fillNets(editor.rates, { ...facts, markupPercent: savedMargin })
+    : [];
+  const nets =
+    editor.economics && (!editor.ownerIsHouse || editor.rates.some((r) => r.hasOwnerNet));
+  const canEdit = editor.canEditRates;
 
   function saveMargin() {
     if (trying === null) return;
@@ -107,7 +116,7 @@ export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
           aria-invalid={trying === null}
           value={margin}
           onChange={(e) => setMargin(e.target.value)}
-          disabled={editing}
+          disabled={editing || !canEdit}
           // Room for the % at the end.
           className="w-24 pr-8 text-right tabular-nums"
         />
@@ -118,7 +127,7 @@ export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
       <span id={`${marginId}-on`} className="text-muted-foreground">
         on the owner&apos;s net
       </span>
-      {marginChanged && !editing ? (
+      {marginChanged && !editing && canEdit ? (
         <>
           <Button type="button" size="pill-sm" onClick={saveMargin} disabled={savingMargin}>
             {savingMargin ? <Loader2 className="animate-spin" /> : "Save margin"}
@@ -128,7 +137,7 @@ export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
             variant="glass"
             size="pill-sm"
             disabled={savingMargin}
-            onClick={() => setMargin(String(editor.markupPercent))}
+            onClick={() => setMargin(String(savedMargin))}
           >
             Cancel
           </Button>
@@ -141,7 +150,7 @@ export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
     <GlassPanel
       title="Rates and money"
       aside={
-        editing ? null : (
+        editing || !canEdit ? null : (
           <button
             type="button"
             aria-label="Edit the rates"
@@ -162,18 +171,20 @@ export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
         <>
           {views.length === 0 ? (
             <EmptyLine>
-              No rates yet, so guests can&apos;t book it. Add them with the pencil.
+              No rates yet, so guests can&apos;t book it.
+              {canEdit ? " Add them with the pencil." : null}
             </EmptyLine>
           ) : (
             <RatesTable
               views={views}
               ownerIsHouse={editor.ownerIsHouse}
               nets={nets}
-              onAddNet={openRates}
+              onAddNet={canEdit ? openRates : null}
             />
           )}
           <EditRow
             label="Cleaning fee"
+            readOnly={!canEdit}
             value={editor.cleaningFeeCents ? money(editor.cleaningFeeCents) : "None"}
             initial={centsToDollarsInput(editor.cleaningFeeCents)}
             onSave={(text) => {
@@ -202,9 +213,8 @@ export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
           {toFill.length > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass-border pt-3">
               <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-                Each missing net becomes the guest price ÷{" "}
-                {(1 + editor.markupPercent / 100).toFixed(2)}, rounded down to{" "}
-                {money(editor.priceRoundingCents)}.
+                Each missing net becomes the guest price ÷ {(1 + savedMargin / 100).toFixed(2)},
+                rounded down to {money(editor.priceRoundingCents)}.
               </p>
               <Button type="button" variant="glass" size="pill-sm" onClick={() => setFilling(true)}>
                 Fill nets from guest prices
@@ -213,7 +223,7 @@ export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
           ) : null}
         </>
       )}
-      <FillNetsDialog editor={editor} open={filling} onOpenChange={setFilling} />
+      {canEdit ? <FillNetsDialog editor={editor} open={filling} onOpenChange={setFilling} /> : null}
     </GlassPanel>
   );
 }
@@ -225,10 +235,11 @@ function NetCell({
 }: {
   v: RateView;
   ownerIsHouse: boolean;
-  onAddNet: () => void;
+  /** Null for a viewer who can't change the rates. */
+  onAddNet: (() => void) | null;
 }) {
   if (v.netCents !== null) return <>{money(v.netCents)}</>;
-  if (ownerIsHouse) return <span className="text-muted-foreground">None</span>;
+  if (ownerIsHouse || !onAddNet) return <span className="text-muted-foreground">None</span>;
   return (
     <button
       type="button"
@@ -275,7 +286,7 @@ function RatesTable({
   views: RateView[];
   ownerIsHouse: boolean;
   nets: boolean;
-  onAddNet: () => void;
+  onAddNet: (() => void) | null;
 }) {
   const length = (v: RateView) => v.label || rateLength(v.unit, v.quantity);
   return (
@@ -385,7 +396,7 @@ function FillNetsDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const filled = fillNets(editor.rates, {
-    markupPercent: editor.markupPercent,
+    markupPercent: editor.markupPercent ?? 0,
     roundToCents: editor.priceRoundingCents,
     ownerIsHouse: editor.ownerIsHouse,
   });

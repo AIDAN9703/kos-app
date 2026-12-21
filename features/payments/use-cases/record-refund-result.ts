@@ -22,7 +22,6 @@ import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { formatCents, paidCents } from "@/shared/money";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { adminTripUrl } from "@/features/trips/domain/trip-links";
-import { amountLine } from "./payment-helpers";
 
 /**
  * tx2 of a refund: stores Stripe's id and status. On failure the refund is FAILED and its credit
@@ -153,10 +152,10 @@ export async function refundFailed(
       lines: [
         { label: "Trip", value: context?.tripRef ?? null },
         { label: "Guest", value: context?.customer.name ?? null },
-        amountLine(refund.amountCents),
         { label: "Why", value: why },
       ],
       note: "The guest has not been refunded, and any price reduction for it was undone. Try again from the trip page.",
+      figures: "trip",
       link: adminTripUrl(tripId),
       tripId,
       dedupeKey: `team:refund_failed:${refund.id}`,

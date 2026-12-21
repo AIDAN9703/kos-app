@@ -90,6 +90,19 @@ describe("goLiveSteps (To go live)", () => {
       label: "A rate guests can book",
     });
   });
+
+  it("counts a net the viewer can't see", () => {
+    const hidden = goLiveSteps(
+      { ...ready, rates: [{ isActive: true, ownerNetCents: null, hasOwnerNet: true }] },
+      now
+    );
+    expect(hidden.find((s) => s.step === "rate")?.done).toBe(true);
+    const none = goLiveSteps(
+      { ...ready, rates: [{ isActive: true, ownerNetCents: null, hasOwnerNet: false }] },
+      now
+    );
+    expect(none.find((s) => s.step === "rate")?.done).toBe(false);
+  });
 });
 
 describe("insuranceState", () => {
@@ -196,6 +209,23 @@ describe("rates on the boat page", () => {
         ownerIsHouse: true,
       })[0].cantQuote
     ).toBe(false);
+  });
+
+  it("with the net hidden from the viewer, shows the saved price and no margin, still quotable", () => {
+    const hidden = rateViews([rate({ ownerNetCents: null, hasOwnerNet: true })], {
+      ...o,
+      markupPercent: 0,
+    })[0];
+    expect(hidden).toMatchObject({
+      netCents: null,
+      guestCents: 149_500,
+      setByHand: false,
+      marginCents: null,
+      cantQuote: false,
+    });
+    expect(rateViews([rate({ ownerNetCents: null, hasOwnerNet: false })], o)[0].cantQuote).toBe(
+      true
+    );
   });
 
   it("fills missing nets from guest prices, rounded down to the step", () => {

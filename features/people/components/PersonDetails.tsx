@@ -49,13 +49,13 @@ function TripEmailNote({ person }: { person: PersonPageVM }) {
  * The Email row of a guest whose email follows their login's (SCHEMA-REVIEW
  * 4.5): the email they sign in with, its Verified, and the amber line while
  * their trip emails still go elsewhere. Its pencil changes the login's email
- * (user:update): editing the customer's own would be put back at their next
- * sign-in.
+ * (user:update and user:set-email, editLoginEmail): editing the customer's
+ * own would be put back at their next sign-in.
  */
 function LoginEmailRow({ person }: { person: PersonPageVM }) {
   const a = person.account!;
   const note = <TripEmailNote person={person} />;
-  if (!person.can.editLogin) {
+  if (!person.can.editLoginEmail) {
     return (
       <ReadOnlyRow label="Email">
         <VerifiedValue value={a.email} verified={a.emailVerified} />
@@ -221,15 +221,25 @@ function LoginRows({ person }: { person: PersonPageVM }) {
         displayValue={[a.firstName, a.lastName].filter(Boolean).join(" ") || null}
         onSave={save}
       />
-      <EditableField
-        label="Email"
-        fields={[{ key: "email", label: "Email", type: "email", required: true }]}
-        values={{ email: placeholder ? null : a.email }}
-        empty="No email on file"
-        aside={placeholder ? null : <VerifiedChip verified={a.emailVerified} />}
-        editDescription="Nothing is emailed. It shows Unverified until they confirm it with a code from their account."
-        onSave={save}
-      />
+      {person.can.editLoginEmail ? (
+        <EditableField
+          label="Email"
+          fields={[{ key: "email", label: "Email", type: "email", required: true }]}
+          values={{ email: placeholder ? null : a.email }}
+          empty="No email on file"
+          aside={placeholder ? null : <VerifiedChip verified={a.emailVerified} />}
+          editDescription="Nothing is emailed. It shows Unverified until they confirm it with a code from their account."
+          onSave={save}
+        />
+      ) : (
+        <ReadOnlyRow label="Email">
+          {placeholder ? (
+            <span className="text-muted-foreground">No email on file</span>
+          ) : (
+            <VerifiedValue value={a.email} verified={a.emailVerified} />
+          )}
+        </ReadOnlyRow>
+      )}
       <EditableField
         label="Phone"
         fields={[

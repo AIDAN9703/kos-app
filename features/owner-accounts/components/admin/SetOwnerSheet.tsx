@@ -62,17 +62,14 @@ const MODES: { value: Mode; label: string }[] = [
 
 /** Each rate's net to start from: the one it has, else the guest price ÷ (1 + margin), down to the step. */
 function startingNets(rates: BoatRatesEditorVM): Record<string, string> {
+  const markupPercent = rates.markupPercent;
   return Object.fromEntries(
     rates.rates.map((r) => [
       r.id,
       centsToDollarsInput(
         r.ownerNetCents ??
-          (r.guestPriceCents > 0
-            ? suggestedNetFromPrice(
-                r.guestPriceCents,
-                rates.markupPercent,
-                rates.priceRoundingCents
-              )
+          (r.guestPriceCents > 0 && markupPercent !== null
+            ? suggestedNetFromPrice(r.guestPriceCents, markupPercent, rates.priceRoundingCents)
             : null)
       ),
     ])
@@ -84,8 +81,10 @@ function startingNets(rates: BoatRatesEditorVM): Record<string, string> {
  * (the pencil). Pick an existing owner or create one with basic details
  * (name, email, phone; how they're paid is optional; Send invite, on once an
  * email is typed), say why the boat moves when it does, and check the
- * owner's nets for each rate, suggested from today's guest prices.
- * One save does it all (setBoatOwner); the boat page refreshes.
+ * owner's nets for each rate, suggested from today's guest prices (only for
+ * a viewer who may change the rates, `rates.canEditRates`: the door leaves
+ * the nets out for anyone else). One save does it all (setBoatOwner); the
+ * boat page refreshes.
  */
 export function SetOwnerSheet({
   open,
@@ -143,7 +142,7 @@ export function SetOwnerSheet({
   const picked = owners.find((o) => o.id === ownerAccountId);
   const toHouse = who === "existing" && Boolean(picked?.isHouse);
   const moving = who === "new" || (ownerAccountId !== "" && ownerAccountId !== boat.ownerAccountId);
-  const showNets = !toHouse && rates.rates.length > 0;
+  const showNets = !toHouse && rates.rates.length > 0 && rates.canEditRates;
   const setDetail = (key: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setDetails((d) => ({ ...d, [key]: e.target.value }));
   const fieldError = (key: string) => errors[key]?.[0];

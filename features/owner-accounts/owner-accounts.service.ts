@@ -12,6 +12,7 @@ import {
   tripBoats,
   users,
 } from "@/database/schema";
+import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { UserFacingError } from "@/shared/lib/errors";
 import { inTransaction } from "@/shared/lib/use-case";
 import { payoutSetupFrom } from "@/features/owner-payouts/domain/payout-approval";
@@ -210,11 +211,11 @@ export async function getAccountForAdmin(id: string): Promise<OwnerAccountDetail
     contactPhone: account.contactPhone,
     smsConsentAt: account.smsConsentAt,
     smsOptedOutAt: account.smsOptedOutAt,
-    ...payoutSetupFrom(account),
     adminNotes: account.adminNotes,
     createdAt: account.createdAt,
     boats: boatRows.map(({ displayTitle, name, ...b }) => ({ ...b, name: displayTitle || name })),
     ...team,
+    payoutSetup: payoutSetupFrom(account),
   };
 }
 
@@ -314,6 +315,72 @@ async function memberIn(accountId: string, memberId: string) {
     );
   if (!member) throw new UserFacingError("That person isn't in this owner.", 404);
   return member;
+}
+
+/**
+ * A person in this owner as the KOS team changes them: their role here, and
+ * their login's name and roles (whether it opens the admin portal).
+ */
+export async function getMemberLogin(
+  accountId: string,
+  memberId: string
+): Promise<{ role: OwnerAccountRole; userId: string; name: string; loginRoles: Role[] }> {
+  const [row] = await db
+    .select({
+      role: ownerAccountMembers.role,
+      userId: ownerAccountMembers.userId,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      email: users.email,
+      loginRole: users.role,
+    })
+    .from(ownerAccountMembers)
+    .innerJoin(users, eq(users.id, ownerAccountMembers.userId))
+    .where(
+      and(eq(ownerAccountMembers.id, memberId), eq(ownerAccountMembers.ownerAccountId, accountId))
+    );
+  if (!row) throw new UserFacingError("That person isn't in this owner.", 404);
+  return {
+    role: row.role,
+    userId: row.userId,
+    name: personName(row),
+    loginRoles: parseRoles(row.loginRole),
+  };
+}
+
+/**
+ * Where the owner's money mail goes, as its contact-change rules need it
+ * (contactGetsOwnerPay): its contact email and phone, and the login emails
+ * of its members in the Owner role. Null when there's no such owner.
+ */
+export async function getPayRouting(accountId: string): Promise<{
+  contactEmail: string | null;
+  contactPhone: string | null;
+  ownerRoleEmails: string[];
+} | null> {
+  const [account] = await db
+    .select({ contactEmail: ownerAccounts.contactEmail, contactPhone: ownerAccounts.contactPhone })
+    .from(ownerAccounts)
+    .where(eq(ownerAccounts.id, accountId));
+  if (!account) return null;
+  const owners = await db
+    .select({ email: users.email })
+    .from(ownerAccountMembers)
+    .innerJoin(users, eq(users.id, ownerAccountMembers.userId))
+    .where(
+      and(eq(ownerAccountMembers.ownerAccountId, accountId), eq(ownerAccountMembers.role, "OWNER"))
+    );
+  return { ...account, ownerRoleEmails: owners.map((o) => o.email) };
+}
+
+/** The roles of the login with this email, or null when nobody signs in with it yet. */
+export async function loginRolesByEmail(email: string): Promise<Role[] | null> {
+  const [row] = await db
+    .select({ role: users.role })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`)
+    .limit(1);
+  return row ? parseRoles(row.role) : null;
 }
 
 export async function setMemberRole(
@@ -443,6 +510,7 @@ async function inviteByToken(token: string) {
       inviterFirstName: users.firstName,
       inviterLastName: users.lastName,
       inviterEmail: users.email,
+      inviterRole: users.role,
     })
     .from(ownerAccountInvites)
     .innerJoin(ownerAccounts, eq(ownerAccounts.id, ownerAccountInvites.ownerAccountId))
@@ -515,12 +583,16 @@ function refuseClosed(invite: { acceptedAt: Date | null; expiresAt: Date }): voi
  * email; following the emailed link also confirms that email. A first
  * confirmation this way also stops the phone counting as verified, the rule
  * for every email confirmed from outside the account (EMAIL_PROOF_PATHS in
- * shared/lib/auth/auth.ts).
+ * shared/lib/auth/auth.ts). `mayJoin` is the door's own rule, run once the
+ * invite is theirs and before they join: it's given the invite's role and
+ * the roles of whoever sent it now (null when that login is gone). Returns
+ * the owner and the role they joined with.
  */
 export async function acceptInvite(
   token: string,
-  user: { id: string; email: string }
-): Promise<string> {
+  user: { id: string; email: string },
+  mayJoin: (invite: { role: OwnerAccountRole; inviterRoles: Role[] | null }) => void = () => {}
+): Promise<{ accountId: string; role: OwnerAccountRole }> {
   const invite = await inviteByToken(token);
   if (!invite) throw new UserFacingError("This invite link isn't valid.", 404);
   refuseClosed(invite);
@@ -530,6 +602,10 @@ export async function acceptInvite(
       403
     );
   }
+  mayJoin({
+    role: invite.role,
+    inviterRoles: invite.inviterEmail ? parseRoles(invite.inviterRole) : null,
+  });
   await inTransaction(async (tx) => {
     await tx
       .insert(ownerAccountMembers)
@@ -547,7 +623,7 @@ export async function acceptInvite(
       })
       .where(eq(users.id, user.id));
   });
-  return invite.accountId;
+  return { accountId: invite.accountId, role: invite.role };
 }
 
 /** A person's owners with their boat counts, for their admin page. */

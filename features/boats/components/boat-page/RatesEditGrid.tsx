@@ -138,7 +138,8 @@ export function RatesEditGrid({
   const fromNet = (net: string): number | null => {
     const cents = dollarsToCentsInput(net);
     if (cents === null || Number.isNaN(cents) || cents < 0) return null;
-    return guestPriceFromNet(cents, editor.markupPercent, editor.priceRoundingCents);
+    // The grid opens only for a viewer who sees the margin (editor.canEditRates).
+    return guestPriceFromNet(cents, editor.markupPercent ?? 0, editor.priceRoundingCents);
   };
 
   /** What guests would pay per row now (null when it can't be worked out yet). */

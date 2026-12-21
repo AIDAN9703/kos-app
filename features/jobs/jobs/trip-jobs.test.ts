@@ -426,7 +426,7 @@ describe("balanceReminders", () => {
     });
   });
 
-  it("alerts the team after the due date, never the guest", async () => {
+  it("alerts the team after the due date, never the guest, and names no amount", async () => {
     work("team:overdue:t1:2026-11-10");
     const result = await balanceReminders(tenAm("2026-11-11"));
     expect(m.sendMessage).not.toHaveBeenCalled();
@@ -435,12 +435,12 @@ describe("balanceReminders", () => {
         kind: "overdue",
         tripId: "t1",
         dedupeKey: "team:overdue:t1:2026-11-10",
-        lines: expect.arrayContaining([
-          { label: "Balance", value: "$500.00" },
-          { label: "Clearing", value: null },
-        ]),
+        lines: expect.arrayContaining([{ label: "Clearing", value: null }]),
+        figures: "trip",
       })
     );
+    // Team alerts carry no amounts: the trip page shows the balance.
+    expect(JSON.stringify(m.alertTeam.mock.calls[0][0])).not.toContain("$");
     expect(result.counts).toMatchObject({ overdueAlerts: 1, sent: 1 });
   });
 

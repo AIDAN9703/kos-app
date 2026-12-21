@@ -1,7 +1,6 @@
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { AccessDenied } from "@/shared/lib/errors";
 import { trySavepoint, type Ctx, type UseCase } from "@/shared/lib/use-case";
-import { formatCents } from "@/shared/money";
 import { tripsNeedingWork } from "../queries/trips.reads";
 import { lockTrip } from "../queries/trips.writes";
 import { markTripLost } from "./mark-trip-lost";
@@ -23,13 +22,14 @@ async function loseOrFlag(ctx: Ctx, tripId: string): Promise<"lost" | "flagged" 
       heading: "A paid trip's date passed before it was reserved",
       lines: [
         { label: "Trip", value: ref },
-        { label: "Received", value: formatCents(money.receivedCents) },
+        { label: "Received", value: money.receivedCents > 0 ? "Yes" : null },
         {
           label: "Clearing",
-          value: money.clearingCents > 0 ? formatCents(money.clearingCents) : null,
+          value: money.clearingCents > 0 ? "A bank payment is clearing" : null,
         },
       ],
       note: "Reschedule it, or cancel and refund it.",
+      figures: "trip",
       link: adminTripUrl(trip.id),
       tripId: trip.id,
       dedupeKey: `team:date_passed_paid:${trip.id}`,

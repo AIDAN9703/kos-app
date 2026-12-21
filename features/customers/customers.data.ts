@@ -80,15 +80,18 @@ export async function setClientBroker(raw: unknown): Promise<{ changed: boolean 
 }
 
 /**
- * The person page's ⋯ Delete on a guest record: the team's (a broker is told
- * so), only a record with nothing on it (deleteGuest says why not). A record
- * with a login is deleted with its login, by the login's rules too (a staff or
- * broker login is a super admin's, never your own), in the same transaction.
+ * The person page's ⋯ Delete on a guest record: an admin's (customer:delete;
+ * a broker is told it's the team's), only a record with nothing on it
+ * (deleteGuest says why not). A record with a login is deleted with its
+ * login, by the login's rules too (a staff or broker login is a super
+ * admin's, never your own), in the same transaction.
  */
 export async function deleteGuest(raw: unknown): Promise<void> {
   const me = await assertCan({ customer: ["edit"] });
   if (!can(me, { customer: ["view-all"] }))
     throw new AccessDenied("Only the KOS team can do that.");
+  if (!can(me, { customer: ["delete"] }))
+    throw new AccessDenied("Only an admin can delete a guest.");
   const { customerId } = parseOrThrow(z.object({ customerId: id }), raw);
   const customer = await getCustomer(db, customerId);
   if (!customer) throw new AccessDenied("That person doesn't exist.", 404);

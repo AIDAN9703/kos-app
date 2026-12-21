@@ -13,9 +13,20 @@ interface BoatAddOnsProps {
   value: BoatAddOnAssignmentInput[];
   onChange: (next: BoatAddOnAssignmentInput[]) => void;
   availableAddOns: AddOnListItem[];
+  /**
+   * Show and change each add-on's cost to KOS (boat:edit-rates, by someone
+   * who sees costs). Without it the field isn't shown, and the save keeps
+   * the costs the boat has (updateBoat).
+   */
+  costs?: boolean;
 }
 
-export function BoatAddOns({ value = [], onChange, availableAddOns }: BoatAddOnsProps) {
+export function BoatAddOns({
+  value = [],
+  onChange,
+  availableAddOns,
+  costs = true,
+}: BoatAddOnsProps) {
   if (availableAddOns.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -92,7 +103,11 @@ export function BoatAddOns({ value = [], onChange, availableAddOns }: BoatAddOns
               ) : null}
 
               {offered ? (
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div
+                  className={
+                    costs ? "mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" : "mt-3 grid gap-3"
+                  }
+                >
                   <RowField label="Guest price">
                     <MoneyInput
                       type="number"
@@ -109,21 +124,23 @@ export function BoatAddOns({ value = [], onChange, availableAddOns }: BoatAddOns
                       }
                     />
                   </RowField>
-                  <RowField label="Cost to KOS">
-                    <MoneyInput
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      aria-label={`${addOn.name}: cost to KOS`}
-                      value={costDollars}
-                      placeholder={defaultCostLabel}
-                      onChange={({ target: { value: text } }) =>
-                        patch(addOn.id, {
-                          costCents: text === "" ? null : dollarsToCents(Number(text)),
-                        })
-                      }
-                    />
-                  </RowField>
+                  {costs ? (
+                    <RowField label="Cost to KOS">
+                      <MoneyInput
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        aria-label={`${addOn.name}: cost to KOS`}
+                        value={costDollars}
+                        placeholder={defaultCostLabel}
+                        onChange={({ target: { value: text } }) =>
+                          patch(addOn.id, {
+                            costCents: text === "" ? null : dollarsToCents(Number(text)),
+                          })
+                        }
+                      />
+                    </RowField>
+                  ) : null}
                   <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground sm:col-span-2">
                     <Switch
                       checked={complimentary}

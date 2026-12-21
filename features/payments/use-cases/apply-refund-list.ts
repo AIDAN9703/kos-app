@@ -21,7 +21,6 @@ import { formatCents, paidCents, suggestRefundCreditCents, tripTotalCents } from
 import { mapRefundStatus } from "../payment.types";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { adminTripUrl } from "@/features/trips/domain/trip-links";
-import { amountLine } from "./payment-helpers";
 import { alertIfFullyRefunded, refundFailed } from "./record-refund-result";
 
 /**
@@ -104,10 +103,9 @@ export const applyRefundList: UseCase<
             lines: [
               { label: "Trip", value: context?.tripRef ?? null },
               { label: "Guest", value: context?.customer.name ?? null },
-              amountLine(r.amount),
-              { label: "Suggested price reduction", value: formatCents(credit) },
             ],
             note: "Decide on the trip page whether this refund lowers the price.",
+            figures: "trip",
             link: adminTripUrl(trip.id),
             tripId: trip.id,
             dedupeKey: `team:refund_review:${refundId}`,

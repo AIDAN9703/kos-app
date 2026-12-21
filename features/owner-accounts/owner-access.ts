@@ -7,6 +7,7 @@ import { ownerActor, type OwnerActor } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import { assertCan, assertSignedIn, can, type SessionUser } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
+import { OPEN_AS_OWNER, OWNER_MONEY } from "./domain/staff-access";
 import { OWNER_ACCOUNT_COOKIE } from "./owner-accounts.constants";
 import type { OwnerMembership } from "./owner-accounts.types";
 import { membershipsForUser, ownerAccountAsOwner } from "./queries/members.reads";
@@ -18,8 +19,11 @@ import { membershipsForUser, ownerAccountAsOwner } from "./queries/members.reads
  *
  * "Open as owner" (PORTALS 9.7): an admin sees one owner's portal as its
  * Owner does, read-only. The admin door sets OWNER_VIEW_COOKIE; it counts
- * only for someone with owner:view (admins). In that view nothing can be
- * written:
+ * only for someone who may see an owner's money too (OPEN_AS_OWNER:
+ * owner:view, trip:view-economics and payout:view, which admins hold), and
+ * it's checked on every request that reads the cookie, not only when the
+ * view starts. The money it shows follows those permissions, never the
+ * view itself. In that view nothing can be written:
  * - every portal write is a server action, and the context refuses inside
  *   one (or any request with a form body) with ReadOnlyView;
  * - the context's actor throws ReadOnlyView when read, so no use case can
@@ -63,13 +67,19 @@ async function portalMemberships(userId: string): Promise<OwnerMembership[]> {
 async function isWriteRequest(): Promise<boolean> {
   const h = await headers();
   if (h.has("next-action")) return true;
-  return /multipart\/form-data|application\/x-www-form-urlencoded/i.test(h.get("content-type") ?? "");
+  return /multipart\/form-data|application\/x-www-form-urlencoded/i.test(
+    h.get("content-type") ?? ""
+  );
 }
 
-/** The owner an admin opened as owner, or null (no cookie, not an admin, no such owner, KOS fleet). */
+/**
+ * The owner an admin opened as owner, or null (no cookie, not allowed to
+ * open one, no such owner, KOS fleet). The cookie is only an owner's id, so
+ * this, not startOwnerView, is the real gate.
+ */
 async function viewedOwner(user: SessionUser): Promise<OwnerMembership | null> {
   const id = (await cookies()).get(OWNER_VIEW_COOKIE)?.value;
-  if (!id || !isUuid(id) || !can(user, { owner: ["view"] })) return null;
+  if (!id || !isUuid(id) || !can(user, OPEN_AS_OWNER)) return null;
   const account = await ownerAccountAsOwner(db, id);
   return account && !account.isHouse ? account : null;
 }
@@ -84,7 +94,7 @@ export const getMyOwnerContext = cache(async (): Promise<OwnerContext> => {
       user,
       current: viewed,
       memberships: [viewed],
-      canSeeMoney: true,
+      canSeeMoney: can(user, OWNER_MONEY),
       viewOnly: true,
       get actor(): OwnerActor {
         throw new ReadOnlyView();
@@ -105,10 +115,14 @@ export const getMyOwnerContext = cache(async (): Promise<OwnerContext> => {
   };
 });
 
-/** The signed-in person, with the Owner role in the owner they're looking at. */
+/**
+ * The signed-in person, with the Owner role in the owner they're looking at
+ * (its money and payout details). In "Open as owner", only with the money
+ * permissions too, which the view already needs.
+ */
 export async function assertMyOwnerRole(): Promise<OwnerContext> {
   const context = await getMyOwnerContext();
-  if (context.current.role !== "OWNER") throw new AccessDenied();
+  if (context.current.role !== "OWNER" || !context.canSeeMoney) throw new AccessDenied();
   return context;
 }
 
@@ -125,11 +139,12 @@ export async function isViewingAsOwner(): Promise<boolean> {
 }
 
 /**
- * "Open as owner" on the owner face: admins only, and never KOS fleet (it
- * has no portal). The view lasts two hours or until Back to admin.
+ * "Open as owner" on the owner face: for someone who may see the owner's
+ * money (OPEN_AS_OWNER, admins), and never KOS fleet (it has no portal). The
+ * view lasts two hours or until Back to admin.
  */
 export async function startOwnerView(accountId: string): Promise<void> {
-  await assertCan({ owner: ["view"] });
+  await assertCan(OPEN_AS_OWNER);
   const account = isUuid(accountId) ? await ownerAccountAsOwner(db, accountId) : null;
   if (!account) throw new AccessDenied("That owner isn't there.", 404);
   if (account.isHouse) throw new AccessDenied("KOS fleet has no owner portal.", 404);

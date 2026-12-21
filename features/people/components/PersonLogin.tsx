@@ -48,7 +48,7 @@ export function PersonLogin({ person }: { person: PersonPageVM }) {
       {person.emailFollowsLogin ? (
         // Details' Email row is this login's email, with its Verified and its pencil.
         <ReadOnlyRow label="Signs in with">Same as their email</ReadOnlyRow>
-      ) : person.customer && person.can.editLogin ? (
+      ) : person.customer && person.can.editLoginEmail ? (
         <EditableField
           label="Signs in with"
           fields={[{ key: "email", label: "Email", type: "email", required: true }]}

@@ -1,7 +1,6 @@
 import { db } from "@/database/client";
 import { alertTeam } from "@/features/messaging/alerts";
 import { systemActor } from "@/shared/lib/auth/actor";
-import { formatCents } from "@/shared/money";
 import { heldForPreviousOwners } from "../queries/payouts.reads";
 import { reverseHeld } from "./money-moves.flow";
 
@@ -34,14 +33,16 @@ export async function reclaimFromPreviousOwnersFlow(tripBoatIds: string[]): Prom
         kind: "payout_reclaim",
         subject: "A moved trip's money is still with its old owner",
         heading: "Owner money to pull back",
+        // No amounts in a team alert (alert-figures.ts): the trip shows them.
         lines: [
-          { label: "Still held (tried again daily)", value: stuck > 0 ? formatCents(stuck) : null },
+          { label: "Still held (tried again daily)", value: stuck > 0 ? "Yes" : null },
           {
             label: "Pulled back after it was released: settle with the owner",
-            value: unrecorded > 0 ? formatCents(unrecorded) : null,
+            value: unrecorded > 0 ? "Yes" : null,
           },
         ],
         note: "The trip now belongs to another owner. What's still held: Stripe wouldn't pull the old owner's share back yet (the guest's payment may still be settling); the daily run keeps trying. What was pulled back after it was released came out of the old owner's Stripe balance after their bank deposit, so their balance may be negative.",
+        figures: "trip",
         tripId: held[0]?.tripId,
       });
     }

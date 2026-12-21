@@ -36,11 +36,16 @@ interface AddOnFormModalProps {
   onOpenChange: (open: boolean) => void;
   /** When provided, the modal edits this add-on; otherwise it creates a new one. */
   addOn?: AddOnListItem | null;
+  /**
+   * Ask for the cost to KOS and the vendor (boat:edit-rates, by someone who
+   * sees them). Without it they aren't shown, and the door keeps the stored ones.
+   */
+  costs?: boolean;
 }
 
 const CATEGORIES = addOnCategoryEnum.enumValues as readonly AddOnCategory[];
 
-export function AddOnFormModal({ open, onOpenChange, addOn }: AddOnFormModalProps) {
+export function AddOnFormModal({ open, onOpenChange, addOn, costs = true }: AddOnFormModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -55,6 +60,7 @@ export function AddOnFormModal({ open, onOpenChange, addOn }: AddOnFormModalProp
         <AddOnForm
           key={addOn?.id ?? "new"}
           addOn={addOn ?? null}
+          costs={costs}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>
@@ -65,7 +71,15 @@ export function AddOnFormModal({ open, onOpenChange, addOn }: AddOnFormModalProp
 /** Blank, or a dollar amount of 0 or more. */
 const badAmount = (value: string) => value.trim() !== "" && !(Number(value.trim()) >= 0);
 
-function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: () => void }) {
+function AddOnForm({
+  addOn,
+  costs,
+  onClose,
+}: {
+  addOn: AddOnListItem | null;
+  costs: boolean;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const isEdit = !!addOn;
@@ -125,8 +139,13 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
       category,
       description: description.trim() || null,
       defaultPriceCents: trimmedPrice === "" ? null : dollarsToCents(Number(trimmedPrice)),
-      defaultCostCents: trimmedCost === "" ? null : dollarsToCents(Number(trimmedCost)),
-      vendor: vendor.trim() || null,
+      // Left out without `costs`: the door keeps the stored ones.
+      ...(costs
+        ? {
+            defaultCostCents: trimmedCost === "" ? null : dollarsToCents(Number(trimmedCost)),
+            vendor: vendor.trim() || null,
+          }
+        : {}),
       isActive,
       sortOrder: addOn?.sortOrder ?? 0,
       imageUrl: null,
@@ -188,10 +207,14 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
       </FieldGroup>
 
       <FieldGroup
-        title="Price and cost"
-        description="The cost and vendor are for the team only. They go on the trip and come off what KOS keeps."
+        title={costs ? "Price and cost" : "Price"}
+        description={
+          costs
+            ? "The cost and vendor are for the team only. They go on the trip and come off what KOS keeps."
+            : undefined
+        }
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className={costs ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
           <Field label="Suggested price" htmlFor="addon-price" optional error={priceError}>
             <MoneyInput
               id="addon-price"
@@ -204,22 +227,26 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
               aria-invalid={!!priceError}
             />
           </Field>
-          <Field label="Cost to KOS" htmlFor="addon-cost" optional error={costError}>
-            <MoneyInput
-              id="addon-cost"
-              type="number"
-              min="0"
-              step="0.01"
-              value={costDollars}
-              onChange={(e) => setCostDollars(e.target.value)}
-              placeholder="20"
-              aria-invalid={!!costError}
-            />
-          </Field>
+          {costs ? (
+            <Field label="Cost to KOS" htmlFor="addon-cost" optional error={costError}>
+              <MoneyInput
+                id="addon-cost"
+                type="number"
+                min="0"
+                step="0.01"
+                value={costDollars}
+                onChange={(e) => setCostDollars(e.target.value)}
+                placeholder="20"
+                aria-invalid={!!costError}
+              />
+            </Field>
+          ) : null}
         </div>
-        <Field label="Vendor" htmlFor="addon-vendor" optional hint="Who KOS buys it from.">
-          <Input id="addon-vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} />
-        </Field>
+        {costs ? (
+          <Field label="Vendor" htmlFor="addon-vendor" optional hint="Who KOS buys it from.">
+            <Input id="addon-vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} />
+          </Field>
+        ) : null}
       </FieldGroup>
 
       <FieldGroup>

@@ -21,9 +21,17 @@ const none = <span className="text-muted-foreground">—</span>;
  * The add-on catalog. A row opens it to edit (or delete). The price and
  * cost columns show only when a row shown has one, and Status only when one
  * is inactive: a column of dashes, or of "Active" on every row, says
- * nothing.
+ * nothing. A viewer without the economics gets no costs (the door blanks
+ * them), so no cost column; `costs` says whether the dialog asks for them.
  */
-export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
+export function AdminAddOnsTable({
+  addOns,
+  costs = true,
+}: {
+  addOns: AddOnListItem[];
+  /** The dialog shows the cost and vendor (listAddOns' canEditCosts). */
+  costs?: boolean;
+}) {
   const [editing, setEditing] = useState<AddOnListItem | null>(null);
 
   const visibility = {
@@ -125,6 +133,7 @@ export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
         open={!!editing}
         onOpenChange={(o) => !o && setEditing(null)}
         addOn={editing}
+        costs={costs}
       />
     </>
   );
