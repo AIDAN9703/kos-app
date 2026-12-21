@@ -29,6 +29,7 @@ import {
   payInFull,
   paymentsOf,
   RATE,
+  refigure,
   sessionOf,
   signInForReal,
   TOTAL_CENTS,
@@ -199,6 +200,8 @@ describe("Operations", () => {
       ownerPaySetAt: null,
       ownerConfirmationNote: "Yes if it's $1,500 net",
     });
+    // Owner pay was written straight to the table: work the trip's figures out again.
+    await refigure(trip.tripId);
     const customerId = (await tripRow(trip.tripId))!.customerId;
     const personTrip = async () => {
       const result = await getPersonPage(customerId);
@@ -227,6 +230,7 @@ describe("Operations", () => {
       ownerAnsweredVia: "PHONE",
       ownerConfirmationNote: "Needs $2,400 net for a Saturday",
     });
+    await refigure(trip.tripId);
     expect((await tripDoor.getTripPage(trip.tripId)).boats[0].ownerConfirmationNote).toBe(
       "Needs $2,400 net for a Saturday"
     );
