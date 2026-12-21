@@ -109,6 +109,15 @@ function noAmounts(value: unknown) {
   expect(JSON.stringify(value)).not.toMatch(/\$\s?\d|2,400|1,500/);
 }
 
+/**
+ * None of the figures these tests hide. For a broker on their own client's
+ * trip: they see the guest's price and quote, as before, so a dollar sign
+ * alone proves nothing there.
+ */
+function noHiddenAmounts(value: unknown) {
+  expect(JSON.stringify(value)).not.toMatch(/2,400|1,500|250\.00/);
+}
+
 describe("the owner page's Activity", () => {
   it("for Operations: no payouts, payout details or nets; an owner email reads as its label", async () => {
     const { ownerAccountId } = await makeOwner();
@@ -309,7 +318,7 @@ describe("the trip page's timeline, for a broker", () => {
     expect(types).not.toContain("team.alert");
     expect(types).not.toContain("trip.not_listed_yet");
     expect(types).toContain(EVENT_TYPES.TRIP_CREATED);
-    noAmounts(page.timeline);
+    noHiddenAmounts(page.timeline);
 
     // The team reads it all, as before.
     request.user = sessionOf(admin.userId, ["admin"]);

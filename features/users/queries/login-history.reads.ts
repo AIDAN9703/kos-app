@@ -1,4 +1,4 @@
-import { eq, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { eq, getTableName, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { users } from "@/database/schema";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
@@ -99,11 +99,20 @@ export async function loginHasNoRecords(
  * The login (an id, or a column holding one) is on the team of an owner
  * that isn't KOS's own (KOS fleet): the one rule the delete doors, the
  * person page and guestHistory read (onOwnerTeam, customers.reads.ts).
+ *
+ * A column is written with its table's name: in a select from one table
+ * Drizzle writes columns bare, and a bare "id" inside this subquery is
+ * ambiguous (om.id, oa.id), while a bare "user_id" would quietly read
+ * om.user_id instead of the outer row's.
  */
 export function onOwnerTeamSql(userId: AnyColumn | string): SQL<boolean> {
+  const login =
+    typeof userId === "string"
+      ? sql`${userId}`
+      : sql`${sql.identifier(getTableName(userId.table))}.${sql.identifier(userId.name)}`;
   return sql<boolean>`EXISTS (
     SELECT 1 FROM owner_account_member om JOIN owner_account oa ON oa.id = om.owner_account_id
-    WHERE om.user_id = ${userId} AND NOT oa.is_house
+    WHERE om.user_id = ${login} AND NOT oa.is_house
   )`;
 }
 
