@@ -89,9 +89,14 @@ One line of work at a time, in this order. The detail of each step is where it p
 
 Added 2026-12-22, in the order Aidan wants to take them:
 
-- **The access levels.** Keep the five (Super admin, Admin, Operations, Finance,
-  Marketing), add some or drop some. Each member holds one level; ticking single
-  permissions per person would need its own table, so it waits for after go-live.
+- **The access levels: reviewed 2026-12-22.** All five kept, none added (Sales waits
+  for the team commission split; a crew level is the captain/crew job). The fixes that
+  needed no decision are done (BUSINESS-RULES 13.14 and 8.1). Four questions wait on
+  Aidan and Luke: who gets Admin and whether Admin sees the company's own money (read
+  only); whether Finance sends balance links and moves a due date; whether Finance
+  releases owner pay; whether super admins sign in by code or Google only. Ticking
+  single permissions per person would need its own table, so it waits for after
+  go-live.
 - **The Directory page** needs its update (after the access levels).
 - **The Dashboard, Trips and Calendar.** Trips and Calendar may become one; talk first.
 - **Money.** What the Money tab should hold; talk first.
