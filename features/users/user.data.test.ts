@@ -10,10 +10,14 @@ import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
  * when the save fails. A new sign-in email needs user:set-email too. And
  * the team's logins: only a super admin gives access or changes someone
  * else's staff or broker login; the login of
- * someone on an owner's team needs owner:members (admins hold it).
+ * someone on an owner's team needs owner:members (admins hold it). Never
+ * your own sign-in email (Account settings changes it, with a code). A new
+ * sign-in email is handed to the super admins' alert (alertAccessChange,
+ * which decides who hears).
  */
 
 interface Row {
+  name: string;
   firstName: string | null;
   lastName: string | null;
   email: string;
@@ -31,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   saved: [] as Record<string, unknown>[],
   saveError: null as unknown,
   logEvent: vi.fn(),
+  alert: vi.fn(),
 }));
 
 vi.mock("@/database/client", () => ({
@@ -53,6 +58,7 @@ vi.mock("@/database/client", () => ({
   },
 }));
 vi.mock("@/features/history/log", () => ({ logEvent: mocks.logEvent }));
+vi.mock("@/features/messaging/access-alerts", () => ({ alertAccessChange: mocks.alert }));
 vi.mock("@/shared/lib/auth/auth", () => ({ auth: {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/features/owner-accounts/owner-accounts.service", () => ({}));
@@ -79,6 +85,7 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
 
 const {
   deleteUser,
+  OWN_EMAIL_REFUSAL,
   sendUserPasswordEmail,
   setBrokerAccess,
   setTeamAccess,
@@ -120,9 +127,11 @@ const lines = () => mocks.logEvent.mock.calls.map(([, e]) => (e as { summary: st
 
 beforeEach(() => {
   mocks.logEvent.mockReset();
+  mocks.alert.mockReset();
   mocks.user = admin;
   mocks.withheld = {};
   mocks.current = {
+    name: "Maria Alvarez",
     firstName: "Maria",
     lastName: "Alvarez",
     email: "maria@old.com",
@@ -205,6 +214,44 @@ describe("updateUserDetails", () => {
     await updateUserDetails(MARIA, { firstName: "Maria", lastName: "Alvarez-Ruiz" });
     expect(mocks.saved).toHaveLength(2);
     expect(mocks.saved[0]).not.toHaveProperty("email");
+  });
+
+  it("refuses your own sign-in email, pointing to Account settings, and keeps your name and phone", async () => {
+    for (const me of [admin, superAdmin]) {
+      mocks.user = { ...me, id: MARIA };
+      await expect(updateUserDetails(MARIA, { email: "me@new.com" })).rejects.toThrow(
+        OWN_EMAIL_REFUSAL
+      );
+    }
+    expect(OWN_EMAIL_REFUSAL).toBe(
+      "Change your own email in Account settings, where it's confirmed with a code."
+    );
+    expect(mocks.saved).toHaveLength(0);
+    // The same address in capitals isn't a change; a phone or a name is yours to change here.
+    await updateUserDetails(MARIA, { email: "MARIA@old.com", phoneNumber: "305-555-0199" });
+    await updateUserDetails(MARIA, { firstName: "Maria", lastName: "Alvarez-Ruiz" });
+    expect(mocks.saved).toHaveLength(2);
+    expect(mocks.alert).not.toHaveBeenCalled();
+  });
+
+  it("hands a new sign-in email to the super admins' alert, with the old address", async () => {
+    mocks.user = superAdmin;
+    mocks.current!.role = "admin";
+    await updateUserDetails(MARIA, { email: "Maria@New.com" });
+    expect(mocks.alert).toHaveBeenCalledTimes(1);
+    expect(mocks.alert).toHaveBeenCalledWith({
+      kind: "email",
+      person: { id: MARIA, name: "Maria Alvarez", email: "maria@old.com" },
+      by: { name: "Staff", email: "staff@kos.test" },
+      before: ["admin"],
+      after: ["admin"],
+      newEmail: "maria@new.com",
+      at: expect.any(Date),
+    });
+    // A phone or a name isn't access: nothing for the super admins.
+    mocks.alert.mockReset();
+    await updateUserDetails(MARIA, { phoneNumber: "305-555-0199" });
+    expect(mocks.alert).not.toHaveBeenCalled();
   });
 
   it("refuses a broker before saving anything", async () => {

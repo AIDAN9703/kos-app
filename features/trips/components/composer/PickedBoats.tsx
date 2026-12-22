@@ -122,7 +122,7 @@ function PickedBoat({
                 <span className="text-warning">
                   {viewer.canDiscount
                     ? "No rate fits a trip this long: enter a price."
-                    : "No rate fits a trip this long: only the KOS team can price it."}
+                    : "No rate fits a trip this long: only an admin can price it."}
                 </span>
               ) : rate ? (
                 `The rate: ${rate.label} · ${formatCents(rate.unitCents * rate.quantity)}`

@@ -449,6 +449,8 @@ function buildTripPage(
       depositBps: trip.depositBps,
       balanceDueDays: trip.balanceDueDays,
       balanceDueOn: trip.balanceDueOn,
+      firstDay: facts.schedule.firstStartLocalDate,
+      normalDepositBps: policy.depositBps,
       quoteHoldHours: policy.quoteHoldHours,
     },
     boats: data.boats.map((b) => {

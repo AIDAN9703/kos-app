@@ -15,6 +15,11 @@ import { sendMessage, type SendResult } from "./send";
  */
 export interface TeamAlert {
   kind: string;
+  /**
+   * The small line over the heading: "KOS admin" unless set. A copy that may
+   * reach someone who isn't on the team (a login's old address) says "KOS Yachts".
+   */
+  eyebrow?: string;
   subject: string;
   heading: string;
   lines: { label: string; value: string | null }[];

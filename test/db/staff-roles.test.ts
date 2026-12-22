@@ -15,6 +15,7 @@ import {
 } from "@/database/schema";
 import { alertTeam } from "@/features/messaging/alerts";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { addDays } from "@/shared/domain/local-time";
 import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
@@ -32,8 +33,11 @@ import {
   refigure,
   sessionOf,
   signInForReal,
+  TERMS,
   TOTAL_CENTS,
+  tripBoatsOf,
   tripRow,
+  tripWindow,
   unique,
 } from "./setup";
 
@@ -47,7 +51,8 @@ import {
  *   payouts on it (ADMIN_ALERT_EMAIL hears those; an admin given it hears both).
  * - Operations see a trip's guest price and payments, never KOS's money
  *   (economics, owner pay, captain cost, payouts, commissions, the
- *   company's money); can't record or correct a payment, refund, change
+ *   company's money); can't record or correct a payment, refund, lower a
+ *   trip's deposit or make its balance due after it starts, change
  *   rates or the margin, move boats, invite anyone to an owner, change a
  *   login's email or roles, or delete a guest. They add a captain (a login
  *   with no role, then Make a captain) and change names and phones. They
@@ -367,6 +372,109 @@ describe("Operations", () => {
       })
     );
     expect(await paymentsOf(trip.tripId)).toEqual(before);
+  });
+
+  it("set the payment schedule, but can't go under the usual deposit or put the balance after the trip starts", async () => {
+    const admin = await makeStaff();
+    const { boatId } = await makeBoat();
+    const { tripId } = await makeQuotedTrip(admin.actor, boatId);
+    await signInAs(["ops"]);
+    const { terms } = await tripDoor.getTripPage(tripId);
+    expect(terms.depositBps).toBe(TERMS.depositBps);
+    const firstDay = terms.firstDay!;
+    const LOWER = "Only an admin can set a deposit that low.";
+    const AFTER = "The balance can't be due after the trip starts.";
+    const MOVED = "The balance would be due after the trip starts.";
+
+    // A token deposit, or a balance due once the boat has sailed: pay later by another road.
+    const before = await tripRow(tripId);
+    await expect(tripDoor.setPaymentSchedule({ tripId, depositBps: 100 })).rejects.toThrow(LOWER);
+    await expect(
+      tripDoor.setPaymentSchedule({ tripId, balanceDueOn: addDays(firstDay, 1) })
+    ).rejects.toThrow(AFTER);
+    expect(await tripRow(tripId)).toEqual(before);
+
+    // Raising the deposit, and a due date up to and including the first day, are theirs.
+    await tripDoor.setPaymentSchedule({ tripId, depositBps: 6_000, balanceDueOn: firstDay });
+    expect(await tripRow(tripId)).toMatchObject({ depositBps: 6_000, balanceDueOn: firstDay });
+    // A raise can be put back to the usual deposit (Settings), not under it.
+    await expect(
+      tripDoor.setPaymentSchedule({ tripId, depositBps: TERMS.depositBps - 1 })
+    ).rejects.toThrow(LOWER);
+    await tripDoor.setPaymentSchedule({ tripId, depositBps: TERMS.depositBps });
+    await tripDoor.setPaymentSchedule({ tripId, depositBps: 6_000 });
+    expect((await tripRow(tripId))?.depositBps).toBe(6_000);
+    await tripDoor.setPaymentSchedule({ tripId, balanceDueOn: addDays(firstDay, -10) });
+    expect((await tripRow(tripId))?.balanceDueOn).toBe(addDays(firstDay, -10));
+
+    // An admin may do both (pay later is theirs).
+    request.user = sessionOf(admin.userId, ["admin"]);
+    await tripDoor.setPaymentSchedule({
+      tripId,
+      depositBps: 100,
+      balanceDueOn: addDays(firstDay, 3),
+    });
+    expect(await tripRow(tripId)).toMatchObject({
+      depositBps: 100,
+      balanceDueOn: addDays(firstDay, 3),
+    });
+
+    // Operations then keep the admin's terms or move the date earlier, never later or lower.
+    await signInAs(["ops"]);
+    await tripDoor.setPaymentSchedule({
+      tripId,
+      depositBps: 100,
+      balanceDueOn: addDays(firstDay, 2),
+    });
+    expect((await tripRow(tripId))?.balanceDueOn).toBe(addDays(firstDay, 2));
+    await expect(
+      tripDoor.setPaymentSchedule({ tripId, balanceDueOn: addDays(firstDay, 4) })
+    ).rejects.toThrow(AFTER);
+    await expect(tripDoor.setPaymentSchedule({ tripId, depositBps: 50 })).rejects.toThrow(LOWER);
+    expect(await tripRow(tripId)).toMatchObject({
+      depositBps: 100,
+      balanceDueOn: addDays(firstDay, 2),
+    });
+
+    // Clearing the admin's date goes back to the default, which is never after the trip.
+    await tripDoor.setPaymentSchedule({ tripId, balanceDueOn: null });
+    expect((await tripRow(tripId))?.balanceDueOn).toBeNull();
+    expect((await tripDoor.getTripPage(tripId)).money.dueDate).toBe(
+      addDays(firstDay, -TERMS.balanceDueDays)
+    );
+
+    // Due on the first day, then the trip moved a day earlier, or given an earlier boat:
+    // the same pay later by another road, refused, and nothing changes.
+    await tripDoor.setPaymentSchedule({ tripId, balanceDueOn: firstDay });
+    const [boat] = await tripBoatsOf(tripId);
+    const dayEarlier = tripWindow(29);
+    const unmoved = { row: await tripRow(tripId), boats: await tripBoatsOf(tripId) };
+    await expect(
+      tripDoor.updateTripDetails({
+        tripId,
+        boats: [{ tripBoatId: boat.id, ...dayEarlier }],
+        acknowledgeWarnings: true,
+      })
+    ).rejects.toThrow(MOVED);
+    const other = await makeBoat();
+    await expect(
+      tripDoor.addTripBoat({
+        tripId,
+        boat: { boatId: other.boatId, ...dayEarlier, guestCount: 2 },
+        acknowledgeWarnings: true,
+      })
+    ).rejects.toThrow(MOVED);
+    expect({ row: await tripRow(tripId), boats: await tripBoatsOf(tripId) }).toEqual(unmoved);
+
+    // An admin may (pay later is theirs): the date stays, now after the first day.
+    request.user = sessionOf(admin.userId, ["admin"]);
+    await tripDoor.updateTripDetails({
+      tripId,
+      boats: [{ tripBoatId: boat.id, ...dayEarlier }],
+      acknowledgeWarnings: true,
+    });
+    expect((await tripBoatsOf(tripId))[0].startsAt).toEqual(dayEarlier.startsAt);
+    expect((await tripRow(tripId))?.balanceDueOn).toBe(firstDay);
   });
 
   it("can't change the rates, the markup or the cleaning fee, and changes the rest of the boat", async () => {

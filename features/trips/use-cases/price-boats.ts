@@ -139,9 +139,10 @@ export interface PricedBoat {
  *   pay with no set-by, and owner pay moves held money. A house boat never
  *   has owner pay.
  * Add-ons are given in full; the discount and other lines are kept unless
- * given. Tax lines are kept. With `rateCardFloor` (a broker, rule 13), a
- * charter or cleaning typed under the boat's rate or fee is refused, and so
- * is a charter on a boat with no rate for the length: only the team prices it.
+ * given. Tax lines are kept. With `rateCardFloor` (Operations or a broker,
+ * rule 13), a charter or cleaning typed under the boat's rate or fee is
+ * refused, and so is a charter on a boat with no rate for the length: only
+ * an admin prices it.
  */
 export function priceBoats(
   boats: readonly PricingBoat[],

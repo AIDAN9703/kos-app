@@ -259,8 +259,7 @@ describe("underListPrice", () => {
     expect(underListPrice("Cleaning for Azimut 55", 19_999, 20_000)).toEqual([
       {
         code: "UNDER_LIST_PRICE",
-        message:
-          "Cleaning for Azimut 55 can't go under $200.00: only the KOS team can price it lower.",
+        message: "Cleaning for Azimut 55 can't go under $200.00: only an admin can price it lower.",
         hard: true,
       },
     ]);
@@ -284,17 +283,17 @@ describe("charterUnderRate", () => {
       {
         code: "UNDER_LIST_PRICE",
         message:
-          "The charter for “Annie’s Toy” can't go under $825.00: only the KOS team can price it lower.",
+          "The charter for “Annie’s Toy” can't go under $825.00: only an admin can price it lower.",
         hard: true,
       },
     ]);
     expect(charterUnderRate("Azimut 55", 82_500, 82_500)).toEqual([]);
   });
 
-  it("leaves a length with no rate to the team", () => {
+  it("leaves a length with no rate to an admin", () => {
     expect(charterUnderRate("Azimut 55", 1_000_000, null)).toEqual([noPrice("Azimut 55", true)]);
     expect(noPrice("Azimut 55", true).message).toBe(
-      "Azimut 55 has no rate for a trip this long: only the KOS team can price it."
+      "Azimut 55 has no rate for a trip this long: only an admin can price it."
     );
     expect(noPrice("Azimut 55", false).message).toBe(
       "Azimut 55 has no rate for a trip this long: enter its price."

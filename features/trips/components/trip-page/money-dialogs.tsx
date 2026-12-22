@@ -24,7 +24,8 @@ import {
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { TRIP_COST_KINDS, type TripCostKind } from "@/shared/domain/values";
-import { formatCents } from "@/shared/money/cents";
+import { localDayWords } from "@/shared/domain/when-words";
+import { formatBps, formatCents } from "@/shared/money/cents";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { nextKey } from "@/shared/lib/utils/general-utils";
 import {
@@ -32,6 +33,11 @@ import {
   setPaymentScheduleAction,
   setTripCostsAction,
 } from "../../trip.actions";
+import {
+  DEPOSIT_LOWER_REFUSED,
+  DUE_AFTER_TRIP_REFUSED,
+  scheduleLimits,
+} from "../../domain/schedule-limits";
 import { TRIP_COST_KIND_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
 import { centsToInput, DollarField, inputToCents } from "./fields";
@@ -406,15 +412,32 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
   );
 }
 
-/** The trip's deposit and due date (trip:set-schedule, admins). */
+/**
+ * The trip's deposit and due date (trip:set-schedule: admins and Operations).
+ * Without pay later the deposit can't go below the usual one (or the trip's
+ * own, when an admin set it lower) and the balance can't be due after the
+ * trip starts (schedule-limits): the fields say so before the server refuses it.
+ */
 export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: () => void }) {
   const run = useTripRunner();
+  const [now] = useState(() => new Date());
   const [deposit, setDeposit] = useState(String(trip.terms.depositBps / 100));
   const [dueOn, setDueOn] = useState(trip.terms.balanceDueOn ?? "");
   const [busy, setBusy] = useState(false);
+  const limits = scheduleLimits({
+    mayPayLater: trip.viewer.canPayLater,
+    firstDay: trip.terms.firstDay,
+    normalDepositBps: trip.terms.normalDepositBps,
+    now: { depositBps: trip.terms.depositBps, dueDate: trip.money.dueDate },
+  });
   const pct = Number(deposit);
-  const valid = deposit.trim() !== "" && Number.isFinite(pct) && pct >= 0 && pct <= 100;
+  const bps = Math.round(pct * 100);
+  const inRange = deposit.trim() !== "" && Number.isFinite(pct) && pct >= 0 && pct <= 100;
+  const tooLow = inRange && limits.minDepositBps !== null && bps < limits.minDepositBps;
+  const tooLate = dueOn !== "" && limits.latestDueOn !== null && dueOn > limits.latestDueOn;
+  const valid = inRange && !tooLow && !tooLate;
   const dueDays = trip.terms.balanceDueDays;
+  const blankWords = `Left blank, it's due ${dueDays} ${dueDays === 1 ? "day" : "days"} before the trip.`;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -423,7 +446,7 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
     const r = await run(() =>
       setPaymentScheduleAction({
         tripId: trip.tripId,
-        depositBps: Math.round(pct * 100),
+        depositBps: bps,
         balanceDueOn: dueOn || null,
       })
     );
@@ -445,14 +468,19 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
             <Field
               label="Deposit (%)"
               htmlFor="schedule-deposit"
-              error={valid ? null : "A percent from 0 to 100."}
+              error={!inRange ? "A percent from 0 to 100." : tooLow ? DEPOSIT_LOWER_REFUSED : null}
+              hint={
+                limits.minDepositBps !== null
+                  ? `${formatBps(limits.minDepositBps)} or more: only an admin can go lower.`
+                  : undefined
+              }
             >
               <Input
                 id="schedule-deposit"
                 inputMode="decimal"
                 value={deposit}
                 onChange={(e) => setDeposit(e.target.value)}
-                aria-invalid={!valid}
+                aria-invalid={!inRange || tooLow}
               />
             </Field>
             <Field
@@ -470,13 +498,19 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
                   </button>
                 ) : null
               }
-              hint={`Left blank, it's due ${dueDays} ${dueDays === 1 ? "day" : "days"} before the trip.`}
+              error={tooLate ? DUE_AFTER_TRIP_REFUSED : null}
+              hint={
+                limits.latestDueOn !== null
+                  ? `${blankWords} No later than ${localDayWords(limits.latestDueOn, now)}.`
+                  : blankWords
+              }
             >
               <DatePicker
                 id="schedule-due"
                 value={dueOn || null}
                 onChange={setDueOn}
                 placeholder="Not set"
+                invalid={tooLate}
               />
             </Field>
           </div>

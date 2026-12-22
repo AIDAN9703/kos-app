@@ -396,6 +396,24 @@ describe("the add-on catalog", () => {
     });
     expect(changed).toMatchObject({ defaultPriceCents: 5_000, defaultCostCents: 2_200 });
   });
+
+  it("is deleted only with boat:delete, as a boat; Operations switch one off instead", async () => {
+    const { boatId } = await makeBoat();
+    const { addOnId } = await offered(boatId);
+    const stored = async () => db.select().from(addOns).where(eq(addOns.id, addOnId));
+
+    await signIn({}, ["ops"]);
+    expect((await addOnDoor.listAddOns()).canDelete).toBe(false);
+    await expect(addOnDoor.deleteAddOn(addOnId)).rejects.toBeInstanceOf(AccessDenied);
+    expect(await stored()).toHaveLength(1);
+    await addOnDoor.updateAddOn(addOnId, { isActive: false });
+    expect((await stored())[0].isActive).toBe(false);
+
+    await signIn();
+    expect((await addOnDoor.listAddOns()).canDelete).toBe(true);
+    await addOnDoor.deleteAddOn(addOnId);
+    expect(await stored()).toEqual([]);
+  });
 });
 
 describe("a captain's usual trip cost", () => {

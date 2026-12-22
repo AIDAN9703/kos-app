@@ -31,6 +31,7 @@ import {
   writePricedBoats,
   writePricedLines,
 } from "./trip-pricing";
+import { assertDueNotAfterTrip, dueDateGuard } from "./due-date-guard";
 import { askAfterChange } from "./owner-answer-steps";
 
 /**
@@ -46,7 +47,9 @@ import { askAfterChange } from "./owner-answer-steps";
  * trip goes back to Reserved until the new boat is confirmed (6.4). On a
  * priced trip the boat is priced from its rates when it has one (charter,
  * cleaning, owner pay from the net), within the discount rule (rule 13);
- * otherwise staff price it.
+ * otherwise staff price it. Without pay later (Operations, or a broker on
+ * their own trip), an earlier boat that leaves the due-date override after
+ * the trip's new first day is refused, and nothing is saved (due-date-guard).
  */
 export const addTripBoat: UseCase<
   { tripId: string; boat: TripBoatInput; acknowledgeWarnings?: boolean },
@@ -89,6 +92,7 @@ export const addTripBoat: UseCase<
     });
   }
   assertNoHardViolations(v, input.acknowledgeWarnings ?? false);
+  const dueGuard = await dueDateGuard(ctx, trip);
 
   // A new boat changes what the guest is paying for, priced or not: open
   // checkouts go first (a Quoted trip's checkout hold back to its quote hold).
@@ -107,6 +111,8 @@ export const addTripBoat: UseCase<
   if (trip.regionId === null && facts.regionId !== null) {
     await updateTrip(ctx.tx, trip.id, { regionId: facts.regionId });
   }
+  // The boat is written: a balance now due after the trip starts undoes it all.
+  await assertDueNotAfterTrip(ctx, dueGuard);
   await tripEvent(ctx, trip.id, {
     tripBoatId,
     boatId: facts.boatId,

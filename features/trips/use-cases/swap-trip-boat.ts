@@ -59,7 +59,7 @@ import { askAfterChange, tellOwnerOff } from "./owner-answer-steps";
  * must OK the trip again. With reprice the boat's charter and cleaning come
  * from the new boat; without, the amounts stay and only the labels follow
  * the new name. Rule 13 applies to the new lines: the discount rule, and
- * for a broker the new boat's rate as the floor (rateCardFloor). A
+ * for Operations and brokers the new boat's rate as the floor (rateCardFloor). A
  * Confirmed trip goes back to Reserved (6.4).
  */
 export const swapTripBoat: UseCase<

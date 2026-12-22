@@ -42,8 +42,33 @@ describe("the admin and super admin roles", () => {
     expect(admin({ owner: ["edit"], boat: ["edit", "block"], customer: ["edit"] })).toBe(true);
   });
 
+  // Until 2026-12-22 an admin held all of Better Auth's admin set. They keep set-role, which
+  // lets them make any login a captain or crew (crewJobsLockedFor, and a broker's record in
+  // recordRoleChange); impersonating, setting a password and the session statements are used
+  // by no screen, so an admin holds none of them.
   it("still lets an admin make someone a captain or crew (Better Auth's set-role)", () => {
     expect(admin({ user: ["set-role"] })).toBe(true);
+    expect(admin({ user: ["create", "update"], trip: ["confirm"] })).toBe(true);
+    const NOT_AN_ADMINS: PermissionRequest[] = [
+      { user: ["impersonate"] },
+      { user: ["impersonate-admins"] },
+      { user: ["set-password"] },
+      { session: ["list"] },
+      { session: ["revoke"] },
+      { session: ["delete"] },
+    ];
+    for (const request of NOT_AN_ADMINS) {
+      expect(admin(request), JSON.stringify(request)).toBe(false);
+    }
+    // A super admin keeps them all.
+    expect(superAdmin({ user: ["set-role", "impersonate", "set-password"] })).toBe(true);
+    expect(superAdmin({ session: ["list", "revoke", "delete"] })).toBe(true);
+  });
+
+  it("keeps the Better Auth user statements an admin's doors use", () => {
+    expect(
+      admin({ user: ["list", "get", "create", "update", "set-email", "set-role", "ban", "delete"] })
+    ).toBe(true);
   });
 
   it("gives admins and super admins the staff statements other staff roles won't all get", () => {

@@ -358,6 +358,7 @@ export const accountTemplates = {
     const note = [a.note, a.figures ? figuresSentence(a.figures) : null].filter(Boolean).join(" ");
     return {
       email: teamDraft({
+        eyebrow: a.eyebrow ?? null,
         subject: a.subject,
         heading: a.heading,
         rows: a.lines.flatMap((l) =>
@@ -380,6 +381,8 @@ export const accountTemplates = {
 
 /** The team layout: subject, heading, label/value lines, a note and a link (section 7). */
 function teamDraft(i: {
+  /** Over the heading; "KOS admin" when left out. */
+  eyebrow?: string | null;
   subject: string;
   heading: string;
   rows: { label: string; value: string }[];
@@ -396,6 +399,7 @@ function teamDraft(i: {
     layout: "team",
     greeting: null,
     heading: i.heading,
+    eyebrow: i.eyebrow ?? null,
     blocks,
     signOff: null,
     footer: "none",

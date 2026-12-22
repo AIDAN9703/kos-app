@@ -568,7 +568,8 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     can: {
       moveClient,
       editLogin,
-      editLoginEmail: editLogin && can(me, { user: ["set-email"] }),
+      // Never your own: Account settings changes it, with a code (user.data.ts updateUserDetails).
+      editLoginEmail: editLogin && can(me, { user: ["set-email"] }) && userId !== me.id,
       deactivate: editLogin && can(me, { user: ["ban"] }),
       crewJobs,
       setRoles: can(me, { team: ["manage"] }),

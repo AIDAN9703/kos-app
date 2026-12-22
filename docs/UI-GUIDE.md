@@ -130,7 +130,10 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   c; d." (hidden punctuation; a semicolon between lines, since many lines
   have a comma of their own). The words live in one table
   (`TEAM_ACCESS_LISTS`, `features/team/domain/access-levels.ts`), each line
-  with its proof against the permissions, run by a unit test. The Access
+  with its proof against the permissions, run by a unit test. A line that
+  names a section uses its name, and may add what it holds in brackets, so
+  whoever gives the level sees it (Marketing's "Mailing list (guests' names,
+  emails)"). The Access
   levels panel sits in `GlassColumns split="7/5"` (its loading screen too,
   drawing the same panel), so most lines fit on one line. Most access first
   on the list and the panel (Super admin, Admin, Operations, Finance,

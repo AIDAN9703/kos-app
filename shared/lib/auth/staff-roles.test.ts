@@ -4,14 +4,17 @@ import { roles, rolesCan, statement, type PermissionRequest, type Role } from ".
 /**
  * The permission matrix (staff roles spec, "The roles"): every statement of
  * every role, written out. A change to any role's statements fails here
- * until the table is changed too, on purpose. Admins and super admins keep
- * exactly what they had; Operations, Finance and Marketing hold exactly the
- * spec's statements.
+ * until the table is changed too, on purpose. Super admins keep exactly what
+ * they had; Operations, Finance and Marketing hold exactly the spec's
+ * statements. Admins hold only the Better Auth user statements the app's
+ * doors use (2026-12-22): set-role (captain and crew on any login), never
+ * impersonate, set-password or the session statements.
  */
 
 type Resource = keyof typeof statement;
 type Held = { [R in Resource]?: readonly (typeof statement)[R][number][] };
 
+/** Better Auth's whole admin set (adminAc), which super admins keep. */
 const ALL_USER = [
   "create",
   "list",
@@ -25,9 +28,20 @@ const ALL_USER = [
   "update",
 ] as const;
 
+/** An admin's: read, add and change logins (email too), captain and crew, deactivate and delete them. */
+const ADMIN_USER = [
+  "list",
+  "get",
+  "create",
+  "update",
+  "set-email",
+  "set-role",
+  "ban",
+  "delete",
+] as const;
+
 const ADMIN: Held = {
-  user: ALL_USER,
-  session: ["list", "revoke", "delete"],
+  user: ADMIN_USER,
   portal: ["admin"],
   inquiry: [...statement.inquiry],
   customer: [...statement.customer],
@@ -46,6 +60,8 @@ const MATRIX: Record<Role, Held> = {
   admin: ADMIN,
   superadmin: {
     ...ADMIN,
+    user: ALL_USER,
+    session: ["list", "revoke", "delete"],
     payment: [...statement.payment],
     payout: [...statement.payout],
     commission: [...statement.commission],
@@ -83,7 +99,8 @@ const MATRIX: Record<Role, Held> = {
     inquiry: ["view", "view-all"],
     trip: ["view", "view-all", "view-economics"],
     owner: ["view"],
-    boat: ["view"],
+    // No boat:view (2026-12-22): it opens only the staff boat pickers, which Finance
+    // never reach (no trip:create, no trip:edit).
     payment: ["record-manual", "correct"],
     payout: ["view"],
     commission: ["view-all"],

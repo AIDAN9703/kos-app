@@ -17,10 +17,11 @@ import { membershipsForUser, ownerAccountAsOwner } from "./queries/members.reads
  * the session (one the person belongs to, picked by the switcher's cookie),
  * never from a URL. Owners see money; managers don't (rule 11.5).
  *
- * "Open as owner" (PORTALS 9.7): an admin sees one owner's portal as its
- * Owner does, read-only. The admin door sets OWNER_VIEW_COOKIE; it counts
- * only for someone who may see an owner's money too (OPEN_AS_OWNER:
- * owner:view, trip:view-economics and payout:view, which admins hold), and
+ * "Open as owner" (PORTALS 9.7): staff see one owner's portal as its Owner
+ * does, read-only. The admin door sets OWNER_VIEW_COOKIE; it counts only
+ * for someone who may see an owner's money too (OPEN_AS_OWNER: owner:view,
+ * trip:view-economics and payout:view, which admins, super admins and
+ * Finance hold), and
  * it's checked on every request that reads the cookie, not only when the
  * view starts. The money it shows follows those permissions, never the
  * view itself. In that view nothing can be written:
@@ -37,13 +38,13 @@ export interface OwnerContext {
   memberships: OwnerMembership[];
   /** Owners see earnings and payout details; managers don't. */
   canSeeMoney: boolean;
-  /** An admin's read-only "Open as owner": every write is refused. */
+  /** Staff's read-only "Open as owner": every write is refused. */
   viewOnly: boolean;
   /** The actor the owner's use cases run as. */
   actor: OwnerActor;
 }
 
-/** The cookie that holds the owner an admin opened as owner (path /owner, two hours). */
+/** The cookie that holds the owner staff opened as owner (path /owner, two hours). */
 export const OWNER_VIEW_COOKIE = "kos_owner_view";
 const OWNER_VIEW_HOURS = 2;
 
@@ -73,7 +74,7 @@ async function isWriteRequest(): Promise<boolean> {
 }
 
 /**
- * The owner an admin opened as owner, or null (no cookie, not allowed to
+ * The owner staff opened as owner, or null (no cookie, not allowed to
  * open one, no such owner, KOS fleet). The cookie is only an owner's id, so
  * this, not startOwnerView, is the real gate.
  */
@@ -133,14 +134,15 @@ export async function isMyOwner(accountId: string): Promise<boolean> {
   return memberships.some((m) => m.accountId === accountId);
 }
 
-/** Is an admin looking through "Open as owner" right now? */
+/** Is someone on staff looking through "Open as owner" right now? */
 export async function isViewingAsOwner(): Promise<boolean> {
   return (await viewedOwner(await assertSignedIn())) !== null;
 }
 
 /**
  * "Open as owner" on the owner face: for someone who may see the owner's
- * money (OPEN_AS_OWNER, admins), and never KOS fleet (it has no portal). The
+ * money (OPEN_AS_OWNER: admins, super admins and Finance), and never KOS
+ * fleet (it has no portal). The
  * view lasts two hours or until Back to admin.
  */
 export async function startOwnerView(accountId: string): Promise<void> {

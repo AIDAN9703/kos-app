@@ -21,7 +21,8 @@ import {
  *
  * A trip the rule keeps someone from is "not found", so trip ids can't be
  * probed. Asking for the team's side without being on the team is "Only the
- * KOS team can do that."
+ * KOS team can do that."; staff who only read it (Finance) are told so when
+ * they write there or mark it read (chatWriteRefusal).
  */
 
 /** Which side of a trip's conversation someone reads and writes as: the page they're on decides. */
@@ -79,6 +80,8 @@ interface ChatTripFacts {
 export type ChatAccess = { ok: true } | { ok: false; status: 403 | 404; message: string };
 
 export const TEAM_ONLY = "Only the KOS team can do that.";
+/** Said to staff who read the team's side but don't write there (Finance). */
+export const READ_ONLY = "You can read these messages, not write here.";
 const OK: ChatAccess = { ok: true };
 const NOT_FOUND: ChatAccess = { ok: false, status: 404, message: "That trip doesn't exist." };
 const REFUSED: ChatAccess = { ok: false, status: 403, message: TEAM_ONLY };
@@ -127,4 +130,18 @@ export function chatAuthor(actor: Actor, side: ChatSide): string | null {
     (holdsAdminPortal(actor.roles) || actor.roles.includes("broker")) &&
     rolesCan([...actor.roles], TEAM_WRITES);
   return team ? actor.userId : null;
+}
+
+/**
+ * Why chatAuthor said no, in this actor's words: staff in the admin portal
+ * who see trips but don't write to guests (Finance) read the team's side, so
+ * they're told they only read it; anyone else, that it's the KOS team's.
+ */
+export function chatWriteRefusal(actor: Actor, side: ChatSide): string {
+  const readsTeamSide =
+    side === "team" &&
+    actor.kind === "STAFF" &&
+    holdsAdminPortal(actor.roles) &&
+    rolesCan([...actor.roles], { trip: ["view"] });
+  return readsTeamSide ? READ_ONLY : TEAM_ONLY;
 }

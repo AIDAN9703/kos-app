@@ -82,17 +82,38 @@ describe("TEAM_ACCESS_LISTS", () => {
     const words = (access: (typeof TEAM_ACCESS)[number], side: "can" | "cant") =>
       TEAM_ACCESS_LISTS[access][side].map((l) => l.words);
     expect(words("superadmin", "can")[0]).toBe("Everything an admin can");
+    // An admin's card leads with what they add over Operations.
+    expect(words("admin", "can")[0]).toBe("Everything Operations can");
+    expect(words("admin", "can")).toContain("Discounts, pay later, paid cancels");
     expect(words("admin", "can")).toContain("Campaigns, mailing list and blog");
     expect(words("admin", "cant")).toContain("Invite or change members");
+    // They can't see the company's own money, so their card says so, not "Enter…".
+    expect(words("admin", "cant")).toContain("Company income and overhead");
     expect(words("ops", "can")).toContain("What guests pay and owe");
-    expect(words("ops", "cant")).toContain("KOS's cut or owner pay");
+    expect(words("ops", "cant")).toContain("KOS's cut, owner pay or commissions");
+    expect(words("ops", "cant")).toContain("Pay later or cancel a paid trip");
+    // Trip money, not "all the money": Finance open no boat page, rates or add-on costs.
+    expect(words("finance", "can")).toContain("Trip money and every Money tab");
     expect(words("finance", "can")).toContain("The accountant's CSV");
+    expect(words("finance", "can")).toContain("Ask KOS and Open as owner");
     expect(words("finance", "cant")).toContain("Enter company income or overhead");
-    // The Marketing pill's sections, by the names its rail shows.
-    expect(words("marketing", "can")).toEqual(
-      marketingSectionsFor(() => true).map((section) => section.label)
-    );
-    expect(words("marketing", "can")).toEqual(["Campaigns", "Mailing list", "Blog"]);
+    // The Marketing pill's sections, by the names its rail shows, each line starting with
+    // its section's name; one may add what the section holds in brackets.
+    const sections = marketingSectionsFor(() => true).map((section) => section.label);
+    const lines = words("marketing", "can");
+    expect(lines).toHaveLength(sections.length);
+    sections.forEach((label, i) => {
+      expect(lines[i] === label || lines[i].startsWith(`${label} (`), lines[i]).toBe(true);
+    });
+    // The Mailing list holds people's names and emails: whoever gives the level sees it.
+    expect(lines).toEqual(["Campaigns", "Mailing list (guests' names, emails)", "Blog"]);
+  });
+
+  it("would catch a Finance card that overstated their money: no boat pages, rates or add-on costs", () => {
+    expect(levelPasses("finance", { page: "boats" })).toBe(false);
+    expect(levelPasses("finance", { page: "addOns" })).toBe(false);
+    expect(levelPasses("finance", { may: { boat: ["view"] } })).toBe(false);
+    expect(levelPasses("finance", { may: { boat: ["edit-rates"] } })).toBe(false);
   });
 
   it("names what's off limits for a level without overstating it", () => {

@@ -366,7 +366,7 @@ describe("submitInquiry", () => {
   it("refuses a broker a marketplace's lead, even for their own client", async () => {
     store.brokerClients = ["cust-1"];
     await expect(submitInquiry(ctx(broker), { contact, source: "BOATSETTER" })).rejects.toThrow(
-      "Only the KOS team can log a marketplace trip."
+      "Only an admin can log a marketplace trip."
     );
     expect(store.inquiries).toHaveLength(0);
     expect((await newInquiry(admin, { source: "BOATSETTER", websiteForm: null })).staffUserId).toBe(

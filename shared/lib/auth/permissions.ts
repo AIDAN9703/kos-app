@@ -32,7 +32,9 @@ export const statement = {
     "view-all",
     "create",
     "draft", // change a trip until it's booked: its details, boats and notes
-    "edit", // change a trip at any stage, and the team's changes: no-show, reopen, cancel
+    // change a trip at any stage, and the team's changes: no-show, reopen, complete
+    // (cancelling a trip that received money is cancel-paid; with nothing received, mark-lost)
+    "edit",
     "price",
     "send",
     "claim",
@@ -84,9 +86,31 @@ export const ac = createAccessControl(statement);
  * company's own income and overhead. That includes deleting a guest record
  * (customer:delete), an owner's team (owner:members) and moving boats
  * between owners (owner:move-boats), which other staff roles will not get.
+ *
+ * Of Better Auth's own user statements, only what the app's doors use for an
+ * admin (features/users): read logins (list, get), add one (create), change
+ * its name, phone and the password email (update) and its email (set-email),
+ * deactivate (ban) and delete one, and set-role. set-role is what lets an
+ * admin make any login a captain or crew, or stop it, their own and a staff
+ * or broker one included (crewJobsLockedFor; recordRoleChange keeps a
+ * broker's record, which needs it). Giving a staff level or Broker stays a
+ * super admin's: every Access door checks team:manage first. No
+ * impersonate, set-password or session statements: no screen uses them, and
+ * every /admin/ endpoint is closed over HTTP (auth.ts).
  */
+const ADMIN_USER = [
+  "list",
+  "get",
+  "create",
+  "update",
+  "set-email",
+  "set-role",
+  "ban",
+  "delete",
+] as const;
+
 const adminStatements = {
-  ...adminAc.statements,
+  user: ADMIN_USER,
   portal: ["admin"],
   inquiry: [...statement.inquiry],
   customer: [...statement.customer],
@@ -105,9 +129,12 @@ export const roles = {
   admin: ac.newRole(adminStatements),
   // The founders: everything an admin does, plus refunds, owner payouts,
   // broker rates and their pay, changing settings, the team, and the
-  // company's own income and overhead.
+  // company's own income and overhead. They keep Better Auth's whole admin
+  // set, as before: impersonate, set-password and the session statements
+  // stay theirs alone (no screen uses them; HTTP is closed).
   superadmin: ac.newRole({
     ...adminStatements,
+    ...adminAc.statements,
     payment: [...statement.payment],
     payout: [...statement.payout],
     commission: [...statement.commission],
@@ -117,8 +144,8 @@ export const roles = {
   }),
   // The department roles (staff roles spec, "The roles"). Each is written out in
   // full, never spread from the admin's set: roles add up (rolesCan), and the
-  // admin's carries Better Auth's set-role, ban, impersonate, delete and
-  // set-password. One per login, never with Admin or Broker (user.validation).
+  // admin's carries Better Auth's set-email, set-role, ban and delete. One per
+  // login, never with Admin or Broker (user.validation).
   // None holds owner:members, owner:move-boats, boat:edit-rates, payout:manage
   // or team:manage, which stay with admins and super admins.
   //
@@ -156,7 +183,10 @@ export const roles = {
   // Finance: reads every trip with all its money, Money (To collect, To pay,
   // Commissions, Financials and the CSV), the company's own money, and records
   // and corrects a Zelle, cash or check payment. Changes nothing else: no
-  // trip, price, boat or owner, no refunds, no paying owners or brokers.
+  // trip, price, boat or owner, no refunds, no paying owners or brokers. No
+  // boat statement: boat:view opens only the staff boat pickers (the trip
+  // composer, a trip's Add a boat and Change boat), which they never reach;
+  // a trip's boats come with the trip (trip:view).
   finance: ac.newRole({
     portal: ["admin"],
     user: ["list", "get"],
@@ -164,7 +194,6 @@ export const roles = {
     inquiry: ["view", "view-all"],
     trip: ["view", "view-all", "view-economics"],
     owner: ["view"],
-    boat: ["view"],
     payment: ["record-manual", "correct"],
     payout: ["view"],
     commission: ["view-all"],

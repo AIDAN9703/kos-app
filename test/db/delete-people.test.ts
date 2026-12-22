@@ -16,6 +16,7 @@ import {
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { inTransaction } from "@/shared/lib/use-case";
+import { accessAlertsAbout, alertsTo } from "./access-alerts";
 import {
   makeBoat,
   makeBroker,
@@ -45,7 +46,9 @@ import {
  *   whose roles and rate were logged); a record with a commission (a
  *   cancelled one too) or a client keeps the login.
  * - Who: the team only, a guest record only with customer:delete (admins);
- *   a staff or broker login is a super admin's; never your own.
+ *   a staff or broker login is a super admin's; never your own. A staff or
+ *   broker login deleted with its guest record emails every super admin, as
+ *   Delete on the login does; a guest's sends nothing.
  */
 
 const request = vi.hoisted(() => ({
@@ -101,6 +104,8 @@ const { userService } = await import("@/features/users/user.service");
 const { getPersonPage } = await import("@/features/people/people.data");
 
 let superAdmin: SessionUser;
+/** The super admin's own address: their access alerts go there (test/db/access-alerts.ts). */
+let superAdminEmail: string;
 let admin: SessionUser;
 
 const as = (who: SessionUser | null) => {
@@ -149,6 +154,7 @@ async function deletedLines(key: "customerId" | "userId" | "brokerId", id: strin
 beforeAll(async () => {
   const founder = await makeLogin({ roles: ["admin", "superadmin"] });
   superAdmin = sessionOf(founder.id, ["admin", "superadmin"]);
+  superAdminEmail = founder.email;
   admin = sessionOf((await makeStaff()).userId, ["admin"]);
   await Promise.all(request.sending.splice(0));
 });
@@ -306,6 +312,8 @@ describe("Delete on a guest record", () => {
       subjectUserId: admin.id,
       data: { kind: "guest", userId: guest.userId },
     });
+    // A guest's login: no access alert.
+    expect(await accessAlertsAbout(guest.userId)).toEqual([]);
   });
 
   it("keeps a guest whose login did something on a trip, record and login both", async () => {
@@ -346,6 +354,10 @@ describe("Delete on a guest record", () => {
     expect(await brokerRow(broker.brokerId)).toBeNull();
     const [line] = await deletedLines("customerId", own.customerId);
     expect(line?.data).toMatchObject({ kind: "guest", brokerId: broker.brokerId });
+    // A broker's login went with the record: every super admin hears, as Delete on the login.
+    expect(await alertsTo(superAdminEmail, broker.userId)).toEqual([
+      `Access change: ${broker.name}'s login deleted`,
+    ]);
   });
 
   it("needs customer:delete: staff without it are refused, and the page offers no Delete", async () => {

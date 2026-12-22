@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Queryable } from "@/database/client";
+import type { Role } from "@/shared/lib/auth/permissions";
 
 const reads = vi.hoisted(() => ({
   staffOwnerEmails: vi.fn(),
@@ -9,7 +10,7 @@ const reads = vi.hoisted(() => ({
 vi.mock("./queries/messages.reads", () => reads);
 const { staffOwnerEmails, brokerOnlyAddresses, addressesLacking } = reads;
 
-const { assigneeOrTeam, teamRecipients } = await import("./recipients");
+const { accessAlertRecipients, assigneeOrTeam, teamRecipients } = await import("./recipients");
 const q = { name: "db" } as unknown as Queryable;
 
 beforeEach(() => {
@@ -74,7 +75,10 @@ describe("teamRecipients", () => {
     expect(addressesLacking).toHaveBeenCalledWith(q, ["robin@kos.test"], needs);
     // Nothing needed: not asked, and the staff owner hears it.
     addressesLacking.mockClear();
-    expect(await teamRecipients(q, { tripId: "trip-1" })).toEqual(["robin@kos.test", "ops@kos.test"]);
+    expect(await teamRecipients(q, { tripId: "trip-1" })).toEqual([
+      "robin@kos.test",
+      "ops@kos.test",
+    ]);
     expect(addressesLacking).not.toHaveBeenCalled();
     // With nobody left, production still alerts the company inbox.
     vi.stubEnv("ADMIN_ALERT_EMAIL", "");
@@ -97,5 +101,62 @@ describe("assigneeOrTeam", () => {
     expect(assigneeOrTeam(null)).toEqual(["contact@kosyachts.com"]);
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(assigneeOrTeam(null)).toEqual([]);
+  });
+});
+
+describe("accessAlertRecipients", () => {
+  const dana = { id: "user-1", name: "Dana Reyes", email: "Dana@Example.com" };
+  const founders = ["robin@example.com", "Sam@Example.com", "robin@example.com"];
+
+  it("is every super admin, the one who made it too, never ADMIN_ALERT_EMAIL", () => {
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "ops@kos.test");
+    expect(
+      accessAlertRecipients(
+        { kind: "access", person: dana, before: ["admin"], after: ["ops"] },
+        founders
+      )
+    ).toEqual({ superAdmins: ["robin@example.com", "sam@example.com"], oldAddress: null });
+  });
+
+  it("never adds the person changed, even a super admin this change took that away from", () => {
+    const was: Role[] = ["admin", "superadmin"];
+    const to = (kind: "access" | "deactivated" | "deleted" | "invite_withdrawn", after: Role[]) =>
+      accessAlertRecipients({ kind, person: dana, before: was, after }, founders).superAdmins;
+    for (const [kind, after] of [
+      ["access", ["admin"]],
+      ["deactivated", was],
+      ["deleted", []],
+      ["invite_withdrawn", []],
+    ] as const) {
+      expect(to(kind, [...after]), kind).toEqual(["robin@example.com", "sam@example.com"]);
+    }
+  });
+
+  it("gives an email change's old address its own copy, and only that one", () => {
+    const moved = { ...dana, email: "Robin@Example.com" };
+    expect(
+      accessAlertRecipients(
+        {
+          kind: "email",
+          person: moved,
+          before: ["admin", "superadmin"],
+          after: ["admin", "superadmin"],
+        },
+        ["robin.new@example.com", "sam@example.com"]
+      )
+    ).toEqual({
+      superAdmins: ["robin.new@example.com", "sam@example.com"],
+      oldAddress: "robin@example.com",
+    });
+    // Another login's email: the old address still hears, apart from the founders.
+    expect(
+      accessAlertRecipients(
+        { kind: "email", person: dana, before: ["broker"], after: ["broker"] },
+        founders
+      )
+    ).toEqual({
+      superAdmins: ["robin@example.com", "sam@example.com"],
+      oldAddress: "dana@example.com",
+    });
   });
 });

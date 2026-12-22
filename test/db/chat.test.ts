@@ -96,6 +96,7 @@ vi.mock("@/shared/lib/realtime", async () => {
 const chat = await import("@/features/chat/chat.data");
 
 const TEAM_ONLY = "Only the KOS team can do that.";
+const READ_ONLY = "You can read these messages, not write here.";
 const MINUTE = 60_000;
 const NY = "America/New_York";
 const QUOTE_LINE = "Quote sent: $1,039.90";
@@ -477,8 +478,9 @@ describe("the team", () => {
     expect(thread.rows[0].body).toBe("Can we bring a cake?");
     expect(thread.writes).toBe(false);
     expect(await unreadIn("team", trip.tripId)).toBe(1);
-    await denied(send(trip.tripId, "team", "Finance here."), 403, TEAM_ONLY);
-    await denied(chat.markRead({ tripId: trip.tripId, side: "team" }), 403, TEAM_ONLY);
+    // They're the KOS team: told they only read it, not that it's the team's.
+    await denied(send(trip.tripId, "team", "Finance here."), 403, READ_ONLY);
+    await denied(chat.markRead({ tripId: trip.tripId, side: "team" }), 403, READ_ONLY);
     // Still unread for everyone on the team, and nothing written.
     signIn(admin);
     expect(await unreadIn("team", trip.tripId)).toBe(1);

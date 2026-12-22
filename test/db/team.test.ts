@@ -9,6 +9,7 @@ import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, ConflictError } from "@/shared/lib/errors";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
+import { accessAlertsAbout, alertsTo, dropAccessAlerts } from "./access-alerts";
 import { makeLogin, outside, sessionOf, signInForReal, unique } from "./setup";
 
 /**
@@ -31,6 +32,13 @@ import { makeLogin, outside, sessionOf, signInForReal, unique } from "./setup";
  *   never signed in keeps theirs (not offered, and the door refuses). The
  *   delete checks again under its lock (bareInviteOnly), so a login that
  *   signed in or gained a role after the door's check keeps it.
+ * - The super admins hear about every change to a staff or broker login
+ *   (alertAccessChange): an invite, a level or Broker given, changed or
+ *   taken away, an invite withdrawn, a new sign-in email (its old address
+ *   too), deactivating, reactivating and deleting. Each is a message row to
+ *   this file's super admin; a guest's change, and a refusal, are none.
+ * - Your own sign-in email isn't changed from the Directory: the door says
+ *   to use Account settings.
  * Written against the fixtures in ./setup and not yet run (npm run test:db).
  */
 
@@ -75,13 +83,20 @@ const userDoors = await import("@/features/users/user.data");
 const { getTeamPage } = await import("@/features/team/team.data");
 
 /** The super admin who signed in for real, as the doors see them. */
-let boss: { id: string; name: string };
+let boss: { id: string; name: string; email: string };
 
-/** Every account email this test sent, once its sends have finished. */
+/**
+ * Every account email this test sent, once its sends have finished: not the
+ * super admins' access alerts (heard() reads those).
+ */
 async function sent() {
   await Promise.all(request.sending.splice(0));
+  await dropAccessAlerts();
   return outside.emails.splice(0);
 }
+
+/** The subjects of the access alerts this file's super admin got about this login. */
+const heard = (userId: string) => alertsTo(boss.email, userId);
 
 const newEmail = () => `${unique("team")}@kos.test`;
 
@@ -125,7 +140,7 @@ beforeAll(async () => {
   // A super admin, signed in for real: Better Auth checks this cookie on its admin calls.
   const admin = await makeLogin({ roles: ["admin", "superadmin"], password: true });
   request.headers = await signInForReal(admin.email);
-  boss = { id: admin.id, name: admin.name };
+  boss = { id: admin.id, name: admin.name, email: admin.email };
   asBoss();
   await sent();
 });
@@ -410,5 +425,143 @@ describe("Withdraw", () => {
     const bare = await makeLogin({ roles: ["ops"], emailVerified: false });
     await runUseCase(deleteLogin, { userId: bare.id, bareInviteOnly: true }, actor);
     expect(await loginExists(bare.id)).toBe(false);
+  });
+});
+
+describe("the super admins hear about every change", () => {
+  it("an invite, a level changed and taken away, as one email to each super admin", async () => {
+    asBoss();
+    const result = await invite(newEmail(), "ops");
+    const userId = result.outcome === "invited" ? result.userId : "";
+    expect(await heard(userId)).toEqual(["Access change: Dana Reyes invited as Operations"]);
+    await sent();
+
+    await userDoors.setTeamAccess(userId, "finance");
+    await userDoors.setTeamAccess(userId, "finance"); // saved again: no change, no email
+    await userDoors.setTeamAccess(userId, null);
+    expect(await heard(userId)).toEqual([
+      "Access change: Dana Reyes invited as Operations",
+      "Access change: Dana Reyes changed from Operations to Finance",
+      "Access change: Dana Reyes's Finance access taken away",
+    ]);
+    // Sent as team mail: off production, to the test inbox.
+    const rows = await accessAlertsAbout(userId);
+    expect(rows.filter((r) => r.to === boss.email).map((r) => r.status)).toEqual([
+      "SENT",
+      "SENT",
+      "SENT",
+    ]);
+  });
+
+  it("a guest given a level from Invite, and Broker turned on and off", async () => {
+    asBoss();
+    const guest = await makeLogin({ emailVerified: true });
+    await userDoors.inviteToTeam({
+      firstName: "Dana",
+      lastName: "Reyes",
+      email: guest.email,
+      phoneNumber: null,
+      access: "marketing",
+      existing: true,
+    });
+    expect(await heard(guest.id)).toEqual([`Access change: ${guest.name} given Marketing`]);
+
+    const other = await makeLogin({ emailVerified: true });
+    await userDoors.setBrokerAccess(other.id, true);
+    await userDoors.setBrokerAccess(other.id, false);
+    expect(await heard(other.id)).toEqual([
+      `Access change: ${other.name} given Broker`,
+      `Access change: ${other.name}'s Broker access taken away`,
+    ]);
+    await sent();
+  });
+
+  it("an invite withdrawn", async () => {
+    asBoss();
+    const result = await invite(newEmail(), "admin");
+    const userId = result.outcome === "invited" ? result.userId : "";
+    await sent();
+    await userDoors.withdrawTeamInvite(userId);
+    expect(await heard(userId)).toEqual([
+      "Access change: Dana Reyes invited as Admin",
+      "Access change: Dana Reyes's invite withdrawn",
+    ]);
+  });
+
+  it("a staff login's new sign-in email, to the super admins and to its old address", async () => {
+    asBoss();
+    const staff = await makeLogin({ roles: ["ops"] });
+    const moved = newEmail();
+    await userDoors.updateUserDetails(staff.id, { email: moved });
+    expect(await heard(staff.id)).toEqual([`Access change: ${staff.name}'s sign-in email changed`]);
+    expect(await alertsTo(staff.email, staff.id)).toEqual([
+      "Your KOS Yachts sign-in email was changed",
+    ]);
+    // Their new address isn't told (it isn't a super admin's), and a phone isn't access.
+    expect(await alertsTo(moved, staff.id)).toEqual([]);
+    const emails = (await accessAlertsAbout(staff.id)).length;
+    await userDoors.updateUserDetails(staff.id, { phoneNumber: "305-555-0142" });
+    expect(await accessAlertsAbout(staff.id)).toHaveLength(emails);
+  });
+
+  it("deactivating, reactivating and deleting a staff login", async () => {
+    asBoss();
+    const staff = await makeLogin({ roles: ["finance"] });
+    await userDoors.setUserDeactivated(staff.id, true);
+    await userDoors.setUserDeactivated(staff.id, true); // already: no change, no email
+    await userDoors.setUserDeactivated(staff.id, false);
+    await userDoors.deleteUser(staff.id);
+    expect(await loginExists(staff.id)).toBe(false);
+    expect(await heard(staff.id)).toEqual([
+      `Access change: ${staff.name} deactivated`,
+      `Access change: ${staff.name} reactivated`,
+      `Access change: ${staff.name}'s login deleted`,
+    ]);
+  });
+
+  it("tells the super admins left, not the one taken off", async () => {
+    asBoss();
+    const founder = await makeLogin({ roles: ["admin", "superadmin"] });
+    await userDoors.setTeamAccess(founder.id, "admin");
+    expect(await heard(founder.id)).toEqual([
+      `Access change: ${founder.name} changed from Super admin to Admin`,
+    ]);
+    expect(await alertsTo(founder.email, founder.id)).toEqual([]);
+  });
+
+  it("nothing for a guest's login, nor for a refusal", async () => {
+    asBoss();
+    const guest = await makeLogin();
+    await userDoors.updateUserDetails(guest.id, { email: newEmail() });
+    await userDoors.setUserDeactivated(guest.id, true);
+    await userDoors.deleteUser(guest.id);
+    expect(await accessAlertsAbout(guest.id)).toEqual([]);
+
+    const staff = await makeLogin({ roles: ["ops"] });
+    await signInAs(["admin"]);
+    await expect(userDoors.setTeamAccess(staff.id, "admin")).rejects.toBeInstanceOf(AccessDenied);
+    await expect(userDoors.updateUserDetails(staff.id, { email: newEmail() })).rejects.toThrow(
+      "Only a super admin can change a staff or broker login."
+    );
+    expect(await accessAlertsAbout(staff.id)).toEqual([]);
+  });
+});
+
+describe("your own sign-in email", () => {
+  it("isn't changed from the Directory: the door points to Account settings", async () => {
+    asBoss();
+    const [before] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, boss.id));
+    await expect(userDoors.updateUserDetails(boss.id, { email: newEmail() })).rejects.toThrow(
+      userDoors.OWN_EMAIL_REFUSAL
+    );
+    const [after] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, boss.id));
+    expect(after.email).toBe(before.email);
+    expect(await accessAlertsAbout(boss.id)).toEqual([]);
   });
 });

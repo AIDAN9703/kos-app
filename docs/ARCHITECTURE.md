@@ -965,8 +965,9 @@ and never throws.
 - `VERCEL_ENV !== "production"`, or `NODE_ENV` locally, counts as "not production".
 - **Guest and owner email.** It goes to `delivered@resend.dev` unless
   `ALLOW_REAL_EMAIL=1`. `message.redirected_to` records the swap.
-- **Team email.** It goes to `ADMIN_ALERT_EMAIL` only when that is set. It never falls
-  back to the company inbox.
+- **Team email.** It goes as it is only to `ADMIN_ALERT_EMAIL`'s addresses; any other
+  team address (an assignee, a super admin's access alert) goes to the test inbox. It
+  never falls back to the company inbox.
 - **Texts.** They go out only in production or with `ALLOW_REAL_SMS=1`. Otherwise they
   are logged and marked `SKIPPED`.
 - **Texted sign-in codes** (Twilio Verify) follow the same test, in
@@ -989,6 +990,40 @@ figure goes, an amount inside a sentence (a guest's message) reads "an amount", 
 mail ends with where to look ("Open the trip to see the figures.", from `figures`: trip,
 lead, boat, owner or admin). The callers send no amount lines in the first place; the
 template's pass also cleans an older stored alert when it is sent again.
+
+**Access alerts (2026-12-22, BUSINESS-RULES 13.14).** After any change to a staff or
+broker login's access, `alertAccessChange(change)` (`features/messaging/access-alerts.ts`)
+emails every super admin. It isn't `alertTeam`: no assignee, no `ADMIN_ALERT_EMAIL`, and
+the one who made the change is told too.
+- **Who:** `superAdminEmails` (`features/messaging/queries/messages.reads.ts`: logins
+  whose roles hold `team:manage`, not banned, lowercased, read after the change), and
+  only those: `accessAlertRecipients` (`recipients.ts`) never adds the login changed, so
+  a super admin taken off or deactivated isn't told who did it. On an email change, the
+  old address is `oldAddress` and gets its own copy, never both.
+- **What:** `team.alert` messages, kind `access_changed`, words built in
+  `features/messaging/access-change.ts`: `accessAlert` (subject "Access change: …", who
+  did it, to whom, `accessWords` before → after, the time on `TEAM_TIMEZONE`, a link to
+  `ADMIN_MEMBERS_HREF`) and `oldAddressAlert` (the new address, who and when, call KOS
+  Yachts at `KOS_CONTACT_PHONE`, no link, and `eyebrow: "KOS Yachts"`: `TeamAlert.eyebrow`
+  replaces the team layout's "KOS admin" over the heading, as it may reach a broker). No
+  amounts. `needsAccessAlert` sends nothing
+  for a login that's neither staff nor broker before or after, a level or Broker saved
+  again, or an email saved in other capitals.
+- **How:** through `sendMessage` as team mail (`audience: "team"`), so `resolveDelivery`
+  applies: off production a super admin's address not in `ADMIN_ALERT_EMAIL` goes to the
+  test inbox. Each row is keyed `team:access_changed:<login id>:<uuid>:to:<address>`, so
+  every change is its own email. It never throws.
+- **Callers:** `features/users/user.data.ts` (`tellSuperAdmins`, after the save:
+  `inviteToTeam`, `setTeamAccess`, `setBrokerAccess`, `withdrawTeamInvite`,
+  `updateUserDetails` on an email change, `setUserDeactivated`, `deleteUser`) and
+  `addBroker` (`features/commissions/brokers.data.ts`), and `deleteGuest`
+  (`features/customers/customers.data.ts`), whose Delete can take a staff or broker
+  login with its guest record (`assertMayDeleteLogin` returns the login's
+  `{ email, name, roles }` before the delete). Where a log step follows the save, the
+  alert goes in a `finally`, so it goes even when that step fails.
+- **Not covered:** your own email changed in Account settings, and terminal scripts run
+  with database access (`database/scripts/set-super-admin.ts`, `pre-drop-fix.ts`'s
+  deactivate), which write `user` directly; whoever runs them tells the other founder.
 
 **Inbound texts.** `/api/webhook/twilio` checks the `X-Twilio-Signature` HMAC with
 `TWILIO_AUTH_TOKEN`.
@@ -1081,8 +1116,10 @@ edited or deleted, with no event row of its own.
   again (`chatAuthor`). On the team's side writing and marking read also need
   `trip:send` (admins, super admins, Operations, brokers): Finance read it only, so
   `getThread` returns `writes: false`, the thread shows no composer and never marks it
-  read. Sealed live queries are built only after it, and the renewal route
-  applies it again.
+  read. Called directly, their write or mark-read is refused with "You can read these
+  messages, not write here." (`chatWriteRefusal`, since 2026-12-22: they are the KOS
+  team); anyone else the use case refuses hears "Only the KOS team can do that." Sealed
+  live queries are built only after it, and the renewal route applies it again.
 - **Other brokers' messages** (rule 13.4): read as a broker (not an admin), a thread and
   an inbox's last line leave out the team's messages whose writer isn't an admin and
   isn't the reader, in the SQL (`seenByBroker`), so it holds for live rows too. A trip a
@@ -1289,10 +1326,14 @@ roles.broker = ac.newRole({
   inquiry: ["view", "create", "edit"], customer: ["view", "edit"],
   trip: ["view", "create", "draft", "price", "send"], boat: ["view"], commission: ["view-own"],
 });
-roles.admin = ac.newRole({ ...adminAc.statements, portal: ["admin"], /* every statement above except: */
+// Since 2026-12-22 the admin's Better Auth set is written out (ADMIN_USER), not adminAc.statements:
+// set-role kept (captain and crew on any login), no impersonate or set-password, no session statements.
+roles.admin = ac.newRole({ user: ["list", "get", "create", "update", "set-email", "set-role", "ban", "delete"],
+  portal: ["admin"], /* every KOS statement above except: */
   payment: ["record-manual", "correct"], payout: ["view"], commission: ["view-own", "view-all"],
   settings: ["view"] /* and no team or company */ });
-roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], payout: ["manage"],
+roles.superadmin = ac.newRole({ /* the admin's, plus */ ...adminAc.statements /* Better Auth's whole admin set */,
+  payment: ["refund"], payout: ["manage"],
   commission: ["manage"], settings: ["edit"], team: ["manage"], company: ["view", "manage"] });
 // The department roles (2026-12-21), each written out in full, never from the admin's:
 roles.ops = ac.newRole({ portal: ["admin"], user: ["list", "get", "create", "update"],
@@ -1302,7 +1343,7 @@ roles.ops = ac.newRole({ portal: ["admin"], user: ["list", "get", "create", "upd
   owner: ["view", "edit"], boat: ["view", "edit", "block"], settings: ["view"] });
 roles.finance = ac.newRole({ portal: ["admin"], user: ["list", "get"], customer: ["view", "view-all"],
   inquiry: ["view", "view-all"], trip: ["view", "view-all", "view-economics"], owner: ["view"],
-  boat: ["view"], payment: ["record-manual", "correct"], payout: ["view"],
+  payment: ["record-manual", "correct"], payout: ["view"],   // no boat statement since 2026-12-22
   commission: ["view-all"], company: ["view"], settings: ["view"] });
 roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["edit"] });
 ```
@@ -1439,7 +1480,9 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
     Someone without `user:set-role` (Operations) may do it only on a login
     `crewJobsLockedFor` leaves them: never their own, a staff or broker login, or one
     on an owner's team (`assertMayGiveJobs`, `features/profiles/profiles.data.ts`;
-    `can.crewJobs` on the person page follows it);
+    `can.crewJobs` on the person page follows it). Admins and super admins hold
+    `user:set-role` (admins kept it on 2026-12-22 for this, and for the broker record
+    `recordRoleChange` keeps on a broker's login), so they may on any login;
   - sees and enters money not tied to a trip (`company:view`, `company:manage`): other
     income, overhead and the company take. An admin has neither.
 - **Money behind money permissions (2026-12-21, staff roles spec):** what shows or
@@ -1477,7 +1520,11 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
     the use cases `requireMayMoveBoats` (`moveBoats`, and `setBoatOwner` before it makes
     a new owner).
   - A new email to sign in with needs `user:set-email` as well as `user:update`
-    (`updateUserDetails`; the person page's `editLoginEmail`).
+    (`updateUserDetails`; the person page's `editLoginEmail`), and is never your own
+    (since 2026-12-22): `updateUserDetails` refuses it with `OWN_EMAIL_REFUSAL`
+    ("Change your own email in Account settings, where it's confirmed with a code."),
+    `editLoginEmail` is false on your own page, and `OwnEmailNote`
+    (`features/people/components/PersonRows.tsx`) links to `/profile/settings#personal`.
   - Deleting a guest record needs `customer:delete` (`deleteGuest`, door and use case).
   - KOS's economics, KOS-wide (spec items 4, 6, 8, 9, 10, 13). The requests live in
     `shared/lib/auth/money-access.ts` (`SEE_ECONOMICS`, `EDIT_RATES`, `EDIT_MARGIN`,
@@ -1501,7 +1548,10 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
       (kept on an update; a new offer is the catalog's price, charged).
     - Add-ons: `listAddOns`, `listActiveAddOns`, `createAddOn` and `updateAddOn` answer
       with costs blank without the economics (`addOnFor`); `canEditCosts` and
-      `canEditPrices` tell the form.
+      `canEditPrices` tell the form. `deleteAddOn` needs `boat:delete` (`DELETE_ADD_ON`,
+      as deleting a boat; it was `boat:edit` until 2026-12-22), and `listAddOns`'
+      `canDelete` (passed page > `AdminAddOnsTable` > `AddOnFormModal`) hides Delete
+      without it.
     - A captain's usual trip cost: blank on the person page without the economics
       (`captainTripCost`, `PersonCaptain.tripCost`), and `updateCaptainDetails` refuses
       it without `EDIT_CAPTAIN_COST` (`trip:edit` and `trip:view-economics`, as
@@ -1566,7 +1616,10 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   `permissions.ts` (above; never a spread of the admin's). None holds `owner:members`,
   `owner:move-boats`, `boat:edit-rates`, `payout:manage`, `team:manage`,
   `customer:delete`, or Better Auth's `user:set-role`, `set-email`, `delete`, `ban`,
-  `impersonate` or `set-password`. `shared/lib/auth/staff-roles.test.ts` pins every
+  `impersonate` or `set-password`. Since 2026-12-22 admins hold none of `impersonate`,
+  `set-password` or the session statements either (only `list`, `get`, `create`,
+  `update`, `set-email`, `set-role`, `ban`, `delete`); super admins keep Better Auth's
+  whole admin set. `shared/lib/auth/staff-roles.test.ts` pins every
   role against every action. All three hold `portal:admin`, so they are in
   `PORTAL_ROLES` (staff, never brokers who earn) and `isTeamLogin`; `ops` holds
   `trip:claim`, so it is in `TRIP_CLAIM_ROLES` (given and claims trips, "every admin"
@@ -1590,8 +1643,11 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   `signInState` is "never", else Active), open trips and leads (`staffNumbers`), and when
   and by whom it joined (`joinedTeam` over `user.roles_changed`: the latest change from no
   portal role to one; no migration). `canManage` is `team:manage`. The doors are in
-  `features/users/user.data.ts`, each `user` permission plus `team:manage` ("Only a super
-  admin can change someone's access."):
+  `features/users/user.data.ts`, each `team:manage` plus its `user` permission.
+  `assertManagesTeam(needs)` asks `team:manage` first ("Only a super admin can change
+  someone's access."), then the Better Auth statements the door's calls need (`needs`),
+  so an admin or Operations hears why, not a bare "not allowed". Every save is then
+  emailed to the super admins (`alertAccessChange`, section 7):
   - `inviteToTeam`: a new email makes the login with the level's roles
     (`userService.createUser`), logs the change (`recordRoleChange`), then sends the
     set-up email in a try/catch (`email: "failed"` leaves the invite standing). An email
@@ -1656,7 +1712,9 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   none is reachable over HTTP; the app calls `auth.api.createUser` (`user:create`, plus
   `user:set-role` when a role is passed), `setRole` (Access, `user:set-role`) and
   `banUser`/`unbanUser` (`user:ban`) from its own doors, each checked by Better Auth
-  against the same roles. No migration: roles are words in `user.role`.
+  against the same roles. `setRole` and `createUser` with a role are only reached
+  through doors that check `team:manage` first (super admins). No migration: roles are
+  words in `user.role`.
 
 - Nobody can take away their own super admin or deactivate their own login, so a super
   admin is always left. The first ones come from
@@ -1686,7 +1744,12 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 - Everything else is the team's. `trip:edit` covers no-show, reopen, cancel, costs and
   the payment doors. `trip:confirm` covers the owner's yes, Ask again, captain and crew.
   `trip:claim`, `trip:mark-lost`, `inquiry:claim` and `payment:record-manual` are the
-  team's too. A refused door says "Only the KOS team can do that."
+  team's too. A refused door says "Only the KOS team can do that." to a broker; staff
+  without the action (Finance on a trip write or a lead's claim, assign or edit,
+  Operations asking for pay later) get "You don't have access to that." from
+  `assertTripAccess` and `assertInquiryAccess` (since 2026-12-22: they are the KOS
+  team), and staff without `user:delete` get "Only an admin can delete a login." from
+  `assertMayDeleteLogin` and `deleteLogin`.
 - A broker's new guest is their client, and their new trips and leads are assigned to
   them (below). Every broker signs in (since 2026-11-06). A super admin adds one with
   Add person > Broker (`addBroker` in `features/commissions/brokers.data.ts`):
@@ -1793,8 +1856,9 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 
 **Stopping a job, and deleting people (2026-11-06)**
 - **Stop being a captain / Stop being crew.** `endJob(raw)` in
-  `features/profiles/profiles.data.ts` (`user:set-role` and `trip:confirm`: admins and
-  super admins, on anyone, themselves included; `endJobAction` in
+  `features/profiles/profiles.data.ts` (`CREW_JOBS` and `assertMayGiveJobs`: admins and
+  super admins on any login, themselves included; Operations not on their own, a staff
+  or broker login, or one on an owner's team, section 9; `endJobAction` in
   `features/users/promote-user.actions.ts`):
   1. `takeOffUpcoming` (`features/trips/use-cases/take-off-upcoming.ts`), one
      transaction. It lists their upcoming trip boats (`listUpcomingJobBoats` in
@@ -2829,10 +2893,29 @@ export interface PriceInput {
   serviceFeeBps: Bps;
 }
 export function draftLines(i: PriceInput): DraftLine[];   // every priced line + exactly one SERVICE_FEE (none at 0)
-export const DISCOUNT_REFUSED: string;                   // "Only the KOS team can give a discount."
-export const MARKETPLACE_REFUSED: string;                // "Only the KOS team can log a marketplace trip."
-export function underListPrice(what: string, cents: Cents | null, listCents: Cents | null): RuleViolation[];   // UNDER_LIST_PRICE
-export function noPrice(boatName: string, rateCardFloor: boolean): RuleViolation;                              // NO_PRICE
+export const DISCOUNT_REFUSED: string;                   // "Only an admin can give a discount." (since 2026-12-22)
+export const MARKETPLACE_REFUSED: string;                // "Only an admin can log a marketplace trip."
+export function underListPrice(what: string, cents: Cents | null, listCents: Cents | null): RuleViolation[];   // UNDER_LIST_PRICE: "…: only an admin can price it lower."
+export function noPrice(boatName: string, rateCardFloor: boolean): RuleViolation;                              // NO_PRICE; with the floor "…: only an admin can price it."
+// rateCardFloor (trip-pricing.ts) is !trip:discount: it binds Operations and brokers alike.
+
+// features/trips/domain/schedule-limits.ts (2026-12-22): without trip:pay-later (Operations) the deposit
+// can't go under min(the trip's, the policy's) and the balance can't be due after the trip's first day
+// (ScheduleFacts' firstStartLocalDate), by the schedule or by moving the trip; moving the trip holds a
+// broker changing their own (trip:draft) too
+export interface ScheduleTerms { depositBps: number; dueDate: LocalDate | null }   // dueDate: balanceDueDate's
+export const DEPOSIT_LOWER_REFUSED: string;              // "Only an admin can set a deposit that low."
+export const DUE_AFTER_TRIP_REFUSED: string;             // "The balance can't be due after the trip starts. An admin can put a trip on pay later."
+export const DUE_AFTER_MOVED_TRIP_REFUSED: string;       // "The balance would be due after the trip starts. Move the due date earlier first, or ask an admin."
+export const DUE_AFTER_MOVED_TRIP_ASK_TEAM: string;      // "The balance would be due after the trip starts. Ask the KOS team to change the due date first." (no trip:set-schedule: a broker)
+export function scheduleRefusals(i: { mayPayLater: boolean; firstDay: LocalDate | null; normalDepositBps: number;
+  before: ScheduleTerms; after: ScheduleTerms }): RuleViolation[];   // hard; only what changes is judged
+export function scheduleLimits(i: { mayPayLater: boolean; firstDay: LocalDate | null; normalDepositBps: number; now: ScheduleTerms }):
+  { minDepositBps: number | null; latestDueOn: LocalDate | null };  // the dialog's hints; a later date an admin set stays the latest
+export function movedTripRefusals(i: { mayPayLater: boolean; maySetSchedule: boolean; dueOn: LocalDate | null;
+  firstDayBefore: LocalDate | null; firstDayAfter: LocalDate | null }): RuleViolation[];
+  // hard; any override, whoever set it, that ends up after the new first day is refused; only one already after the
+  // old first day (an admin's) stands; maySetSchedule (trip:set-schedule) picks the words
 export function charterUnderRate(boatName: string, cents: Cents, rateCents: Cents | null): RuleViolation[];    // no rate: noPrice
 
 // features/trips/domain/attention.ts
@@ -3074,6 +3157,14 @@ export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>
 export const setOwnerPay: UseCase<{ tripBoatId: string; ownerPayCents: number | null; note?: string | null }, void>;   // stamps owner_pay_set_at; after: settleTripBoatPayoutFlow
 export const setTripCosts: UseCase<{ tripId: string; costs: Parameters<typeof replaceCosts>[2]; captainCosts?: { tripBoatId: string; cents: number | null }[] }, void>;
 export const setPaymentSchedule: UseCase<{ tripId: string; depositBps?: number; balanceDueOn?: LocalDate | null }, void>;   // trip:set-schedule
+  // without trip:pay-later, scheduleRefusals before anything is written (a RuleError): the due dates compared are
+  // balanceDueDate's before and after, so clearing an override counts as the default; normalDepositBps is getPolicy's.
+  // TripPageVM.terms.firstDay and terms.normalDepositBps feed the dialog.
+  // updateTripDetails (a moved boat) and addTripBoat check the override too (due-date-guard.ts: dueDateGuard reads
+  // the first day before the write, assertDueNotAfterTrip after it, and its RuleError undoes the transaction).
+  // That holds anyone without trip:pay-later who reaches them: Operations, and a broker on their own trip
+  // (trip:draft), each told in their own words.
+  // swapTripBoat keeps the times and the region, so its first day never moves.
 export const sendQuote: UseCase<QuoteInput & { ownerOk?: { via: StaffAnswerVia; note?: string | null } | null }, { holdExpiresAt: Date; askedOwners: string[] }>;
   // QuoteInput = { tripId; email; sms; holdHours?; acknowledgeWarnings? }. Always quoteTrip: REQUESTED→QUOTED or re-send;
   // priced; owner pay set on non-house boats; QUOTE_HOLD; after: guest.trip_link. On a Requested trip, ownerOk records
@@ -3373,8 +3464,13 @@ export type SendResult = "sent" | "duplicate" | "skipped" | "redirected" | "fail
 export function sendMessage<T extends TemplateName>(m: OutgoingMessage<T>): Promise<SendResult>;      // never throws
 export function sendNow<T extends TemplateName>(m: Omit<OutgoingMessage<T>, "dedupeKey">): Promise<boolean>;   // auth emails
 export function retryFailedMessagesFlow(now: Date): Promise<JobResult>;
+// access-alerts.ts and access-change.ts (2026-12-22, section 7 "Access alerts")
+export function alertAccessChange(change: AccessChange): Promise<SendResult[]>;   // never throws; every super admin, and an email change's old address
+export function accessAlert(c: AccessChange, link: string): TeamAlert;            // pure; kind "access_changed", subject "Access change: …"
+export function oldAddressAlert(c: AccessChange): TeamAlert;                      // pure; no link
+export function needsAccessAlert(c: Omit<AccessChange, "by" | "at">): boolean;    // a staff or broker login's, and something changed
 // alerts.ts
-export interface TeamAlert { kind: string; subject: string; heading: string; lines: { label: string; value: string | null }[]; note?: string;
+export interface TeamAlert { kind: string; eyebrow?: string /* "KOS admin" unless set */; subject: string; heading: string; lines: { label: string; value: string | null }[]; note?: string;
   link?: string; tripId?: string; inquiryId?: string; dedupeKey?: string; madeBy?: string | null /* never alerted about their own action */ }
 export function alertTeam(a: TeamAlert): Promise<SendResult[]>;             // never throws; one outcome per recipient, empty when nobody
 // deliver.ts (pure)
@@ -3384,6 +3480,8 @@ export function resolveDelivery(address: string, channel: MessageChannel, audien
 export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }, o?: { brokers?: boolean; except?: string | null; needs?: PermissionRequest }): Promise<string[]>;
   // a broker-only staff owner only with brokers; one whose roles lack `needs` never (alertTeam's ALERT_NEEDS:
   // payout kinds need payout:view, owner_rates_changed trip:view-economics); never `except` (who made it)
+export function accessAlertRecipients(c: Pick<AccessChange, "kind" | "person" | "before" | "after">, superAdmins: readonly string[]):
+  { superAdmins: string[]; oldAddress: string | null };   // pure; superAdmins from superAdminEmails(q) in queries/messages.reads.ts, only those
 // queries/messages.writes.ts
 export function claimMessage(tx: Tx, m: { dedupeKey: string; channel: MessageChannel; template: string; toAddress: string; subject: string | null;
   data: unknown; links: OutgoingMessage["links"] }): Promise<{ id: string } | null>;
@@ -3568,7 +3666,7 @@ Each door has a matching `*.actions.ts`.
 | `features/inquiries/inquiries.data.ts` (W3-1) | `listInquiries(raw)`, `getInquiryPage(id)`, `saveLead(raw)`, `claimInquiry(id)`, `assignInquiry(id, userId)`, `replyToLead(raw)`, `addInquiryNote(raw)`, `closeInquiry(raw)`, `reopenInquiry(id)`, `convertInquiry(raw)` |
 | `features/customers/customers.data.ts` (W3-1) | `updateCustomer(raw)`, `setClientBroker(raw)` (the person page's Broker row; `commission:manage`), `deleteGuest(raw)` (2026-11-06: a guest record added by mistake, with its login when it has one; section 9), `searchCustomersForComposer(text)`. The guest list and page are the Directory's (11.18). |
 | `features/commissions/brokers.data.ts` (2026-11-06) | `addBroker(raw)` (Add person > Broker; `EmailHasLogin` when the email is a login's), `updateBrokerRecord(id, patch)` (rate, Zelle, a login-less record's contact; `commission:manage`), `setBrokerRecordActive(id, active)` and `deleteBrokerRecord(id)` (a record with no login; `commission:manage`) |
-| `features/profiles/profiles.data.ts` | `promoteToCaptain(userId, raw, setUpEmail?)` and `promoteToCrew(…)` (notes only since 2026-11-06), `endJob(raw)` (Stop being a captain or crew; `user:set-role` and `trip:confirm`), `updateCaptainDetails(userId, raw)` (the usual trip cost needs `trip:edit` and `trip:view-economics`), `getCrewOptions()` |
+| `features/profiles/profiles.data.ts` | `promoteToCaptain(userId, raw, setUpEmail?)` and `promoteToCrew(…)` (notes only since 2026-11-06), `endJob(raw)` (Stop being a captain or crew; `CREW_JOBS` and `assertMayGiveJobs`: Operations not on their own, a staff or broker login, or an owner's team's), `updateCaptainDetails(userId, raw)` (the usual trip cost needs `trip:edit` and `trip:view-economics`), `getCrewOptions()` |
 | `features/users/user.data.ts` | `createUser(raw)` (Add person > Captain, Crew), `updateUserDetails(id, input)`, `inviteToTeam(raw)`, `setTeamAccess(id, level \| null)` and `withdrawTeamInvite(id)` (Settings > Workspace members, since 2026-12-21; `setUserAccess` went), `setBrokerAccess(id, on)` (the Access row), `sendUserPasswordEmail(id)`, `setUserDeactivated(id, deactivated)`, `deleteUser(id)` (with their guest record and empty broker record, in one transaction; section 9), and `assertMayDeleteLogin`, which `deleteGuest` shares |
 | `features/customers/clients.data.ts` (2026-11-05) | `showsClients()` (the Clients pill), `getMyClients()` (`ClientsVM`), `addClient(raw)`: a broker's Clients, `customer:view` to read and `customer:edit` to add |
 | `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |
@@ -3825,6 +3923,7 @@ export function chatAccess(viewer: ChatViewer, side: ChatSide,
   { ok: true } | { ok: false; status: 403 | 404; message: string };
 export function inboxAccess(viewer: ChatViewer, inbox: ChatInbox): ChatAccess;
 export function chatAuthor(actor: Actor, side: ChatSide): string | null;           // the writer's user id, or null (team side: trip:view + trip:send)
+export function chatWriteRefusal(actor: Actor, side: ChatSide): string;            // chatAuthor's no: READ_ONLY to staff who read the team side (Finance), else TEAM_ONLY
 // domain/unread.ts (pure)
 export function unreadSenders(side: ChatSide): readonly ChatSender[];             // guest: TEAM, UPDATE; team: GUEST
 export function isUnread(line: { sender: ChatSender; created_at: Date }, side: ChatSide, readAt: Date | null): boolean;

@@ -1,5 +1,6 @@
 import type { Queryable } from "@/database/client";
 import type { PermissionRequest } from "@/shared/lib/auth/permissions";
+import type { AccessChange } from "./access-change";
 import { alertAddresses } from "./deliver";
 import { messagingEnv } from "./env";
 import { addressesLacking, brokerOnlyAddresses, staffOwnerEmails } from "./queries/messages.reads";
@@ -49,4 +50,28 @@ export function assigneeOrTeam(assigneeEmail: string | null): string[] {
   const alerts = [...new Set(alertAddresses(env.adminAlertEmail))];
   if (alerts.length === 0 && env.production) return [KOS_CONTACT_EMAIL];
   return alerts;
+}
+
+/**
+ * Who hears about a change to a staff or broker login's access
+ * (alertAccessChange). Never ADMIN_ALERT_EMAIL: the super admins, read from
+ * the logins.
+ * - `superAdmins`: every super admin who can sign in (`superAdmins`, read
+ *   after the change), the one who made it too: if their session was
+ *   stolen, their own inbox shows it. Only those: a super admin this change
+ *   took that away from (a level, or deactivated) isn't one any more, so
+ *   isn't told who did it.
+ * - `oldAddress`: an email change's old address, which gets its own copy
+ *   (oldAddressAlert), so a takeover that starts by moving a founder's
+ *   sign-in email is still seen there. Null otherwise.
+ * Lowercased, each once; the old address is never in both.
+ */
+export function accessAlertRecipients(
+  c: Pick<AccessChange, "kind" | "person" | "before" | "after">,
+  superAdmins: readonly string[]
+): { superAdmins: string[]; oldAddress: string | null } {
+  const lower = (a: string) => a.trim().toLowerCase();
+  const oldAddress = c.kind === "email" ? lower(c.person.email) : null;
+  const all = superAdmins.map(lower).filter(Boolean);
+  return { superAdmins: [...new Set(all)].filter((a) => a !== oldAddress), oldAddress };
 }

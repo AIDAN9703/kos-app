@@ -145,7 +145,9 @@ role) has nothing else.
     - reminders, alerts, rounding, mailing address
   - **Workspace members** (since 2026-12-21; called Team until 2026-12-22): KOS's own
     staff (3.5).
-  - **Add-ons:** the catalog.
+  - **Add-ons:** the catalog. The add-on dialog's Delete shows only to admins and super
+    admins (`boat:delete`, as deleting a boat; since 2026-12-22). Operations have no
+    Delete and switch an add-on off with Active.
   - **Regions:** turn Greece off (active, no boats).
   - **Automations:** a read-only list of each job's last run. Nobody has to watch it;
     failures go to the bell (10.3).
@@ -272,7 +274,17 @@ the code still calls it the team (`features/team`, `team:manage`). Search finds 
 - **Who:** admins, super admins, Operations and Finance read it (`user:list`); only a
   super admin changes anything (`team:manage`), and the doors check it
   (`inviteToTeam`, `setTeamAccess`, `withdrawTeamInvite`; Resend invite is the password
-  email, Deactivate the person page's). Marketing don't see it.
+  email, Deactivate the person page's). They check `team:manage` first, so anyone else
+  is told "Only a super admin can change someone's access." Marketing don't see it.
+- **Every change emails the super admins** (since 2026-12-22, BUSINESS-RULES 13.14): an
+  invite, a level given, changed or taken away, Broker on or off, a withdrawn invite, a
+  changed sign-in email, deactivating, reactivating and deleting a staff or broker
+  login (with its guest record from the guest's page too). "Access change: …" goes to
+  every super admin who can sign in, and only to them, with who did it, to whom, the
+  access before and after, when, and Open in admin to Workspace members; a super admin
+  who stops being one because of the change isn't emailed. A changed email's old address
+  gets its own copy, headed "KOS Yachts" (not "KOS admin") and with no admin link, as
+  it may reach a broker.
 - **The page** follows the owner portal's Team panel. **Members** lists who has
   signed in, then an **Invited** list of who hasn't ("Hasn't signed in yet · invited
   {day} by {name}", from the role change that put them on, not when the login was made),
@@ -284,7 +296,8 @@ the code still calls it the team (`features/team`, `team:manage`). Search finds 
   the list) as its colored badge, the same chip as its members' rows, with two short
   lists under it: **Can** on the left and **Can't** on the right, a few words a line
   (Operations: Can "Trips, leads and calendar", "What guests pay and owe"…; Can't "KOS's
-  cut or owner pay", "Discounts or prices under the rate card"…). Super admin's
+  cut, owner pay or commissions", "Discounts or prices under the rate card", "Pay later
+  or cancel a paid trip"…). Super admin's
   Can't reads "Nothing". The panel takes the wider side of the page (7/5), so most lines
   fit on one line, and the loading screen draws the same panel. Every line is proved against the permissions by
   a unit test (`TEAM_ACCESS_LISTS`, since 2026-12-22; it replaced a paragraph per level
@@ -333,10 +346,13 @@ roles with only what their work needs, one per login, never with Admin, Super ad
 Broker. A super admin gives one in Settings > Workspace members (Invite member, or Manage
 on a member), where
 each is a card beside Admin and Super admin, its badge with its Can and Can't lists
-("Finance": Can "All the money and every Money tab", "The accountant's CSV", "Record
-Zelle, cash and check"…, Can't "Enter company income or overhead"…; "Marketing": Can
-"Campaigns", "Mailing list", "Blog"; Admin's Can has "Campaigns, mailing list and blog"
-too),
+("Finance": Can "Trip money and every Money tab", "The accountant's CSV", "Record
+Zelle, cash and check", "Read trips, leads and the Directory", "Ask KOS and Open as
+owner", Can't "Enter company income or overhead"…; "Marketing": Can "Campaigns",
+"Mailing list (guests' names, emails)", "Blog"; Admin's Can is "Everything Operations
+can", then what an admin adds: "Discounts, pay later, paid cancels", "Boat rates, owner
+pay, owners' teams", "See trip money, payouts, commissions" and "Campaigns, mailing
+list and blog"; since 2026-12-22),
 and picking one unpicks the
 rest. The Access row then shows the level's badge and "Workspace member"; the person's
 chip and the profile rail say the same, and the set-up email says "You've been added to
@@ -344,8 +360,10 @@ KOS Yachts as part of the operations team" (finance, marketing). Operations are 
 and claim trips like admins, see and write every trip's team chat, and make captains and
 crew, though not on their own login, a staff or broker login, or one on an owner's team
 (the person page's ⋯ shows Make a captain, Make crew and Stop only where they may;
-Deactivate only with that permission). Finance read the team chat without a composer
-("You can read these messages…") and their reading doesn't mark it read for the team.
+Deactivate only with that permission; admins and super admins may on any login).
+Operations also change a trip's deposit and due date, within limits (9.3). Finance read
+the team chat without a composer ("You can read these messages…") and their reading
+doesn't mark it read for the team.
 Finance see the Directory but add no one: it has no + for them.
 On an owner page, its Team is read-only for anyone who may not change who is on it
 (Operations, Finance), and its Details have no pencils for Finance; the contact email
@@ -1274,6 +1292,22 @@ row, as in the September round 3 layout)
 - Then "Where it goes" (admins), as in 8.1.
 - At the bottom: **Send to Maria**, with Email and Text ticks, **Send the link** and Copy
   link.
+- **Change the deposit or due date** (under the card's notes) opens **Deposit and due
+  date** for admins, super admins and Operations (`trip:set-schedule`). For anyone
+  without pay later (Operations, since 2026-12-22) the Deposit hint reads "50% or more:
+  only an admin can go lower." (the usual deposit from Settings, or the trip's own when
+  an admin set it lower), and the Balance due on hint adds "No later than {the trip's
+  first day}." (or a later date an admin already set). Going past either shows the
+  server's words under the field ("Only an admin can set a deposit that low.", "The
+  balance can't be due after the trip starts. An admin can put a trip on pay later.")
+  and Save stays off. For anyone without pay later (Operations, and a broker changing
+  their own trip before it's booked), moving the trip earlier, or adding an earlier
+  boat, is refused when it would leave the trip's due date, whoever set it, after the
+  new first day; only a date already after the old first day (an admin's) stays.
+  Operations see "The balance would be due after the trip starts. Move the due date
+  earlier first, or ask an admin."; a broker, who can't change the due date, "The
+  balance would be due after the trip starts. Ask the KOS team to change the due date
+  first."
 - Each payment row has ⋯ Refund / Correct.
 - It replaces `BreakdownPanel`, `EconomicsPanel`, `PaymentsPanel` and `SendToGuest`.
 
@@ -1631,6 +1665,12 @@ block (with the invite) comes first (since 2026-11-09).
        without `owner:members` (admins have it, so nothing changes for them;
        `loginLockedFor`). The email they sign in with has a pencil only for staff with
        `user:set-email` (admins), since a new email and a password link take a login over.
+       Never on your own page (since 2026-12-22, super admins included): the Email or
+       Signs in with row is read-only, with "Change your own email in Account settings,
+       with a code." under it (Account settings links to `/profile/settings#personal`).
+       Your own name and phone are edited there as before. The server refuses a change
+       to your own email with "Change your own email in Account settings, where it's
+       confirmed with a code."
     3. **Broker** (since 2026-11-06), on an outside broker's page, wherever their page is
        (their guest record's when they have one):
        - **Rate** and **Zelle**: a super admin's pencils (the rate's hint: "Of what KOS
@@ -1667,7 +1707,8 @@ block (with the invite) comes first (since 2026-11-09).
   - **A login's:** the password email that fits, Make a captain, Make crew, Reactivate;
     then **Stop being a captain**, **Stop being crew**, Deactivate and **Delete
     permanently**.
-  - **Stop being a captain / Stop being crew** (admins and super admins): the dialog
+  - **Stop being a captain / Stop being crew** (admins, super admins and Operations,
+    only where they may make captains and crew: 3.5): the dialog
     lists the upcoming trips they're on (open trips, Requested to Confirmed, not hidden
     until paid, not started, the boat still on it) and warns that saving takes them off.
     Saving takes them off those trips (a captain is told, as when staff take a captain

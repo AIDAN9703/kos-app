@@ -62,7 +62,10 @@ export async function assertTripAccess(
 ): Promise<{ user: SessionUser; viewer: TripViewer }> {
   const user = await assertCan({ trip: ["view"] });
   if (!user.isStaff && !user.isBroker) throw new AccessDenied();
-  if (!can(user, { trip: [action] })) throw new AccessDenied("Only the KOS team can do that.");
+  if (!can(user, { trip: [action] })) {
+    // Staff are the KOS team: "the KOS team" is for a broker.
+    throw user.isStaff ? new AccessDenied() : new AccessDenied("Only the KOS team can do that.");
+  }
   const trip = await getTripAccess(db, tripId);
   const mayOpen = can(user, { trip: ["view-all"] }) || trip?.staffUserId === user.id;
   if (!trip || trip.hiddenUntilPaid || !mayOpen) {

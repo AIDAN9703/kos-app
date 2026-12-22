@@ -1,5 +1,6 @@
 import { ADMIN_PAGE_ACCESS, type AdminPage } from "@/features/admin/page-access";
 import { MONEY_TAB_ACCESS } from "@/features/money/domain/money-tabs";
+import { OPEN_AS_OWNER, OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
 import {
   CREW_JOBS,
   rolesForTeamAccess,
@@ -47,7 +48,7 @@ export const NOTHING_OFF_LIMITS = "Nothing";
 const may = (request: PermissionRequest): AccessProof => ({ may: request });
 const page = (key: AdminPage): AccessProof => ({ page: key });
 
-/** Admin's and Operations' first line: every trip and lead, worked, and the calendar. */
+/** Operations' first line: every trip and lead, worked, and the calendar (Admin's "Everything Operations can"). */
 const TRIPS_LEADS_CALENDAR: AccessLine = {
   words: "Trips, leads and calendar",
   check: [
@@ -91,14 +92,22 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
     cant: [],
   },
   admin: {
+    // What an admin adds over Operations, after the one line that says they have it all.
     can: [
-      TRIPS_LEADS_CALENDAR,
+      { words: "Everything Operations can", check: [may(roles.ops.statements)] },
       {
-        words: "Boats, owners and the Directory",
-        check: [page("boats"), page("owner"), page("people"), may({ owner: ["edit"] })],
+        words: "Discounts, pay later, paid cancels",
+        check: [may({ trip: ["discount", "pay-later", "cancel-paid"] })],
       },
-      { words: "See trip money and payouts", check: [may(SEE_ECONOMICS), may(SEE_PAYOUTS)] },
-      RECORD_MANUAL,
+      {
+        words: "Boat rates, owner pay, owners' teams",
+        check: [may({ boat: ["edit-rates"] }), may({ trip: ["owner-pay"] }), may(OWNER_MEMBERS)],
+      },
+      {
+        // Read only: refunds, paying owners and brokers are on the Can't side.
+        words: "See trip money, payouts, commissions",
+        check: [may(SEE_ECONOMICS), may(SEE_PAYOUTS), may(SEE_COMMISSIONS)],
+      },
       // The Marketing pill: what the Marketing level has, admins have too.
       {
         words: "Campaigns, mailing list and blog",
@@ -125,13 +134,21 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
       { words: "What guests pay and owe", check: [may(MONEY_TAB_ACCESS.collect)] },
     ],
     cant: [
+      // KOS's economics, owner pay and its payouts (Money's To pay), broker commissions.
       {
-        words: "KOS's cut or owner pay",
-        check: [may(SEE_ECONOMICS), may({ trip: ["owner-pay"] })],
+        words: "KOS's cut, owner pay or commissions",
+        check: [
+          may(SEE_ECONOMICS),
+          may({ trip: ["owner-pay"] }),
+          may(SEE_PAYOUTS),
+          may(SEE_COMMISSIONS),
+        ],
       },
-      // Money's To pay and Commissions tabs.
-      { words: "Payouts or broker commissions", check: [may(SEE_PAYOUTS), may(SEE_COMMISSIONS)] },
       { words: "Discounts or prices under the rate card", check: [may({ trip: ["discount"] })] },
+      {
+        words: "Pay later or cancel a paid trip",
+        check: [may({ trip: ["pay-later"] }), may({ trip: ["cancel-paid"] })],
+      },
       {
         words: "Record payments or give refunds",
         check: [may({ payment: ["record-manual"] }), may({ payment: ["refund"] })],
@@ -140,9 +157,10 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
     ],
   },
   finance: {
+    // Not "all the money": no boat pages, so no rates, owner nets on a boat or add-on costs.
     can: [
       {
-        words: "All the money and every Money tab",
+        words: "Trip money and every Money tab",
         check: [may(SEE_ECONOMICS), may(SEE_COMPANY), ...Object.values(MONEY_TAB_ACCESS).map(may)],
       },
       // getFinancialsCsv's door.
@@ -152,6 +170,9 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
         words: "Read trips, leads and the Directory",
         check: [may({ trip: ["view-all"] }), may({ inquiry: ["view-all"] }), page("people")],
       },
+      // Both read only: the assistant (search's "Ask KOS") only reads, and Open as owner
+      // refuses every write.
+      { words: "Ask KOS and Open as owner", check: [page("assistant"), may(OPEN_AS_OWNER)] },
     ],
     cant: [
       {
@@ -181,10 +202,11 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
     ],
   },
   marketing: {
-    // The Marketing pill's sections, by their names there.
+    // The Marketing pill's sections, by their names there (a line may add what the section holds).
     can: [
       { words: "Campaigns", check: [page("campaigns")] },
-      { words: "Mailing list", check: [page("mailingList")] },
+      // Its section's name, and what it holds: people's names and emails, many of them guests'.
+      { words: "Mailing list (guests' names, emails)", check: [page("mailingList")] },
       { words: "Blog", check: [page("blog")] },
     ],
     cant: [

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { toSessionUser } from "@/shared/lib/auth/session-user";
-import { chatAccess, chatAuthor, chatViewer, inboxAccess, TEAM_ONLY } from "./chat-access";
+import {
+  chatAccess,
+  chatAuthor,
+  chatViewer,
+  chatWriteRefusal,
+  inboxAccess,
+  READ_ONLY,
+  TEAM_ONLY,
+} from "./chat-access";
 
 /** The chat's view of a login with these roles, as a real sign-in builds it. */
 const viewerOf = (id: string, role: string) =>
@@ -35,6 +43,13 @@ describe("chatViewer", () => {
   it("lets Finance read the team's side, never write there or mark it read (no trip:send)", () => {
     expect(inboxAccess(viewerOf("f", "finance"), "team")).toEqual({ ok: true });
     expect(chatAuthor({ kind: "STAFF", userId: "f", roles: ["finance"] }, "team")).toBeNull();
+    // They're the KOS team, so they're told they only read it, not that it's the team's.
+    const finance = { kind: "STAFF", userId: "f", roles: ["finance"] } as const;
+    expect(chatWriteRefusal(finance, "team")).toBe(READ_ONLY);
+    expect(chatWriteRefusal({ kind: "GUEST", userId: "g" }, "team")).toBe(TEAM_ONLY);
+    expect(chatWriteRefusal({ kind: "STAFF", userId: "m", roles: ["marketing"] }, "team")).toBe(
+      TEAM_ONLY
+    );
     // Admins, super admins, Operations and brokers write there, as before.
     for (const roles of [["admin"], ["admin", "superadmin"], ["ops"], ["broker"]] as const) {
       expect(

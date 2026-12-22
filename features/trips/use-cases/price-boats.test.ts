@@ -223,12 +223,12 @@ describe("priceBoats", () => {
       );
     // Four hours: the rate is $1,000.
     expect(() => typed(boat("tb1"), 90_000)).toThrow(
-      "The charter for Sea Ray can't go under $1,000.00: only the KOS team can price it lower."
+      "The charter for Sea Ray can't go under $1,000.00: only an admin can price it lower."
     );
     expect(kinds(typed(boat("tb1"), 120_000).lines)[0]).toEqual(["CHARTER", 120_000]);
     // Five hours has no rate: no price at all from a broker, typed or not.
     const noRate = boat("tb1", { ends: 5 });
-    const teamOnly = "Sea Ray has no rate for a trip this long: only the KOS team can price it.";
+    const teamOnly = "Sea Ray has no rate for a trip this long: only an admin can price it.";
     expect(() => typed(noRate, 1_000_000)).toThrow(teamOnly);
     expect(() => typed(noRate)).toThrow(teamOnly);
     // The team types what they like.

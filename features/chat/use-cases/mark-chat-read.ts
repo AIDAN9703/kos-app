@@ -1,6 +1,6 @@
 import { AccessDenied } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { chatAuthor, TEAM_ONLY, type ChatSide } from "../domain/chat-access";
+import { chatAuthor, chatWriteRefusal, type ChatSide } from "../domain/chat-access";
 import { conversationIdFor } from "../queries/chat.reads";
 import { setReadMark } from "../queries/chat.writes";
 
@@ -13,7 +13,9 @@ export const markChatRead: UseCase<{ tripId: string; side: ChatSide }, void> = a
   ctx,
   input
 ) => {
-  if (!chatAuthor(ctx.actor, input.side)) throw new AccessDenied(TEAM_ONLY);
+  if (!chatAuthor(ctx.actor, input.side)) {
+    throw new AccessDenied(chatWriteRefusal(ctx.actor, input.side));
+  }
   const conversationId = await conversationIdFor(ctx.tx, input.tripId);
   if (conversationId) await setReadMark(ctx.tx, conversationId, input.side, ctx.now);
 };

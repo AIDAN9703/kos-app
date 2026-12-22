@@ -155,16 +155,20 @@ export function draftLines(i: PriceInput): DraftLine[] {
   return lines.map((l, sortOrder) => ({ ...l, sortOrder }));
 }
 
-/** Rule 13: a discount is the team's to give (trip:discount). */
-export const DISCOUNT_REFUSED = "Only the KOS team can give a discount.";
+/**
+ * Rule 13: a discount is an admin's to give (trip:discount: admins and super
+ * admins). Said to Operations and brokers alike, so not "the KOS team":
+ * Operations are the team too.
+ */
+export const DISCOUNT_REFUSED = "Only an admin can give a discount.";
 
-/** A marketplace trip has no service fee, so it's the team's to log too (trip:discount). */
-export const MARKETPLACE_REFUSED = "Only the KOS team can log a marketplace trip.";
+/** A marketplace trip has no service fee, so it's an admin's to log too (trip:discount). */
+export const MARKETPLACE_REFUSED = "Only an admin can log a marketplace trip.";
 
 /**
  * A price typed under its listed one (rule 13): cleaning under the boat's
  * fee, a catalog add-on under its price (a charter: charterUnderRate). Only
- * the team (trip:discount) goes lower; anyone may go higher. Empty when it
+ * an admin (trip:discount) goes lower; anyone may go higher. Empty when it
  * isn't under, or nothing is listed. Null cents is none.
  */
 export function underListPrice(
@@ -176,7 +180,7 @@ export function underListPrice(
   return [
     {
       code: "UNDER_LIST_PRICE",
-      message: `${what} can't go under ${formatCents(listCents)}: only the KOS team can price it lower.`,
+      message: `${what} can't go under ${formatCents(listCents)}: only an admin can price it lower.`,
       hard: true,
     },
   ];
@@ -184,20 +188,21 @@ export function underListPrice(
 
 /**
  * A boat with no charter: no rate fits the trip's length and no price was
- * typed. Staff type one; a broker can't (`rateCardFloor`), so it's the team's.
+ * typed. Whoever may discount types one; anyone bound by the rate card
+ * (`rateCardFloor`: Operations and brokers) can't, so it's an admin's.
  */
 export function noPrice(boatName: string, rateCardFloor: boolean): RuleViolation {
   return {
     code: "NO_PRICE",
-    message: `${boatName} has no rate for a trip this long: ${rateCardFloor ? "only the KOS team can price it" : "enter its price"}.`,
+    message: `${boatName} has no rate for a trip this long: ${rateCardFloor ? "only an admin can price it" : "enter its price"}.`,
     hard: true,
   };
 }
 
 /**
- * Rule 13 for a charter a broker types: the boat's rate for the length or
- * more. With no rate for the length there's nothing to price from, so only
- * the team prices it.
+ * Rule 13 for a charter typed by someone bound by the rate card (Operations,
+ * a broker): the boat's rate for the length or more. With no rate for the
+ * length there's nothing to price from, so only an admin prices it.
  */
 export function charterUnderRate(
   boatName: string,

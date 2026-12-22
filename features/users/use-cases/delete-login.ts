@@ -17,6 +17,7 @@ import {
 import { deleteLoginRow, lockLogin } from "@/features/users/queries/logins.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { requireActorCan, type Actor } from "@/shared/lib/auth/actor";
+import { holdsAdminPortal } from "@/shared/lib/auth/permissions";
 import { AccessDenied, ConflictError } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 
@@ -93,7 +94,14 @@ export const deleteLogin: UseCase<
   { userId: string; bareInviteOnly?: boolean },
   { name: string }
 > = async (ctx, input) => {
-  requireActorCan(ctx.actor, { user: ["delete"] }, "Only the KOS team can do that.");
+  requireActorCan(
+    ctx.actor,
+    { user: ["delete"] },
+    // Staff are the KOS team: "the KOS team" is for a broker.
+    ctx.actor.kind === "STAFF" && holdsAdminPortal(ctx.actor.roles)
+      ? "Only an admin can delete a login."
+      : "Only the KOS team can do that."
+  );
   const by = deletedBy(ctx.actor);
   const name = await loginName(ctx.tx, input.userId);
   if (name === null) throw new AccessDenied("That person doesn't exist.", 404);

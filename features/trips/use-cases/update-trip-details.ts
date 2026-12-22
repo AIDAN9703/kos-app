@@ -26,6 +26,7 @@ import { lockTrip, updateTrip } from "../queries/trips.writes";
 import { BOOKING_SOURCE_LABELS, formatBoatWhen } from "../trip-presentation";
 import type { TripBoatRow, TripRow } from "../trip.types";
 import { captainViolations, lockCaptains } from "./captain-checks";
+import { assertDueNotAfterTrip, dueDateGuard } from "./due-date-guard";
 import { retryReserve } from "./retry-reserve";
 import {
   assertMayChangeTrip,
@@ -83,7 +84,9 @@ const text = (v: string | null | undefined) => (v === undefined ? undefined : v?
  * Moving into or out of a marketplace source changes the service fee
  * (marketplace trips carry none), so the lines are redrafted; only the team
  * (trip:discount) moves a trip into one. A paid trip whose dates were taken
- * may reserve once it moves to free ones.
+ * may reserve once it moves to free ones. Without pay later (Operations, or a
+ * broker on their own trip), a move that leaves the due-date override after
+ * the new first day is refused, and nothing is saved (due-date-guard).
  */
 export const updateTripDetails: UseCase<
   {
@@ -208,6 +211,7 @@ export const updateTripDetails: UseCase<
     }
   }
   assertNoHardViolations(v, input.acknowledgeWarnings ?? false);
+  const dueGuard = planned.some((p) => p.moved) ? await dueDateGuard(ctx, trip) : null;
 
   let anyMoved = false;
   for (const p of planned) {
@@ -248,6 +252,8 @@ export const updateTripDetails: UseCase<
     }
   }
 
+  // The boats are written: a balance now due after the trip starts undoes it all.
+  if (anyMoved) await assertDueNotAfterTrip(ctx, dueGuard);
   await recordAcceptedImportClashes(ctx, trip.id, accepted);
 
   const tripPatch: Parameters<typeof updateTrip>[2] = {};
@@ -319,7 +325,12 @@ export const updateTripDetails: UseCase<
     // The checkout's description and the due date can both move with the dates.
     await cancelCheckouts(ctx, trip);
     await retryReserve(ctx, trip.id);
-    await tellAboutNewTimes(ctx, trip, planned.filter((p) => p.moved), timezone);
+    await tellAboutNewTimes(
+      ctx,
+      trip,
+      planned.filter((p) => p.moved),
+      timezone
+    );
   }
   return { backToReserved };
 };

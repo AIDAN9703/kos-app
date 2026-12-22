@@ -1,6 +1,6 @@
 import { AccessDenied } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { chatAuthor, TEAM_ONLY, type ChatSide } from "../domain/chat-access";
+import { chatAuthor, chatWriteRefusal, type ChatSide } from "../domain/chat-access";
 import {
   ensureConversation,
   insertMessage,
@@ -20,7 +20,7 @@ export const sendChatMessage: UseCase<
   { txid: string | null }
 > = async (ctx, input) => {
   const authorUserId = chatAuthor(ctx.actor, input.side);
-  if (!authorUserId) throw new AccessDenied(TEAM_ONLY);
+  if (!authorUserId) throw new AccessDenied(chatWriteRefusal(ctx.actor, input.side));
   const conversationId = await ensureConversation(ctx.tx, input.tripId, ctx.now);
   const saved = await insertMessage(ctx.tx, {
     id: input.messageId,

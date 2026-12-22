@@ -12,7 +12,7 @@ import { tripEmailLagWords } from "../domain/people";
 import type { PersonPageVM } from "../people.types";
 import { ClientBrokerRow } from "./ClientBrokerRow";
 import { firstContactWords } from "./people-presentation";
-import { ReadOnlyRow, VerifiedChip, VerifiedValue } from "./PersonRows";
+import { OwnEmailNote, ReadOnlyRow, VerifiedChip, VerifiedValue } from "./PersonRows";
 
 const phoneText = (p: string | null | undefined) => formatPhoneNumberForDisplay(p) || null;
 
@@ -50,7 +50,8 @@ function TripEmailNote({ person }: { person: PersonPageVM }) {
  * 4.5): the email they sign in with, its Verified, and the amber line while
  * their trip emails still go elsewhere. Its pencil changes the login's email
  * (user:update and user:set-email, editLoginEmail): editing the customer's
- * own would be put back at their next sign-in.
+ * own would be put back at their next sign-in. Never your own: a note points
+ * to Account settings, where it's changed with a code.
  */
 function LoginEmailRow({ person }: { person: PersonPageVM }) {
   const a = person.account!;
@@ -60,6 +61,7 @@ function LoginEmailRow({ person }: { person: PersonPageVM }) {
       <ReadOnlyRow label="Email">
         <VerifiedValue value={a.email} verified={a.emailVerified} />
         {person.tripEmailLag ? <p className="mt-1 text-xs leading-5">{note}</p> : null}
+        {person.can.isSelf ? <OwnEmailNote /> : null}
       </ReadOnlyRow>
     );
   }
@@ -186,23 +188,31 @@ function OptionalRows({ person }: { person: PersonPageVM }) {
   );
 }
 
-/** Someone with a login and no customer record (staff, captains): the login's rows. */
+/**
+ * Someone with a login and no customer record (staff, captains): the login's
+ * rows. Your own email is read-only, with a note pointing to Account
+ * settings (editLoginEmail is never your own).
+ */
 function LoginRows({ person }: { person: PersonPageVM }) {
   const a = person.account!;
   const save = (values: Record<string, string | null>) => updateUserDetails(a.id, values);
   // A stand-in login address (a captain's) isn't an email to show or to verify.
   const placeholder = isPlaceholderEmail(a.email);
+  const emailRow = (
+    <ReadOnlyRow label="Email">
+      {placeholder ? (
+        <span className="text-muted-foreground">No email on file</span>
+      ) : (
+        <VerifiedValue value={a.email} verified={a.emailVerified} />
+      )}
+      {person.can.isSelf ? <OwnEmailNote /> : null}
+    </ReadOnlyRow>
+  );
   if (!person.can.editLogin) {
     const phone = phoneText(a.phoneNumber);
     return (
       <>
-        <ReadOnlyRow label="Email">
-          {placeholder ? (
-            <span className="text-muted-foreground">No email on file</span>
-          ) : (
-            <VerifiedValue value={a.email} verified={a.emailVerified} />
-          )}
-        </ReadOnlyRow>
+        {emailRow}
         <ReadOnlyRow label="Phone">
           {phone ? <VerifiedValue value={phone} verified={a.phoneVerified} /> : "Not provided"}
         </ReadOnlyRow>
@@ -232,13 +242,7 @@ function LoginRows({ person }: { person: PersonPageVM }) {
           onSave={save}
         />
       ) : (
-        <ReadOnlyRow label="Email">
-          {placeholder ? (
-            <span className="text-muted-foreground">No email on file</span>
-          ) : (
-            <VerifiedValue value={a.email} verified={a.emailVerified} />
-          )}
-        </ReadOnlyRow>
+        emailRow
       )}
       <EditableField
         label="Phone"

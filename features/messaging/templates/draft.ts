@@ -63,6 +63,8 @@ export interface EmailDraft {
   greeting: string | null;
   /** Team mail's title line. The brand layout never shows a headline. */
   heading?: string | null;
+  /** Team mail's small line over its heading: "KOS admin" unless set. */
+  eyebrow?: string | null;
   blocks: DraftBlock[];
   /** "Warm regards," — null for team and account mail. */
   signOff: string | null;

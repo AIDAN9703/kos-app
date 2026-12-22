@@ -6,6 +6,7 @@ import { DEACTIVATED_MESSAGE } from "@/features/auth/deactivated";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { InvalidFields } from "@/shared/lib/errors";
 import { inTransaction } from "@/shared/lib/use-case";
+import { dropAccessAlerts } from "./access-alerts";
 import { makeLogin, newPhone, outside, PASSWORD, sessionOf, signInForReal, unique } from "./setup";
 
 /**
@@ -70,9 +71,13 @@ const profiles = await import("@/features/profiles/profiles.data");
 const { getResetLink } = await import("@/features/auth/reset-link.data");
 const { userService } = await import("@/features/users/user.service");
 
-/** Every account email this test sent, once its sends have finished. */
+/**
+ * Every account email this test sent, once its sends have finished: not the
+ * super admins' access alerts (test/db/team.test.ts reads those).
+ */
 async function sent() {
   await Promise.all(request.sending.splice(0));
+  await dropAccessAlerts();
   return outside.emails;
 }
 

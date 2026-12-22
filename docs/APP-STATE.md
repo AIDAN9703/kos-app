@@ -529,9 +529,11 @@ trips (PORTALS 9.2).
 - **One service fee line on every trip:** 3.99% of the charter, cleaning, add-ons and
   other lines, after the discount. There's no $0.99 and no Zelle waiver. Marketplace
   trips have no fee. It's called a "Service fee" everywhere (4.2).
-- **Discounts.** The KOS team's only (`trip:discount`). A broker prices at the rate card
-  or above: a charter, cleaning or catalog add-on under its listed price is refused
-  (2026-11-03).
+- **Discounts.** An admin's or super admin's only (`trip:discount`). Brokers (2026-11-03)
+  and Operations (2026-12-21) price at the rate card or above: a charter, cleaning or
+  catalog add-on under its listed price is refused. Since 2026-12-22 the refusals say
+  "only an admin" ("Only an admin can give a discount.", "… only an admin can price it
+  lower."), not "the KOS team".
 - **Rates.** Each boat has rates by hours, days or weeks. Each rate has the owner's net
   and the guest price. The guest price follows the net plus the boat's margin, rounded up
   to $5, unless staff set it by hand (3.2, 3.4). KOS's own boats have no net.
@@ -542,7 +544,20 @@ trips (PORTALS 9.2).
 **The schedule** (rule 8.1)
 - The deposit is 50%. The balance is due 7 days before the first boat, in the region's
   time zone. A trip booked inside that window pays in full.
-- Admins can change one trip's deposit or due date.
+- Admins, super admins and Operations can change one trip's deposit or due date (the
+  trip's money card, "Change the deposit or due date"). Since 2026-12-22 Operations
+  can't set the deposit below the usual one (the Settings deposit) or the balance due
+  after the trip's first day; the server refuses with "Only an admin can set a deposit
+  that low." or "The balance can't be due after the trip starts. An admin can put a
+  trip on pay later." They may raise the deposit and put a raise back. An admin's
+  earlier choice (a low deposit, or a date after the trip) stays, and Operations may
+  keep it or move the date earlier. Moving the trip earlier or adding an earlier boat
+  can't leave the due date, whoever set it, after the new first day either, unless it
+  was already after the old first day. That holds Operations ("The balance would be
+  due after the trip starts. Move the due date earlier first, or ask an admin.") and a
+  broker changing their own trip before it's booked ("The balance would be due after
+  the trip starts. Ask the KOS team to change the due date first.");
+  `features/trips/use-cases/due-date-guard.ts`.
 - **Reminders** go 3 days before the due date and on the day, after 9:00 local. The team
   is told the day after if it's still unpaid.
 - The deposit, the days before the due date and the reminder days are settings
@@ -861,6 +876,7 @@ review queue (3.4).
 | Owners | You've been paid; portal invite; insurance expiring; monthly statement. Since wave 4: can you do this trip, and its reminder (email, and text if they agreed); new booking; trip changed; trip cancelled; what staff recorded for you; date released |
 | Captains | You're the captain (the trip sheet and an .ics invite, when assigned, and again on a new time); tomorrow's trip (the day before); since wave 4, the trip is cancelled or you're off it (the boat was dropped, and since wave 5, another captain was picked or you were removed) |
 | The team | One alert layout: new inquiries and requests, payments, trips not confirmed 48 hours before, overdue balances, calendar clashes, payout problems, refunds to review, disputes (rule 14.5). Since wave 5: an owner's no nobody handled in 4 working hours (to every admin), and a problem an owner reported with Tell KOS. Since 2026-11-05: a broker's new trip ("New trip from {broker}"), and a broker's new lead with Added by. Since 2026-11-07: "New message about KOS-1005" (a guest's message unread for 10 minutes, at most hourly), to the trip's assignee alone (the broker included), else `ADMIN_ALERT_EMAIL` |
+| The super admins (since 2026-12-22) | "Access change: …" after every change to a staff or broker login: an invite, a level or Broker given, changed or taken away, an invite withdrawn, the sign-in email changed, deactivated, reactivated, deleted (BUSINESS-RULES 13.14). To every super admin who can sign in, the one who made it too, read from the logins, never `ADMIN_ALERT_EMAIL`. Deleting a guest record whose login is staff or a broker sends it too. A changed email's old address gets "Your KOS Yachts sign-in email was changed" (headed "KOS Yachts", not "KOS admin", as it may reach a broker). Only super admins who can sign in get the founders' email: a super admin who stops being one because of this change isn't emailed. |
 | Brokers | Nothing about commissions. They see them in Earnings. |
 
 **How it behaves**
@@ -874,6 +890,13 @@ review queue (3.4).
 - **Team alerts** go to the trip's or lead's assigned staff member, plus
   `ADMIN_ALERT_EMAIL`, never to whoever made it. A broker gets only a lead or request to
   answer and a late balance, and their copy links to the broker portal's pages.
+- **Access alerts** (since 2026-12-22) are team alerts with no amounts (`team.alert`,
+  kind `access_changed`), sent once the change is saved, even when its history line
+  fails; a failed email never fails the change. Words in
+  `features/messaging/access-change.ts`, sender `alertAccessChange` in
+  `features/messaging/access-alerts.ts`, recipients `superAdminEmails` and
+  `accessAlertRecipients`. Off production they follow the team rule below, so a super
+  admin's address not in `ADMIN_ALERT_EMAIL` gets them in the test inbox.
 - **Captain notices** go by email, and by text when the captain has a phone. They
   don't need a guest's text consent. Assigning again sends again,
   and a new time is reminded again. Since wave 4 a captain is told when the trip is
@@ -1036,6 +1059,33 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
   sets the margin, moves boats between owners, changes who is on an owner's team,
   changes a login's email or roles, deletes a guest or changes settings. No migration:
   the role is a word on the login.
+- **Tightened on 2026-12-22** (BUSINESS-RULES 13; no migration):
+  - Admins no longer hold Better Auth's `impersonate`, `set-password` or session
+    statements (super admins keep its whole set). No screen used them. Admins keep
+    `set-role`: it is what lets them make any login a captain or crew, or stop it, as
+    before; giving a level or Broker stays a super admin's (`team:manage`).
+  - Deleting a catalog add-on needs `boat:delete` (admins and super admins), as deleting
+    a boat; Operations switch one off with Active.
+  - Finance lost `boat:view`, which opened only the staff boat pickers they never reach.
+  - Operations can't set a trip's deposit below the usual one or its balance due after
+    the trip starts, by the schedule or by moving the trip; nor can a broker by moving
+    their own trip (section 5).
+  - Nobody changes their own sign-in email from their Directory page (section 11).
+  - Every change to a staff or broker login's access emails the super admins (section
+    8), a guest record deleted with such a login too.
+  - The access-level cards were reworded (Settings > Workspace members, section 11), and
+    the discount, marketplace and rate-card refusals say "only an admin".
+  - Staff who lack a permission are no longer told "Only the KOS team can do that." on
+    a trip's door, a lead's door or a login's Delete (they are the KOS team): a trip or
+    a lead says "You don't have access to that.", a login's Delete "Only an admin can
+    delete a login." Finance writing to a trip's team messages, or marking them read,
+    hear "You can read these messages, not write here." Brokers still hear "the KOS
+    team".
+  - Not yet: changing your own email in Account settings sends no access alert, and
+    neither do terminal scripts run with database access
+    (`database/scripts/set-super-admin.ts`, and `pre-drop-fix.ts`'s deactivate):
+    whoever runs them tells the other founder. The database tests for these changes are
+    written but haven't run.
 - **No two-factor sign-in** (13.2). Removed on 2026-11-02 (Luke: not required for
   anyone). `REQUIRE_ADMIN_2FA` is never set.
 - **Every money action is logged** with who, when, and what changed (13.1).
@@ -1066,10 +1116,12 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
   takes them there, and the avatar menus link it.
 - **Crew** have their own page since 2026-11-06, Crew trips (`/profile/crew`): their
   booked trips (Reserved, Confirmed) from now. Signing in takes them there.
-- **Stop being a captain / Stop being crew** (the person page's ⋯, admins and super
-  admins): the dialog lists the upcoming trips they're on. Saving takes them off those
-  trips (a captain is told, and each trip then needs a captain), sets their profile
-  inactive (the license and notes stay) and removes the role. Make a captain or Make
+- **Stop being a captain / Stop being crew** (the person page's ⋯, admins, super admins
+  and Operations; admins and super admins on any login, Operations not on their own, a
+  staff or broker login, or one on an owner's team): the dialog
+  lists the upcoming trips they're on. Saving takes them off those trips (a captain is
+  told, and each trip then needs a captain), sets their profile inactive (the license
+  and notes stay) and removes the role. Make a captain or Make
   crew brings them back.
 
 **Signing in** (since 2026-11-06)
@@ -1321,6 +1373,11 @@ redirects)
   with Change access for a super admin, or Broker / "No admin or broker access" with a
   super admin's Broker on/off (only off for a deactivated login) and **Add to
   workspace** (since 2026-12-21; "Add to the KOS team" until 2026-12-22).
+  - **Your own page** (since 2026-12-22): your sign-in email has no pencil, for anyone,
+    super admins included. Under it: "Change your own email in Account settings, with
+    a code.", linking to `/profile/settings#personal`, where it's confirmed with codes.
+    The server refuses it too ("Change your own email in Account settings, where it's
+    confirmed with a code."). Name and phone are edited there as before.
   - An outside broker's page has the **Broker** panel (since 2026-11-06): Rate and
     Zelle (a super admin's pencils), Owed, Paid this year and Clients, worked out as
     Money > Commissions does, and a Clients tab on the right listing their clients. A
@@ -1447,11 +1504,13 @@ Financials replaced Report on 2026-11-18):
   two short lists, Can and Can't, in the Access levels panel and on the Invite and
   Manage cards (since 2026-12-22; a paragraph and an "Opens …" line before), each line
   checked against the permissions by a unit test (`TEAM_ACCESS_LISTS`).
+  Every change here emails the super admins (since 2026-12-22, section 8).
   Search still finds it by "team" or "staff". It replaced People's Staff
   pill and Add person > Staff, whose code went on 2026-12-22 (the role checklist, and the
   roles Add person's login could be made with: it now makes a captain's or crew member's
   login with no role, whatever is sent).
-- **Add-ons:** the old page, moved.
+- **Add-ons:** the old page, moved. Its dialog's Delete shows only to admins and super
+  admins (`boat:delete`, since 2026-12-22); Operations switch an add-on off with Active.
 - **Regions:** On or Off for each region (section 7).
 - **Automations:** each job's last run (section 9).
 - Business rules, Regions and the mailing address are a super admin's to change; an

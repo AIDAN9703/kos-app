@@ -12,7 +12,9 @@ import { AccessDenied } from "@/shared/lib/errors";
  * still be given a level (it replaces both) or have Broker turned off; you
  * can't take away your own super admin; an invite stands when its email
  * fails; and only an invite that is nothing but the invite is withdrawn.
- * Add person's createUser (captains and crew) never gives a role.
+ * Add person's createUser (captains and crew) never gives a role. Every
+ * change is told to the super admins (alertAccessChange), even when its log
+ * line fails; a refusal tells no one.
  * The database side (test/db/team.test.ts) runs the same doors for real.
  */
 
@@ -33,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   })),
   hasNoRecords: vi.fn(async (_id: string) => true as boolean),
   runUseCase: vi.fn(async (_useCase: { name: string }, _input: unknown) => undefined),
+  alert: vi.fn(async (_change: unknown) => [] as string[]),
 }));
 
 vi.mock("@/database/client", () => ({ db: {} }));
@@ -40,6 +43,7 @@ vi.mock("@/features/commissions/queries/brokers.reads", () => ({
   findLoginByEmail: async () => mocks.byEmail,
 }));
 vi.mock("@/features/customers/queries/customers.reads", () => ({}));
+vi.mock("@/features/messaging/access-alerts", () => ({ alertAccessChange: mocks.alert }));
 vi.mock("@/features/customers/use-cases", () => ({
   linkCustomerToUser: { name: "linkCustomerToUser" },
   deleteGuest: { name: "deleteGuest" },
@@ -58,7 +62,12 @@ vi.mock("@/features/users/use-cases/record-login-details-change", () => ({
 vi.mock("@/features/users/user.service", () => ({
   userService: {
     loginGuardOf: async () =>
-      mocks.login && { roles: mocks.login.roles, email: mocks.login.email, onOwnerTeam: false },
+      mocks.login && {
+        roles: mocks.login.roles,
+        email: mocks.login.email,
+        name: mocks.login.name,
+        onOwnerTeam: false,
+      },
     createUser: mocks.createUser,
     setAssignableRoles: mocks.setAssignableRoles,
     sendSetUpEmail: mocks.setUpEmail,
@@ -135,6 +144,15 @@ const invite = {
 const picked = () => mocks.setAssignableRoles.mock.calls.map(([, roles]) => roles);
 /** The use cases run, by name. */
 const ran = () => mocks.runUseCase.mock.calls.map(([useCase]) => useCase.name);
+/** What each alert to the super admins said, without its time. */
+const alerts = () =>
+  mocks.alert.mock.calls.map(([change]) => {
+    const { at, ...rest } = change as { at: Date };
+    expect(at).toBeInstanceOf(Date);
+    return rest;
+  });
+const byBoss = { name: "Staff", email: "super-1@kos.test" };
+const sam = { id: ID, name: "Sam Reed", email: "sam@example.com" };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -162,6 +180,74 @@ describe("only a super admin changes the team", () => {
     expect(mocks.createUser).not.toHaveBeenCalled();
     expect(mocks.setAssignableRoles).not.toHaveBeenCalled();
     expect(mocks.runUseCase).not.toHaveBeenCalled();
+    expect(mocks.alert).not.toHaveBeenCalled();
+  });
+});
+
+describe("every change is told to the super admins", () => {
+  it("an invite: who, as what, by whom", async () => {
+    await inviteToTeam({ ...invite, access: "finance" });
+    expect(alerts()).toEqual([
+      {
+        kind: "invited",
+        person: { id: NEW_ID, name: "Sam Reed", email: "sam@example.com" },
+        by: byBoss,
+        before: [],
+        after: ["finance"],
+      },
+    ]);
+  });
+
+  it("an existing login given a level, with its roles before and after", async () => {
+    mocks.byEmail = { id: ID };
+    mocks.login = loginOf(["customer"], { emailVerified: true });
+    mocks.setAssignableRoles.mockResolvedValueOnce({ before: ["customer"], after: ["ops"] });
+    await inviteToTeam({ ...invite, existing: true });
+    expect(alerts()).toEqual([
+      { kind: "access", person: sam, by: byBoss, before: ["customer"], after: ["ops"] },
+    ]);
+  });
+
+  it("a level changed or taken away, and Broker on or off", async () => {
+    mocks.login = loginOf(["admin"], { emailVerified: true });
+    mocks.setAssignableRoles.mockResolvedValueOnce({ before: ["admin"], after: ["ops"] });
+    await setTeamAccess(ID, "ops");
+    mocks.login = loginOf(["customer"]);
+    mocks.setAssignableRoles.mockResolvedValueOnce({ before: ["customer"], after: ["broker"] });
+    await setBrokerAccess(ID, true);
+    expect(alerts()).toEqual([
+      { kind: "access", person: sam, by: byBoss, before: ["admin"], after: ["ops"] },
+      { kind: "access", person: sam, by: byBoss, before: ["customer"], after: ["broker"] },
+    ]);
+  });
+
+  it("is told even when the log line fails, and the failure still reaches the screen", async () => {
+    mocks.login = loginOf(["admin"], { emailVerified: true });
+    mocks.setAssignableRoles.mockResolvedValueOnce({ before: ["admin"], after: [] });
+    mocks.runUseCase.mockRejectedValueOnce(new Error("log failed"));
+    await expect(setTeamAccess(ID, null)).rejects.toThrow("log failed");
+    expect(alerts()).toEqual([
+      { kind: "access", person: sam, by: byBoss, before: ["admin"], after: [] },
+    ]);
+  });
+
+  it("an invite withdrawn, once its login is deleted", async () => {
+    mocks.login = loginOf(["ops"]);
+    await withdrawTeamInvite(ID);
+    expect(alerts()).toEqual([
+      { kind: "invite_withdrawn", person: sam, by: byBoss, before: ["ops"], after: [] },
+    ]);
+  });
+
+  it("nothing for a refusal", async () => {
+    mocks.login = loginOf(["broker"]);
+    await expect(setTeamAccess(ID, "ops")).rejects.toThrow("They're a broker.");
+    mocks.login = loginOf(["ops", "captain"]);
+    await expect(withdrawTeamInvite(ID)).rejects.toThrow("This invite can't be withdrawn");
+    mocks.byEmail = { id: ID };
+    mocks.login = loginOf(["customer"]);
+    await expect(inviteToTeam(invite)).resolves.toMatchObject({ outcome: "exists" });
+    expect(mocks.alert).not.toHaveBeenCalled();
   });
 });
 

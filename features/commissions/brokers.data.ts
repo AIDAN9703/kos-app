@@ -2,9 +2,11 @@ import "server-only";
 
 import { db } from "@/database/client";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
+import { alertAccessChange } from "@/features/messaging/access-alerts";
 import { userService } from "@/features/users/user.service";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { holdsAdminPortal, type Role } from "@/shared/lib/auth/permissions";
+import { displayName } from "@/shared/lib/auth/session-user";
 import { InvalidFields, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
@@ -57,9 +59,12 @@ export interface AddBrokerResult {
  *    the set-up email, worded when it's sent, says "as a broker".
  * 3. One use case: the broker record (an earlier one with no login and this
  *    email is reused), the roles change in the log, and the rate.
- * 4. The set-up email, only once that committed. If it didn't, the login
- *    stays with no record (`accessIncomplete`) and nothing is sent.
- * 5. Their guest record, linked once their email is verified (usually later,
+ * 4. Every super admin is emailed that they were added as a broker, by whom
+ *    and when (alertAccessChange), whether or not step 3 saved: the login
+ *    holds the broker role either way. It never throws.
+ * 5. The set-up email, only once step 3 committed. If it didn't, the login
+ *    stays with no record (`accessIncomplete`) and nothing is sent to them.
+ * 6. Their guest record, linked once their email is verified (usually later,
  *    by the auth hooks).
  */
 export async function addBroker(raw: unknown): Promise<AddBrokerResult> {
@@ -102,6 +107,14 @@ export async function addBroker(raw: unknown): Promise<AddBrokerResult> {
   } catch (error) {
     console.error("[addBroker] broker record failed", error);
   }
+  await alertAccessChange({
+    kind: "invited",
+    person: { id: userId, name: displayName(input.firstName, input.lastName, email), email },
+    by: { name: me.name, email: me.email },
+    before: [],
+    after: ["broker"],
+    at: new Date(),
+  });
   if (added) await userService.sendPasswordEmail(email);
 
   try {

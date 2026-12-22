@@ -365,6 +365,9 @@ describe("Delete and the Broker panel's edit, per viewer", () => {
     const self = sessionOf(colleague.userId, ["admin"]);
     const own = await pageOf(colleague.userId, self);
     expect(own.can).toMatchObject({ delete: false, isSelf: true });
+    // Your own name and phone, never your own sign-in email: Account settings changes it, with a code.
+    expect(own.can).toMatchObject({ editLogin: true, editLoginEmail: false });
+    expect((await pageOf(colleague.userId, superAdmin)).can.editLoginEmail).toBe(true);
 
     // A captain on a trip has history.
     const captain = await makeCaptain();
@@ -403,5 +406,26 @@ describe("Delete and the Broker panel's edit, per viewer", () => {
       editLogin: false,
       editLoginEmail: false,
     });
+  });
+
+  it("offers Make a captain, Make crew and Stop as the door allows (crewJobsLockedFor)", async () => {
+    const guest = await makeLogin();
+    const colleague = await makeStaff();
+    const opsLogin = await makeLogin({ roles: ["ops"] });
+    const ops = sessionOf(opsLogin.id, ["ops"]);
+
+    // An admin and a super admin: any login, a staff one and their own included.
+    for (const viewer of [admin, superAdmin]) {
+      expect((await pageOf(guest.id, viewer)).can.crewJobs).toBe(true);
+      expect((await pageOf(colleague.userId, viewer)).can.crewJobs).toBe(true);
+    }
+    expect(
+      (await pageOf(colleague.userId, sessionOf(colleague.userId, ["admin"]))).can.crewJobs
+    ).toBe(true);
+
+    // Operations: a guest's login, never a staff one or their own.
+    expect((await pageOf(guest.id, ops)).can.crewJobs).toBe(true);
+    expect((await pageOf(colleague.userId, ops)).can.crewJobs).toBe(false);
+    expect((await pageOf(opsLogin.id, ops)).can.crewJobs).toBe(false);
   });
 });

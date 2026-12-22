@@ -60,6 +60,7 @@ export default async function AddOnsPage({
             addOns={result.addOns}
             costs={result.canEditCosts}
             prices={result.canEditPrices}
+            canDelete={result.canDelete}
           />
         </AdminListShell>
       </SectionFrame>

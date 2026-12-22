@@ -84,6 +84,16 @@ export interface TripPageVM {
     balanceDueDays: number;
     /** A staff override of the due date; null follows balanceDueDays. */
     balanceDueOn: LocalDate | null;
+    /**
+     * The trip's first day in its region (the money rules' firstStartLocalDate):
+     * without pay later, the latest the balance may be due (schedule-limits).
+     */
+    firstDay: LocalDate | null;
+    /**
+     * The usual deposit (the policy's): without pay later, the deposit can't
+     * go below it, or below the trip's own when an admin set it lower.
+     */
+    normalDepositBps: number;
     quoteHoldHours: number;
   };
   boats: {

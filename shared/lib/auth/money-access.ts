@@ -5,8 +5,11 @@ import type { PermissionRequest } from "./permissions";
  * behind money permissions"). A door blanks a money field for a viewer
  * without the permission that goes with it, and a field it blanks keeps its
  * stored value when that viewer saves: the door drops it from what's saved,
- * or refuses the change when the field was asked for on purpose. Today's
- * admins and super admins hold every one of these. Pure: doors, use cases
+ * or refuses the change when the field was asked for on purpose. Super
+ * admins hold every one of these; admins every one but the company's own
+ * money (SEE_COMPANY); Finance every one that sees (economics, payouts,
+ * commissions, company) and none that changes (EDIT_RATES, EDIT_MARGIN,
+ * EDIT_CAPTAIN_COST); Operations and Marketing none. Pure: doors, use cases
  * and pages share them; doors ask with `can(me, …)` so tests can withhold one.
  */
 
@@ -48,8 +51,8 @@ export const SEE_COMPANY: PermissionRequest = { company: ["view"] };
 
 /**
  * What money a viewer may see, worked out once: KOS's economics, owner
- * payouts, broker commissions, the company's own money. Today's admins hold
- * the first three; super admins all four.
+ * payouts, broker commissions, the company's own money. Admins hold the
+ * first three; super admins and Finance all four.
  */
 export interface MoneyLens {
   economics: boolean;

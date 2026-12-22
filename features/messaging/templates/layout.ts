@@ -381,7 +381,7 @@ function teamHtml(d: EmailDraft): string {
     `<!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;margin:0 auto;border-collapse:separate;background-color:#ffffff;border:1px solid ${BORDER};border-radius:12px;">`,
     `<tr><td style="padding:28px 28px 24px;font-family:${FONT};color:${TEXT};text-align:left;">`,
-    `<p style="margin:0 0 4px;font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:${GOLD};">KOS admin</p>`,
+    `<p style="margin:0 0 4px;font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:${GOLD};">${html(d.eyebrow || "KOS admin")}</p>`,
     heading,
     greeting,
     ...d.blocks.map(teamBlock),

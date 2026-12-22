@@ -7,7 +7,8 @@ import { AccessDenied, InvalidFields, UserFacingError } from "@/shared/lib/error
  * Add person > Broker's door (addBroker), with the database and Better Auth
  * stood in: only a super admin adds a broker; an email that's already a
  * login's is refused before anything is made, pointing to that person; the
- * set-up email goes only once the broker record and rate saved.
+ * set-up email goes only once the broker record and rate saved; every super
+ * admin is told about the new broker, even when the record didn't save.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   createUser: vi.fn(),
   sendPasswordEmail: vi.fn(),
   runUseCase: vi.fn(),
+  alert: vi.fn(),
 }));
 
 vi.mock("@/database/client", () => ({ db: {} }));
@@ -29,6 +31,7 @@ vi.mock("@/features/users/user.service", () => ({
   userService: { createUser: mocks.createUser, sendPasswordEmail: mocks.sendPasswordEmail },
 }));
 vi.mock("@/features/customers/use-cases", () => ({ linkCustomerToUser: { name: "link" } }));
+vi.mock("@/features/messaging/access-alerts", () => ({ alertAccessChange: mocks.alert }));
 vi.mock("./use-cases", () => ({
   addBrokerLogin: { name: "addBrokerLogin" },
   deleteBroker: {},
@@ -109,6 +112,15 @@ describe("addBroker", () => {
       expect.objectContaining({ kind: "STAFF", userId: "me" })
     );
     expect(mocks.sendPasswordEmail).toHaveBeenCalledWith("dana@example.com");
+    // The super admins hear who was added as a broker, and by whom.
+    expect(mocks.alert).toHaveBeenCalledWith({
+      kind: "invited",
+      person: { id: "u-new", name: "Dana Reyes", email: "dana@example.com" },
+      by: { name: "Me", email: "me@kos.test" },
+      before: [],
+      after: ["broker"],
+      at: expect.any(Date),
+    });
   });
 
   it("is for super admins only", async () => {
@@ -117,6 +129,7 @@ describe("addBroker", () => {
       await expect(addBroker(input)).rejects.toBeInstanceOf(AccessDenied);
     }
     expect(mocks.createUser).not.toHaveBeenCalled();
+    expect(mocks.alert).not.toHaveBeenCalled();
   });
 
   it("needs a rate", async () => {
@@ -172,6 +185,8 @@ describe("addBroker", () => {
       accessIncomplete: true,
     });
     expect(mocks.sendPasswordEmail).not.toHaveBeenCalled();
+    // The login holds the broker role either way: the super admins still hear.
+    expect(mocks.alert).toHaveBeenCalledTimes(1);
   });
 
   it("points to the login made at the same moment when Better Auth says the email is taken", async () => {
@@ -181,5 +196,6 @@ describe("addBroker", () => {
     });
     await expect(addBroker(input)).rejects.toMatchObject({ personId: "u-race" });
     expect(mocks.sendPasswordEmail).not.toHaveBeenCalled();
+    expect(mocks.alert).not.toHaveBeenCalled();
   });
 });

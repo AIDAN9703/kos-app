@@ -98,7 +98,10 @@ describe("every template", () => {
     for (const s of ALL_SAMPLES) {
       const { email } = run(s);
       if (isTeamMail(s)) {
-        expect(email.html, title(s)).toContain("KOS admin");
+        // "KOS admin" over the heading, unless the alert says otherwise (a login's old address).
+        const eyebrow =
+          s.name === "team.alert" ? (s.data as TemplateData["team.alert"]).eyebrow : undefined;
+        expect(email.html, title(s)).toContain(eyebrow ?? "KOS admin");
         expect(email.html, title(s)).not.toContain("transparent-logo.png");
         expect(email.text, title(s)).not.toContain("contact@kosyachts.com");
       } else {

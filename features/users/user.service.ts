@@ -322,18 +322,29 @@ class UserService {
   /**
    * What decides who may change this login (loginLockedFor, user.data.ts):
    * its roles, the email it signs in with, and whether it's on an owner's
-   * team. Null when there's no such login.
+   * team. With its name, for the super admins' email about a change to it
+   * (alertAccessChange). Null when there's no such login.
    */
   async loginGuardOf(
     id: string
-  ): Promise<{ roles: Role[]; email: string; onOwnerTeam: boolean } | null> {
+  ): Promise<{ roles: Role[]; email: string; name: string; onOwnerTeam: boolean } | null> {
     const [row] = await db
-      .select({ role: users.role, email: users.email, onOwnerTeam: onOwnerTeamSql(users.id) })
+      .select({
+        role: users.role,
+        email: users.email,
+        name: users.name,
+        onOwnerTeam: onOwnerTeamSql(users.id),
+      })
       .from(users)
       .where(eq(users.id, id))
       .limit(1);
     return row
-      ? { roles: parseRoles(row.role), email: row.email, onOwnerTeam: row.onOwnerTeam === true }
+      ? {
+          roles: parseRoles(row.role),
+          email: row.email,
+          name: row.name,
+          onOwnerTeam: row.onOwnerTeam === true,
+        }
       : null;
   }
 

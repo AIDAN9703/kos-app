@@ -46,6 +46,11 @@ interface AddOnFormModalProps {
    * the price shows but can't be changed, and the door keeps the stored one.
    */
   prices?: boolean;
+  /**
+   * Offer Delete on an add-on (boat:delete, as a boat: admins and super
+   * admins). Without it there's no Delete; switching it off (Active) stays.
+   */
+  canDelete?: boolean;
 }
 
 const CATEGORIES = addOnCategoryEnum.enumValues as readonly AddOnCategory[];
@@ -56,6 +61,7 @@ export function AddOnFormModal({
   addOn,
   costs = true,
   prices = true,
+  canDelete = false,
 }: AddOnFormModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -73,6 +79,7 @@ export function AddOnFormModal({
           addOn={addOn ?? null}
           costs={costs}
           prices={prices}
+          canDelete={canDelete}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>
@@ -87,11 +94,13 @@ function AddOnForm({
   addOn,
   costs,
   prices,
+  canDelete,
   onClose,
 }: {
   addOn: AddOnListItem | null;
   costs: boolean;
   prices: boolean;
+  canDelete: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -293,8 +302,9 @@ function AddOnForm({
       ) : null}
 
       <DialogFooter className="sm:items-center sm:justify-between">
-        {/* Delete asks once in place: red words first, then the red button that does it. */}
-        {isEdit ? (
+        {/* Delete asks once in place: red words first, then the red button that does it.
+            Only for boat:delete (canDelete); anyone else switches it off with Active. */}
+        {isEdit && canDelete ? (
           <Button
             type="button"
             variant={confirmingDelete ? "destructive" : "ghost"}

@@ -36,9 +36,10 @@ export {
 } from "./price-boats";
 
 /**
- * The rate card is the floor for staff who can't discount (rule 13: a
- * broker): a charter, cleaning or catalog add-on typed under its listed
- * price is refused. The team (trip:discount) and the system go lower.
+ * The rate card is the floor for anyone who can't discount (rule 13:
+ * Operations and brokers): a charter, cleaning or catalog add-on typed under
+ * its listed price is refused. Admins and super admins (trip:discount) and
+ * the system go lower.
  */
 export function rateCardFloor(ctx: Ctx): boolean {
   return !actorCan(ctx.actor, { trip: ["discount"] });

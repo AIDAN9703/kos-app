@@ -16,8 +16,8 @@ export function inquiryScope(user: SessionUser): StaffScope {
 
 /**
  * The signed-in staff member may act on this inquiry (section 9). The
- * statement first (inquiry:<action>; one their roles don't hold is the
- * team's, and said so), then the row: an admin (inquiry:view-all) may act on
+ * statement first (inquiry:<action>; one their roles don't hold is refused:
+ * plainly for staff, as the team's for a broker), then the row: an admin (inquiry:view-all) may act on
  * any, a broker only on their own. Any other lead, unassigned ones included,
  * is "not found" to a broker, so its existence doesn't leak.
  *
@@ -31,7 +31,10 @@ export async function assertInquiryAccess(
   action: "view" | "edit" | "claim" | "assign"
 ): Promise<{ user: SessionUser; inquiry: InquiryRow }> {
   const user = await assertCan({ inquiry: ["view"] });
-  if (!can(user, { inquiry: [action] })) throw new AccessDenied("Only the KOS team can do that.");
+  if (!can(user, { inquiry: [action] })) {
+    // Staff are the KOS team (Finance only reads leads): "the KOS team" is for a broker.
+    throw user.isStaff ? new AccessDenied() : new AccessDenied("Only the KOS team can do that.");
+  }
   const inquiry = await getInquiry(db, inquiryId);
   const viewAll = inquiryScope(user).viewAll;
   if (!inquiry || (!viewAll && inquiry.staffUserId !== user.id)) {

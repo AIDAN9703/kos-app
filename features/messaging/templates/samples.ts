@@ -1,5 +1,6 @@
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { TripMoney } from "@/shared/money";
+import { accessAlert, oldAddressAlert, type AccessChange } from "../access-change";
 import type { CaptainTripSheet } from "./captain";
 import type { OwnerCharterNote } from "./owner";
 import type { TemplateData, TemplateName } from "./index";
@@ -313,6 +314,16 @@ const sample = <K extends TemplateName>(
   label: string,
   data: TemplateData[K]
 ): TemplateSample => ({ name, label, data }) as TemplateSample;
+
+/** A workspace level changed by a super admin (features/messaging/access-change.ts). */
+const ACCESS_CHANGE: AccessChange = {
+  kind: "access",
+  person: { id: "user-1", name: "Dana Reyes", email: "dana@example.com" },
+  by: { name: "Robin Diaz", email: "robin@example.com" },
+  before: ["admin"],
+  after: ["ops"],
+  at: new Date("2026-12-22T20:05:00Z"),
+};
 
 /** The other shapes each template has to handle: parties, nothing left, nulls, every audience. */
 export const VARIANTS: TemplateSample[] = [
@@ -648,6 +659,21 @@ export const VARIANTS: TemplateSample[] = [
     tripId: "trip-1",
     dedupeKey: "team:not_confirmed:trip-1:2026-11-07T15:00:00.000Z",
   }),
+  sample(
+    "team.alert",
+    "an access change, to every super admin",
+    accessAlert(ACCESS_CHANGE, "https://kos.test/admin/settings/members")
+  ),
+  sample(
+    "team.alert",
+    "a sign-in email change, to the old address",
+    oldAddressAlert({
+      ...ACCESS_CHANGE,
+      kind: "email",
+      after: ACCESS_CHANGE.before,
+      newEmail: "dana.r@example.com",
+    })
+  ),
   sample("team.alert", "the reply-due job, no note", {
     kind: "reply_due",
     subject: "Reply due: Maria Lopez",

@@ -106,7 +106,7 @@ const { deleteBrokerRecord, setBrokerRecordActive } = await import(
 
 const TEAM_ONLY = "Only the KOS team can do that.";
 const ALREADY_A_GUEST = "Already a KOS guest. Ask the team.";
-const NO_RATE = "has no rate for a trip this long: only the KOS team can price it.";
+const NO_RATE = "has no rate for a trip this long: only an admin can price it.";
 const ALERTS = "alerts@kos.test";
 
 const savedAlertEmail = process.env.ADMIN_ALERT_EMAIL;
@@ -258,7 +258,7 @@ describe("A broker's quote", () => {
 
     await expect(
       tripDoor.priceTrip({ tripId, boats: [{ tripBoatId, charterUnitCents: 90_000 }], addOns: [] })
-    ).rejects.toThrow(/can't go under \$1,000\.00: only the KOS team can price it lower/);
+    ).rejects.toThrow(/can't go under \$1,000\.00: only an admin can price it lower/);
     await expect(
       tripDoor.priceTrip({
         tripId,
@@ -268,7 +268,7 @@ describe("A broker's quote", () => {
     ).rejects.toBeInstanceOf(RuleError);
     await expect(
       tripDoor.priceTrip({ tripId, boats: [], addOns: [], discountCents: 5_000 })
-    ).rejects.toThrow("Only the KOS team can give a discount.");
+    ).rejects.toThrow("Only an admin can give a discount.");
     expect(await linesOf(tripId)).toEqual(before);
 
     const preview = await tripDoor.previewPrice(
@@ -484,7 +484,7 @@ describe("A broker's quote", () => {
   it("leaves a marketplace source, which has no service fee, to the team: its trips and leads", async () => {
     const boat = await makeBoat();
     const broker = await signedInBroker();
-    const marketplace = "Only the KOS team can log a marketplace trip.";
+    const marketplace = "Only an admin can log a marketplace trip.";
     await expect(
       tripDoor.createTrip({
         customer: newGuest(),
@@ -864,7 +864,9 @@ describe("A broker record with no login", () => {
     const logged = await db
       .select({ summary: events.summary, before: events.before, after: events.after })
       .from(events)
-      .where(and(eq(events.subjectUserId, founder.userId), eq(events.type, EVENT_TYPES.BROKER_CHANGED)));
+      .where(
+        and(eq(events.subjectUserId, founder.userId), eq(events.type, EVENT_TYPES.BROKER_CHANGED))
+      );
     expect(logged.map((e) => e.summary).sort()).toEqual(
       [`Broker changed on ${name}: deactivated`, `Broker changed on ${name}: reactivated`].sort()
     );
@@ -902,7 +904,10 @@ describe("A broker record with no login", () => {
     await deleteBrokerRecord(empty.id);
     expect(await record(empty.id)).toBeNull();
     expect(await deletedLines(founder.userId)).toEqual([
-      { summary: `Deleted ${empty.name}`, data: { kind: "broker", brokerId: empty.id, name: empty.name } },
+      {
+        summary: `Deleted ${empty.name}`,
+        data: { kind: "broker", brokerId: empty.id, name: empty.name },
+      },
     ]);
   });
 

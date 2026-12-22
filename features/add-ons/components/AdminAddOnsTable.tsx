@@ -18,23 +18,27 @@ const money = (cents: number) => formatCents(cents, { showZeroCents: false });
 const none = <span className="text-muted-foreground">—</span>;
 
 /**
- * The add-on catalog. A row opens it to edit (or delete). The price and
+ * The add-on catalog. A row opens it to edit (or delete, for canDelete). The price and
  * cost columns show only when a row shown has one, and Status only when one
  * is inactive: a column of dashes, or of "Active" on every row, says
  * nothing. A viewer without the economics gets no costs (the door blanks
  * them), so no cost column; `costs` says whether the dialog asks for them,
- * and `prices` whether it lets the guest price change.
+ * `prices` whether it lets the guest price change, and `canDelete` whether
+ * it offers Delete.
  */
 export function AdminAddOnsTable({
   addOns,
   costs = true,
   prices = true,
+  canDelete = false,
 }: {
   addOns: AddOnListItem[];
   /** The dialog shows the cost and vendor (listAddOns' canEditCosts). */
   costs?: boolean;
   /** The dialog changes the guest price (listAddOns' canEditPrices). */
   prices?: boolean;
+  /** The dialog offers Delete (listAddOns' canDelete: boat:delete). */
+  canDelete?: boolean;
 }) {
   const [editing, setEditing] = useState<AddOnListItem | null>(null);
 
@@ -139,6 +143,7 @@ export function AdminAddOnsTable({
         addOn={editing}
         costs={costs}
         prices={prices}
+        canDelete={canDelete}
       />
     </>
   );

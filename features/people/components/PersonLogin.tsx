@@ -7,7 +7,7 @@ import { EditableField } from "@/shared/components/EditableField";
 import type { PersonPageVM } from "../people.types";
 import { PersonAccess } from "./PersonAccess";
 import { sameLoginEmail } from "./PersonDetails";
-import { ReadOnlyRow, VerifiedChip, VerifiedValue } from "./PersonRows";
+import { OwnEmailNote, ReadOnlyRow, VerifiedChip, VerifiedValue } from "./PersonRows";
 
 const SIGN_IN_LABELS: Record<string, string> = {
   credential: "Email and password",
@@ -26,8 +26,9 @@ function codeOnly(account: AdminUserAccount): string {
  * a super admin), the email they sign in with (a guest whose
  * email follows it has it on Details' Email row, with the pencil, so this row
  * only says so; a guest with a relay or stand-in login address keeps this
- * row's pencil), and how they sign in ("Not signed in yet" for a login an
- * admin made that hasn't, sign-in-state.ts). When they joined is in the
+ * row's pencil; your own never has one, and says where to change it), and
+ * how they sign in ("Not signed in yet" for a login an admin made that
+ * hasn't, sign-in-state.ts). When they joined is in the
  * header; password emails, captain and crew, and deactivating are in the ⋯
  * menu. Nothing for someone with no login.
  */
@@ -64,6 +65,7 @@ export function PersonLogin({ person }: { person: PersonPageVM }) {
       ) : ownEmail ? (
         <ReadOnlyRow label="Signs in with">
           <VerifiedValue value={account.email} verified={account.emailVerified} />
+          {person.can.isSelf ? <OwnEmailNote /> : null}
         </ReadOnlyRow>
       ) : null}
       <ReadOnlyRow label="How they sign in">

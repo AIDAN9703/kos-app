@@ -9,6 +9,7 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
+import { alertsTo, dropAccessAlerts } from "./access-alerts";
 import {
   makeBoat,
   makeClient,
@@ -76,10 +77,16 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
 const { addBroker, EmailHasLogin } = await import("@/features/commissions/brokers.data");
 
 let superAdmin: SessionUser;
+/** That super admin's own address, where the access alerts go. */
+let superAdminEmail: string;
 
-/** Every account email sent so far, once its sends have finished. */
+/**
+ * Every account email sent so far, once its sends have finished: not the
+ * super admins' access alerts (alertsTo reads those).
+ */
 async function sent() {
   await Promise.all(request.sending.splice(0));
+  await dropAccessAlerts();
   return outside.emails;
 }
 
@@ -127,6 +134,7 @@ beforeAll(async () => {
   const admin = await makeLogin({ roles: ["admin", "superadmin"], password: true });
   request.headers = await signInForReal(admin.email);
   superAdmin = sessionOf(admin.id, ["admin", "superadmin"]);
+  superAdminEmail = admin.email;
   request.user = superAdmin;
   await sent();
   outside.emails.length = 0;
@@ -177,6 +185,10 @@ describe("Add person > Broker", () => {
     expect(mail.subject).toBe("You've been added to KOS Yachts");
     expect(mail.text).toContain("You've been added to KOS Yachts as a broker.");
     outside.emails.length = 0;
+    // Every super admin heard who was added as a broker.
+    expect(await alertsTo(superAdminEmail, added.userId)).toEqual([
+      "Access change: Dana Reyes invited as Broker",
+    ]);
 
     // They add clients straight away.
     expect(await addsClients(db, { kind: "STAFF", userId: added.userId, roles: ["broker"] })).toBe(

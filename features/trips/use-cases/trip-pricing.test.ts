@@ -101,7 +101,7 @@ describe("checkDiscount", () => {
   it("leaves any discount to the team", () => {
     const next = [draft("CHARTER", 100_000), draft("DISCOUNT", -1)];
     expect(() => checkDiscount(harness(BROKER).ctx, [], next)).toThrow(
-      "Only the KOS team can give a discount."
+      "Only an admin can give a discount."
     );
     expect(checkDiscount(harness(ADMIN).ctx, [], next)).toEqual({
       discountBps: 0,

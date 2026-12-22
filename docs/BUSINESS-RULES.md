@@ -56,15 +56,16 @@ lists every one for Luke to confirm or change._
     the pay; the contact email and the text to the contact phone see it only while
     nobody has joined.
   - KOS is the owner of record for its own 2 boats, which have no owner pay.
-- **2.4** **Staff.** Super admins (Aidan and Luke), admins (the team) and brokers
-  (sales, for their own clients). One person can hold several roles, and can also be a
-  customer or a captain. What each may do is section 13.
+- **2.4** **Staff.** KOS's own team, each at one level: Super admin (Aidan and Luke),
+  Admin, Operations, Finance or Marketing (13.10, 13.13). Then brokers (sales, for
+  their own clients). Any of them can also be a customer, a captain or crew. What each
+  may do is section 13.
   - The team adds them, and captains and crew (2.5); nobody signs themselves up as
     staff, a captain or crew (Luke's D9). A super admin adds staff and brokers; a broker
-    is added with their login and their commission % (2.6). Admins add captains and
-    crew with basic details: a name and an email, and notes. Each new login is emailed
-    how to sign in: with a code sent to their email. A password is optional
-    (2026-11-06).
+    is added with their login and their commission % (2.6). Admins and Operations add
+    captains and crew with basic details: a name and an email, and notes. Each new
+    login is emailed how to sign in: with a code sent to their email. A password is
+    optional (2026-11-06).
   - One login is the team's or a broker, not both: admins never earn (2.6).
 - **2.5** **Captains and crew** are KOS employees, paid through payroll outside the
   app. The app records who's on each trip and what they cost KOS. A captain needs a
@@ -134,7 +135,7 @@ Every trip's price is a list of lines:
 | Cleaning | The boat's cleaning fee, if it has one. |
 | Add-ons | Catering, decorations and so on. Each has a guest price and what it costs KOS. Vendors are paid outside the app. Owners get no share. |
 | Service fee | **One fee on every trip, however the guest pays: a flat 3.99%**, on the charter, cleaning and add-ons ❓. |
-| Discount | The KOS team can add one; brokers can't, and price at the rate card or above (2026-11-03). Promo codes later. |
+| Discount | An admin (Admin or Super admin) can add one. Operations and brokers can't, and price at the rate card or above (brokers since 2026-11-03, Operations since 2026-12-21). Promo codes later. |
 | Sales tax | None, until the accountant says otherwise ⚖️. |
 
 - **4.1** The guest sees the **full price**, service fee included, from the first price
@@ -261,6 +262,22 @@ There are three ways, and all three make the same kind of record: a **trip**.
     booked inside that window is paid in full up front.
   - **Reminders** by email, 3 days before the due date and on the day ❓.
   - **Overdue:** staff are alerted and decide whether to remind, extend or cancel.
+  - **One trip's deposit or due date** can be changed by admins, super admins and
+    Operations (2026-12-22). Operations can't set the deposit below the usual one (the
+    Settings deposit), or make the balance due after the trip's first day: that would be
+    pay later without a reason (6.2). They may raise the deposit and put a raise back
+    down to the usual one. Moving the date earlier, or later up to and including the
+    first day, is fine, so they can still extend an overdue balance. A lower deposit or
+    a later date an admin already set stays, and Operations may keep it, raise the
+    deposit, or move the date earlier.
+  - Moving a trip earlier, or adding an earlier boat, can't get round that. Anyone
+    without pay later (Operations, and a broker changing their own trip before it's
+    booked) is refused when it would leave the trip's due date, whoever set it, after
+    the new first day. Only a date that was already after the old first day (an
+    admin's choice) stays. Operations are told "The balance would be due after the trip
+    starts. Move the due date earlier first, or ask an admin."; a broker, who can't
+    change the due date, "The balance would be due after the trip starts. Ask the KOS
+    team to change the due date first." Admins and super admins may.
   - **Later, optional:** charge the guest's saved card on the due date, if they agreed
     at checkout.
 - **8.2** **Instant Book is paid in full when it's booked**: no deposit, so the time is
@@ -390,7 +407,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 
 | Action | Broker (sales) | Operations | Finance | Marketing | Admin | Super admin |
 |---|---|---|---|---|---|---|
-| Their own clients: add one; leads and quotes for them, priced from the rate card plus add-ons, changed until booked, sent | ✓ | ✓ (every guest's) | | | ✓ | ✓ |
+| Their own clients: add one; leads and quotes for them, priced from the rate card plus add-ons, changed until booked, sent | ✓ (a change can't leave the balance due after the trip starts, 8.1) | ✓ (every guest's) | | | ✓ | ✓ |
 | Every lead, trip and guest; claim one, or assign it to someone on the team | | ✓ | see only | | ✓ | ✓ |
 | Every trip's team chat | | ✓ | ✓ | | ✓ | ✓ |
 | The guest's side of every trip's money: the price, what they paid, their balance (Money > To collect) | | ✓ | ✓ | | ✓ | ✓ |
@@ -399,9 +416,12 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | The owner's yes, assign a captain or crew, confirm a trip | | ✓ | | | ✓ | ✓ |
 | A discount, or a price under the rate card | | | | | ✓ | ✓ |
 | Change a booked trip, mark it lost or a no-show, reopen it, "pay later", cancel it | | ✓ (not "pay later", nor cancel a paid trip) | | | ✓ | ✓ |
-| Add guests, captains and crew; change people's names and phones | | ✓ | | | ✓ | ✓ |
-| Owner records, and making someone a captain or crew, or stopping them | | ✓ (an owner's contact details, not its team) | | | ✓ | ✓ |
+| Change a trip's deposit and due date (8.1) | | ✓ (not under the usual deposit, nor make the balance due after the trip's first day, by the schedule or by moving the trip, whoever set the date) | | | ✓ | ✓ |
+| Add guests, captains and crew; change people's names and phones; send a guest's, captain's or crew member's login the password email | | ✓ (not a login on an owner's team) | | | ✓ | ✓ |
+| Owner records | | ✓ (an owner's contact details, not its team) | | | ✓ | ✓ |
+| Make someone a captain or crew, or stop them (13.10) | | ✓ (not on their own login, a staff or broker login, or one on an owner's team) | | | ✓ (any login, their own too) | ✓ (any login, their own too) |
 | A boat's details and blocked dates (not what sets KOS's margin) | | ✓ | | | ✓ | ✓ |
+| Delete a boat, or a catalog add-on (Settings > Add-ons; others who change add-ons switch one off with Active instead) | | | | | ✓ | ✓ |
 | Who is on an owner's team: invite anyone, change a member's role, take one out, delete an owner; put a KOS team login on an owner's team | | | | | ✓ | ✓ |
 | "Open as owner": an owner's portal as its Owner sees it, money included | | | ✓ | | ✓ | ✓ |
 | Move a boat to another owner (sold, or "filed under the wrong owner"), from its page or the owner page | | | | | ✓ | ✓ |
@@ -410,7 +430,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Read the settings | | ✓ | ✓ | | ✓ | ✓ |
 | Refunds | | | | | | ✓ |
 | Enter or change an owner's Zelle (it waits for a super admin's Approve; the owner's Owners can too) | | | | | ✓ | ✓ |
-| See KOS's margin: owner nets, markup, add-on costs and vendors, a captain's usual trip pay, what KOS keeps | | | ✓ | | ✓ | ✓ |
+| See KOS's margin: owner nets, markup, add-on costs and vendors, a captain's usual trip pay, what KOS keeps | | | ✓ (on trips and a captain's page; boat pages and Settings > Add-ons aren't theirs) | | ✓ | ✓ |
 | Change what sets KOS's margin and the rate card: rates and owner nets, markup, cleaning fee, add-on prices (and "Included at no charge"), add-on costs and vendors | | | | | ✓ | ✓ |
 | See how an owner is paid and their payouts; brokers' rates, Zelle and what they're owed | | | ✓ | | ✓ | ✓ |
 | Money > Financials and the accountant's CSV; KOS Command | | | ✓ | | ✓ | ✓ |
@@ -449,11 +469,15 @@ There are three ways, and all three make the same kind of record: a **trip**.
   else. They don't pick who a trip is assigned to. Their bell, and the team emails they
   get, hold only steps on their own leads and trips that they can take themselves: an
   answer, a quote about to lapse, a late balance.
-- **13.5** **A broker prices from the rate card** (2026-11-03). A charter, cleaning or
+- **13.5** **A broker prices from the rate card** (2026-11-03), and so do Operations
+  (2026-12-21): anyone who may not discount. A charter, cleaning or
   add-on at its listed price or above; an amount the trip already has may stay. A length
-  the boat has no rate for is the team's to price, and a trip a broker moves is priced
+  the boat has no rate for is an admin's to price, and a trip a broker moves is priced
   from the rate for its new length. A marketplace source (Boatsetter, GetMyBoat, Bach) has
-  no service fee, so only the team logs one, unless the lead came in by it.
+  no service fee, so only an admin logs one, unless the lead came in by it. Since
+  2026-12-22 the refusals say so: "Only an admin can give a discount.", "Only an admin
+  can log a marketplace trip.", "… can't go under $…: only an admin can price it lower."
+  and "… has no rate for a trip this long: only an admin can price it."
 - **13.6** **An owner's money stays behind the money permissions** (2026-12-21, so
   Operations and Marketing, which don't hold them, can't reach it). Admins and super
   admins keep what they had.
@@ -479,7 +503,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - A new email to sign in with is how a login is taken over, so changing one needs
     that permission (admins have it). Staff and broker logins stay a super admin's to
     change; the logins of people on an owner's team need the owner's-team permission,
-    which admins have.
+    which admins have. Nobody changes their own sign-in email from their Directory page,
+    super admins included (2026-12-22): Account settings changes it, confirmed with a
+    code, so a stolen session can't move it.
   - Deleting a guest record is an admin's (its own permission).
 - **13.7** **KOS's margin stays behind the money permissions too** (2026-12-21). Admins
   and super admins see and change everything they did; Operations and Marketing get the
@@ -543,14 +569,19 @@ There are three ways, and all three make the same kind of record: a **trip**.
     or nets, captain cost, add-on costs, commissions, payouts or company money. They
     don't discount, put a trip on pay later, cancel a paid trip, record or correct a
     payment, refund, change what sets the margin, move boats between owners, change who
-    is on an owner's team, change any login's email or roles, delete a guest, change
-    settings, or open Campaigns, the Blog or "Open as owner".
+    is on an owner's team, change any login's email or roles, delete a guest, a boat or
+    a catalog add-on, change settings, or open Campaigns, the Blog or "Open as owner".
+    They change a trip's deposit and due date, but never set the deposit below the usual
+    one or make the balance due after the trip's first day, by the schedule or by
+    moving the trip (8.1, 2026-12-22).
   - **Finance** read every trip with all its money, Money's tabs and the CSV, the
     company's own income and overhead, and KOS Command, and record and correct a Zelle,
     cash or check payment: they open the trip to look at it, not to change it. Nothing
     else: no trip, lead, price, boat or owner changes, no refunds, no releasing owner
     pay or paying brokers, no settings. They can read a trip's messages with its guest
-    but don't write there, and reading doesn't mark them read for the team.
+    but don't write there, and reading doesn't mark them read for the team. They don't
+    open boat pages or Settings > Add-ons, so they see KOS's margin on trips, not a
+    boat's rates or the add-on catalog's costs.
   - **Marketing** have Campaigns, the Mailing list and the Blog, and nothing else. A
     Mailing list row doesn't open the person for them (person pages aren't theirs); for
     admins and super admins it does.
@@ -558,7 +589,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
     and put captains and crew on trips: admins, super admins and Operations. It isn't
     Access: the role given is always captain or crew, and it's logged as a role change.
     Operations do it only on a login they may change: never their own, a staff or
-    broker login, or the login of someone on an owner's team (admins still may on any).
+    broker login, or the login of someone on an owner's team (admins and super admins
+    still may on any). Operations are refused with "Only an admin can make this person
+    a captain or crew, or stop it. Ask an admin."
 - **13.11** **Each role sees only what it can use** (2026-12-21). The admin's top bar,
   the gear's sections, Marketing's sections, the + menu and search show each person only
   what their role opens (PORTALS 3.1, 3.3); a button that would only be refused isn't
@@ -619,6 +652,29 @@ There are three ways, and all three make the same kind of record: a **trip**.
     The lists only describe the table above: each line is checked against
     the permissions by a test, so a line that stops being true fails the checks until
     its words are fixed. Changing the lists never changes anyone's access.
+- **13.14** **Every super admin hears about every access change** (2026-12-22), so a
+  change made from a stolen session is seen by the other founder.
+  - Any change to a staff or broker login emails every super admin who can sign in, the
+    one who made it too: an invite, a level or Broker given, changed or taken away (Add
+    person > Broker too), an invite withdrawn, the sign-in email changed, deactivated,
+    reactivated or deleted (on its own, or with its guest record from the guest's page).
+    Who gets it is read from the logins, never the team alert address.
+  - The email has no amounts. Its subject starts "Access change: ". It says who did it
+    and to whom (each with their email), the access before and after ("Admin →
+    Operations"), when (on the team's clock), and links to Settings > Workspace members.
+  - When the sign-in email changed, the old address gets its own short email ("Your KOS
+    Yachts sign-in email was changed"): the new address, who changed it and when, and to
+    call KOS Yachts. It has no admin link, and says "KOS Yachts" at the top, not "KOS
+    admin", as it may reach a broker.
+  - Only super admins who can sign in get the founders' email. A super admin who stops
+    being one because of this change (their level changed, or deactivated) isn't emailed.
+  - Nothing is sent for a guest, captain or crew login, a save that changed nothing, or
+    a refused change. The email goes once the change is saved, and a failed email never
+    undoes or fails the change.
+  - Not yet: changing your own email in Account settings sends no email. Terminal
+    scripts run with database access (database/scripts/set-super-admin.ts, and
+    pre-drop-fix.ts's deactivate) change access without an email either: whoever runs
+    them tells the other founder.
 
 ## 14. Messages
 
@@ -652,6 +708,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - overdue balances
   - calendar clashes
   - payout problems
+  - every change to a staff or broker login's access: to the super admins only (13.14)
 
 ## 15. Reports
 - **15.1** Reports are per region, in that region's local time.

@@ -216,18 +216,23 @@ export interface PersonPageVM {
     moveClient: boolean;
     /**
      * Their login's email, phone and name, a password email, deactivating and
-     * deleting: someone else's staff or broker login, or the login of someone
-     * on an owner's team, only for a super admin.
+     * deleting: someone else's staff or broker login only for a super admin,
+     * and the login of someone on an owner's team only with owner:members
+     * (admins and super admins).
      */
     editLogin: boolean;
-    /** The email their login signs in with: editLogin and user:set-email. */
+    /**
+     * The email their login signs in with: editLogin and user:set-email, never
+     * your own login (Account settings changes it, with a code).
+     */
     editLoginEmail: boolean;
     /** Deactivate and reactivate their login: editLogin and user:ban. */
     deactivate: boolean;
     /**
      * Make a captain, Make crew, and Stop being a captain or crew (CREW_JOBS:
-     * admins, super admins and Operations; Operations not on their own
-     * login, a staff or broker one, or one on an owner's team).
+     * admins, super admins and Operations). Admins and super admins on any
+     * login, their own included; Operations not on their own login, a staff
+     * or broker one, or one on an owner's team (crewJobsLockedFor).
      */
     crewJobs: boolean;
     /**
@@ -236,7 +241,7 @@ export interface PersonPageVM {
      */
     setRoles: boolean;
     editCommission: boolean;
-    /** It's the viewer's own login: no deactivate or delete. */
+    /** It's the viewer's own login: no deactivate or delete, and your own email's note. */
     isSelf: boolean;
     /**
      * The page's one Delete, only when nothing keeps them: a guest record

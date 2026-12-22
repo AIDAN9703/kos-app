@@ -63,4 +63,6 @@ export interface PaginatedAddOnsResponse {
   canEditCosts: boolean;
   /** The viewer may change guest prices (boat:edit-rates: EDIT_RATES). */
   canEditPrices: boolean;
+  /** The viewer may delete an add-on (boat:delete, as a boat: admins and super admins). */
+  canDelete: boolean;
 }

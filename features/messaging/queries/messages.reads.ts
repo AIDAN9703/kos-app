@@ -6,8 +6,10 @@ import {
   holdsAdminPortal,
   parseRoles,
   rolesCan,
+  rolesHolding,
   type PermissionRequest,
 } from "@/shared/lib/auth/permissions";
+import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 import type { ConsentFacts } from "../deliver";
 import type { OutgoingMessage } from "../send";
 
@@ -216,4 +218,21 @@ export async function addressesLacking(
       .filter((r) => !rolesCan(parseRoles(r.role), needs))
       .map((r) => r.email.trim().toLowerCase())
   );
+}
+
+/** The roles that change the team (team:manage): the super admins, from the role table. */
+const TEAM_MANAGERS = rolesHolding({ team: ["manage"] });
+
+/**
+ * Every super admin who can sign in (team:manage, not deactivated),
+ * lowercased, each once: who hears about a change to a staff or broker
+ * login's access (accessAlertRecipients).
+ */
+export async function superAdminEmails(q: Queryable): Promise<string[]> {
+  const rows = await q
+    .select({ email: users.email })
+    .from(users)
+    .where(and(holdsAnyRoleSql(users.role, TEAM_MANAGERS), sql`${users.banned} IS NOT TRUE`))
+    .orderBy(asc(users.email));
+  return [...new Set(rows.map((r) => r.email.trim().toLowerCase()).filter(Boolean))];
 }

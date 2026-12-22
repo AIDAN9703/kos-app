@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { db } from "@/database/client";
+import { alertAccessChange } from "@/features/messaging/access-alerts";
 import { assertMayDeleteLogin } from "@/features/users/user.data";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
@@ -84,7 +85,9 @@ export async function setClientBroker(raw: unknown): Promise<{ changed: boolean 
  * a broker is told it's the team's), only a record with nothing on it
  * (deleteGuest says why not). A record with a login is deleted with its
  * login, by the login's rules too (a staff or broker login is a super
- * admin's, never your own), in the same transaction.
+ * admin's, never your own), in the same transaction. A staff or broker
+ * login deleted this way emails every super admin, as Delete on the login
+ * does (alertAccessChange skips a guest's, captain's or crew login).
  */
 export async function deleteGuest(raw: unknown): Promise<void> {
   const me = await assertCan({ customer: ["edit"] });
@@ -95,8 +98,18 @@ export async function deleteGuest(raw: unknown): Promise<void> {
   const { customerId } = parseOrThrow(z.object({ customerId: id }), raw);
   const customer = await getCustomer(db, customerId);
   if (!customer) throw new AccessDenied("That person doesn't exist.", 404);
-  if (customer.userId) await assertMayDeleteLogin(me, customer.userId);
+  const login = customer.userId ? await assertMayDeleteLogin(me, customer.userId) : null;
   await runUseCase(deleteGuestUseCase, { customerId, userId: customer.userId }, staffActor(me));
+  if (login && customer.userId) {
+    await alertAccessChange({
+      kind: "deleted",
+      person: { id: customer.userId, name: login.name, email: login.email },
+      by: { name: me.name, email: me.email },
+      before: login.roles,
+      after: [],
+      at: new Date(),
+    });
+  }
 }
 
 /**
