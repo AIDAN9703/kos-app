@@ -1109,7 +1109,8 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 - **Someone new** gets the set-up email, "You've been added to KOS Yachts", saying what
   as (an admin, a broker, a captain, crew). They sign in with a code to that email; a
   smaller link lets them choose a password instead (it lasts an hour).
-  - Settings > Team > Invite (since 2026-12-21) and Add person > Broker send it at once.
+  - Settings > Workspace members > Invite member (since 2026-12-21; Settings > Team until
+    2026-12-22) and Add person > Broker send it at once.
     If the invite's email fails, the invite stands and says so; Resend invite sends it
     again. An existing login given a team level gets it only if it never signed in.
   - Add person > Captain or Crew sends it when the Make a captain or Make crew form
@@ -1151,19 +1152,23 @@ in the team's emails, is the team whose role takes trips (`trip:claim`): admins,
 admins and Operations.
 
 **Each role's own bar** (since 2026-12-21, PORTALS 3.1 and 3.3, BUSINESS-RULES 13.11):
-the pills, the gear's sections, the + items, search's kinds and rows, the bell and Messages
-show only what the viewer's role opens. Admins and super admins see everything as
-before. Admins, super admins, Operations and Finance start on the Dashboard; Marketing
-start on Campaigns (signing in and `/admin` send them there), with no pills, no bell, no
-Messages, and Campaigns, Mailing list and Blog as their only settings sections. Buttons that would only be refused
+the pills, the gear's sections, Marketing's sections, the + items, search's kinds and
+rows, the bell and Messages show only what the viewer's role opens. Admins and super
+admins see everything as before. Admins, super admins, Operations and Finance start on
+the Dashboard; Marketing start on Marketing > Campaigns (signing in and `/admin` send
+them there), with the Marketing pill alone: no other pill, no bell, no Messages and no
+gear. Buttons that would only be refused
 are hidden (Finance's New trip, Operations' Delete boat, New owner's Zelle and contact,
 Set owner's correction).
 
 **The top bar** (PORTALS 3.1)
-- **Six labelled pills:** Dashboard (Today until 2026-11-19), Trips, Calendar, Boats, Directory (People until 2026-12-21) and Money. Then search,
-  +, the bell, Messages (since 2026-11-07), the gear (Settings) and the account.
-- From `lg` it's one row. From `md` to `lg`, the pills take a second row. Below `md`,
-  Dashboard stays, and the other pills and Settings open from a round menu button.
+- **Seven labelled pills:** Dashboard (Today until 2026-11-19), Trips, Calendar, Boats, Directory (People until 2026-12-21), Money and Marketing (since 2026-12-22: Campaigns, Mailing list, Blog). Then search,
+  +, the bell, Messages (since 2026-11-07), the gear (Settings) and the account. With
+  seven, the pills' icons show from 2xl, and a row that doesn't fit scrolls sideways.
+- From `lg` it's one row; the admin's seven pills join it from `xl` (1280px), since
+  they don't fit beside the controls below that. Narrower, the pills take a second row,
+  a track that scrolls sideways when they don't fit, with Settings its last pill below
+  `md`. Marketing's lone pill shows only in the row, from `lg`.
 - **Search** (Cmd+K) finds trips by number, guest or amount, leads, people (one hit per
   person), owners, boats, the pages and the + actions. Its last row, "Ask KOS", opens the
   assistant with the question typed in, not sent.
@@ -1229,14 +1234,17 @@ Set owner's correction).
 | `/admin/trips?view=calendar`, `/admin/bookings?view=calendar` | `/admin/calendar` (an old `?month=` opens that month) |
 | `/brokers/inquiries`, `/brokers/inquiries/[id]` | `/brokers?lane=new`, `/brokers/trips/leads/[id]` |
 | `/admin/customers` | `/admin/directory?role=guest` |
-| `/admin/users` | `/admin/directory`, with the old view as a pill (`?newUser=true` opens Add person; `?view=admin` goes to Settings > Team) |
+| `/admin/users` | `/admin/directory`, with the old view as a pill (`?newUser=true` opens Add person; `?view=admin` goes to Settings > Workspace members) |
 | `/admin/owners` | `/admin/directory?role=owner` |
 | `/admin/customers/[id]`, `/admin/users/[id]` | `/admin/directory/[id]` |
 | `/admin/owners/[id]` | `/admin/directory/owners/[id]`, the owner face |
 | `/admin/people/**` (People, until 2026-12-21) | `/admin/directory/**`, keeping every parameter |
-| `/admin/people?list=email`, `/admin/marketing/contacts` | `/admin/settings/mailing-list`, the Mailing list (Contacts' `?list=` becomes `?source=`) |
-| `/admin/people?role=staff`, `/admin/users?view=admin` | `/admin/settings/team` |
-| `/admin/marketing/**`, `/admin/blog/**`, `/admin/add-ons` | `/admin/settings/campaigns/**`, `/admin/settings/blog/**`, `/admin/settings/add-ons` |
+| `/admin/people?list=email`, `/admin/marketing/contacts` | `/admin/marketing/mailing-list`, the Mailing list (Contacts' `?list=` becomes `?source=`) |
+| `/admin/people?role=staff`, `/admin/users?view=admin` | `/admin/settings/members`, Settings > Workspace members |
+| `/admin/marketing` | the viewer's first Marketing section, Campaigns (`/admin/marketing/campaigns`) |
+| `/admin/marketing/[id]` (an old campaign), `/admin/settings/campaigns/**` (until 2026-12-22) | `/admin/marketing/campaigns/**`, keeping the query |
+| `/admin/blog/**`, `/admin/settings/blog/**` (until 2026-12-22) | `/admin/marketing/blog/**`, keeping the query |
+| `/admin/add-ons` | `/admin/settings/add-ons` |
 | `/admin/boats/[id]/edit` (since wave 3) | `/admin/boats/[id]`, the boat page |
 | `/admin/boats/[id]/calendar` (since wave 3) | `/admin/boats/[id]#calendar`, keeping `?month=` |
 | `/admin/boats/create` (since wave 3) | `/admin/boats?new=1`, the New boat sheet, keeping `?owner=` |
@@ -1265,7 +1273,7 @@ PORTALS 9.1)
   month) and Where bookings come from (counts only) beside Upcoming, and nothing else.
   The money chips say Balance due or Balance overdue. The money blocks aren't mounted,
   so their doors never run and no amount reaches the page.
-- **Marketing** is sent to Campaigns.
+- **Marketing** is sent to Marketing > Campaigns.
 - **Hide money** is a cookie on the browser (`kos_hide_money`, only under `/admin`, a
   year), not an account setting and not a permission: it covers the Dashboard only, so a
   trip page opened while sharing still shows amounts. No migration.
@@ -1296,22 +1304,23 @@ redirects)
   - an older broker record with no login (under Everyone only, "No login")
   - each owner record, with KOS fleet first ("Kept by KOS")
 - **Pills:** Everyone, Guests, Owners, Crew and Brokers (on 2026-12-21 the Staff pill went
-  to Settings > Team and the Mailing list to Settings > Mailing list; the old links go
-  there). **Filters:** Marketing email OK (Email list OK until 2026-12-21), Texts OK, Has
+  to Settings > Team, Settings > Workspace members since 2026-12-22, and the Mailing list
+  to its own page, Marketing > Mailing list since 2026-12-22; the old links go there). **Filters:** Marketing email OK (Email list OK until 2026-12-21), Texts OK, Has
   a login, Deactivated (Crew and Brokers have Deactivated only). Brokers lists outside brokers who sign in, with their phone, rate,
   owed and paid this year (since 2026-11-06; no Team or Outside).
 - **Add person** asks whether they're a Guest, Owner, Captain, Crew or Broker (Broker for
-  a super admin, who also sees "Adding someone to the KOS team? Invite them from
-  Settings > Team."). Brokers (with their commission %, required) are emailed how to
+  a super admin, who also sees "Adding someone to your workspace? Invite them from
+  Settings > Workspace members."). Brokers (with their commission %, required) are emailed how to
   sign in at once; a captain or crew
   member once the Make a captain or Make crew form that opens next, which asks for
   notes only, is saved (section 10).
 - **A person's page** (`/admin/directory/[id]`) opens whichever of their ids a link used:
   details edited in place, trips and leads, work, the owners they belong to, consent and
-  history. Login details' Access row reads their team level ("Operations, KOS team",
-  with Change in Team for a super admin), or Broker / "No admin or broker access" with a
-  super admin's Broker on/off (only off for a deactivated login) and **Add to the KOS
-  team** (since 2026-12-21).
+  history. Login details' Access row shows their level as its colored badge and
+  "Workspace member" (since 2026-12-22; it read "Operations, workspace member" before),
+  with Change access for a super admin, or Broker / "No admin or broker access" with a
+  super admin's Broker on/off (only off for a deactivated login) and **Add to
+  workspace** (since 2026-12-21; "Add to the KOS team" until 2026-12-22).
   - An outside broker's page has the **Broker** panel (since 2026-11-06): Rate and
     Zelle (a super admin's pencils), Owed, Paid this year and Clients, worked out as
     Money > Commissions does, and a Clients tab on the right listing their clients. A
@@ -1423,29 +1432,44 @@ Financials replaced Report on 2026-11-18):
 
 **Settings** (the gear, `/admin/settings`)
 - Since 2026-12-21 a left rail of sections, not a row of tabs (below lg, one row of pills
-  above the page). Two groups: **Business** (Business rules, Team, Add-ons, Regions,
-  Automations) and **Marketing** (Campaigns, Mailing list, Blog), each section shown only to a role
-  that opens it. Each page is titled with its section's name, with its New … in that
-  title row. The addresses didn't change.
+  above the page): Business rules, Workspace members, Add-ons, Regions and Automations, one list, each
+  section shown only to a role that opens it. Each page is titled with its section's
+  name, with its New … in that title row. Campaigns, the Mailing list and the Blog were
+  its Marketing group until 2026-12-22; they are the Marketing pill now (below).
 - **Business rules:** the settings in section 5.
-- **Team** (`/admin/settings/team`, since 2026-12-21; PORTALS 3.5): KOS's own staff with
-  their level (Super admin, Admin, Operations, Finance, Marketing) and status (Active,
-  Invited, Deactivated). Admins, super admins, Operations and Finance read it; a super
-  admin invites, changes a level or takes it away, resends or withdraws an invite and
-  deactivates. It replaced People's Staff pill and Add person > Staff, whose code went on
-  2026-12-22 (the role checklist, and the roles Add person's login could be made with:
-  it now makes a captain's or crew member's login with no role, whatever is sent).
-- **Add-ons, Campaigns and Blog:** the old pages, moved.
-- **Mailing list** (`/admin/settings/mailing-list`, since 2026-12-21; it was People's
-  Mailing list view): everyone who agreed to marketing email or unsubscribed, with its own
-  search, Subscribed / Unsubscribed / Waiting to sync, the list filter, Import CSV and
-  Sync. Admins, super admins and Marketing open it (`marketing:send`, as Campaigns). A row
-  opens the person for those who open person pages; Marketing's rows don't open.
-  Campaigns' Mailing list panel links to it ("Open list").
+- **Workspace members** (`/admin/settings/members`, since 2026-12-21; PORTALS 3.5; it
+  was Team at `/admin/settings/team` until 2026-12-22, renamed before it was pushed, so
+  no redirect): KOS's own staff with their level (Super admin, Admin, Operations,
+  Finance, Marketing) and status (Active, listed under Members; Invited; Deactivated).
+  Admins, super admins, Operations and Finance read it; a super admin invites (Invite
+  member), changes a level or takes it away, resends or withdraws an invite and
+  deactivates. Each level shows as its colored badge (the Directory's role chip) with
+  two short lists, Can and Can't, in the Access levels panel and on the Invite and
+  Manage cards (since 2026-12-22; a paragraph and an "Opens …" line before), each line
+  checked against the permissions by a unit test (`TEAM_ACCESS_LISTS`).
+  Search still finds it by "team" or "staff". It replaced People's Staff
+  pill and Add person > Staff, whose code went on 2026-12-22 (the role checklist, and the
+  roles Add person's login could be made with: it now makes a captain's or crew member's
+  login with no role, whatever is sent).
+- **Add-ons:** the old page, moved.
 - **Regions:** On or Off for each region (section 7).
 - **Automations:** each job's last run (section 9).
 - Business rules, Regions and the mailing address are a super admin's to change; an
   admin reads them, with "Read-only" in each panel's aside.
+
+**Marketing** (the last pill, `/admin/marketing`, since 2026-12-22; PORTALS 3.3)
+- The same left rail as Settings, with **Campaigns**, **Mailing list** and **Blog**, for
+  admins, super admins and Marketing. The pill opens the viewer's first section
+  (Campaigns) and lights on every Marketing page. The old Settings addresses redirect.
+- **Campaigns and Blog:** the old pages, moved (`/admin/marketing/campaigns`,
+  `/admin/marketing/blog`).
+- **Mailing list** (`/admin/marketing/mailing-list`; its own page since 2026-12-21, it
+  was People's Mailing list view): everyone who agreed to marketing email or
+  unsubscribed, with its own search, Subscribed / Unsubscribed / Waiting to sync, the
+  list filter, Import CSV and Sync. Admins, super admins and Marketing open it
+  (`marketing:send`, as Campaigns). A row opens the person for those who open person
+  pages; Marketing's rows don't open. Campaigns' Mailing list panel links to it ("Open
+  list").
 
 **Reports**
 - **Booked** means Reserved, Confirmed and Completed (6.8), counted by the month the
@@ -1473,8 +1497,8 @@ Financials replaced Report on 2026-11-18):
 - Better Auth accounts and sessions, the cookie banner (analytics only after Accept),
   and owner accounts with invites.
 - Marketing email on Resend, now reading and writing customers. Campaigns are in
-  Settings > Campaigns, and the list is Settings > Mailing list. Imports record where each
-  contact came from and their consent.
+  Marketing > Campaigns, and the list is Marketing > Mailing list. Imports record where
+  each contact came from and their consent.
 
 **Look and feel**
 - `app/globals.css` holds three themes: the site (light, navy), admin (dark, gold, under
@@ -1485,7 +1509,7 @@ Financials replaced Report on 2026-11-18):
   the owner portal needs its own value, plus `--color-x: var(--x)` in
   `@theme inline`. Never put `var()` inside the plain `@theme`.
 - Admin and the broker portal share one top bar (`shared/admin/components/AdminShell.tsx`).
-  Since wave 1 the admin has six pills and the gear (section 11). The broker portal has
+  Since 2026-12-22 the admin has seven pills (Marketing joined) and the gear (section 11). The broker portal has
   four (section 11). Every pill shows its name.
 - Admin pages use the glass kit (`shared/admin/components/glass.tsx`: `GlassPage`,
   `GlassHeader`, `GlassPanel`, `GlassStat`). The owner portal uses the same kit in the
@@ -2437,7 +2461,7 @@ all night. Don't skip a
 | 11 | `neon branches create --name at-0087-<date> --parent production --project-id plain-base-30929906`. **Keep it.** | Listed. It holds every old table, the log, and the values step 12 clears. | Can't be made: wait and retry. Don't go on without it. |
 | 12 | `npm run db:pre-drop-fix -- --prod --confirm-prod=<prod host> --inactive-logins=<your choice> --dry-run`, read the counts, then the same without `--dry-run`. | The counts step 7 printed. Then "Exported n values to /Users/aidan/kos-cutover-exports/pre-drop-fix-….jsonl" and "Cleared. The guards of 0088, 0100 and 0102 pass now." The file exists and isn't empty. Keep it with the company's records; never in git. | "Refused: …" and "Nothing was exported or cleared.": it names the flag or the decision it needs. "Nothing to clear": fine. |
 | 13 | `npm run db:migrate:prod -- --confirm-prod=<prod host> --include-drop` | "Last applied: 0087_rebuild-data", "Applying 20 files", "Done: … is at 0107_booking_source". | "Refused: This run would apply 0088_drop-legacy …": `--include-drop` was left off. It is the runner asking whether steps 9 to 12 are done; if they are, run it again with the flag. "Failed in <file> … Rolled back <file>": that file didn't land, the ones before it did. A lock timeout: run the same command again. A refusal: it says what to fix; fix it and run the same command. Can't be fixed before the give-up time: go back (stage 2). |
-| 14 | For Aidan, then Luke: `npx tsx database/scripts/set-super-admin.ts <email> --prod --confirm-prod=<prod host> --dry-run`, then without `--dry-run`. | "Login: <name> <email>. Roles: … -> admin,superadmin." At the end both under "Active super admins". | "No login has the email": that person never signed in on the old site. Use the other, and add them after the promote from Settings > Team > Invite. |
+| 14 | For Aidan, then Luke: `npx tsx database/scripts/set-super-admin.ts <email> --prod --confirm-prod=<prod host> --dry-run`, then without `--dry-run`. | "Login: <name> <email>. Roles: … -> admin,superadmin." At the end both under "Active super admins". | "No login has the email": that person never signed in on the old site. Use the other, and add them after the promote from Settings > Workspace members > Invite member. |
 | 15 | `npm run db:rehearse -- --checks PROD_DATABASE_URL` | Both "Owner payouts, first run … pull back" lists say (none), or every row is one you understood in the rehearsal. Two super admins. The insurance list is what Luke agreed. (The balance list is empty here: production's figures aren't filled yet. Use step 7's.) | **A pull-back row nobody can explain: don't promote** until the trip boat's owner or owner pay is put right, or go back (stage 2). |
 | 16 | Go or no-go, Aidan and Luke: steps 9, 10 and 15 read, the give-up time not passed, and both accept that signed-in pages on production are first seen after the promote (step 18 can't show them). | Yes from both. | No: go back (stage 2). This is the last cheap moment. |
 | 17 | Vercel: **remove `MAINTENANCE` and `MAINTENANCE_WEBHOOKS`** from Production. **Redeploy nothing.** Repeat step 4's `curl`. | Still `503`, and the site still says "back shortly": the deployment that's serving keeps the values it was built with. | The site is open: something was redeployed without the variables, and the old code can't read the new database. **Don't redeploy** (a redeploy is a new build, and nobody knows whether the old code builds on the new database). In Vercel, find the deployment made at step 4 (it was built with both variables) and promote it again. Check the `503`. The variables stay removed; carry on. |

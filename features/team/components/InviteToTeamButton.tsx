@@ -1,11 +1,14 @@
 "use client";
 
 import { useQueryState } from "nuqs";
-import { SettingsNewButton } from "@/features/settings/components/SettingsNewButton";
+import { SectionNewButton } from "@/shared/admin/components/section-frame/SectionNewButton";
 import { teamSearchParams } from "../searchParams";
 
-/** Team's gold "Invite" (in the section's title row, super admins only): opens the Invite sheet. */
+/**
+ * Workspace members' gold "Invite member" (in the section's title row, super
+ * admins only): opens the Invite sheet.
+ */
 export function InviteToTeamButton() {
   const [, setInvite] = useQueryState("invite", teamSearchParams.invite);
-  return <SettingsNewButton label="Invite" onClick={() => void setInvite(1)} />;
+  return <SectionNewButton label="Invite member" onClick={() => void setInvite(1)} />;
 }

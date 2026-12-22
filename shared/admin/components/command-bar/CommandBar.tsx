@@ -90,7 +90,7 @@ function sentence(parts: (string | null)[]): string {
  * What each portal's bar searches and offers. The admin's follows the
  * viewer's role (`may`): the kinds of record it may read (searchScopesFor),
  * the pages it opens, the + items it may start, and Ask KOS only with the
- * Assistant. Marketing's goes to Campaigns and the Blog. The broker's (PORTALS
+ * Assistant. Marketing's goes to its Marketing sections. The broker's (PORTALS
  * 5.1): their own trips and leads, their pages (Clients only when they take
  * clients) and Messages, and New trip or lead; no Ask KOS (the Assistant
  * reads the whole company).

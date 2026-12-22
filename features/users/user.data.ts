@@ -52,7 +52,7 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
  * Logins (admins): a person's account on their Directory page, and changes
  * to it. Each function checks Better Auth's user permissions (get, create,
  * update, set-email, set-role, ban, delete). The team's logins are a super
- * admin's (team:manage): Settings > Team's doors (inviteToTeam,
+ * admin's (team:manage): Settings > Workspace members' doors (inviteToTeam,
  * setTeamAccess, withdrawTeamInvite), the Access row's Broker
  * (setBrokerAccess), and changing a staff or broker login. The login of
  * someone on an owner's team needs owner:members (admins hold it)
@@ -140,7 +140,7 @@ export async function assertMayDeleteLogin(me: SessionUser, id: string): Promise
  * profile their page opens next. Nothing is emailed here: saving the
  * profile sends the set-up email (promoteToCaptain, promoteToCrew), so it
  * says captain or crew. It never gives a role: staff are invited from
- * Settings > Team (inviteToTeam) and brokers added through Add person >
+ * Settings > Workspace members (inviteToTeam) and brokers added through Add person >
  * Broker (addBroker). Returns its id. The customer link is retried by
  * itself when they verify.
  */
@@ -184,7 +184,7 @@ export async function updateUserDetails(id: string, input: UpdateUserDetailsInpu
 }
 
 // ============================================================================
-// THE TEAM (Settings > Team) AND THE ACCESS ROW'S BROKER
+// THE TEAM (Settings > Workspace members) AND THE ACCESS ROW'S BROKER
 // ============================================================================
 
 /**
@@ -216,7 +216,7 @@ async function teamLoginOf(by: { id: string } | { email: string }): Promise<Team
 }
 
 /**
- * Settings > Team > Invite (team:manage, super admins; user create and
+ * Settings > Workspace members > Invite (team:manage, super admins; user create and
  * set-role, which Better Auth checks again on its own calls). One level
  * per login (TEAM_ACCESS).
  * - A new email: the login is made with the level's roles, the change is
@@ -282,7 +282,7 @@ export async function inviteToTeam(input: InviteToTeamInput): Promise<InviteToTe
 }
 
 /**
- * Settings > Team's Manage sheet, and Add to the KOS team on a person page
+ * Settings > Workspace members' Manage sheet, and Add to workspace on a person page
  * (team:manage and user:set-role): give a login a level, change it, or
  * take it away (null: No admin access; they keep their account). The
  * level replaces every assignable role, so an older login that is staff and
@@ -355,7 +355,7 @@ export async function setBrokerAccess(id: string, on: boolean): Promise<void> {
 }
 
 /**
- * Settings > Team's Withdraw (team:manage and user:delete): deletes an
+ * Settings > Workspace members' Withdraw (team:manage and user:delete): deletes an
  * invite's login, so the set-up link stops working. Only one that is
  * nothing but the invite (mayWithdrawInvite: never signed in, no other
  * role, guest record, owner team or history); any other is refused, and

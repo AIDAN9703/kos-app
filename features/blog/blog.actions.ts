@@ -10,11 +10,13 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 /** News post actions (admins). Thin wrappers over blog.data.ts. */
 
 function revalidateNews() {
-  revalidatePath("/admin/settings/blog");
+  revalidatePath("/admin/marketing/blog");
   revalidatePath("/news");
 }
 
-export async function createBlogPost(input: BlogPostInput): Promise<ActionResponse<{ id: string }>> {
+export async function createBlogPost(
+  input: BlogPostInput
+): Promise<ActionResponse<{ id: string }>> {
   try {
     const created = await blog.createPost(input);
     revalidateNews();
@@ -24,7 +26,10 @@ export async function createBlogPost(input: BlogPostInput): Promise<ActionRespon
   }
 }
 
-export async function updateBlogPost({ id, ...input }: BlogPostInput & { id: string }): Promise<ActionResponse<null>> {
+export async function updateBlogPost({
+  id,
+  ...input
+}: BlogPostInput & { id: string }): Promise<ActionResponse<null>> {
   try {
     await blog.updatePost(id, input);
     revalidateNews();

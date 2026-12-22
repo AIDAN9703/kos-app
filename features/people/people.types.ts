@@ -231,8 +231,8 @@ export interface PersonPageVM {
      */
     crewJobs: boolean;
     /**
-     * Their Access row (team:manage): Broker on or off, "Add to the KOS
-     * team", or "Change in Team" for a login on the team.
+     * Their Access row (team:manage): Broker on or off, "Add to
+     * workspace", or "Change access" for a workspace member.
      */
     setRoles: boolean;
     editCommission: boolean;

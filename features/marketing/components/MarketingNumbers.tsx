@@ -5,7 +5,7 @@ import { GlassFigure, GlassPanel } from "@/shared/admin/components/glass";
 /**
  * The mailing list at a glance, beside the campaigns: who a campaign can
  * reach, and changes still on their way to Resend. The list itself (and
- * importing one) is Settings > Mailing list, which the title row links to.
+ * importing one) is Marketing > Mailing list, which the title row links to.
  */
 export function MarketingNumbers({ summary }: { summary: ContactSummary }) {
   const cells = [
@@ -20,7 +20,7 @@ export function MarketingNumbers({ summary }: { summary: ContactSummary }) {
       flush
       aside={
         <Link
-          href="/admin/settings/mailing-list"
+          href="/admin/marketing/mailing-list"
           className="text-[13px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
         >
           Open list

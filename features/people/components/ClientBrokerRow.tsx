@@ -173,7 +173,7 @@ export function ClientBrokerRow({ person }: { person: PersonPageVM }) {
             </DialogTitle>
             <DialogDescription>
               They become KOS&apos;s guest. Their trips and leads so far don&apos;t move; new ones
-              come to the team, and {broker?.name} no longer sees them as a client.
+              come to KOS, and {broker?.name} no longer sees them as a client.
             </DialogDescription>
           </DialogHeader>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}

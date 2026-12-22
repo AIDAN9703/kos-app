@@ -70,8 +70,8 @@ Section 5 walks through it.
 
 ## 3. The admin
 
-**The top bar.** Six pills, then search, +, the bell, Messages (the speech bubble; section
-7), the gear and your account.
+**The top bar.** Seven pills (Marketing is the last), then search, +, the bell, Messages
+(the speech bubble; section 7), the gear and your account.
 Someone with more than one portal (admin and owner, say) gets a small arrow on the
 name next to the logo: it switches between their portals. The account menu has Your
 profile and the same switches.
@@ -86,20 +86,19 @@ the price editor. There's no page-wide Edit mode any more.
 | **Trips** | <ul><li>The lanes and the Next column. Open the Reserved trip: its money card, the owner line, and the timeline, where automatic steps carry an Auto chip.</li><li>A broker's trip has a small Broker tag in Assigned (section 5 makes one).</li><li>Cancel and refund on a test trip with a Zelle part you don't tick as sent. It waits in Money > To pay.</li></ul> |
 | **Calendar** | <ul><li>Boats × days, with region, size and owner filters.</li><li>Find a free boat for a date, a start and a length.</li><li>Drag across a row to block dates.</li></ul> |
 | **Boats** | <ul><li>The list's filters (Live, region, owner, No rate).</li><li>A boat page: the calendar, rates with Fill nets, booking rules, To go live.</li><li>Change the owner with the Set owner sheet, and upload an insurance policy.</li></ul> |
-| **Directory** (People until 2026-12-21; old links still work) | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers (KOS's own staff are Settings > Team, the mailing list Settings > Mailing list). The filter Marketing email OK is who agreed to marketing email. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner. Brokers lists the outside brokers who sign in.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>A broker's page: the Broker panel (rate, Zelle, owed, paid this year, clients) and a Clients tab on the right (section 6, step 15).</li><li>A guest's Broker row: "KOS", or "Client of …", with Move and Unlink in its ⋯ for a super admin (section 5).</li><li>The ⋯ on a person: Stop being a captain or crew, Deactivate and Delete, in red; Delete shows only for someone with nothing on them (section 6, steps 16 to 20).</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
+| **Directory** (People until 2026-12-21; old links still work) | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers (KOS's own staff are Settings > Workspace members, the mailing list Marketing > Mailing list). The filter Marketing email OK is who agreed to marketing email. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner. Brokers lists the outside brokers who sign in.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>A broker's page: the Broker panel (rate, Zelle, owed, paid this year, clients) and a Clients tab on the right (section 6, step 15).</li><li>A guest's Broker row: "KOS", or "Client of …", with Move and Unlink in its ⋯ for a super admin (section 5).</li><li>The ⋯ on a person: Stop being a captain or crew, Deactivate and Delete, in red; Delete shows only for someone with nothing on them (section 6, steps 16 to 20).</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
 | **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, To release (Release), Released, Waiting on a decision (Use $X), Problems; the pill's total counts To release, and trips not over yet aren't listed.</li><li>Commissions: one panel per broker, and Broker rates on the right, read-only: each name opens the broker's page, where the rate is set (change the test broker's rate there, then look at their Activity). The payroll month holds only the team's older commissions.</li><li>Financials (section 8).</li></ul> |
+| **Marketing** (in Settings until 2026-12-22; old links still work) | <ul><li>A rail down the left like the gear's: Campaigns, Mailing list and Blog. The pill opens on Campaigns.</li><li>Campaigns: the list's numbers and the sender beside the campaigns; New campaign by the title.</li><li>Mailing list: everyone who agreed to marketing email, with its own search, Subscribed, Unsubscribed and Waiting to sync, the list under Filters, Import CSV and Sync. A row opens the person. Campaigns' Open list goes here, and so does an old People mailing list link.</li><li>Blog: the posts, with New post by the title.</li></ul> |
 
-**The gear (Settings).** A rail down the left with two groups: Business (Business rules,
-Team, Add-ons, Regions, Automations) and Marketing (Campaigns, Mailing list, Blog). Each page is titled
-with its section, and its New … button sits by the title. On a phone the sections are one
-row of pills above the page.
-- Team: everyone on the KOS team with their level, Invited for anyone who hasn't signed
-  in yet, and Deactivated at the bottom; Access levels on the right says what each level
-  opens. Invite, Manage, Resend invite and Withdraw are a super admin's (step 6).
-- Mailing list: everyone who agreed to marketing email, with its own search, Subscribed,
-  Unsubscribed and Waiting to sync, the list under Filters, Import CSV and Sync. A row
-  opens the person. Campaigns' Open list goes here, and so does an old People mailing
-  list link.
+**The gear (Settings).** A rail down the left: Business rules, Workspace members, Add-ons,
+Regions and Automations. Each page is titled with its section, and its New … button sits by the
+title. On a phone the sections are one row of pills above the page, as in Marketing.
+- Workspace members (Team until 2026-12-22; search still finds it by "team"): Members,
+  everyone who opens the admin with their level, Invited for anyone who hasn't signed in
+  yet, and Deactivated at the bottom; Access levels on the right shows each level's
+  colored badge with what it Can and Can't do in two short lists (the Invite and Manage
+  cards show the same). Invite member, Manage, Resend invite and Withdraw are a super
+  admin's (step 6).
 - Regions: a region with live boats can't be turned off, and the switch says why. A
   region that's off refuses new trips, leads and boats.
 - Automations lists each job's last run. Here the line at the top ends "Nothing runs on
@@ -275,12 +274,12 @@ to Boats.
 View the website and Sign out. On the website (**View the website**), the avatar menu
 lists Admin, then Owner portal. The test broker's avatar has Your profile and no Switch.
 
-**6. Invite a staff member, and follow their email.** Yours: **Settings → Team →
-Invite** → First name, Last name, Email a spare address (`you+staff@gmail.com`) → the
+**6. Invite a staff member, and follow their email.** Yours: **Settings → Workspace
+members → Invite member** ("Invite a workspace member") → First name, Last name, Email a spare address (`you+staff@gmail.com`) → the
 **Admin** card → **Send invite**.
 - It says "Invited. We emailed … how to sign in." They're under **Invited** with "Hasn't
   signed in yet · invited … by" you, **Resend invite** and **Withdraw** on the row. Their
-  page's Login details read "Admin, KOS team" for Access and "Not signed in yet" for
+  page's Login details show the Admin badge and "Workspace member" for Access and "Not signed in yet" for
   **How they sign in**.
 - The terminal prints the email: "You've been added to KOS Yachts as an admin.", a
   **Sign in with a code** button to the sign-in page, and a smaller **Or choose a
@@ -290,7 +289,7 @@ Invite** → First name, Last name, Email a spare address (`you+staff@gmail.com`
 
 **7. Choose a password from the email.** Add a broker: **+ → New person** → **Broker**
 → names, a spare address (`you+broker@gmail.com`) and Commission % `10` → **Add**: the
-email says "as a broker". (Staff are invited from Settings → Team now.) In the private
+email says "as a broker". (Staff are invited from Settings → Workspace members now.) In the private
 window, signed out, open the link after their `[auth] account setup link for …`. The
 page reads "Choose a password" and "You'll be signed in straight away." Type a strong
 password you don't use anywhere, twice → **Save and sign in**: you land on the broker
@@ -316,7 +315,7 @@ out, on the sign-in page: **Password** → **Forgot password?** → the new gues
 prints "Choose a password for your KOS Yachts account", never "created for you". A
 login with a password gets "Reset your password" instead.
 
-**10. Deactivate someone.** Yours: **Settings → Team** → the staff member from step 6 →
+**10. Deactivate someone.** Yours: **Settings → Workspace members** → the staff member from step 6 →
 **Manage → Deactivate → Deactivate** (or their page's **⋯ → Deactivate**).
 - In the private window, sign in as them by code. The code still prints. Once it's typed:
   "This account has been deactivated. If you think that's a mistake, contact us at
@@ -358,9 +357,9 @@ refuses. Yours: **+ → New person** → **Broker** (only a super admin sees it)
   **Earnings**' Your rate reads "Paid by Zelle to …".
 - **Money → Commissions → Broker rates** lists them, read-only, "12% · Paid by Zelle";
   the name opens their page.
-- Login details' **Access** has only Broker (on or off); the KOS team is Settings → Team,
-  which refuses a broker: "They're a broker. A login is on the team or a broker, not
-  both: turn Broker off on their Directory page first."
+- Login details' **Access** has only Broker (on or off); staff are Settings → Workspace
+  members, which refuses a broker: "They're a broker. A login is a workspace member or a
+  broker, not both: turn Broker off on their Directory page first."
 - The test broker's page, after section 5, has the same panel with Owed and Paid this
   year as Commissions shows them, and a **Clients** tab on the right listing Trial
   Client.

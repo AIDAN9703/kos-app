@@ -98,7 +98,7 @@ export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] })
       data={campaigns}
       columns={columns}
       columnVisibility={columnVisibility}
-      onRowClick={(c) => router.push(`/admin/settings/campaigns/${c.id}`)}
+      onRowClick={(c) => router.push(`/admin/marketing/campaigns/${c.id}`)}
       emptyTitle="No campaigns yet"
       emptyDescription="Start one with New campaign. It saves as a draft until you send it."
     />

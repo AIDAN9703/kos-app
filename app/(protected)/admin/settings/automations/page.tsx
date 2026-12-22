@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AutomationsList } from "@/features/settings/components/AutomationsList";
-import { SettingsFrame } from "@/features/settings/components/SettingsFrame";
+import { SectionFrame } from "@/shared/admin/components/section-frame/SectionFrame";
+import { ADMIN_SETTINGS_AREA } from "@/shared/lib/constants/navigation-data";
 import { listAutomations } from "@/features/settings/automations.data";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
@@ -16,10 +17,10 @@ export default async function AutomationsPage() {
   const { jobs, scheduled } = await listAutomations();
   return (
     <GlassPage>
-      <SettingsFrame>
+      <SectionFrame area={ADMIN_SETTINGS_AREA}>
         <GlassHeader title="Automations" />
         <AutomationsList jobs={jobs} scheduled={scheduled} />
-      </SettingsFrame>
+      </SectionFrame>
     </GlassPage>
   );
 }

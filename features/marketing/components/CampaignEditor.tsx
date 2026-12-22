@@ -202,7 +202,7 @@ export function CampaignEditor({
     setDeleting(true);
     const result = await deleteCampaignDraft(campaign.id);
     if (result.success) {
-      router.replace("/admin/settings/campaigns");
+      router.replace("/admin/marketing/campaigns");
       return;
     }
     setDeleting(false);
@@ -233,7 +233,7 @@ export function CampaignEditor({
   return (
     <div>
       <GlassHeader
-        back="/admin/settings/campaigns"
+        back="/admin/marketing/campaigns"
         title={title}
         meta={
           <>
@@ -563,8 +563,8 @@ export function CampaignEditor({
                 <Link
                   href={
                     pendingUnsubscribes > 0
-                      ? "/admin/settings/mailing-list"
-                      : "/admin/settings/campaigns"
+                      ? "/admin/marketing/mailing-list"
+                      : "/admin/marketing/campaigns"
                   }
                   className="font-medium underline"
                 >

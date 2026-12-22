@@ -12,7 +12,7 @@ import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 import { makeLogin, outside, sessionOf, signInForReal, unique } from "./setup";
 
 /**
- * Settings > Team (PORTALS 3.5), through its doors and the app's real
+ * Settings > Workspace members (PORTALS 3.5), through its doors and the app's real
  * Better Auth on the test branch. Only the session the doors check is a
  * stand-in; Better Auth's own admin calls (make a login with its roles)
  * check a real super admin's session cookie.
@@ -115,7 +115,7 @@ const asBoss = () => {
   request.user = sessionOf(boss.id, ["admin", "superadmin"]);
 };
 
-/** A member of the Team page, by login. */
+/** A member of the Workspace members page, by login. */
 async function memberOf(userId: string) {
   const page = await getTeamPage();
   return page.members.find((m) => m.userId === userId);
@@ -202,12 +202,12 @@ describe("Invite", () => {
     expect(await memberOf(guest.id)).toMatchObject({ access: "finance", status: "active" });
   });
 
-  it("refuses the email of a broker or of someone already on the team", async () => {
+  it("refuses the email of a broker or of someone already a workspace member", async () => {
     asBoss();
     const broker = await makeLogin({ roles: ["broker"] });
     await expect(invite(broker.email, "ops")).rejects.toThrow("They're a broker.");
     const staff = await makeLogin({ roles: ["admin"] });
-    await expect(invite(staff.email, "ops")).rejects.toThrow("They're already on the team.");
+    await expect(invite(staff.email, "ops")).rejects.toThrow("They're already a workspace member.");
     expect(await rolesOf(broker.id)).toEqual(["broker"]);
     expect(await rolesOf(staff.id)).toEqual(["admin"]);
     expect(await sent()).toEqual([]);
@@ -222,7 +222,7 @@ describe("Invite", () => {
   });
 });
 
-describe("the Team page", () => {
+describe("the Workspace members page", () => {
   it("lists active, invited and deactivated staff, and no one off the team", async () => {
     asBoss();
     const active = await makeLogin({ roles: ["admin"] });
@@ -316,7 +316,7 @@ describe("access", () => {
     await userDoors.setBrokerAccess(login.id, false);
     expect(await rolesOf(login.id)).toEqual(["admin", "superadmin"]);
     await expect(userDoors.setBrokerAccess(login.id, true)).rejects.toThrow(
-      "They're on the KOS team."
+      "They're a workspace member."
     );
     expect(await rolesOf(login.id)).toEqual(["admin", "superadmin"]);
   });

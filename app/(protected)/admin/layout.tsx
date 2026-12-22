@@ -53,7 +53,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const may: MayDo = (request) => can(user, request);
   const showsBell = mayAny(may, ADMIN_BELL_ACCESS);
   const showsMessages = mayAny(may, ADMIN_MESSAGES_ACCESS);
-  // The gear opens the role's first settings section: Business rules, or Campaigns (Marketing).
+  // The gear opens the role's first settings section (Business rules); Marketing has no gear.
   const settingsHref = settingsHomeFor(may);
   const chat = showsMessages ? await getChatRoot("team") : NO_CHAT;
 

@@ -23,14 +23,14 @@ import {
 import type { TeamGrant, TeamMember, TeamPageVM } from "./team.types";
 
 /**
- * Settings > Team (PORTALS 3.5): KOS's own staff. Reading the list is
- * user:list (admins, super admins, Operations and Finance); changing
- * anything is team:manage (super admins), whose doors are in
+ * Settings > Workspace members (PORTALS 3.5): KOS's own staff. Reading the
+ * list is user:list (admins, super admins, Operations and Finance);
+ * changing anything is team:manage (super admins), whose doors are in
  * features/users/user.data.ts.
  */
 
 /**
- * The Team page: every staff login with its level and status, deactivated
+ * The Workspace members page: every staff login with its level and status, deactivated
  * ones too, in sortTeam's order. `canManage` turns on Invite, Manage,
  * Resend and Withdraw. `grant`: a login a super admin is giving a level
  * from its person page (?grant=<userId>), with why it can't be, if so.

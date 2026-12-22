@@ -148,8 +148,8 @@ describe("listPeople", () => {
     expect(listed.find((r) => r.name === named("Outside broker"))).toMatchObject({ kind: "broker", noLogin: true });
     expect(listed.find((r) => r.name === named("owner-only"))).toMatchObject({ kind: "login", href: expect.stringMatching(/^\/admin\/directory\/[^/]+$/) });
 
-    // KOS's own staff have no pill: Settings > Team lists them (its logins, by their login's
-    // name), the super admin and the admin; a broker who signs in is under Brokers.
+    // KOS's own staff have no pill: Settings > Workspace members lists them (its logins, by
+    // their login's name), the super admin and the admin; a broker who signs in is under Brokers.
     const team = (await listStaffLogins(db)).filter((r) => r.email.startsWith(`${tag}-`));
     expect(team.map((r) => r.name).sort()).toEqual([named("staff"), named("super-admin")].sort());
 

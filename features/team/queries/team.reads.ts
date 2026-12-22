@@ -12,13 +12,13 @@ import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 import type { TeamRoleChange } from "../domain/team";
 
 /**
- * Settings > Team's reads (team.data.ts): the staff logins, the work
- * assigned to them, and when each joined the team. Whether a login has
+ * Settings > Workspace members' reads (team.data.ts): the staff logins, the
+ * work assigned to them, and when each joined the workspace. Whether a login has
  * signed in is read from the same marks the password emails read
  * (login-marks.reads.ts, sign-in-state.ts).
  */
 
-/** A login as the team doors and the Team page read it. */
+/** A login as the team doors and the Workspace members page read it. */
 export interface TeamLoginRow extends LoginMarks {
   id: string;
   firstName: string | null;

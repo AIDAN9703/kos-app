@@ -5,10 +5,10 @@ import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
 
 /**
- * Settings > Team's doors and the Access row's Broker (user.data.ts), with
- * the login reads, the account service and the use cases stood in for:
- * only a super admin changes the team; a login is the team's or a
- * broker's, never both from now on, but an older login that is both can
+ * Settings > Workspace members' doors and the Access row's Broker
+ * (user.data.ts), with the login reads, the account service and the use
+ * cases stood in for: only a super admin changes the team; a login is a
+ * workspace member or a broker, never both from now on, but an older login that is both can
  * still be given a level (it replaces both) or have Broker turned off; you
  * can't take away your own super admin; an invite stands when its email
  * fails; and only an invite that is nothing but the invite is withdrawn.
@@ -219,12 +219,12 @@ describe("inviteToTeam", () => {
     expect(never).toMatchObject({ outcome: "granted", email: "sent" });
   });
 
-  it("refuses an email that is a broker's, already on the team, or deactivated", async () => {
+  it("refuses an email that is a broker's, already a workspace member's, or deactivated", async () => {
     mocks.byEmail = { id: ID };
     for (const [roles, deactivated, words] of [
       [["broker"], false, "They're a broker."],
-      [["ops"], false, "They're already on the team."],
-      [["admin", "broker"], false, "They're already on the team."],
+      [["ops"], false, "They're already a workspace member."],
+      [["admin", "broker"], false, "They're already a workspace member."],
       [["customer"], true, "That account is deactivated."],
     ] as [Role[], boolean, string][]) {
       mocks.login = loginOf(roles, { deactivated });
@@ -286,7 +286,7 @@ describe("setTeamAccess", () => {
     mocks.login = loginOf(["customer"], { deactivated: true });
     await expect(setTeamAccess(ID, "ops")).rejects.toThrow("That account is deactivated.");
     mocks.login = loginOf(["customer"]);
-    await expect(setTeamAccess(ID, null)).rejects.toThrow("They're not on the team.");
+    await expect(setTeamAccess(ID, null)).rejects.toThrow("They're not a workspace member.");
     expect(mocks.setAssignableRoles).not.toHaveBeenCalled();
   });
 
@@ -322,7 +322,7 @@ describe("setBrokerAccess", () => {
     for (const roles of [["ops"], ["admin", "superadmin"]] as Role[][]) {
       mocks.login = loginOf(roles);
       await expect(setBrokerAccess(ID, true), roles.join()).rejects.toThrow(
-        "They're on the KOS team."
+        "They're a workspace member."
       );
     }
     expect(mocks.setAssignableRoles).not.toHaveBeenCalled();

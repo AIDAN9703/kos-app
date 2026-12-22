@@ -19,7 +19,8 @@ const WIDTHS = {
  * answer-link and invite pages): a hairline under it, and the fill and
  * shadow from the theme (--bar, --bar-fade, --bar-shadow: glass with a soft
  * shadow in the admin theme, solid white in the owner's). The row inside is
- * 72px tall from lg. `className` lays out the row (gaps, wrapping).
+ * 72px tall from lg. `className` lays out the row (gaps, wrapping), and can
+ * move the 72px to a wider screen (the admin's seven pills: xl, PortalNav).
  */
 export function TopBand({
   width = "app",

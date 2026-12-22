@@ -7,17 +7,18 @@ import { ContactsTable } from "@/features/marketing/components/ContactsTable";
 import { ContactsToolbar } from "@/features/marketing/components/ContactsToolbar";
 import { ImportContactsSheet } from "@/features/marketing/components/ImportContactsSheet";
 import { SyncContactsButton } from "@/features/marketing/components/SyncContactsButton";
-import { SettingsFrame } from "@/features/settings/components/SettingsFrame";
+import { SectionFrame } from "@/shared/admin/components/section-frame/SectionFrame";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { ADMIN_MARKETING_AREA } from "@/shared/lib/constants/navigation-data";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { requirePage } from "@/shared/lib/utils/auth-utils";
 
-export const metadata: Metadata = { title: "Mailing list · Settings · Admin" };
+export const metadata: Metadata = { title: "Mailing list · Marketing · Admin" };
 
 /**
- * Settings > Mailing list: the marketing email list, everyone who agreed to
+ * Marketing > Mailing list: the marketing email list, everyone who agreed to
  * marketing email or unsubscribed, with when and how they agreed. Search,
  * which contacts and which list, Import CSV and Sync. Campaigns send to it;
  * its numbers sit beside them on Campaigns. The old links (People's
@@ -46,7 +47,7 @@ export default async function MailingListPage({
 
   return (
     <GlassPage fill>
-      <SettingsFrame fill>
+      <SectionFrame area={ADMIN_MARKETING_AREA} fill>
         <AdminListShell
           toolbar={
             <>
@@ -73,7 +74,7 @@ export default async function MailingListPage({
         >
           <ContactsTable contacts={result.contacts} />
         </AdminListShell>
-      </SettingsFrame>
+      </SectionFrame>
     </GlassPage>
   );
 }

@@ -116,7 +116,7 @@ describe("roleChangeNeeds", () => {
   });
 });
 
-describe("a team login's one access level (Settings > Team)", () => {
+describe("a team login's one access level (Settings > Workspace members)", () => {
   it("offers five levels, most access first", () => {
     expect(TEAM_ACCESS).toEqual(["superadmin", "admin", "ops", "finance", "marketing"]);
   });

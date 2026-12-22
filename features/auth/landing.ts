@@ -33,8 +33,9 @@ const PROFILE: Landing = { href: "/profile", label: "Your profile" };
 /**
  * Where a staff member's admin starts (the staff roles spec's table): the
  * Dashboard (/admin) for admins, super admins, Operations and Finance, and
- * for a role without it the first page it opens (adminHomeFor): Campaigns
- * for Marketing. The proxy sends /admin there too.
+ * for a role without it the first page it opens (adminHomeFor): the
+ * Marketing pill, on Campaigns, for Marketing. The proxy sends /admin there
+ * too.
  */
 export function staffHomeHref(roles: readonly Role[]): string {
   return adminHomeFor((request) => rolesCan([...roles], request))?.href ?? PORTAL_LINKS.admin.href;
@@ -45,8 +46,8 @@ export function staffHomeHref(roles: readonly Role[]): string {
  * (areasFor: admin, then broker, then owner, then the captain dashboard,
  * then the crew page), else their profile. Staff (portal:admin: super
  * admins, admins, Operations, Finance, Marketing) land in the admin, on
- * their role's first page (staffHomeHref: the Dashboard, Campaigns for
- * Marketing); owners and managers (members of an owner account that isn't
+ * their role's first page (staffHomeHref: the Dashboard, Marketing >
+ * Campaigns for Marketing); owners and managers (members of an owner account that isn't
  * KOS's, isOwner) on /owner; crew who aren't captains on /profile/crew. A
  * captain whose captain profile is missing is sent on to /profile by the
  * dashboard itself.

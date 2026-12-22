@@ -1,13 +1,11 @@
-import BlogForm from "@/features/blog/components/BlogForm";
-import { GlassPage } from "@/shared/admin/components/glass";
-import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
-import { requirePage } from "@/shared/lib/utils/auth-utils";
+import { redirect } from "next/navigation";
+import { oldNewPostTarget } from "@/features/marketing/domain/old-addresses";
 
-export default async function CreateBlogPage() {
-  await requirePage(...ADMIN_PAGE_ACCESS.blog);
-  return (
-    <GlassPage>
-      <BlogForm mode="create" header={{ title: "New post" }} />
-    </GlassPage>
-  );
+/** New post moved to the Marketing pill (2026-12-22): Marketing > Blog (PORTALS 3.4). */
+export default async function OldSettingsCreatePostPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  redirect(oldNewPostTarget(await searchParams));
 }

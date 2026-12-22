@@ -3,18 +3,20 @@ import { withSearchParams } from "@/features/settings/domain/redirects";
 /**
  * Where the admin's old addresses for people go now (PORTALS 3.4). People
  * is the Directory, at /admin/directory; its two views that moved out are
- * Settings: the mailing list (Mailing list) and the staff (Team). The old
- * pages redirect here in one hop, keeping what the link asked for, so a
- * bookmark, a dev-site email or a team alert sent before the move (and
- * resent from message.data on a retry) still lands. Pure.
+ * the mailing list (Marketing > Mailing list) and the staff (Settings >
+ * Workspace members). The old pages redirect here in one hop, keeping what
+ * the link asked for, so a bookmark, a dev-site email or a team alert sent
+ * before the move (and resent from message.data on a retry) still lands.
+ * Pure.
  */
 
 /** The URL's query as a page gets it (searchParams). */
 export type OldParams = Record<string, string | string[] | undefined>;
 
 export const DIRECTORY_HREF = "/admin/directory";
-export const MAILING_LIST_HREF = "/admin/settings/mailing-list";
-export const TEAM_HREF = "/admin/settings/team";
+export const MAILING_LIST_HREF = "/admin/marketing/mailing-list";
+/** Settings > Workspace members (ADMIN_MEMBERS_HREF), where the old staff views go. */
+export const TEAM_HREF = "/admin/settings/members";
 
 /** What the Mailing list reads from its URL (contactSearchParams): the rest is People's. */
 const MAILING_LIST_KEYS = ["search", "source", "filter", "page", "limit"] as const;
@@ -27,9 +29,9 @@ const only = (params: OldParams, keys: readonly string[]): OldParams =>
 
 /**
  * A Directory link to a view that has moved out: "?list=email" (the mailing
- * list, which People showed) goes to Settings > Mailing list with its
+ * list, which People showed) goes to Marketing > Mailing list with its
  * search, list, filter and page; "?role=staff" (the old Staff pill) to
- * Settings > Team. Null for a view the Directory still has.
+ * Settings > Workspace members. Null for a view the Directory still has.
  */
 export function movedOutOfDirectory(params: OldParams): string | null {
   if (first(params.list) === "email") {
@@ -67,7 +69,7 @@ export function oldOwnersListTarget(params: OldParams = {}): string {
   return withSearchParams(DIRECTORY_HREF, { role: "owner", ...rest });
 }
 
-/** The old Users views, as Directory pills. Admins are Settings > Team's. */
+/** The old Users views, as Directory pills. Admins are Settings > Workspace members'. */
 const USERS_VIEW_TO_PILL: Record<string, [string, string]> = {
   broker: ["role", "broker"],
   owner: ["role", "owner"],
@@ -79,8 +81,9 @@ const USERS_VIEW_TO_PILL: Record<string, [string, string]> = {
 
 /**
  * The old Users page (/admin/users): the Directory with the search and the
- * view as its pill; "?view=admin" (KOS's own staff) goes to Settings > Team,
- * and "?newUser=true" (the old Add user) opens Add person ("?new=1").
+ * view as its pill; "?view=admin" (KOS's own staff) goes to Settings >
+ * Workspace members, and "?newUser=true" (the old Add user) opens Add
+ * person ("?new=1").
  */
 export function oldUsersTarget(params: OldParams): string {
   const search = first(params.search);
@@ -104,7 +107,7 @@ export function oldCustomersTarget(params: OldParams): string {
 }
 
 /**
- * The old Marketing > Contacts page: Settings > Mailing list, with its
+ * The old Marketing > Contacts page: Marketing > Mailing list, with its
  * search, list and status filter. Its "?list=" was the list's name, which is
  * "?source=" on the Mailing list.
  */

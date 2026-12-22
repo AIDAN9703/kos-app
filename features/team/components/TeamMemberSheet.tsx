@@ -23,7 +23,7 @@ import { TeamConfirm } from "./TeamConfirm";
  * Reactivate, never on yourself; and a link to their person page. On your
  * own login only Super admin can be picked. An older login that is a
  * broker too is told, beside Save, that saving turns Broker off. An id
- * that isn't on the team opens nothing.
+ * that isn't a workspace member opens nothing.
  */
 export function TeamMemberSheet({ members }: { members: TeamMember[] }) {
   const router = useRouter();
@@ -88,7 +88,7 @@ export function TeamMemberSheet({ members }: { members: TeamMember[] }) {
       <FormSheet
         open={member !== null}
         onOpenChange={(next) => (next ? undefined : close())}
-        title={shown?.name ?? "Team member"}
+        title={shown?.name ?? "Workspace member"}
         description={shown ? `${shown.email} · ${TEAM_STATUS_LABELS[shown.status]}` : undefined}
         size="lg"
         submitLabel="Save access"

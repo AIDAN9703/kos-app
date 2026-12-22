@@ -6,19 +6,24 @@ import { cn } from "@/shared/lib/utils/general-utils";
  * One page in the top bar, always labelled: flat until hovered, the primary
  * (gold for staff, navy for owners) when it's the current page. Its icon
  * shows from xl, where six fit beside the logo and the controls with room
- * to spare; between lg and xl the labels alone keep them on one row.
+ * to spare; between lg and xl the labels alone keep them on one row. A bar
+ * with more than six (the admin's seven) joins the row from xl and shows
+ * the icons from 2xl (`iconFrom`, PortalNav).
  */
 export function NavPill({
   href,
   label,
   icon: Icon,
   active,
+  iconFrom = "xl",
   className,
 }: {
   href: string;
   label: string;
   icon: LucideIcon;
   active: boolean;
+  /** Where its icon starts to show. */
+  iconFrom?: "xl" | "2xl";
   className?: string;
 }) {
   return (
@@ -33,7 +38,10 @@ export function NavPill({
         className
       )}
     >
-      <Icon aria-hidden className="hidden size-4 shrink-0 xl:block" />
+      <Icon
+        aria-hidden
+        className={cn("hidden size-4 shrink-0", iconFrom === "2xl" ? "2xl:block" : "xl:block")}
+      />
       {label}
     </Link>
   );

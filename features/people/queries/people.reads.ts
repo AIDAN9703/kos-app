@@ -44,7 +44,7 @@ import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
  * - Staff: the logins whose roles open the admin portal (PORTAL_ROLES:
  *   super admins, admins, Operations, Finance and Marketing), each with its
  *   chip (Super admin, Admin, Operations, Finance, Marketing). They have no
- *   pill of their own: the team is Settings > Team (features/team).
+ *   pill of their own: the team is Settings > Workspace members (features/team).
  * - Broker: the broker role, or a broker record. The Brokers pill is the
  *   outside brokers who sign in (the role, not staff, not a team record); a
  *   broker record with no login is under Everyone only.

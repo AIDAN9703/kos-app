@@ -1,9 +1,9 @@
 import type { TeamAccess } from "@/features/users/user-roles.constants";
 import type { TeamStatus } from "./domain/team";
 
-/** View models for Settings > Team (client-safe). */
+/** View models for Settings > Workspace members (client-safe). */
 
-/** One login on the team, as its row and its Manage sheet show it. */
+/** One workspace member's login, as its row and its Manage sheet show it. */
 export interface TeamMember {
   userId: string;
   name: string;
@@ -32,8 +32,8 @@ export interface TeamMember {
 
 /**
  * An existing login a super admin is giving a team level from its person
- * page (Add to the KOS team, ?grant=<userId>). `refusal`: why it can't be
- * (a broker, deactivated, already on the team), or null.
+ * page (Add to workspace, ?grant=<userId>). `refusal`: why it can't be
+ * (a broker, deactivated, already a workspace member), or null.
  */
 export interface TeamGrant {
   userId: string;
@@ -67,7 +67,7 @@ export interface SetTeamAccessResult {
   name: string;
   /** They weren't on the team before: this gave them access. */
   joined: boolean;
-  /** Taken off the team (No admin access). */
+  /** No longer a workspace member (No admin access). */
   left: boolean;
   /** An older login that was a broker too: the change turned Broker off (its record retired). */
   brokerOff: boolean;

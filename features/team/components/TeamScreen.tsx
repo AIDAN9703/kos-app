@@ -7,17 +7,16 @@ import { useQueryState } from "nuqs";
 import { dayWords } from "@/features/people/components/people-presentation";
 import { PersonRoleChip } from "@/features/people/components/PersonRoleChips";
 import { resendTeamInvite, withdrawTeamInvite } from "@/features/users/user.actions";
-import { ASSIGNABLE_ROLE_LABELS } from "@/features/users/user-roles.constants";
+import { TEAM_ACCESS } from "@/features/users/user-roles.constants";
 import { GlassColumns, GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { teamAccessOpens } from "../domain/team";
 import { teamSearchParams } from "../searchParams";
 import type { TeamMember, TeamPageVM } from "../team.types";
+import { AccessLevelLists } from "./AccessLevelLists";
 import { InviteToTeamSheet } from "./InviteToTeamSheet";
-import { CARD_ORDER } from "./TeamAccessChoice";
 import { TeamConfirm } from "./TeamConfirm";
 import { TeamGrantSheet } from "./TeamGrantSheet";
 import { TeamMemberSheet } from "./TeamMemberSheet";
@@ -37,7 +36,7 @@ function workWords(m: TeamMember): string | null {
 /**
  * One hairline row: who, then their level (and Broker on an older login that
  * is both) and what a manager can do. The status is said once, by the list
- * the row sits in (On the team, Invited, Deactivated) and an invite's line.
+ * the row sits in (Members, Invited, Deactivated) and an invite's line.
  * Manage isn't on your own row: your name opens your page.
  */
 function MemberRow({
@@ -125,22 +124,20 @@ function MemberRow({
   );
 }
 
-/** The five levels in words, for everyone who reads the page, in the Invite cards' order. */
-function AccessLevels() {
+/**
+ * The five levels, for everyone who reads the page, most access first
+ * (TEAM_ACCESS; the Invite cards put Super admin last): each its colored
+ * badge, with what it can and can't do under it, between hairlines. It
+ * needs no data, so the loading screen draws it too.
+ */
+export function AccessLevels() {
   return (
     <GlassPanel title="Access levels">
-      <ul className="flex flex-col gap-4">
-        {CARD_ORDER.map((access) => (
-          <li key={access}>
-            <p className="text-sm font-medium text-foreground">
-              {ASSIGNABLE_ROLE_LABELS[access].label}
-            </p>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {ASSIGNABLE_ROLE_LABELS[access].description}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {teamAccessOpens(access)}
-            </p>
+      <ul className="flex flex-col divide-y divide-glass-border">
+        {TEAM_ACCESS.map((access) => (
+          <li key={access} className="flex flex-col items-start gap-2 py-4 first:pt-0 last:pb-0">
+            <PersonRoleChip role={access} />
+            <AccessLevelLists access={access} />
           </li>
         ))}
       </ul>
@@ -149,13 +146,13 @@ function AccessLevels() {
 }
 
 /**
- * Settings > Team's body (PORTALS 3.5), in the owner portal Team panel's
- * shape: On the team (who signed in, then an Invited list of who hasn't,
- * with Resend invite and Withdraw on the row), Deactivated when anyone is,
- * and the access levels beside them. Managers (super admins) get Manage on
- * every row but their own and the sheets: Invite (?invite=1), a member
- * (?member=) and Add to the KOS team (?grant=). Everyone else reads the
- * same rows, under a Read-only note.
+ * Settings > Workspace members' body (PORTALS 3.5), in the owner portal
+ * Team panel's shape: Members (who signed in, then an Invited list of who
+ * hasn't, with Resend invite and Withdraw on the row), Deactivated when
+ * anyone is, and the access levels beside them. Managers (super admins) get
+ * Manage on every row but their own and the sheets: Invite member
+ * (?invite=1), a member (?member=) and Add to workspace (?grant=). Everyone
+ * else reads the same rows, under a Read-only note.
  */
 export function TeamScreen({ team }: { team: TeamPageVM }) {
   const router = useRouter();
@@ -212,9 +209,10 @@ export function TeamScreen({ team }: { team: TeamPageVM }) {
 
   return (
     <>
-      <GlassColumns sideLabel="Access levels" side={<AccessLevels />}>
+      {/* 7/5, so each level's two lists have room for a line apiece (members/loading.tsx too). */}
+      <GlassColumns split="7/5" sideLabel="Access levels" side={<AccessLevels />}>
         <GlassPanel
-          title="On the team"
+          title="Members"
           aside={
             team.canManage ? null : (
               <span className="text-[13px] text-muted-foreground">Read-only</span>

@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { rolesCan, type Role } from "@/shared/lib/auth/permissions";
 import type { MayDo } from "@/shared/lib/constants/navigation-data";
 import { searchScopesFor } from "@/features/admin/search-access";
-import { teamAccessPages } from "@/features/team/domain/team";
-import { rolesForTeamAccess, TEAM_ACCESS } from "@/features/users/user-roles.constants";
 import { adminCommandPagesFor, asksKos, matchCommands, searchWords } from "./commands";
 
 const mayFor =
@@ -49,17 +47,24 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     "Boats",
     "Directory",
     "Money",
+    "Marketing",
     "Messages",
     "Settings",
-    "Team (typed)",
+    "Workspace members (typed)",
     "Add-ons (typed)",
     "Regions (typed)",
     "Automations (typed)",
+    "Business rules (typed)",
     "Campaigns (typed)",
     "Mailing list (typed)",
     "Blog (typed)",
-    "Business rules (typed)",
     "Assistant",
+  ];
+  const MARKETING_PAGES = [
+    "Marketing",
+    "Campaigns (typed)",
+    "Mailing list (typed)",
+    "Blog (typed)",
   ];
 
   it("lists every page and asks KOS for admins and super admins, as today", () => {
@@ -69,12 +74,9 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     }
   });
 
-  it("lists Operations' pages: no Campaigns, Mailing list, Blog or Assistant, and no Ask KOS", () => {
+  it("lists Operations' pages: no Marketing, Campaigns, Mailing list, Blog or Assistant, and no Ask KOS", () => {
     expect(pagesOf("ops")).toEqual(
-      EVERY_PAGE.filter(
-        (p) =>
-          !["Campaigns (typed)", "Mailing list (typed)", "Blog (typed)", "Assistant"].includes(p)
-      )
+      EVERY_PAGE.filter((p) => ![...MARKETING_PAGES, "Assistant"].includes(p))
     );
     expect(asksKos(mayFor("ops"))).toBe(false);
   });
@@ -88,7 +90,7 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
       "Money",
       "Messages",
       "Settings",
-      "Team (typed)",
+      "Workspace members (typed)",
       "Regions (typed)",
       "Automations (typed)",
       "Business rules (typed)",
@@ -97,24 +99,46 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     expect(asksKos(mayFor("finance"))).toBe(true);
   });
 
-  it("lists Campaigns, Mailing list and Blog up front for Marketing, with no Ask KOS", () => {
-    expect(pagesOf("marketing")).toEqual(["Campaigns", "Mailing list", "Blog"]);
+  it("lists the Marketing pill for Marketing, its sections when typed, and no Ask KOS", () => {
+    expect(pagesOf("marketing")).toEqual(MARKETING_PAGES);
     expect(asksKos(mayFor("marketing"))).toBe(false);
   });
 
-  it("opens what Settings > Team's level cards say each level opens", () => {
-    for (const access of TEAM_ACCESS) {
-      const rows = adminCommandPagesFor(mayFor(...rolesForTeamAccess(access)));
-      const { pages, sections } = teamAccessPages(access);
-      expect(pages, access).toEqual(
-        rows.filter((r) => r.hint !== "Settings" && r.label !== "Settings").map((r) => r.label)
-      );
-      expect([...sections].sort(), access).toEqual(
-        rows
-          .filter((r) => r.hint === "Settings")
-          .map((r) => r.label)
-          .sort()
-      );
+  it("says Marketing where its sections were Settings', and finds them by the word", () => {
+    const rows = adminCommandPagesFor(mayFor("admin"));
+    for (const label of ["Campaigns", "Mailing list", "Blog"]) {
+      const row = rows.find((r) => r.label === label);
+      expect(row?.hint, label).toBe("Marketing");
+      expect(row?.href, label).toMatch(/^\/admin\/marketing\//);
+      expect(row?.keywords?.split(" "), label).toContain("marketing");
+    }
+    const found = matchCommands("marketing", rows).map((r) => r.label);
+    expect(found[0]).toBe("Marketing");
+    expect(found).toEqual(expect.arrayContaining(["Campaigns", "Mailing list", "Blog"]));
+  });
+
+  it("sends the Marketing row where the pill goes for the viewer: their first section", () => {
+    const marketingRow = (may: MayDo) =>
+      adminCommandPagesFor(may).find((r) => r.label === "Marketing")?.href;
+    expect(marketingRow(mayFor("marketing"))).toBe("/admin/marketing/campaigns");
+    expect(marketingRow(mayFor("admin"))).toBe("/admin/marketing/campaigns");
+    // A role that edits posts but doesn't send campaigns would land on Blog.
+    const blogOnly: MayDo = (request) =>
+      Object.keys(request).length === 1 && ("portal" in request || "blog" in request);
+    expect(marketingRow(blogOnly)).toBe("/admin/marketing/blog");
+  });
+
+  it("finds Workspace members by its name, by its old name Team, and by staff", () => {
+    const rows = adminCommandPagesFor(mayFor("admin"));
+    for (const typed of ["workspace", "members", "team", "staff"]) {
+      const found = matchCommands(typed, rows);
+      expect(
+        found.map((r) => r.label),
+        typed
+      ).toContain("Workspace members");
+      const row = found.find((r) => r.label === "Workspace members");
+      expect(row?.href, typed).toBe("/admin/settings/members");
+      expect(row?.hint, typed).toBe("Settings");
     }
   });
 

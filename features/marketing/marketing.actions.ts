@@ -15,8 +15,8 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 
 /** Campaigns (its numbers and editors) and the Mailing list show the list. */
 function revalidateMarketing() {
-  revalidatePath("/admin/settings/campaigns", "layout");
-  revalidatePath("/admin/settings/mailing-list");
+  revalidatePath("/admin/marketing/campaigns", "layout");
+  revalidatePath("/admin/marketing/mailing-list");
 }
 
 export async function previewImport(emails: string[]): Promise<ActionResponse<ImportPreview>> {

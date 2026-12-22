@@ -24,7 +24,8 @@ interface Existing {
 }
 
 /**
- * Settings > Team > Invite, the sheet at ?invite=1 (super admins): their
+ * Settings > Workspace members > Invite member, the sheet at ?invite=1
+ * (super admins): their
  * name, email and phone, and one level as radio cards (nothing picked at
  * first). A new email gets a login and the set-up email (a code to sign in,
  * a password optional). An email that already has a KOS account comes back
@@ -127,7 +128,7 @@ export function InviteToTeamSheet() {
     <FormSheet
       open={open === 1}
       onOpenChange={(next) => (next ? void setOpen(1) : close())}
-      title="Invite to the team"
+      title="Invite a workspace member"
       description="They get an email to sign in to the admin with a code. No password needed."
       size="lg"
       submitLabel={

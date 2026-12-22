@@ -20,7 +20,7 @@ export interface LoginMarksRow extends LoginMarks {
 /**
  * The joined account rows' providers, oldest first; none for a login with no
  * account row. For a select from the user table left-joined to account and
- * grouped by the user (Settings > Team reads every staff login this way).
+ * grouped by the user (Settings > Workspace members reads every staff login this way).
  */
 export const loginProvidersSql = sql<string[]>`coalesce(
   array_agg(${accounts.providerId} ORDER BY ${accounts.createdAt}, ${accounts.id})

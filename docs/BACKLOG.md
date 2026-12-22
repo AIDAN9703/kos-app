@@ -84,8 +84,17 @@ One line of work at a time, in this order. The detail of each step is where it p
   money reports, the team's time zone) and which ones the business needs.
 - **Automations.** Settings > Automations shows them, but they can't be tested, changed
   or switched off from there.
-- **A marketing area.** Campaigns, the mailing list and the blog sit in Settings for now;
-  they may become their own area for the Marketing role.
+- **A marketing area: done 2026-12-22.** Marketing is its own pill at the end of the top
+  bar (Campaigns, Mailing list, Blog; PORTALS 3.3), no longer in Settings.
+
+Added 2026-12-22, in the order Aidan wants to take them:
+
+- **The access levels.** Keep the five (Super admin, Admin, Operations, Finance,
+  Marketing), add some or drop some. Each member holds one level; ticking single
+  permissions per person would need its own table, so it waits for after go-live.
+- **The Directory page** needs its update (after the access levels).
+- **The Dashboard, Trips and Calendar.** Trips and Calendar may become one; talk first.
+- **Money.** What the Money tab should hold; talk first.
 
 ## Waiting on Aidan
 

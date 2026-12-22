@@ -4,17 +4,20 @@
  * tested on its own.
  */
 
-import { MessageSquare, Settings, Sparkles, type LucideIcon } from "lucide-react";
+import { Megaphone, MessageSquare, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import type { SearchScope } from "@/features/admin/search-access";
 import type { PermissionRequest } from "@/shared/lib/auth/permissions";
 import {
+  ADMIN_MARKETING_SECTIONS,
   ADMIN_MESSAGES_ACCESS,
   ADMIN_MESSAGES_HREF,
   ADMIN_NAV_ITEMS,
   ADMIN_SETTINGS_HREF,
   ADMIN_SETTINGS_TABS,
   mayAny,
+  navHrefFor,
+  type AdminPill,
   type MayDo,
 } from "@/shared/lib/constants/navigation-data";
 
@@ -58,12 +61,16 @@ export function matchCommands<T extends CommandWords>(query: string, items: read
     .map(({ item }) => item);
 }
 
+/** A page the bar lists, with what its page asks; a pill's row goes where the pill goes. */
+type CommandPage = PageRow & { access: readonly PermissionRequest[]; pill?: AdminPill };
+
 /**
- * Every admin page the bar goes to, with what its page asks: the six pills,
- * Messages, Settings (its Business rules section) and the other sections, in
- * the rail's order, and the Assistant.
+ * Every admin page the bar goes to, with what its page asks: the seven
+ * pills, Messages, Settings (its Business rules section) and the other
+ * settings sections, in the rail's order, then Marketing's sections, and the
+ * Assistant.
  */
-const ADMIN_COMMAND_PAGES: (PageRow & { access: readonly PermissionRequest[] })[] = [
+const ADMIN_COMMAND_PAGES: CommandPage[] = [
   ...ADMIN_NAV_ITEMS.map((p) => ({
     label: p.label,
     href: p.href,
@@ -71,6 +78,7 @@ const ADMIN_COMMAND_PAGES: (PageRow & { access: readonly PermissionRequest[] })[
     keywords: p.keywords,
     always: true,
     access: p.access,
+    pill: p,
   })),
   {
     label: "Messages",
@@ -104,6 +112,14 @@ const ADMIN_COMMAND_PAGES: (PageRow & { access: readonly PermissionRequest[] })[
     keywords: ADMIN_SETTINGS_TABS.find((t) => t.href === ADMIN_SETTINGS_HREF)?.keywords,
     access: ADMIN_PAGE_ACCESS.settings,
   },
+  ...ADMIN_MARKETING_SECTIONS.map((t) => ({
+    label: t.label,
+    href: t.href,
+    icon: Megaphone,
+    hint: "Marketing",
+    keywords: `marketing ${t.keywords ?? ""}`,
+    access: t.access,
+  })),
   {
     label: "Assistant",
     href: "/admin/assistant",
@@ -116,14 +132,15 @@ const ADMIN_COMMAND_PAGES: (PageRow & { access: readonly PermissionRequest[] })[
 
 /**
  * The admin pages this viewer's role opens, as the bar lists them (none
- * outside the staff portal). A role with none of the pages listed before
- * anything is typed (Marketing: Campaigns, Mailing list and Blog only) gets
- * all of its pages listed up front, so the bar is never blank.
+ * outside the staff portal), a pill's row going where the pill goes for
+ * them (Marketing: their first section). A role with none of the pages
+ * listed before anything is typed would get all of its pages listed up
+ * front, so the bar is never blank (none today: Marketing has its pill).
  */
 export function adminCommandPagesFor(may: MayDo): PageRow[] {
   if (!may({ portal: ["admin"] })) return [];
   const pages = ADMIN_COMMAND_PAGES.filter((page) => mayAny(may, page.access)).map(
-    ({ access: _access, ...page }) => page
+    ({ access: _access, pill, ...page }) => (pill ? { ...page, href: navHrefFor(pill, may) } : page)
   );
   return pages.some((p) => p.always) ? pages : pages.map((p) => ({ ...p, always: true }));
 }

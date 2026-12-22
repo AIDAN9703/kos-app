@@ -1,6 +1,7 @@
 /**
- * The pages that moved behind the gear (PORTALS 3.4) redirect with the old
- * link's query string, so a bookmarked filter or page still lands.
+ * The pages that moved (behind the gear, then to the Marketing pill; PORTALS
+ * 3.4) redirect with the old link's query string, so a bookmarked filter or
+ * page still lands.
  */
 export function withSearchParams(
   path: string,

@@ -1326,7 +1326,7 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   `TRIP_CLAIM_ROLES` (`trip:claim`). A query names roles with
   `holdsAnyRoleSql(column, list)` (`shared/lib/auth/role-sql.ts`), each role passed as
   a value. `PORTAL_ROLES`: the staff who are never brokers who earn (`isBrokerSql`,
-  `loginIsAdmin`, Settings > Team's list (`listStaffLogins`), a chat line's writer,
+  `loginIsAdmin`, Settings > Workspace members' list (`listStaffLogins`), a chat line's writer,
   `brokerOnlyAddresses`).
   `TRIP_CLAIM_ROLES`: who a trip or lead can be given to (`getTripTakers`,
   `getAssigneeFacts().takesWork`, the person page's assigned trips) and who "every
@@ -1338,42 +1338,62 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   permission its main door checks. The page is the courtesy; the door is the protection.
 - **Screens follow permissions.** Each shell entry carries its `access` (a list of
   requests, any one enough), taken from `ADMIN_PAGE_ACCESS` or its door:
-  `ADMIN_NAV_ITEMS`, `ADMIN_SETTINGS_TABS` and `ADMIN_QUICK_ACTIONS` in
+  `ADMIN_NAV_ITEMS`, `ADMIN_SETTINGS_TABS`, `ADMIN_MARKETING_SECTIONS` and `ADMIN_QUICK_ACTIONS` in
   `shared/lib/constants/navigation-data.ts`, the bar's pages in
   `shared/admin/components/command-bar/commands.ts`, `ADMIN_BELL_ACCESS` (`trip:view`)
   and `ADMIN_MESSAGES_ACCESS` (Messages' page). Pure filters take a `MayDo` (the
-  viewer's `can`): `adminNavFor`, `settingsTabsFor`, `settingsGroupsFor`,
-  `settingsHomeFor`, `quickActionsFor`, `adminCommandPagesFor`, `asksKos`; none of them
+  viewer's `can`): `adminNavFor`, `settingsTabsFor`, `marketingSectionsFor`,
+  `settingsHomeFor`, `marketingHomeFor`, `quickActionsFor`, `adminCommandPagesFor`, `asksKos`; none of them
   offers anything outside `portal:admin`. The admin layout asks `can()` on the server for the bell,
   Messages (and skips the team chat read without it) and the gear, and hands the roles
   to `AdminAccessProvider` (`shared/admin/components/AdminAccess.tsx`), whose
-  `useAdminCan()` lets client parts (pills, +, the command bar, Settings' rail, the
+  `useAdminCan()` lets client parts (pills, +, the command bar, the section rails, the
   Directory's +, a Mailing list row opening its person, New owner, Set owner, a boat's ⋯)
   ask the same table. A button that would only
   be refused is hidden this way or by a flag from its door (`startsTrips` on the
   Calendar, `canCreate` on Trips, `canBuild` on a lead, `canEditPrices` on the add-on
   catalog).
-- **Settings' rail:** each `ADMIN_SETTINGS_TABS` entry has a `group` (`ADMIN_SETTINGS_GROUPS`:
-  Business, then Marketing), listed in the rail's order. `settingsGroupsFor(may)` gives the
-  groups the viewer has a section in, each with its sections; `activeSettingsHref(path)`
-  lights the longest section path the page sits under (an editor lights its section),
-  else Business rules. `SettingsFrame` (`features/settings/components/`) draws both, the
-  rail from lg and a `SegmentedNav` row below; each settings page renders it inside its
-  own `GlassPage` and keeps its own `requirePage`, so it isn't a layout. A unit test
-  checks every entry has its page under `app/(protected)/admin/settings`.
-- **Old addresses:** People became the Directory (`/admin/directory`) and its Mailing list
-  view Settings > Mailing list (`/admin/settings/mailing-list`, `ADMIN_PAGE_ACCESS.mailingList`,
-  `marketing:send`) on 2026-12-21. The redirect pages at `/admin/people/**` and the older
+- **Section rails (Settings and Marketing):** an area made of sections is an
+  `AdminSectionArea` (its label and its `AdminSection` list, in the rail's order):
+  `ADMIN_SETTINGS_AREA` (Business rules, Workspace members, Add-ons, Regions, Automations, under
+  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Campaigns, Mailing list, Blog, under
+  `/admin/marketing`, since 2026-12-22). `sectionsFor(sections, may)` gives the ones the
+  viewer opens; `activeSectionHref(sections, path)` lights the longest section path the
+  page sits under (an editor lights its section; anything else under `/admin/settings`
+  lights Business rules, whose path is Settings' own). `SectionFrame`
+  (`shared/admin/components/section-frame/`) draws an area, the rail from lg and a
+  `SegmentedNav` row below; each section's page renders it inside its own `GlassPage` and
+  keeps its own `requirePage`, so it isn't a layout. A unit test checks every entry has its
+  page under `app/(protected)`.
+- **The Marketing pill:** its `access` is any one of its sections', and `navHrefFor`
+  (used by `adminNavFor` and the command bar) sends it to the viewer's first section;
+  `alsoActiveFor: ["/admin/marketing"]` lights it on every Marketing page.
+  `/admin/marketing` itself redirects to that first section (`marketingHomeFor`). The gear
+  goes to the first settings section (`settingsHomeFor`): Marketing have none, so no
+  gear.
+- **Old addresses:** People became the Directory (`/admin/directory`) on 2026-12-21, and its
+  Mailing list view its own page, now Marketing > Mailing list
+  (`/admin/marketing/mailing-list`, `ADMIN_PAGE_ACCESS.mailingList`, `marketing:send`). The redirect pages at `/admin/people/**` and the older
   ones (users, customers, owners, marketing/contacts) all go through
   `features/people/domain/old-addresses.ts`, one hop each, keeping the query string (the
   old Users, Customers and Contacts lists keep what still means something: the search, the
   view as a pill, the list as `?source=`); the
   Directory page sends its own old `?list=email` and `?role=staff` on the same way
   (`movedOutOfDirectory`). `shared/lib/admin-addresses.test.ts` fails if any other code
-  names `/admin/people`, since a missed link or `revalidatePath` gives no error.
+  names `/admin/people`, since a missed link or `revalidatePath` gives no error. It does
+  the same for the Settings addresses Campaigns and the Blog had until 2026-12-22
+  (`/admin/settings/campaigns/**`, `/admin/settings/blog/**`), whose redirect pages are
+  the only files left under them; `/admin/settings/mailing-list` was never pushed and has
+  none. Those redirect pages and the older ones (`/admin/marketing/[id]`,
+  `/admin/blog/**`) go through `features/marketing/domain/old-addresses.ts`, one hop
+  each, keeping the id and the whole query; its test checks every target, and
+  `admin-addresses.test.ts` that each page calls its own helper. `/admin/settings/team`
+  has no redirect either (Settings > Team, renamed Settings > Workspace
+  members at `/admin/settings/members`, `ADMIN_MEMBERS_HREF`, on 2026-12-22 before it was
+  pushed): the test fails if any code names it.
 - **Landing per role:** `adminHomeFor(may)` is the Dashboard when the role opens it
   (`ADMIN_PAGE_ACCESS.dashboard`, `trip:view-all`), else its first pill or settings
-  section (Marketing: Campaigns). `staffHomeHref(roles)` (`features/auth/landing.ts`) gives
+  section (Marketing: the Marketing pill, on Campaigns). `staffHomeHref(roles)` (`features/auth/landing.ts`) gives
   signing in, the proxy (which redirects `/admin` there) and the Dashboard page (which
   redirects a role without it) the same answer.
 - **Search per kind:** `searchAdmin` asks `searchScopesFor(can)`
@@ -1401,7 +1421,7 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
     and `setClientBroker` (below);
   - changes settings (`settings:edit`): Business rules, Regions and the mailing address.
     Admins read them (`settings:view`), and Automations is read-only for everyone;
-  - manages the team (`team:manage`): Settings > Team's doors (`inviteToTeam`,
+  - manages the team (`team:manage`): Settings > Workspace members' doors (`inviteToTeam`,
     `setTeamAccess`, `withdrawTeamInvite`; below), Broker on the Access row
     (`setBrokerAccess`), adding a broker
     (`addBroker`, Add person > Broker, which needs `commission:manage` too), and someone
@@ -1555,11 +1575,16 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 - One per login: `departmentClash` (`features/users/user-roles.constants.ts`) refuses
   two of them, or one with any other assignable role, in `assignableRolesSchema` (every
   door that sets roles checks it again), "Operations, Finance and Marketing each stand
-  alone: pick one, without Admin, Super admin or Broker." Settings > Team gives one level
+  alone: pick one, without Admin, Super admin or Broker." Settings > Workspace members gives one level
   per login (`TEAM_ACCESS`, `rolesForTeamAccess`: Super admin is `admin,superadmin`;
   `teamAccessOf` reads it back). Giving or taking one is `team:manage` (`inviteToTeam`,
   `setTeamAccess`), so only a super admin.
-- **Settings > Team** (`features/team/`, since 2026-12-21). `getTeamPage` (`team.data.ts`,
+- **Settings > Workspace members** (`features/team/`, at `/admin/settings/members`,
+  `ADMIN_MEMBERS_HREF`; since 2026-12-21, called Settings > Team at `/admin/settings/team`
+  until 2026-12-22). The screens say workspace member and Members; the code keeps the
+  team's names (`features/team`, `TEAM_ACCESS`, `team:manage`, `teamStatus`,
+  `TEAM_REFUSALS`). Every door refreshes it with `revalidatePath("/admin/settings/members")`
+  (`refreshPeople`, `features/users/user.actions.ts`). `getTeamPage` (`team.data.ts`,
   `user:list`) lists every staff login (`listStaffLogins`: roles holding `PORTAL_ROLES`,
   deactivated too) with its level, status (`teamStatus`: Deactivated, else Invited while
   `signInState` is "never", else Active), open trips and leads (`staffNumbers`), and when
@@ -1572,7 +1597,8 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
     set-up email in a try/catch (`email: "failed"` leaves the invite standing). An email
     that has a login returns `exists` and changes nothing; with `existing` it's given the
     level (`setAssignableRoles`, captain and crew kept), emailed only if it never signed
-    in. `teamGrantRefusal` refuses a team login, a broker's and a deactivated one.
+    in. `teamGrantRefusal` refuses a workspace member's login ("They're already a
+    workspace member."), a broker's and a deactivated one.
   - `setTeamAccess(id, level | null)`: the level replaces every assignable role, so an
     older staff-and-broker login loses Broker (its record retired); null takes them off
     the team. Refused: a level for a broker or a deactivated login, null for one off the
@@ -1586,9 +1612,20 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
     again after `lockLogin` and refuses unless `isBareInvite` still holds: a sign-in
     leaves only rows that go with the login, and a role grant only a `roles_changed`
     event, which the history check doesn't count.
-  - The level cards' "Opens …" line (`teamAccessOpens`) is worked out from `adminNavFor`,
-    `ADMIN_MESSAGES_ACCESS`, `ADMIN_PAGE_ACCESS.assistant` and `settingsTabsFor`;
-    `commands.test.ts` checks it agrees with the command bar's pages.
+  - What each level can and can't do (the Access levels panel and the level cards, under
+    the level's `PersonRoleChip`) is one table, `TEAM_ACCESS_LISTS`
+    (`features/team/domain/access-levels.ts`, since 2026-12-22): each line is
+    `{ words, check }`, its check a list of proofs, each a permission request run through
+    `rolesCan(rolesForTeamAccess(level), …)` or an `ADMIN_PAGE_ACCESS` key (any one of its
+    list, as `requirePage`). `access-levels.test.ts` runs every proof for its level: all
+    hold on a Can line, none on a Can't line, and Super admin's empty Can't is checked
+    against every KOS statement. It replaced the cards' paragraphs (the descriptions in
+    `ASSIGNABLE_ROLE_LABELS`, which now holds names only; Broker's line is
+    `BROKER_DESCRIPTION`) and the "Opens …" line (`teamAccessOpens`). A line that only
+    names a page uses the page's name ("the Directory", not "people", since Marketing's
+    Mailing list names guests too). The panel lists the levels in `TEAM_ACCESS`'s order,
+    most access first; the level cards in `LEVEL_CARD_ORDER`, Super admin last, since
+    neither sheet asks again before giving a level.
 - Operations add a guest, captain or crew with `user:create`: Add person's `createUser`
   takes no roles (`createUserSchema` has none since 2026-12-22, so a role sent with it
   is dropped) and `userService.createUser` passes Better Auth no `role` when there is
@@ -2017,7 +2054,7 @@ Brokers never see economics or owner pay. Views drop those fields without
   - None for a deactivated login. Forgot password answers the same for every address.
   - In development the link is printed: `[auth] account setup link for …`,
     `first password link`, `password reset link`.
-- **Who gets the set-up email.** Settings > Team > Invite sends it from `inviteToTeam`
+- **Who gets the set-up email.** Settings > Workspace members > Invite member sends it from `inviteToTeam`
   once the login and its role change are saved (since 2026-12-21; a failed send leaves
   the invite, and Resend invite is `sendUserPasswordEmail`), and Add person > Broker from
   `addBroker` once the broker record and rate are saved (since 2026-11-06): both set the
@@ -3532,7 +3569,7 @@ Each door has a matching `*.actions.ts`.
 | `features/customers/customers.data.ts` (W3-1) | `updateCustomer(raw)`, `setClientBroker(raw)` (the person page's Broker row; `commission:manage`), `deleteGuest(raw)` (2026-11-06: a guest record added by mistake, with its login when it has one; section 9), `searchCustomersForComposer(text)`. The guest list and page are the Directory's (11.18). |
 | `features/commissions/brokers.data.ts` (2026-11-06) | `addBroker(raw)` (Add person > Broker; `EmailHasLogin` when the email is a login's), `updateBrokerRecord(id, patch)` (rate, Zelle, a login-less record's contact; `commission:manage`), `setBrokerRecordActive(id, active)` and `deleteBrokerRecord(id)` (a record with no login; `commission:manage`) |
 | `features/profiles/profiles.data.ts` | `promoteToCaptain(userId, raw, setUpEmail?)` and `promoteToCrew(…)` (notes only since 2026-11-06), `endJob(raw)` (Stop being a captain or crew; `user:set-role` and `trip:confirm`), `updateCaptainDetails(userId, raw)` (the usual trip cost needs `trip:edit` and `trip:view-economics`), `getCrewOptions()` |
-| `features/users/user.data.ts` | `createUser(raw)` (Add person > Captain, Crew), `updateUserDetails(id, input)`, `inviteToTeam(raw)`, `setTeamAccess(id, level \| null)` and `withdrawTeamInvite(id)` (Settings > Team, since 2026-12-21; `setUserAccess` went), `setBrokerAccess(id, on)` (the Access row), `sendUserPasswordEmail(id)`, `setUserDeactivated(id, deactivated)`, `deleteUser(id)` (with their guest record and empty broker record, in one transaction; section 9), and `assertMayDeleteLogin`, which `deleteGuest` shares |
+| `features/users/user.data.ts` | `createUser(raw)` (Add person > Captain, Crew), `updateUserDetails(id, input)`, `inviteToTeam(raw)`, `setTeamAccess(id, level \| null)` and `withdrawTeamInvite(id)` (Settings > Workspace members, since 2026-12-21; `setUserAccess` went), `setBrokerAccess(id, on)` (the Access row), `sendUserPasswordEmail(id)`, `setUserDeactivated(id, deactivated)`, `deleteUser(id)` (with their guest record and empty broker record, in one transaction; section 9), and `assertMayDeleteLogin`, which `deleteGuest` shares |
 | `features/customers/clients.data.ts` (2026-11-05) | `showsClients()` (the Clients pill), `getMyClients()` (`ClientsVM`), `addClient(raw)`: a broker's Clients, `customer:view` to read and `customer:edit` to add |
 | `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |
 | `features/payments/staff-payments.data.ts` (W3-2) | `recordManualPayment(raw)`, `correctPayment(raw)`, `refundPayment(raw)`, `getRefundSuggestion(raw)`, `classifyRefund(raw)` |
@@ -3674,7 +3711,9 @@ export function listAutomations(): Promise<{ jobs: AutomationJob[]; scheduled: b
 //   parsePercentToBps
 // domain/old-addresses.ts (pure, 2026-12-21): where /admin/people/**, users, customers, owners and
 //   marketing/contacts go now (oldPeopleListTarget, movedOutOfDirectory, oldPersonTarget,
-//   oldOwnerTarget, oldUsersTarget, oldCustomersTarget, oldContactsTarget)
+//   oldOwnerTarget, oldUsersTarget, oldCustomersTarget, oldContactsTarget). The old Campaigns
+//   and Blog addresses are features/marketing/domain/old-addresses.ts (pure, 2026-12-22:
+//   oldCampaignsTarget, oldCampaignTarget, oldBlogTarget, oldNewPostTarget, oldPostTarget)
 // queries/people.reads.ts: listPeople, findPersonIds, guestNumbers, ownerNumbers, crewNumbers, brokerNumbers,
 //   listCustomerLeads, listCrewWork, getCaptainLicense, listOwnerWaiting (staffNumbers moved to
 //   features/team/queries/team.reads.ts with the Staff pill on 2026-12-21)
@@ -3688,9 +3727,12 @@ export function addGuest(raw: unknown): Promise<{ customerId: string; created: b
 // owner-face.data.ts
 export function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceExtras>; // who's waiting on the owner, their timeline
 
-// ── features/team (2026-12-21): Settings > Team ─────────────────────────────────────
-// domain/team.ts (pure): teamStatus, sortTeam, teamAccessOpens, teamGrantRefusal, mayWithdrawInvite,
-//   isBareInvite (deleteLogin's bareInviteOnly, under the lock), teamAccessWords, joinedTeam, TEAM_REFUSALS
+// ── features/team (2026-12-21): Settings > Workspace members ───────────────────────
+// domain/team.ts (pure): teamStatus, sortTeam, teamGrantRefusal, mayWithdrawInvite,
+//   isBareInvite (deleteLogin's bareInviteOnly, under the lock), joinedTeam, TEAM_REFUSALS,
+//   LEVEL_CARD_ORDER (the level cards' order, Super admin last)
+// domain/access-levels.ts (pure, 2026-12-22): TEAM_ACCESS_LISTS (each level's Can and Can't
+//   lines with their proofs), levelPasses, NOTHING_OFF_LIMITS
 // queries/team.reads.ts: listStaffLogins, findTeamLogin, staffNumbers, teamRoleChanges
 // team.data.ts
 export function getTeamPage(opts?: { grant?: string | null }): Promise<TeamPageVM>; // user:list; canManage = team:manage

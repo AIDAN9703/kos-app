@@ -1,24 +1,22 @@
 import { describe, expect, it } from "vitest";
+import { TEAM_ACCESS } from "@/features/users/user-roles.constants";
 import type { Role } from "@/shared/lib/auth/permissions";
 import {
   isBareInvite,
   joinedTeam,
+  LEVEL_CARD_ORDER,
   mayWithdrawInvite,
   sortTeam,
   TEAM_REFUSALS,
-  teamAccessOpens,
-  teamAccessPages,
-  teamAccessWords,
   teamGrantRefusal,
   teamStatus,
   type TeamRoleChange,
 } from "./team";
 
 /**
- * Settings > Team's rules: where a login stands, the list's order, what each
- * level opens (worked out from the same access lists the top bar and the
- * command bar use; commands.test.ts checks they agree), who can be given a
- * level, and which invites can be withdrawn.
+ * Settings > Workspace members' rules: where a login stands, the list's
+ * order, who can be given a level, and which invites can be withdrawn.
+ * What each level can and can't do is access-levels.test.ts.
  */
 
 const fresh = {
@@ -62,25 +60,12 @@ describe("sortTeam", () => {
   });
 });
 
-describe("what each level opens", () => {
-  // commands.test.ts checks these against the command bar's own list.
-  it("says it in one line per level", () => {
-    expect(teamAccessOpens("superadmin")).toBe("Opens every page.");
-    expect(teamAccessOpens("admin")).toBe("Opens every page.");
-    expect(teamAccessOpens("ops")).toBe(
-      "Opens Dashboard, Trips, Calendar, Boats, Directory, Money and Messages. In Settings: Business rules, Team, Add-ons, Regions and Automations."
-    );
-    expect(teamAccessOpens("finance")).toBe(
-      "Opens Dashboard, Trips, Calendar, Directory, Money, Messages and Assistant. In Settings: Business rules, Team, Regions and Automations."
-    );
-    expect(teamAccessOpens("marketing")).toBe("Opens Settings: Campaigns, Mailing list and Blog.");
-  });
-
-  it("names Messages and the Assistant only where the role opens them", () => {
-    expect(teamAccessPages("ops").pages).toContain("Messages");
-    expect(teamAccessPages("ops").pages).not.toContain("Assistant");
-    expect(teamAccessPages("finance").pages).toEqual(expect.arrayContaining(["Assistant"]));
-    expect(teamAccessPages("marketing").pages).toEqual([]);
+describe("LEVEL_CARD_ORDER (Invite member's and Add to workspace's cards)", () => {
+  it("offers every level once, Super admin last, while the panel keeps most access first", () => {
+    expect([...LEVEL_CARD_ORDER].sort()).toEqual([...TEAM_ACCESS].sort());
+    expect(new Set(LEVEL_CARD_ORDER).size).toBe(TEAM_ACCESS.length);
+    expect(LEVEL_CARD_ORDER).toEqual(["admin", "ops", "finance", "marketing", "superadmin"]);
+    expect(TEAM_ACCESS[0]).toBe("superadmin");
   });
 });
 
@@ -91,7 +76,7 @@ describe("teamGrantRefusal", () => {
     }
   });
 
-  it("refuses a login already on the team, a broker's, and a deactivated one", () => {
+  it("refuses a login already a workspace member, a broker's, and a deactivated one", () => {
     expect(teamGrantRefusal({ roles: ["ops"], deactivated: false })).toBe(
       TEAM_REFUSALS.alreadyOnTeam
     );
@@ -102,6 +87,19 @@ describe("teamGrantRefusal", () => {
     expect(teamGrantRefusal({ roles: ["customer"], deactivated: true })).toBe(
       TEAM_REFUSALS.deactivated
     );
+  });
+});
+
+describe("TEAM_REFUSALS", () => {
+  it("says workspace member, the page's own words, never the team", () => {
+    expect(TEAM_REFUSALS.alreadyOnTeam).toBe("They're already a workspace member.");
+    expect(TEAM_REFUSALS.notOnTeam).toBe("They're not a workspace member.");
+    expect(TEAM_REFUSALS.teamBroker).toBe(
+      "They're a workspace member. A login is a workspace member or a broker, not both: take their access away in Settings > Workspace members first."
+    );
+    for (const [key, words] of Object.entries(TEAM_REFUSALS)) {
+      expect(words, key).not.toMatch(/\bteam\b/i);
+    }
   });
 });
 
@@ -166,26 +164,6 @@ describe("isBareInvite (Withdraw's check again, under the delete's lock)", () =>
     }
     expect(isBareInvite({ ...bare, hasGuestRecord: true })).toBe(false);
     expect(isBareInvite({ ...bare, deactivated: true })).toBe(false);
-  });
-});
-
-describe("teamAccessWords", () => {
-  it("says a team login's level and that it's the KOS team", () => {
-    expect(teamAccessWords(["ops"])).toBe("Operations, KOS team");
-    expect(teamAccessWords(["admin", "superadmin"])).toBe("Super admin, KOS team");
-    expect(teamAccessWords(["finance", "captain"])).toBe("Finance, KOS team");
-  });
-
-  it("names Broker too on an older login that is both", () => {
-    expect(teamAccessWords(["admin", "broker"])).toBe("Admin and Broker, KOS team");
-    expect(teamAccessWords(["admin", "broker", "superadmin"])).toBe(
-      "Super admin and Broker, KOS team"
-    );
-  });
-
-  it("is null off the team", () => {
-    expect(teamAccessWords(["broker"])).toBeNull();
-    expect(teamAccessWords(["customer"])).toBeNull();
   });
 });
 

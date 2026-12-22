@@ -38,7 +38,7 @@ export interface AdminUserAccount {
 
 /**
  * A login to make (userService.createUser), with the roles it's made with:
- * none for Add person's captain or crew, the level's for a Settings > Team
+ * none for Add person's captain or crew, the level's for a Settings > Workspace members
  * invite (inviteToTeam), broker for Add person > Broker (addBroker).
  */
 export interface NewLogin {

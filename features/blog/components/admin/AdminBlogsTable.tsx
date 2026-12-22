@@ -129,7 +129,7 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
       data={posts}
       columns={columns}
       columnVisibility={columnVisibility}
-      onRowClick={(post) => router.push(`/admin/settings/blog/${post.id}/edit`)}
+      onRowClick={(post) => router.push(`/admin/marketing/blog/${post.id}/edit`)}
       emptyTitle="No posts match"
       emptyDescription="Try a different search or view, or write a new post."
     />

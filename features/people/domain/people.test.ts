@@ -296,7 +296,7 @@ describe("peopleFiltersFor", () => {
 });
 
 describe("the Directory's pills and filters", () => {
-  it("has no Staff pill: KOS's own staff are Settings > Team", () => {
+  it("has no Staff pill: KOS's own staff are Settings > Workspace members", () => {
     expect(PEOPLE_PILLS).toEqual(["guest", "owner", "crew", "broker"]);
     expect(Object.keys(PEOPLE_PILL_LABELS)).toEqual(["guest", "owner", "crew", "broker"]);
   });
@@ -334,7 +334,7 @@ describe("tripEmailLagWords", () => {
 });
 
 describe("clientBrokerWords", () => {
-  it("says whose client a guest is, and when new work comes to the team instead", () => {
+  it("says whose client a guest is, and when new work comes to KOS instead", () => {
     expect(clientBrokerWords(null)).toEqual({ value: "KOS", note: null });
     expect(clientBrokerWords({ name: "Coast Charters", working: true })).toEqual({
       value: "Client of Coast Charters",
@@ -342,7 +342,7 @@ describe("clientBrokerWords", () => {
     });
     expect(clientBrokerWords({ name: "Coast Charters", working: false })).toEqual({
       value: "Client of Coast Charters",
-      note: "Coast Charters can't take work now, so their new trips and leads come to the team.",
+      note: "Coast Charters can't take work now, so their new trips and leads come to KOS.",
     });
   });
 });

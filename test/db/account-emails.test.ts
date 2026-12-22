@@ -13,7 +13,7 @@ import { makeLogin, newPhone, outside, PASSWORD, sessionOf, signInForReal, uniqu
  * Better Auth on the test branch. Only the staff session the doors check is
  * a stand-in; Better Auth's own admin calls (create a login, give a role)
  * check a real super admin's session cookie.
- * - Settings > Team > Invite (an admin, Finance) and Add person > Broker: the
+ * - Settings > Workspace members > Invite (an admin, Finance) and Add person > Broker: the
  *   set-up email straight away, naming the level or the team, a code to sign
  *   in and an optional password, and Resend invite sends it again. Broker
  *   isn't a team level.
@@ -97,7 +97,7 @@ const newEmail = () => `${unique("added")}@kos.test`;
 const addPerson = (email: string) =>
   userDoors.createUser({ firstName: "Dana", lastName: "Reyes", email, phoneNumber: null });
 
-/** Settings > Team > Invite, as the sheet sends it. */
+/** Settings > Workspace members > Invite, as the sheet sends it. */
 const invite = (email: string, access: "admin" | "finance") =>
   userDoors.inviteToTeam({
     firstName: "Dana",
@@ -157,7 +157,7 @@ beforeAll(async () => {
   await sent();
 });
 
-describe("Settings > Team > Invite and Add person > Broker", () => {
+describe("Settings > Workspace members > Invite and Add person > Broker", () => {
   it("emails an admin straight away: added as an admin, a code to sign in, a password optional", async () => {
     const email = newEmail();
     const result = await invite(email, "admin");

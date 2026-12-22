@@ -207,7 +207,7 @@ describe("someone at a door that isn't theirs", () => {
     state.store = rendering("/brokers");
     state.session = sessionFor(["marketing"]);
     await expect(utils.requireBrokerPortal()).rejects.toThrow(
-      /^REDIRECT \/admin\/settings\/campaigns$/
+      /^REDIRECT \/admin\/marketing\/campaigns$/
     );
     for (const roles of [["admin"], ["admin", "superadmin"], ["ops"], ["finance"]] as Role[][]) {
       state.session = sessionFor(roles);

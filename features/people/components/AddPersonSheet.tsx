@@ -14,6 +14,7 @@ import { FormSheet } from "@/shared/components/FormSheet";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
+import { ADMIN_MEMBERS_HREF } from "@/shared/lib/constants/navigation-data";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { addGuestAction } from "../people.actions";
 import type { AddPersonChoices } from "../people.types";
@@ -61,8 +62,8 @@ const emailedNow = (what: What) => what === "broker";
  *   email becomes theirs. An email that's already someone's login is
  *   refused, with a link to their page (Broker is turned on in Access there).
  * Brokers show only to a super admin (`can`). KOS's own staff are invited
- * from Settings > Team: a super admin (team:manage) sees one line pointing
- * there.
+ * from Settings > Workspace members: a super admin (team:manage) sees one
+ * line pointing there.
  */
 export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
   const router = useRouter();
@@ -78,7 +79,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [ownerOpen, setOwnerOpen] = useState(false);
-  // Staff are invited from Settings > Team, whose doors are a super admin's.
+  // Staff are invited from Settings > Workspace members, whose doors are a super admin's.
   const invitesStaff = useAdminCan()({ team: ["manage"] });
   const offered = WHAT.filter(({ value }) => (value === "broker" ? can.broker : true));
 
@@ -212,12 +213,12 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
         </Field>
         {invitesStaff ? (
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Adding someone to the KOS team?{" "}
+            Adding someone to your workspace?{" "}
             <Link
-              href="/admin/settings/team?invite=1"
+              href={`${ADMIN_MEMBERS_HREF}?invite=1`}
               className="font-medium text-foreground underline-offset-4 hover:underline"
             >
-              Invite them from Settings &gt; Team.
+              Invite them from Settings &gt; Workspace members.
             </Link>
           </p>
         ) : null}

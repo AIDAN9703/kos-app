@@ -176,7 +176,7 @@ export async function requirePage(...anyOf: PermissionRequest[]): Promise<AppSes
 /**
  * The broker portal (/brokers): brokers, and staff whose role sees trips
  * (trip:view), to see what a broker sees. Anyone else, Marketing among them,
- * goes to their own area (wrongDoorPath: Campaigns for Marketing).
+ * goes to their own area (wrongDoorPath: Marketing > Campaigns for Marketing).
  */
 export async function requireBrokerPortal(): Promise<AppSession> {
   const session = await requireAuth();

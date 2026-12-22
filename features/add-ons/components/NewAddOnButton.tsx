@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { SettingsNewButton } from "@/features/settings/components/SettingsNewButton";
+import { SectionNewButton } from "@/shared/admin/components/section-frame/SectionNewButton";
 import { AddOnFormModal } from "./AddOnFormModal";
 
 /**
@@ -19,7 +19,7 @@ export function NewAddOnButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <SettingsNewButton label="New add-on" onClick={() => setOpen(true)} />
+      <SectionNewButton label="New add-on" onClick={() => setOpen(true)} />
       <AddOnFormModal open={open} onOpenChange={setOpen} costs={costs} prices={prices} />
     </>
   );

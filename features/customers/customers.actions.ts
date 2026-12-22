@@ -17,7 +17,7 @@ export async function updateCustomerAction(
     revalidatePath("/admin/directory");
     revalidatePath(`/admin/directory/${customerId}`);
     // The Mailing list's rows show a guest's name and email.
-    revalidatePath("/admin/settings/mailing-list");
+    revalidatePath("/admin/marketing/mailing-list");
     return { success: true, data: null, message: "Guest updated." };
   } catch (error) {
     return actionError(error, "Couldn't save the guest.");
@@ -60,7 +60,7 @@ export async function deleteGuestAction(customerId: string): Promise<ActionRespo
   try {
     await customerDoor.deleteGuest({ customerId });
     revalidatePath("/admin/directory", "layout");
-    revalidatePath("/admin/settings/mailing-list");
+    revalidatePath("/admin/marketing/mailing-list");
     return { success: true, data: null, message: "Deleted." };
   } catch (error) {
     return actionError(error, "Couldn't delete them.");

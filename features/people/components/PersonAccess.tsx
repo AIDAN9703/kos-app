@@ -3,24 +3,31 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Check, Loader2, Pencil } from "lucide-react";
-import { teamAccessWords } from "@/features/team/domain/team";
-import { ASSIGNABLE_ROLE_LABELS } from "@/features/users/user-roles.constants";
+import {
+  ASSIGNABLE_ROLE_LABELS,
+  BROKER_DESCRIPTION,
+  teamAccessOf,
+} from "@/features/users/user-roles.constants";
 import { setBrokerAccess } from "@/features/users/user.actions";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { Role } from "@/shared/lib/auth/permissions";
+import { ADMIN_MEMBERS_HREF } from "@/shared/lib/constants/navigation-data";
 import { cn } from "@/shared/lib/utils/general-utils";
+import { PersonRoleChip } from "./PersonRoleChips";
 import { ReadOnlyRow } from "./PersonRows";
 
 /**
  * Login details' first row: what their login opens besides the website.
- * - On the KOS team: "Operations, KOS team" (Settings > Team changes it; a
- *   super admin gets "Change in Team", which opens their Manage sheet).
+ * - A workspace member: their level's colored badge (Broker's beside it on
+ *   an older login that is both), then "Workspace member" (Settings >
+ *   Workspace members changes it; a super admin gets "Change access", which
+ *   opens their Manage sheet there).
  * - Anyone else: "Broker" or "No admin or broker access". A super admin's
  *   pencil opens one on/off card for Broker, with Save and Cancel, the way
  *   EditableField opens (setBrokerAccess: a broker record made or retired).
- *   For a login that isn't a broker or deactivated, "Add to the KOS team"
- *   opens Team's sheet for this login (no retyping their email). A
+ *   For a login that isn't a broker or deactivated, "Add to workspace"
+ *   opens Workspace members' sheet for this login (no retyping their email). A
  *   deactivated login gets the pencil only while it is a broker, to turn
  *   Broker off: it can't be turned on for someone who can't sign in.
  * Captain and crew are in the ⋯ menu, an owner's team on the owner page.
@@ -46,20 +53,25 @@ export function PersonAccess({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const team = teamAccessWords(roles);
-  if (team) {
+  const level = teamAccessOf(roles);
+  if (level) {
     return (
       <ReadOnlyRow
         label="Access"
         action={
           canEdit ? (
             <Button asChild variant="glass" size="pill-sm" className="shrink-0">
-              <Link href={`/admin/settings/team?member=${userId}`}>Change in Team</Link>
+              <Link href={`${ADMIN_MEMBERS_HREF}?member=${userId}`}>Change access</Link>
             </Button>
           ) : null
         }
       >
-        {team}
+        <span className="flex flex-wrap items-center gap-1.5">
+          <PersonRoleChip role={level} />
+          {/* An older login that is a broker too. */}
+          {broker ? <PersonRoleChip role="broker" /> : null}
+          <span className="text-sm text-muted-foreground">Workspace member</span>
+        </span>
       </ReadOnlyRow>
     );
   }
@@ -87,7 +99,7 @@ export function PersonAccess({
             <div className="flex shrink-0 items-center gap-1.5">
               {!broker && !deactivated ? (
                 <Button asChild variant="glass" size="pill-sm">
-                  <Link href={`/admin/settings/team?grant=${userId}`}>Add to the KOS team</Link>
+                  <Link href={`${ADMIN_MEMBERS_HREF}?grant=${userId}`}>Add to workspace</Link>
                 </Button>
               ) : null}
               <button
@@ -122,8 +134,8 @@ export function PersonAccess({
     >
       <p className="text-[13px] font-medium text-foreground/85">Access</p>
       <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-        Whether {firstName} is a broker. Captain and crew are in the ⋯ menu; the KOS team is in
-        Settings &gt; Team.
+        Whether {firstName} is a broker. Captain and crew are in the ⋯ menu; workspace members are
+        in Settings &gt; Workspace members.
       </p>
       <button
         type="button"
@@ -151,7 +163,7 @@ export function PersonAccess({
             {ASSIGNABLE_ROLE_LABELS.broker.label}
           </span>
           <span className="block text-xs leading-relaxed text-muted-foreground">
-            {ASSIGNABLE_ROLE_LABELS.broker.description}
+            {BROKER_DESCRIPTION}
           </span>
         </span>
       </button>

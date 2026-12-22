@@ -15,12 +15,12 @@ import type { TeamGrant } from "../team.types";
 import { INVITE_CHOICES, TeamAccessChoice } from "./TeamAccessChoice";
 
 /**
- * Add to the KOS team, from a person page (?grant=<userId>, super admins):
+ * Add to workspace, from a person page (?grant=<userId>, super admins):
  * Invite's level cards for a login that already exists, so nobody retypes
  * its email. It says whether they'll be emailed (only a login that has
  * never signed in is), or why the login can't be given a level (a broker,
- * deactivated, already on the team), with only Close and a link back to
- * their page, where that is changed. Saves with setTeamAccess.
+ * deactivated, already a workspace member), with only Close and a link
+ * back to their page, where that is changed. Saves with setTeamAccess.
  */
 export function TeamGrantSheet({ grant }: { grant: TeamGrant | null }) {
   const router = useRouter();
@@ -60,7 +60,7 @@ export function TeamGrantSheet({ grant }: { grant: TeamGrant | null }) {
     <FormSheet
       open={target !== null}
       onOpenChange={(next) => (next ? undefined : close())}
-      title="Add to the KOS team"
+      title="Add to workspace"
       description={target ? `${target.name}, ${target.email}` : undefined}
       size="lg"
       submitLabel="Give access"

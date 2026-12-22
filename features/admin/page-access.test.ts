@@ -56,7 +56,7 @@ describe("ADMIN_PAGE_ACCESS", () => {
     expect(pagesFor(["marketing"])).toEqual(["blog", "campaigns", "mailingList"]);
   });
 
-  it("opens the day's work for Operations, and Team to read: no Money's KOS side, no assistant, no Campaigns or Blog", () => {
+  it("opens the day's work for Operations, and Workspace members to read: no Money's KOS side, no assistant, no Campaigns or Blog", () => {
     expect(pagesFor(["ops"])).toEqual(
       [
         "addOns",
@@ -77,7 +77,7 @@ describe("ADMIN_PAGE_ACCESS", () => {
     );
   });
 
-  it("opens the money and the reading pages for Finance (Team too), never a page that only changes things", () => {
+  it("opens the money and the reading pages for Finance (Workspace members too), never a page that only changes things", () => {
     expect(pagesFor(["finance"])).toEqual(
       [
         "assistant",

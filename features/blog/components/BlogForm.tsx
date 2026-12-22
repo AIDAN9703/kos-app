@@ -217,7 +217,7 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
 
       if (result.success) {
         toast({ title: mode === "create" ? "Post created" : "Post saved" });
-        router.replace("/admin/settings/blog");
+        router.replace("/admin/marketing/blog");
       } else {
         throw new Error(result.error);
       }
@@ -249,7 +249,7 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
   return (
     <>
       <GlassHeader
-        back="/admin/settings/blog"
+        back="/admin/marketing/blog"
         title={header.title}
         meta={header.meta}
         actions={

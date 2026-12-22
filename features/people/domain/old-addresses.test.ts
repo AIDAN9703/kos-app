@@ -9,7 +9,9 @@ import {
   oldPeopleListTarget,
   oldPersonTarget,
   oldUsersTarget,
+  TEAM_HREF,
 } from "./old-addresses";
+import { ADMIN_MEMBERS_HREF } from "@/shared/lib/constants/navigation-data";
 
 describe("oldPeopleListTarget (the old /admin/people list)", () => {
   it("goes to the Directory with every parameter kept", () => {
@@ -20,8 +22,8 @@ describe("oldPeopleListTarget (the old /admin/people list)", () => {
     ).toBe("/admin/directory?search=maria&role=guest&emailOk=true&page=3&new=1");
   });
 
-  it("sends the mailing list to Settings > Mailing list, keeping its search, list, filter and page", () => {
-    expect(oldPeopleListTarget({ list: "email" })).toBe("/admin/settings/mailing-list");
+  it("sends the mailing list to Marketing > Mailing list, keeping its search, list, filter and page", () => {
+    expect(oldPeopleListTarget({ list: "email" })).toBe("/admin/marketing/mailing-list");
     expect(
       oldPeopleListTarget({
         list: "email",
@@ -35,20 +37,24 @@ describe("oldPeopleListTarget (the old /admin/people list)", () => {
         role: "guest",
       })
     ).toBe(
-      "/admin/settings/mailing-list?search=a%26b&source=import%3ABoat+show&filter=unsubscribed&page=2&limit=50"
+      "/admin/marketing/mailing-list?search=a%26b&source=import%3ABoat+show&filter=unsubscribed&page=2&limit=50"
     );
   });
 
-  it("sends the old Staff pill to Settings > Team", () => {
-    expect(oldPeopleListTarget({ role: "staff" })).toBe("/admin/settings/team");
+  it("sends the staff views to the Settings section's own address", () => {
+    expect(TEAM_HREF).toBe(ADMIN_MEMBERS_HREF);
+  });
+
+  it("sends the old Staff pill to Settings > Workspace members", () => {
+    expect(oldPeopleListTarget({ role: "staff" })).toBe("/admin/settings/members");
     expect(oldPeopleListTarget({ role: "staff", search: "x", page: "2" })).toBe(
-      "/admin/settings/team"
+      "/admin/settings/members"
     );
   });
 
   it("reads the first of a repeated key, as the page's parser does", () => {
-    expect(oldPeopleListTarget({ list: ["email", "x"] })).toBe("/admin/settings/mailing-list");
-    expect(oldPeopleListTarget({ role: ["staff"] })).toBe("/admin/settings/team");
+    expect(oldPeopleListTarget({ list: ["email", "x"] })).toBe("/admin/marketing/mailing-list");
+    expect(oldPeopleListTarget({ role: ["staff"] })).toBe("/admin/settings/members");
   });
 });
 
@@ -61,9 +67,9 @@ describe("movedOutOfDirectory (the Directory's own old forms)", () => {
 
   it("moves ?list=email and ?role=staff out, as the old list does", () => {
     expect(movedOutOfDirectory({ list: "email", search: "kim", page: "4" })).toBe(
-      "/admin/settings/mailing-list?search=kim&page=4"
+      "/admin/marketing/mailing-list?search=kim&page=4"
     );
-    expect(movedOutOfDirectory({ role: "staff" })).toBe("/admin/settings/team");
+    expect(movedOutOfDirectory({ role: "staff" })).toBe("/admin/settings/members");
   });
 });
 
@@ -106,8 +112,8 @@ describe("the older pages go straight to the new homes", () => {
     expect(oldUsersTarget({ view: "unknown", newUser: "true" })).toBe("/admin/directory?new=1");
   });
 
-  it("sends Users' Admins view to Settings > Team", () => {
-    expect(oldUsersTarget({ view: "admin", search: "x" })).toBe("/admin/settings/team");
+  it("sends Users' Admins view to Settings > Workspace members", () => {
+    expect(oldUsersTarget({ view: "admin", search: "x" })).toBe("/admin/settings/members");
   });
 
   it("sends Customers to the Guests pill", () => {
@@ -116,9 +122,9 @@ describe("the older pages go straight to the new homes", () => {
   });
 
   it("sends Marketing > Contacts to the Mailing list, its ?list= as ?source=", () => {
-    expect(oldContactsTarget({})).toBe("/admin/settings/mailing-list");
+    expect(oldContactsTarget({})).toBe("/admin/marketing/mailing-list");
     expect(oldContactsTarget({ search: "kim", list: "import:Boat show", filter: "pending" })).toBe(
-      "/admin/settings/mailing-list?search=kim&source=import%3ABoat+show&filter=pending"
+      "/admin/marketing/mailing-list?search=kim&source=import%3ABoat+show&filter=pending"
     );
   });
 });

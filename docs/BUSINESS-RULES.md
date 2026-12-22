@@ -417,10 +417,10 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | The Dashboard's money: cash position, owner payouts, performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
 | See the company's own income, overhead and take | | | ✓ | | | ✓ |
 | Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | | | | ✓ |
-| Campaigns (email broadcasts), the Mailing list (Settings > Mailing list: who agreed, importing a list, unsubscribing someone) and the Blog | | | | ✓ | ✓ | ✓ |
+| Campaigns (email broadcasts), the Mailing list (Marketing > Mailing list: who agreed, importing a list, unsubscribing someone) and the Blog | | | | ✓ | ✓ | ✓ |
 | Change the settings (the campaigns' mailing address too) | | | | | | ✓ |
-| See who is on the KOS team, at what level, invited or deactivated (Settings > Team, 13.13) | | ✓ | ✓ | | ✓ | ✓ |
-| Staff (Admin, Super admin, Operations, Finance, Marketing) and broker logins: access (Settings > Team; Broker on the person's Access row), inviting one, withdrawing an invite, its email, the set-up or password email, deactivating | | | | | | ✓ |
+| See who is a workspace member, at what level, invited or deactivated (Settings > Workspace members, 13.13) | | ✓ | ✓ | | ✓ | ✓ |
+| Staff (Admin, Super admin, Operations, Finance, Marketing) and broker logins: access (Settings > Workspace members; Broker on the person's Access row), inviting one, withdrawing an invite, its email, the set-up or password email, deactivating | | | | | | ✓ |
 | The logins of people on an owner's team: email, phone, name, the password email, deactivating | | | | | ✓ | ✓ |
 | Add a broker (with their login and rate) | | | | | | ✓ |
 | Deactivate or delete a broker record with no login (delete only with no commissions and no clients) | | | | | | ✓ |
@@ -560,11 +560,14 @@ There are three ways, and all three make the same kind of record: a **trip**.
     Operations do it only on a login they may change: never their own, a staff or
     broker login, or the login of someone on an owner's team (admins still may on any).
 - **13.11** **Each role sees only what it can use** (2026-12-21). The admin's top bar,
-  the gear's sections, the + menu and search show each person only what their role opens
-  (PORTALS 3.1, 3.3); a button that would only be refused isn't shown. The checks stay
-  on the server: hiding is never the protection.
+  the gear's sections, Marketing's sections, the + menu and search show each person only
+  what their role opens (PORTALS 3.1, 3.3); a button that would only be refused isn't
+  shown. The checks stay on the server: hiding is never the protection.
+  - Campaigns, the Mailing list and the Blog are the Marketing pill's (since
+    2026-12-22), not Settings'. The pill shows to roles that open any of them (admins,
+    super admins and Marketing) and opens the first one they open.
   - Admins, super admins, Operations and Finance start on the Dashboard; Marketing start
-    on Campaigns.
+    on Marketing > Campaigns, and have no gear (no settings section is theirs).
   - The bell shows to roles that read trips (Marketing have none), Messages to roles that
     read every trip.
   - Search finds only the kinds of record the role may read: Finance find no boats,
@@ -584,31 +587,38 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - Operations see the day's work with no amounts: the upcoming trips (their money chips
     say Paid, Balance due, Balance overdue or Not calculated yet), a count of trips by
     month, and where bookings come from by count. No amount reaches their page.
-  - Marketing go straight to Campaigns.
+  - Marketing go straight to Marketing > Campaigns.
   - **Hide money** lets someone who sees the money take it off the Dashboard before
     sharing their screen; they then see exactly what Operations see. It is a display
     preference held by that browser, not a permission: it never lets anyone see more, and
     it covers the Dashboard only (a trip page opened while sharing still shows amounts).
-- **13.13** **The KOS team is Settings > Team** (2026-12-21; PORTALS 3.5). Every login
-  that opens the admin is on it, at one level: Super admin, Admin, Operations, Finance or
-  Marketing.
+- **13.13** **KOS's own staff are Settings > Workspace members** (2026-12-21, called
+  Settings > Team until 2026-12-22; PORTALS 3.5). Every login that opens the admin is a
+  workspace member, at one level: Super admin, Admin, Operations, Finance or Marketing.
   - Admins, super admins, Operations and Finance can see the list; only a super admin
     invites, changes a level, resends or withdraws an invite, deactivates or reactivates.
-  - A login is the team's or a broker's, not both: a broker is refused a level until
-    Broker is turned off on their Directory page, and Broker can't be turned on for someone on the
-    team, or for a deactivated login. An older login that is both can be given a level,
+  - A login is a workspace member or a broker, not both: a broker is refused a level until
+    Broker is turned off on their Directory page, and Broker can't be turned on for a
+    workspace member, or for a deactivated login. An older login that is both can be given a level,
     which turns Broker off.
   - Inviting an email that already has a KOS account asks first, then gives that account
     the level; only someone who has never signed in is emailed. If the invite email fails,
     the invite stands and Resend invite sends it again.
   - Withdrawing an invite deletes the login, so only an invite that is nothing else can
     be withdrawn: never signed in, no other role, no guest record, no owner team, no
-    history, checked again as the login is deleted. Anyone else is taken off the team
-    with No admin access and keeps their account.
+    history, checked again as the login is deleted. Anyone else loses their access with
+    No admin access and keeps their account.
   - A super admin can't take away their own super admin, so one is always left.
-  - Settings > Team is the only way onto the team. Add person gives no access level: a
-    captain or crew member it adds has a login with no role until their profile is saved,
-    and a level sent with it is ignored (2026-12-22).
+  - Settings > Workspace members is the only way to become one. Add person gives no
+    access level: a captain or crew member it adds has a login with no role until their
+    profile is saved, and a level sent with it is ignored (2026-12-22).
+  - What each level can and can't do is said in two short lists, Can and Can't, under
+    its badge (2026-12-22). The Access levels panel lists the levels most access first
+    (Super admin, Admin, Operations, Finance, Marketing); the cards a super admin picks
+    from put Super admin last, so the level that gives everything isn't the first pick.
+    The lists only describe the table above: each line is checked against
+    the permissions by a test, so a line that stops being true fails the checks until
+    its words are fixed. Changing the lists never changes anyone's access.
 
 ## 14. Messages
 

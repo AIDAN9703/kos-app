@@ -57,7 +57,7 @@ describe("createUserSchema (Add person: captains and crew)", () => {
   });
 });
 
-describe("inviteToTeamSchema (Settings > Team > Invite)", () => {
+describe("inviteToTeamSchema (Settings > Workspace members > Invite)", () => {
   it("takes one of the five levels, and isn't an existing login unless said", () => {
     for (const access of ["superadmin", "admin", "ops", "finance", "marketing"] as const) {
       expect(inviteToTeamSchema.parse({ ...person, access })).toEqual({

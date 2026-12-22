@@ -101,24 +101,48 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   A row opens its record; no ⋯ column. The pager (`AdminListPagination`)
   sits 20px under the table and hides itself at a count of 0. Toolbars sit
   20px above the table (`pb-5`).
-- **Settings sections:** each settings page renders `SettingsFrame`
-  (`features/settings/components/`) inside its one `GlassPage` (`fill` on
-  both for a list section), with its own `requirePage`. The frame draws the
-  left rail from lg (a sticky column of words, grouped Business and
-  Marketing, the current one in SegmentedNav's neutral look, no icons or
-  counts) and one `SegmentedNav` row above the page below lg. The section's
-  `GlassHeader` is its name, and its gold **New …** sits in that header's
-  `actions` (`SettingsNewButton`: the words from sm, the round + on a
-  phone); the toolbar under it holds search and filters (Mailing list's
-  Import CSV and Sync, which make nothing new, sit at the toolbar's end).
-  The editors (a post, a campaign) have no frame.
-- **Choosing one of a few levels** (Settings > Team's access level):
+- **Section rails (Settings and Marketing):** an area made of sections
+  gets one left rail. Each section's page renders `SectionFrame`
+  (`shared/admin/components/section-frame/`) with its area
+  (`ADMIN_SETTINGS_AREA` or `ADMIN_MARKETING_AREA`, navigation-data.ts)
+  inside its one `GlassPage` (`fill` on both for a list section), with its
+  own `requirePage`. The frame draws the rail from lg (a sticky column of
+  words under the area's name, one list with no group headings, the
+  current one in SegmentedNav's neutral look, no icons or counts) and one
+  `SegmentedNav` row above the page below lg. The current section is the
+  longest one the path sits under, so an editor's address lights its list.
+  The section's `GlassHeader` is its name, and its gold **New …** sits in
+  that header's `actions` (`SectionNewButton`: the words from sm, the round
+  + on a phone); the toolbar under it holds search and filters (Mailing
+  list's Import CSV and Sync, which make nothing new, sit at the toolbar's
+  end). The editors (a post, a campaign) have no frame. A new section is
+  one entry in its area's list, with its `access`.
+- **An access level** is its colored badge (`PersonRoleChip`, the
+  Directory's role chip: Super admin gold, Admin indigo, Operations blue,
+  Finance lime, Marketing fuchsia), the same everywhere it shows: a member's
+  row, the Access levels panel, the level cards, the person page's Access
+  row. Under the badge, never a paragraph: two short lists side by side,
+  **Can** on the left and **Can't** on the right (`AccessLevelLists`), each
+  under a tiny muted heading tied to its list, a few plain words a line, no
+  icons or bullets, the lines spaced wider than a wrapped line so each reads
+  as one; they stack only when the box is too narrow for both. Super
+  admin's Can't is a muted "Nothing". Screen readers hear "Can: a; b. Can't:
+  c; d." (hidden punctuation; a semicolon between lines, since many lines
+  have a comma of their own). The words live in one table
+  (`TEAM_ACCESS_LISTS`, `features/team/domain/access-levels.ts`), each line
+  with its proof against the permissions, run by a unit test. The Access
+  levels panel sits in `GlassColumns split="7/5"` (its loading screen too,
+  drawing the same panel), so most lines fit on one line. Most access first
+  on the list and the panel (Super admin, Admin, Operations, Finance,
+  Marketing); the level cards put Super admin last.
+- **Choosing one of a few levels** (Settings > Workspace members' access level):
   radio cards (`TeamAccessChoice`, `features/team/components/`), each a
-  soft inset card with a round mark, its name, a muted line of what it can
-  and can't see and one of what it opens; the picked card goes neutral
+  soft inset card with a round mark and the level's badge (the radio and
+  its name), its Can and Can't lists under it; the whole card picks; the
+  picked card goes neutral
   (gold stays the sheet's button), nothing is picked until someone picks,
   and arrow keys move between cards. A list of people with a status (the
-  owner portal's Team, Settings > Team) is hairline rows in one
+  owner portal's Team, Settings > Workspace members) is hairline rows in one
   `GlassPanel`, the not-yet-signed-in under a small muted "Invited" label,
   the row's actions as glass `pill-sm` buttons beside a plain text chip.
 - **A record's contact band** (the trip, lead, person and owner pages) is
@@ -164,8 +188,10 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   - Right: the actions (search, the admin's + menu, the bell, Messages with its unread count, the admin's gear), then the avatar. The broker bar has no +: their one door, New trip or lead, is the Trips title's gold +.
 - **Below lg, a top row and a pill track.**
   - The top row is the logo and name, the actions and the avatar. Below sm a bar with actions (admin, broker) drops the logo and the date to make room; the owner's keeps both.
-  - Under it, the pages sit in a frosted track across the full width and share it equally. When they don't fit (the admin's seven on a phone), the track scrolls sideways, fades at the end that has more, and keeps the current page in view.
+  - Under it, the pages sit in a frosted track across the full width and share it equally. When they don't fit (the admin's seven and Settings on a phone), the track scrolls sideways, fades at the end that has more, and keeps the current page in view.
   - The admin's Settings is the last pill below md, where the gear is hidden.
+- **The admin's seven pills** (Marketing last, since 2026-12-22) don't fit beside the controls below 1280px, so that bar keeps the top row and the full-width track under it until xl, joins the row from xl as labels alone, and shows the icons from 2xl (`PortalNav`'s `rowFrom`, `NavPill`'s `iconFrom`). Six or fewer join the row from lg, as before. A row that still doesn't fit scrolls sideways with the same fade instead of running under the controls, with room above and below for the current pill's glow and a focus ring.
+- **A lone pill with no Settings** (Marketing's) shows only in the row, from lg; below lg it would be a bar that does nothing, and the section rail moves between its pages.
 - **The bar lines up with the page.** `TopBand width` matches `GlassPage width`, so the logo's left edge is the content's:
   - `"app"` (admin, broker): the bar's gutters, a row capped at 1680px.
   - `"site"` (owner): the website's 1200px container with px-4 sm:px-8 inside.
@@ -343,15 +369,17 @@ instead of repeating classes:
   their role doesn't hold) isn't an error: `requirePage` sends them to
   `/admin/not-for-your-role`, one `EmptyState` in the admin shell, "Not part of
   your role", a line saying who to ask, and a button back to their own first
-  page (Back to Dashboard; Back to Campaigns for Marketing). Hide a link or
+  page (Back to Dashboard; Back to Marketing for Marketing). Hide a link or
   pill to such a page where the screen knows; the door refuses either way.
 - **Every entry in the admin's shell names what it needs.** A pill, a settings
-  section, a + item, a command-bar page or a top-bar circle carries `access` (the
-  page's `ADMIN_PAGE_ACCESS`, or its door's permission), and the shell shows it
-  only to a role that holds it (`adminNavFor`, `settingsTabsFor`,
-  `quickActionsFor`, `adminCommandPagesFor`; `useAdminCan()` in the browser). A
-  new entry adds its `access`; a group left with nothing (no pills, no +) isn't
-  drawn at all.
+  or Marketing section, a + item, a command-bar page or a top-bar circle carries
+  `access` (the page's `ADMIN_PAGE_ACCESS`, or its door's permission), and the
+  shell shows it only to a role that holds it (`adminNavFor`, `settingsTabsFor`,
+  `marketingSectionsFor`, `quickActionsFor`, `adminCommandPagesFor`;
+  `useAdminCan()` in the browser). An area's pill (Marketing) needs any one of
+  its sections and opens the first the viewer has. A new entry adds its
+  `access`; a group left with nothing (no pills, no +, no gear) isn't drawn at
+  all.
 - **A control someone's role can't use isn't shown** on a page they can open:
   the page's view model carries a `can` flag from the same permission the
   door checks (the Directory's + for staff who can't add a guest, the person page's
@@ -379,8 +407,9 @@ instead of repeating classes:
 
 - A trip's stage is `StageBadge`, a `Badge` tag (`docs/DESIGN.md`). Other
   status chips still use the per-domain chip components (ring style, soft
-  fill) until they move to `Badge`. Role chips are colored per role. No
-  emojis or icons on chips.
+  fill) until they move to `Badge`. Role chips are colored per role, and a
+  workspace member's access level is its role chip. No emojis or icons on
+  chips.
 
 ## Menus and overlays
 

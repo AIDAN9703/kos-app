@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { updatePolicyAction } from "@/features/app-settings/app-settings.actions";
-import { SettingsFrame } from "@/features/settings/components/SettingsFrame";
+import { SectionFrame } from "@/shared/admin/components/section-frame/SectionFrame";
 import { EditableField, type EditableFieldSpec } from "@/shared/components/EditableField";
 import { useAdminCan } from "@/shared/admin/components/AdminAccess";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
-import { mayAny } from "@/shared/lib/constants/navigation-data";
+import { ADMIN_SETTINGS_AREA, mayAny } from "@/shared/lib/constants/navigation-data";
 import type { Policy } from "@/shared/domain/policy";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { formatCents } from "@/shared/money";
@@ -158,7 +158,8 @@ function fromInput(unit: Unit, raw: string | null): number | null {
 /** Settings > Business rules: each number on its row, read-only without `canEdit` (a super admin's). */
 export function AdminSettingsClient({ policy, canEdit }: { policy: Policy; canEdit: boolean }) {
   const router = useRouter();
-  // The mailing address is set on Campaigns: pointed to only for a role that opens it.
+  // The mailing address is set on Marketing > Campaigns: pointed to only for a role that
+  // opens it.
   const opensCampaigns = mayAny(useAdminCan(), ADMIN_PAGE_ACCESS.campaigns);
 
   async function save(patch: Partial<Policy>): Promise<ActionResponse<null>> {
@@ -197,7 +198,7 @@ export function AdminSettingsClient({ policy, canEdit }: { policy: Policy; canEd
 
   return (
     <GlassPage>
-      <SettingsFrame>
+      <SectionFrame area={ADMIN_SETTINGS_AREA}>
         <GlassHeader title="Business rules" />
 
         <div className="flex flex-col gap-5">
@@ -225,19 +226,19 @@ export function AdminSettingsClient({ policy, canEdit }: { policy: Policy; canEd
             </p>
             {opensCampaigns ? (
               <p>
-                The mailing address on marketing emails is set under Sender on{" "}
+                The mailing address on marketing emails is set on Marketing &gt;{" "}
                 <Link
-                  href="/admin/settings/campaigns"
+                  href="/admin/marketing/campaigns"
                   className="font-medium text-foreground underline-offset-4 hover:underline"
                 >
                   Campaigns
                 </Link>
-                .
+                , under Sender.
               </p>
             ) : null}
           </div>
         </div>
-      </SettingsFrame>
+      </SectionFrame>
     </GlassPage>
   );
 }

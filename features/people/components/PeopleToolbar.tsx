@@ -40,7 +40,7 @@ const FILTER_HINTS: Record<PeopleFilter, string> = {
  * on the Owners pill, which opens the New owner sheet; none for staff who
  * can't add anyone, `canAdd`), the search, who to show (a pill per role),
  * then Filters with only the filters that apply to the pill, the ones on as
- * chips under the row. The mailing list is Settings > Mailing list.
+ * chips under the row. The mailing list is Marketing > Mailing list.
  */
 export function PeopleToolbar({ canAdd = true }: { canAdd?: boolean }) {
   const [filters, setFilters] = useQueryStates(peopleSearchParams, {

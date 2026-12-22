@@ -109,7 +109,7 @@ describe("proxy, the staff portal", () => {
     }
   });
 
-  it("sends each staff role at /admin to its own first page: Marketing to Campaigns", async () => {
+  it("sends each staff role at /admin to its own first page: Marketing to Marketing > Campaigns", async () => {
     vi.stubEnv("MAINTENANCE", "");
     for (const role of ["ops", "finance"]) {
       signedInAs(role);
@@ -121,9 +121,17 @@ describe("proxy, the staff portal", () => {
     signedInAs("marketing");
     const home = await proxy(request("/admin", { headers: signedIn }));
     expect(home.status).toBe(307);
-    expect(home.headers.get("location")).toBe("https://www.kosyachts.com/admin/settings/campaigns");
+    expect(home.headers.get("location")).toBe(
+      "https://www.kosyachts.com/admin/marketing/campaigns"
+    );
     // Their own pages open as they are; others are each page's own "not part of your role".
-    for (const path of ["/admin/settings/campaigns", "/admin/settings/blog", "/admin/money"]) {
+    for (const path of [
+      "/admin/marketing/campaigns",
+      "/admin/marketing/blog",
+      "/admin/marketing",
+      "/admin/settings",
+      "/admin/money",
+    ]) {
       const response = await proxy(request(path, { headers: signedIn }));
       expect(response.headers.get("x-middleware-next"), path).toBe("1");
     }

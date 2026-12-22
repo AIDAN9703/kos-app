@@ -20,7 +20,7 @@ export interface TeamConfirmWords {
 }
 
 /**
- * Team's confirm before a red action (Withdraw invite, Deactivate): what
+ * Workspace members' confirm before a red action (Withdraw invite, Deactivate): what
  * happens, Cancel, and the red button. The words are kept by the caller
  * while it closes, so they don't vanish as it fades out.
  */

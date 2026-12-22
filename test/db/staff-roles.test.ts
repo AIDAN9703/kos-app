@@ -51,7 +51,7 @@ import {
  *   rates or the margin, move boats, invite anyone to an owner, change a
  *   login's email or roles, or delete a guest. They add a captain (a login
  *   with no role, then Make a captain) and change names and phones. They
- *   read Settings > Team but can't invite anyone or change anyone's access.
+ *   read Settings > Workspace members but can't invite anyone or change anyone's access.
  * - Finance read all the money and record and correct a Zelle, cash or
  *   check payment, opening the trip to look at it; they can't change a
  *   trip, its price, a boat or an owner, or refund.
@@ -538,8 +538,8 @@ describe("Operations", () => {
       ...({ roles: ["admin", "superadmin"] } as object),
     });
     expect(await rolesOf(plain.id)).toEqual(["customer"]);
-    // Staff logins and Access are a super admin's: Settings > Team reads for them, and its
-    // doors are a super admin's.
+    // Staff logins and Access are a super admin's: Settings > Workspace members reads for them,
+    // and its doors are a super admin's.
     await expect(
       userDoors.inviteToTeam({
         firstName: "Robin",
@@ -667,7 +667,7 @@ describe("Marketing", () => {
     await signInAs(["marketing"]);
 
     await expect(getContactSummary()).resolves.toBeTruthy();
-    // Settings > Mailing list's rows.
+    // Marketing > Mailing list's rows.
     await expect(listMarketingContacts({ page: 1, limit: 10 })).resolves.toMatchObject({
       totalCount: expect.any(Number),
     });

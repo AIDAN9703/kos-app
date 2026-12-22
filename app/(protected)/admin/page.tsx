@@ -82,8 +82,9 @@ function Block({
  *
  * It's where the admin starts for admins, super admins, Operations and
  * Finance (ADMIN_PAGE_ACCESS.dashboard: every trip). A role without it
- * (Marketing) is sent on to its own first page (adminHomeFor: Campaigns),
- * as the proxy does on the way in; one with no page at all to /403.
+ * (Marketing) is sent on to its own first page (adminHomeFor: Marketing >
+ * Campaigns), as the proxy does on the way in; one with no page at all to
+ * /403.
  */
 export default async function AdminDashboardPage({
   searchParams,

@@ -2,7 +2,8 @@ import type { PermissionRequest, Role } from "@/shared/lib/auth/permissions";
 
 /**
  * Roles a super admin assigns (shared with the browser): a team level in
- * Settings > Team (TEAM_ACCESS), or Broker on a person's Access row.
+ * Settings > Workspace members (TEAM_ACCESS), or Broker on a person's
+ * Access row.
  */
 export const ASSIGNABLE_ROLES = [
   "admin",
@@ -27,8 +28,9 @@ export const DEPARTMENT_ROLES = [
 export type DepartmentRole = (typeof DEPARTMENT_ROLES)[number];
 
 /**
- * The KOS team's access levels (Settings > Team), most first: one per
- * login. Each opens the admin portal (portal:admin); a broker isn't one.
+ * The workspace members' access levels (Settings > Workspace members), most
+ * first: one per login. Each opens the admin portal (portal:admin); a
+ * broker isn't one.
  */
 export const TEAM_ACCESS = [
   "superadmin",
@@ -53,39 +55,23 @@ export function teamAccessOf(roles: readonly Role[]): TeamAccess | null {
   return TEAM_ACCESS.find((access) => roles.includes(access)) ?? null;
 }
 
-export const ASSIGNABLE_ROLE_LABELS: Record<
-  AssignableRole,
-  { label: string; description: string }
-> = {
-  admin: {
-    label: "Admin",
-    description:
-      "Runs bookings, leads, owners and boats. Can't change roles, broker rates, refunds, payouts or settings.",
-  },
-  superadmin: {
-    label: "Super admin",
-    description: "Everything, including roles, broker rates, refunds, owner payouts and settings.",
-  },
-  ops: {
-    label: "Operations",
-    description:
-      "Runs trips and leads at rate-card prices, and adds guests, captains and crew. Sees what guests pay, never what KOS keeps, owner pay or payouts.",
-  },
-  finance: {
-    label: "Finance",
-    description:
-      "Sees all the money, every Money tab and the accountant's CSV, and records Zelle, cash and check payments. Changes nothing else.",
-  },
-  marketing: {
-    label: "Marketing",
-    description: "Campaigns, the mailing list and the blog, and nothing else.",
-  },
-  broker: {
-    label: "Broker",
-    description:
-      "Quotes for their own clients: adds a client, prices from the rate card, sends the quote, sees whether they paid and their own commission.",
-  },
+/**
+ * Each assignable role's name. What a workspace level can and can't do is
+ * features/team/domain/access-levels.ts (TEAM_ACCESS_LISTS), shown under its
+ * badge.
+ */
+export const ASSIGNABLE_ROLE_LABELS: Record<AssignableRole, { label: string }> = {
+  admin: { label: "Admin" },
+  superadmin: { label: "Super admin" },
+  ops: { label: "Operations" },
+  finance: { label: "Finance" },
+  marketing: { label: "Marketing" },
+  broker: { label: "Broker" },
 };
+
+/** The line on the person page's Broker card (the Access row's on/off). */
+export const BROKER_DESCRIPTION =
+  "Quotes for their own clients: adds a client, prices from the rate card, sends the quote, sees whether they paid and their own commission.";
 
 const isDepartment = (role: string): role is DepartmentRole =>
   (DEPARTMENT_ROLES as readonly string[]).includes(role);

@@ -33,7 +33,8 @@ export type AdminPage =
 export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> = {
   // The day's work across every trip (its Upcoming trips reads them all). It has no
   // requirePage: someone whose role holds none of it is sent on to their own first page
-  // (adminHomeFor: Marketing to Campaigns), since "not for your role" leads back here.
+  // (adminHomeFor: Marketing to Marketing > Campaigns), since "not for your role" leads
+  // back here.
   dashboard: [{ trip: ["view-all"] }],
   // KOS Command reads money: the admin portal, every trip and the economics.
   assistant: [USE_ASSISTANT],
@@ -47,7 +48,7 @@ export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> 
   money: Object.values(MONEY_TAB_ACCESS),
   // The Directory (listPeoplePage).
   people: [{ user: ["list"], customer: ["view"], owner: ["view"] }],
-  // Settings > Mailing list: the marketing email list (getContactSummary, listMarketingContacts).
+  // Marketing > Mailing list: the marketing email list (getContactSummary, listMarketingContacts).
   mailingList: [{ marketing: ["send"] }],
   // getPersonPage.
   person: [{ user: ["get"], customer: ["view"], trip: ["view-all"] }],
@@ -55,7 +56,7 @@ export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> 
   owner: [{ owner: ["view"], trip: ["view-all"] }],
   // Business rules, Regions, Automations: getPolicyForAdmin, listRegionsForAdmin, listAutomations.
   settings: [{ settings: ["view"] }],
-  // Settings > Team: getTeamPage (changing anything is team:manage, on the doors).
+  // Settings > Workspace members: getTeamPage (changing anything is team:manage, on the doors).
   team: [{ user: ["list"] }],
   // listAddOns.
   addOns: [{ boat: ["edit"] }],

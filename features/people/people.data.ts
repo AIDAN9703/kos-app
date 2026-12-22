@@ -646,7 +646,7 @@ export const getPersonPage = cache(readPersonPage);
 /**
  * What Add person offers the viewer besides a guest, captain, crew member and
  * owner: a broker, for a super admin (a broker adds a client with a trip or
- * lead). KOS's own staff are invited from Settings > Team. Null for staff who
+ * lead). KOS's own staff are invited from Settings > Workspace members. Null for staff who
  * can't add a guest (Finance, which only reads the Directory): no + and no sheet.
  */
 export async function getAddPersonChoices(): Promise<AddPersonChoices | null> {

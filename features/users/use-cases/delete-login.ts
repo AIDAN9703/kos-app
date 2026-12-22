@@ -41,7 +41,7 @@ export function deletedBy(actor: Actor): string {
  * team. Its empty broker record goes first, then the login. Returns that
  * record's id, or null.
  *
- * `bareInviteOnly` (Settings > Team's Withdraw): the login must also still be
+ * `bareInviteOnly` (Settings > Workspace members' Withdraw): the login must also still be
  * nothing but a team invite (isBareInvite: its level alone, never signed in,
  * not deactivated). A sign-in leaves only rows that go with the login, and a
  * role grant only a roles_changed event, which the history check doesn't

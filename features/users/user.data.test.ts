@@ -279,8 +279,8 @@ describe("the team's logins", () => {
   });
 
   it("refuses an admin giving anyone access", async () => {
-    // Settings > Team's level and the Access row's Broker (team-doors.test.ts has the rest,
-    // and that Add person's createUser never gives a role).
+    // Settings > Workspace members' level and the Access row's Broker (team-doors.test.ts has
+    // the rest, and that Add person's createUser never gives a role).
     await expect(setTeamAccess(MARIA, "ops")).rejects.toThrow(
       "Only a super admin can change someone's access."
     );

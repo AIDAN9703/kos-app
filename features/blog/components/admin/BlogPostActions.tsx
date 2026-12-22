@@ -46,7 +46,7 @@ export function BlogPostActions({
     setBusy(false);
     if (result.success) {
       toast({ title: "Post deleted" });
-      router.replace("/admin/settings/blog");
+      router.replace("/admin/marketing/blog");
     } else {
       setConfirming(false);
       toast({ title: "That didn't work", description: result.error, variant: "destructive" });

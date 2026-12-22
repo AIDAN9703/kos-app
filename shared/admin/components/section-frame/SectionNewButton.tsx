@@ -5,12 +5,12 @@ import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 
 /**
- * A settings section's gold "New …" button, in its GlassHeader `actions`
- * (inside SettingsFrame): the words from sm, the round gold + of the list
+ * A section's gold "New …" button (Settings, Marketing), in its GlassHeader `actions`
+ * (inside SectionFrame): the words from sm, the round gold + of the list
  * pages (ListTitle) on a phone. A link (`href`) or a button (`onClick`,
  * with `busy` while it works).
  */
-export function SettingsNewButton({
+export function SectionNewButton({
   label,
   href,
   onClick,

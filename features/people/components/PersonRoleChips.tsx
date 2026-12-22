@@ -25,7 +25,12 @@ const ROLE_COLORS: Record<PersonRole, string> = {
 const CHIP =
   "inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset";
 
-/** One role's chip, in its color: a list of people's, or "Broker" beside an assignee's name. */
+/**
+ * One role's chip, in its color: a list of people's, "Broker" beside an
+ * assignee's name, and a workspace member's level badge (Settings >
+ * Workspace members' rows, Access levels and level cards, the person page's
+ * Access row), so a level reads the same color everywhere.
+ */
 export function PersonRoleChip({ role, className }: { role: PersonRole; className?: string }) {
   return <span className={cn(CHIP, ROLE_COLORS[role], className)}>{PERSON_ROLE_LABELS[role]}</span>;
 }

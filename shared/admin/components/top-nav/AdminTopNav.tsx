@@ -18,9 +18,10 @@ import { PortalNav } from "./PortalNav";
 
 /**
  * Each portal's home (the logo, the name), pills and Settings. The admin's
- * follow the viewer's role (`may`): only the pills whose page it opens, home
- * its first place (the Dashboard; Campaigns for Marketing), and Settings the
- * first tab it opens, or none.
+ * follow the viewer's role (`may`): only the pills whose page it opens (the
+ * Marketing pill on the viewer's first Marketing section), home its first
+ * place (the Dashboard; Marketing > Campaigns for Marketing), and Settings
+ * the first section it opens, or none (Marketing has no gear).
  */
 const PORTALS: Record<
   "admin" | "broker",
@@ -66,8 +67,10 @@ function isCurrent(pathname: string, page: AdminNavItem, root: string) {
  * (a switcher to the person's other portals, when they have one), each
  * page the viewer's role opens as a labelled pill, then `actions` (search,
  * +, the bell, the gear)
- * and the account. Below lg the pages are a track under the top row; the
- * admin's Settings joins them below md, where its layout hides the gear.
+ * and the account. Below lg (below xl for the admin's seven pills) the
+ * pages are a track under the top row; the admin's Settings joins them
+ * below md, where its layout hides the gear. Marketing's lone pill shows
+ * only in the row, from lg.
  */
 export function AdminTopNav({
   portal,

@@ -24,7 +24,7 @@ const FILTERS: { value: (typeof CONTACT_FILTERS)[number] | null; label: string }
 ];
 
 /**
- * Settings > Mailing list's toolbar, on one row: the search (name or
+ * Marketing > Mailing list's toolbar, on one row: the search (name or
  * email), which contacts, which list (customer.source) under Filters, and
  * the list's `actions` (Import CSV, Sync) at the end.
  */

@@ -24,13 +24,14 @@ type Done = ActionResponse<null>;
 
 /**
  * A person's page may sit at their customer id, so every Directory page is
- * refreshed, and Settings > Team, which lists the staff logins, and the
- * Mailing list, whose rows name guests (a deleted login takes its row).
+ * refreshed, and Settings > Workspace members, which lists the staff
+ * logins, and the Mailing list, whose rows name guests (a deleted login
+ * takes its row).
  */
 function refreshPeople() {
   revalidatePath("/admin/directory", "layout");
-  revalidatePath("/admin/settings/team");
-  revalidatePath("/admin/settings/mailing-list");
+  revalidatePath("/admin/settings/members");
+  revalidatePath("/admin/marketing/mailing-list");
 }
 
 async function run(work: () => Promise<void>, message: string, fallback: string): Promise<Done> {
@@ -77,7 +78,10 @@ function emailWords(email: TeamEmail, done: string, sent: string): string {
   return email === "sent" ? `${done}. ${sent}` : `${done}.`;
 }
 
-/** Settings > Team > Invite. `exists` changes nothing and says nothing: the sheet asks first. */
+/**
+ * Settings > Workspace members > Invite member. `exists` changes nothing and
+ * says nothing: the sheet asks first.
+ */
 export async function inviteToTeam(
   input: InviteToTeamInput
 ): Promise<ActionResponse<InviteToTeamResult>> {
@@ -103,13 +107,13 @@ export async function inviteToTeam(
   }
 }
 
-/** Settings > Team's Manage sheet, and Add to the KOS team (null: No admin access). */
+/** Settings > Workspace members' Manage sheet, and Add to workspace (null: No admin access). */
 export async function setTeamAccess(userId: string, access: TeamAccess | null): Promise<Done> {
   try {
     const result = await users.setTeamAccess(userId, access);
     refreshPeople();
     const message = result.left
-      ? "Taken off the team. They keep their KOS account."
+      ? "No longer a workspace member. They keep their KOS account."
       : result.joined
         ? emailWords(
             result.email,
@@ -136,7 +140,7 @@ export async function setBrokerAccess(userId: string, on: boolean): Promise<Done
   );
 }
 
-/** Settings > Team's Withdraw: the invite's login is deleted. */
+/** Settings > Workspace members' Withdraw: the invite's login is deleted. */
 export async function withdrawTeamInvite(userId: string): Promise<Done> {
   return run(
     () => users.withdrawTeamInvite(userId),
@@ -161,7 +165,7 @@ export async function sendUserPasswordEmail(userId: string): Promise<Done> {
 }
 
 /**
- * Settings > Team's Resend invite: the same door, said in the button's own
+ * Settings > Workspace members' Resend invite: the same door, said in the button's own
  * words. Someone who signed in meanwhile is sent what their login gets now.
  */
 export async function resendTeamInvite(userId: string): Promise<Done> {

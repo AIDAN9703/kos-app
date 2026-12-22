@@ -80,7 +80,8 @@ export default async function proxy(req: NextRequest) {
         : NextResponse.redirect(new URL("/403", req.url));
     }
     // The admin's front door is the Dashboard; a role whose work starts elsewhere
-    // (Marketing: Campaigns) is sent to its own first page (staffHomeHref, as signing in does).
+    // (Marketing: Marketing > Campaigns) is sent to its own first page (staffHomeHref,
+    // as signing in does).
     if (pathname === "/admin") {
       const home = staffHomeHref(session.user.roles);
       if (home !== pathname) return NextResponse.redirect(new URL(home, req.url));

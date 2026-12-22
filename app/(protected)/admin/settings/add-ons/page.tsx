@@ -5,7 +5,8 @@ import { AdminAddOnFilter } from "@/features/add-ons/components/AdminAddOnFilter
 import { AdminAddOnsTable } from "@/features/add-ons/components/AdminAddOnsTable";
 import { AdminAddOnTablePagination } from "@/features/add-ons/components/AdminAddOnTablePagination";
 import { NewAddOnButton } from "@/features/add-ons/components/NewAddOnButton";
-import { SettingsFrame } from "@/features/settings/components/SettingsFrame";
+import { SectionFrame } from "@/shared/admin/components/section-frame/SectionFrame";
+import { ADMIN_SETTINGS_AREA } from "@/shared/lib/constants/navigation-data";
 import type { SearchParams } from "nuqs/server";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
@@ -33,7 +34,7 @@ export default async function AddOnsPage({
 
   return (
     <GlassPage fill>
-      <SettingsFrame fill>
+      <SectionFrame area={ADMIN_SETTINGS_AREA} fill>
         <AdminListShell
           toolbar={
             <>
@@ -61,7 +62,7 @@ export default async function AddOnsPage({
             prices={result.canEditPrices}
           />
         </AdminListShell>
-      </SettingsFrame>
+      </SectionFrame>
     </GlassPage>
   );
 }

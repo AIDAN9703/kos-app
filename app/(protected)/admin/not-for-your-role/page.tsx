@@ -12,7 +12,8 @@ export const metadata: Metadata = { title: "Not part of your role · Admin" };
  * Where an admin page sends staff whose role it isn't for (requirePage,
  * shared/lib/utils/auth-utils.ts): one narrow panel inside the admin's
  * shell, like the admin's Page not found, with the way back to their own
- * first page (adminHomeFor): the Dashboard, or Campaigns for Marketing.
+ * first page (adminHomeFor): the Dashboard, or Marketing (its Campaigns) for
+ * Marketing.
  * The admin layout has already checked they're staff.
  */
 export default async function NotForYourRolePage() {
@@ -32,8 +33,7 @@ export default async function NotForYourRolePage() {
           </Button>
         }
       >
-        This page is for another part of the KOS team. If you need it for your work, ask a super
-        admin.
+        This page is for another role. If you need it for your work, ask a super admin.
       </EmptyState>
     </GlassPage>
   );

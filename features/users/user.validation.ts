@@ -15,7 +15,7 @@ import {
 
 /**
  * Admin, super admin, Operations, Finance, Marketing, broker: the roles
- * Settings > Team's doors and the Access row's Broker save, checked once
+ * Settings > Workspace members' doors and the Access row's Broker save, checked once
  * more here (inviteToTeam, setTeamAccess, setBrokerAccess). Captain and
  * crew are granted through their own flows. Admins never earn commission,
  * so one login is the team's or a broker, not both.
@@ -35,7 +35,7 @@ export const assignableRolesSchema = z
 /**
  * Add person > Captain or Crew: a login with no role yet, made captain or
  * crew when their profile is saved. It takes no roles: staff are invited
- * from Settings > Team (inviteToTeamSchema), and a broker is added through
+ * from Settings > Workspace members (inviteToTeamSchema), and a broker is added through
  * Add person > Broker (addBroker), which takes their rate.
  */
 export const createUserSchema = z.object({
@@ -45,11 +45,11 @@ export const createUserSchema = z.object({
   phoneNumber: phoneSchema,
 });
 
-/** A team level as a door takes it (Settings > Team): one of the five. */
+/** A team level as a door takes it (Settings > Workspace members): one of the five. */
 export const teamAccessSchema = z.enum(TEAM_ACCESS, { error: "Pick what they can open." });
 
 /**
- * Settings > Team > Invite: who they are and the one level they get.
+ * Settings > Workspace members > Invite: who they are and the one level they get.
  * `existing`: the email already has a login, and the super admin said yes
  * to giving that login the level (the sheet's "Give access").
  */

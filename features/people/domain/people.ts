@@ -41,7 +41,7 @@ export const PERSON_ROLE_LABELS: Record<PersonRole, string> = {
 
 /**
  * The pills under the Directory title (?role=); none is Everyone. KOS's own
- * staff have no pill: the team is Settings > Team (an old ?role=staff link
+ * staff have no pill: the team is Settings > Workspace members (an old ?role=staff link
  * goes there).
  */
 export const PEOPLE_PILLS = ["guest", "owner", "crew", "broker"] as const;
@@ -306,7 +306,7 @@ export function tripEmailLagWords(lag: TripEmailLag): string {
  * A guest's Broker row (rule 13.3): "KOS" for KOS's own guest, else "Client
  * of <broker>", with a note while that broker can't take work (retired, or
  * their login is gone or deactivated): their new trips and leads come to
- * the team until then.
+ * KOS until then.
  */
 export function clientBrokerWords(broker: { name: string; working: boolean } | null): {
   value: string;
@@ -317,6 +317,6 @@ export function clientBrokerWords(broker: { name: string; working: boolean } | n
     value: `Client of ${broker.name}`,
     note: broker.working
       ? null
-      : `${broker.name} can't take work now, so their new trips and leads come to the team.`,
+      : `${broker.name} can't take work now, so their new trips and leads come to KOS.`,
   };
 }

@@ -21,8 +21,8 @@ export const metadata: Metadata = { title: "Directory · Admin" };
  * The Directory (PORTALS 9.6): everyone KOS deals with, one row per person;
  * the Owners pill lists the owner records (the businesses KOS pays) instead.
  * Pills by role and filters. The views that moved out keep their links: the
- * mailing list (?list=email) is Settings > Mailing list, the old Staff pill
- * (?role=staff) Settings > Team.
+ * mailing list (?list=email) is Marketing > Mailing list, the old Staff pill
+ * (?role=staff) Settings > Workspace members.
  */
 export default async function DirectoryPage({
   searchParams,

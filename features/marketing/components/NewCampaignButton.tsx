@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { SettingsNewButton } from "@/features/settings/components/SettingsNewButton";
+import { SectionNewButton } from "@/shared/admin/components/section-frame/SectionNewButton";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { createCampaign } from "@/features/marketing/marketing.actions";
 
@@ -12,14 +12,14 @@ export function NewCampaignButton() {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   return (
-    <SettingsNewButton
+    <SectionNewButton
       label="New campaign"
       busy={busy}
       onClick={async () => {
         setBusy(true);
         const result = await createCampaign();
         if (result.success && result.data)
-          router.push(`/admin/settings/campaigns/${result.data.id}`);
+          router.push(`/admin/marketing/campaigns/${result.data.id}`);
         else {
           setBusy(false);
           toast({ title: "That didn't work", description: result.error, variant: "destructive" });
