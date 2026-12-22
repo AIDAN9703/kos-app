@@ -94,6 +94,11 @@ export interface TripPageVM {
      * go below it, or below the trip's own when an admin set it lower.
      */
     normalDepositBps: number;
+    /**
+     * An admin put the trip on pay later: its due date makes nothing overdue,
+     * so it isn't limited (schedule-limits' onPayLater).
+     */
+    onPayLater: boolean;
     quoteHoldHours: number;
   };
   boats: {

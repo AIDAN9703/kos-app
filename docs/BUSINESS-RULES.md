@@ -269,7 +269,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
     down to the usual one. Moving the date earlier, or later up to and including the
     first day, is fine, so they can still extend an overdue balance. A lower deposit or
     a later date an admin already set stays, and Operations may keep it, raise the
-    deposit, or move the date earlier.
+    deposit, or move the date earlier. On a trip an admin already put on pay later,
+    Operations may move the due date anywhere (it makes nothing overdue); the deposit
+    limit still holds.
   - Moving a trip earlier, or adding an earlier boat, can't get round that. Anyone
     without pay later (Operations, and a broker changing their own trip before it's
     booked) is refused when it would leave the trip's due date, whoever set it, after
@@ -665,7 +667,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - When the sign-in email changed, the old address gets its own short email ("Your KOS
     Yachts sign-in email was changed"): the new address, who changed it and when, and to
     call KOS Yachts. It has no admin link, and says "KOS Yachts" at the top, not "KOS
-    admin", as it may reach a broker.
+    admin", as it may reach a broker. Only an old address that was confirmed gets it:
+    one never proven theirs (a typo fixed after an invite) may be a stranger's.
   - Only super admins who can sign in get the founders' email. A super admin who stops
     being one because of this change (their level changed, or deactivated) isn't emailed.
   - Nothing is sent for a guest, captain or crew login, a save that changed nothing, or

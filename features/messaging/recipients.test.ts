@@ -141,6 +141,7 @@ describe("accessAlertRecipients", () => {
           person: moved,
           before: ["admin", "superadmin"],
           after: ["admin", "superadmin"],
+          oldEmailConfirmed: true,
         },
         ["robin.new@example.com", "sam@example.com"]
       )
@@ -151,12 +152,29 @@ describe("accessAlertRecipients", () => {
     // Another login's email: the old address still hears, apart from the founders.
     expect(
       accessAlertRecipients(
-        { kind: "email", person: dana, before: ["broker"], after: ["broker"] },
+        {
+          kind: "email",
+          person: dana,
+          before: ["broker"],
+          after: ["broker"],
+          oldEmailConfirmed: true,
+        },
         founders
       )
     ).toEqual({
       superAdmins: ["robin@example.com", "sam@example.com"],
       oldAddress: "dana@example.com",
     });
+  });
+
+  it("never warns an old address that was never confirmed: it may be a stranger's", () => {
+    for (const oldEmailConfirmed of [false, undefined]) {
+      expect(
+        accessAlertRecipients(
+          { kind: "email", person: dana, before: ["broker"], after: ["broker"], oldEmailConfirmed },
+          founders
+        )
+      ).toEqual({ superAdmins: ["robin@example.com", "sam@example.com"], oldAddress: null });
+    }
   });
 });

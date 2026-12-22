@@ -504,6 +504,14 @@ describe("the super admins hear about every change", () => {
     expect(await accessAlertsAbout(staff.id)).toHaveLength(emails);
   });
 
+  it("an unconfirmed old address isn't warned: only the super admins hear", async () => {
+    asBoss();
+    const staff = await makeLogin({ roles: ["ops"], emailVerified: false });
+    await userDoors.updateUserDetails(staff.id, { email: newEmail() });
+    expect(await heard(staff.id)).toEqual([`Access change: ${staff.name}'s sign-in email changed`]);
+    expect(await alertsTo(staff.email, staff.id)).toEqual([]);
+  });
+
   it("deactivating, reactivating and deleting a staff login", async () => {
     asBoss();
     const staff = await makeLogin({ roles: ["finance"] });

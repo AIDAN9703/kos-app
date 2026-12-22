@@ -21,7 +21,7 @@ import type {
 import { deleteLogin, recordRoleChange } from "@/features/users/use-cases";
 import { recordDeactivation } from "@/features/users/use-cases/record-deactivation";
 import { recordLoginDetailsChange } from "@/features/users/use-cases/record-login-details-change";
-import { emailWouldChange, loginLockedFor } from "@/features/users/login-guard";
+import { emailWouldChange, isOwnLogin, loginLockedFor } from "@/features/users/login-guard";
 import { signInState, type PasswordEmail } from "@/features/users/sign-in-state";
 import {
   ASSIGNABLE_ROLES,
@@ -112,8 +112,26 @@ export const OWN_EMAIL_REFUSAL =
 /** Said to staff without user:delete (Operations, Finance, Marketing): admins hold it. */
 const DELETE_LOGIN_REFUSED = "Only an admin can delete a login.";
 
-/** A login, as it was before a change, for tellSuperAdmins. */
-type LoginFacts = { email: string; name: string; roles: Role[] };
+/**
+ * A login, as it was before a change, for tellSuperAdmins. `emailVerified`:
+ * its email was confirmed, so an email change may warn that address.
+ */
+type LoginFacts = {
+  email: string;
+  emailVerified: boolean;
+  name: string;
+  roles: Role[];
+  deactivated: boolean;
+};
+/** Whether the login is deactivated now; null when that can't be read. */
+async function stateNow(id: string): Promise<boolean | null> {
+  try {
+    return (await userService.loginGuardOf(id))?.deactivated ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const personOf = (id: string, login: Pick<LoginFacts, "email" | "name">) => ({
   id,
   name: login.name,
@@ -139,7 +157,7 @@ async function assertMayChangeLogin(
   const login = await userService.loginGuardOf(id);
   if (!login) throw new UserFacingError("User not found", 404);
   const locked = loginLockedFor({
-    isSelf: id === me.id,
+    isSelf: isOwnLogin(id, me),
     mayManageTeam: can(me, { team: ["manage"] }),
     mayManageOwnerTeams: can(me, OWNER_MEMBERS),
     roles: login.roles,
@@ -152,7 +170,13 @@ async function assertMayChangeLogin(
         : "Only a super admin can change a staff or broker login."
     );
   }
-  return { email: login.email, name: login.name, roles: login.roles };
+  return {
+    email: login.email,
+    emailVerified: login.emailVerified,
+    name: login.name,
+    roles: login.roles,
+    deactivated: login.deactivated,
+  };
 }
 
 /**
@@ -166,7 +190,7 @@ export async function assertMayDeleteLogin(me: SessionUser, id: string): Promise
     throw new AccessDenied(me.isStaff ? DELETE_LOGIN_REFUSED : "Only the KOS team can do that.");
   }
   const login = await assertMayChangeLogin(me, id, { forDelete: true });
-  if (id === me.id) throw new UserFacingError("You can't delete your own account here.");
+  if (isOwnLogin(id, me)) throw new UserFacingError("You can't delete your own account here.");
   return login;
 }
 
@@ -211,7 +235,7 @@ export async function createUser(input: CreateUserInput): Promise<{ id: string }
  * isn't a change. Never your own email: Account settings changes it, with a
  * code from the inbox (OWN_EMAIL_REFUSAL), so a stolen session can't move
  * it here. A new email on a staff or broker login is emailed to every super
- * admin, and to its old address (tellSuperAdmins).
+ * admin, and to its old address when that one was confirmed (tellSuperAdmins).
  */
 export async function updateUserDetails(id: string, input: UpdateUserDetailsInput): Promise<void> {
   const me = await assertCan({ user: ["update"] });
@@ -219,7 +243,7 @@ export async function updateUserDetails(id: string, input: UpdateUserDetailsInpu
   const parsed = updateUserDetailsSchema.safeParse(input);
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);
   const newEmail = emailWouldChange(login.email, parsed.data.email);
-  if (newEmail && id === me.id) throw new AccessDenied(OWN_EMAIL_REFUSAL);
+  if (newEmail && isOwnLogin(id, me)) throw new AccessDenied(OWN_EMAIL_REFUSAL);
   if (newEmail && !can(me, { user: ["set-email"] })) {
     throw new AccessDenied("Only an admin can change the email someone signs in with.");
   }
@@ -235,6 +259,7 @@ export async function updateUserDetails(id: string, input: UpdateUserDetailsInpu
         before: login.roles,
         after: login.roles,
         newEmail: email.now,
+        oldEmailConfirmed: login.emailVerified,
       });
     }
   }
@@ -381,7 +406,7 @@ export async function setTeamAccess(
   if (!parsed.success) throw new UserFacingError(parsed.error.issues[0].message);
   const access = parsed.data;
   // Only a super admin gets here, so their own login stays one: one is always left.
-  if (id === me.id && access !== "superadmin") {
+  if (isOwnLogin(id, me) && access !== "superadmin") {
     throw new UserFacingError(TEAM_REFUSALS.ownSuperAdmin);
   }
   await assertMayChangeLogin(me, id);
@@ -459,7 +484,7 @@ export async function withdrawTeamInvite(id: string): Promise<void> {
     hasGuestRecord: login.hasGuestRecord,
     onOwnerTeam: login.onOwnerTeam,
     noRecords: await userService.hasNoRecords(id),
-    isSelf: id === me.id,
+    isSelf: isOwnLogin(id, me),
   });
   if (!withdrawable) throw new UserFacingError(TEAM_REFUSALS.withdraw, 409);
   await runUseCase(deleteLogin, { userId: id, bareInviteOnly: true }, staffActor(me));
@@ -498,16 +523,25 @@ export async function sendUserPasswordEmail(id: string): Promise<PasswordEmail> 
 export async function setUserDeactivated(id: string, deactivated: boolean): Promise<void> {
   const me = await assertCan({ user: ["ban"] });
   const login = await assertMayChangeLogin(me, id);
-  if (id === me.id) throw new UserFacingError("You can't deactivate your own account.");
-  const { wasDeactivated } = await userService.setDeactivated(id, deactivated);
+  if (isOwnLogin(id, me)) throw new UserFacingError("You can't deactivate your own account.");
+  let wasDeactivated = login.deactivated;
+  let saved = false;
   try {
+    ({ wasDeactivated } = await userService.setDeactivated(id, deactivated));
+    saved = true;
     await runUseCase(
       recordDeactivation,
       { userId: id, wasDeactivated, deactivated },
       staffActor(me)
     );
   } finally {
-    if (wasDeactivated !== deactivated) {
+    // Better Auth saves the ban before the steps after it (signing them out, the old
+    // password links), so one of those can fail with the change made: then what the
+    // login is now decides, or the super admins would never hear (trying again isn't
+    // a change).
+    const changed =
+      wasDeactivated !== deactivated && (saved || (await stateNow(id)) === deactivated);
+    if (changed) {
       await tellSuperAdmins(me, {
         kind: deactivated ? "deactivated" : "reactivated",
         person: personOf(id, login),

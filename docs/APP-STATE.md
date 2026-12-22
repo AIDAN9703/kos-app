@@ -876,7 +876,7 @@ review queue (3.4).
 | Owners | You've been paid; portal invite; insurance expiring; monthly statement. Since wave 4: can you do this trip, and its reminder (email, and text if they agreed); new booking; trip changed; trip cancelled; what staff recorded for you; date released |
 | Captains | You're the captain (the trip sheet and an .ics invite, when assigned, and again on a new time); tomorrow's trip (the day before); since wave 4, the trip is cancelled or you're off it (the boat was dropped, and since wave 5, another captain was picked or you were removed) |
 | The team | One alert layout: new inquiries and requests, payments, trips not confirmed 48 hours before, overdue balances, calendar clashes, payout problems, refunds to review, disputes (rule 14.5). Since wave 5: an owner's no nobody handled in 4 working hours (to every admin), and a problem an owner reported with Tell KOS. Since 2026-11-05: a broker's new trip ("New trip from {broker}"), and a broker's new lead with Added by. Since 2026-11-07: "New message about KOS-1005" (a guest's message unread for 10 minutes, at most hourly), to the trip's assignee alone (the broker included), else `ADMIN_ALERT_EMAIL` |
-| The super admins (since 2026-12-22) | "Access change: …" after every change to a staff or broker login: an invite, a level or Broker given, changed or taken away, an invite withdrawn, the sign-in email changed, deactivated, reactivated, deleted (BUSINESS-RULES 13.14). To every super admin who can sign in, the one who made it too, read from the logins, never `ADMIN_ALERT_EMAIL`. Deleting a guest record whose login is staff or a broker sends it too. A changed email's old address gets "Your KOS Yachts sign-in email was changed" (headed "KOS Yachts", not "KOS admin", as it may reach a broker). Only super admins who can sign in get the founders' email: a super admin who stops being one because of this change isn't emailed. |
+| The super admins (since 2026-12-22) | "Access change: …" after every change to a staff or broker login: an invite, a level or Broker given, changed or taken away, an invite withdrawn, the sign-in email changed, deactivated, reactivated, deleted (BUSINESS-RULES 13.14). To every super admin who can sign in, the one who made it too, read from the logins, never `ADMIN_ALERT_EMAIL`. Deleting a guest record whose login is staff or a broker sends it too. A changed email's old address, when it was confirmed, gets "Your KOS Yachts sign-in email was changed" (headed "KOS Yachts", not "KOS admin", as it may reach a broker). Only super admins who can sign in get the founders' email: a super admin who stops being one because of this change isn't emailed. |
 | Brokers | Nothing about commissions. They see them in Earnings. |
 
 **How it behaves**
@@ -1076,11 +1076,10 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
   - The access-level cards were reworded (Settings > Workspace members, section 11), and
     the discount, marketplace and rate-card refusals say "only an admin".
   - Staff who lack a permission are no longer told "Only the KOS team can do that." on
-    a trip's door, a lead's door or a login's Delete (they are the KOS team): a trip or
-    a lead says "You don't have access to that.", a login's Delete "Only an admin can
-    delete a login." Finance writing to a trip's team messages, or marking them read,
-    hear "You can read these messages, not write here." Brokers still hear "the KOS
-    team".
+    a trip's door or a lead's door (they are the KOS team): they hear "You don't have
+    access to that.", as on a login's Delete. Finance writing to a trip's team
+    messages, or marking them read, hear "You can read these messages, not write
+    here." Brokers still hear "the KOS team".
   - Not yet: changing your own email in Account settings sends no access alert, and
     neither do terminal scripts run with database access
     (`database/scripts/set-super-admin.ts`, and `pre-drop-fix.ts`'s deactivate):

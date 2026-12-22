@@ -69,9 +69,14 @@ describe("alertAccessChange", () => {
     });
   });
 
-  it("sends the old address its own copy on an email change", async () => {
+  it("sends the old address its own copy on an email change, when it was confirmed", async () => {
     await alertAccessChange(
-      change({ kind: "email", after: ["admin"], newEmail: "dana.r@example.com" })
+      change({
+        kind: "email",
+        after: ["admin"],
+        newEmail: "dana.r@example.com",
+        oldEmailConfirmed: true,
+      })
     );
     expect(sent()).toEqual([
       expect.objectContaining({ to: "robin@example.com" }),
@@ -86,6 +91,16 @@ describe("alertAccessChange", () => {
       to: { address: "dana@example.com", name: "Dana Reyes" },
     });
     expect(mocks.sendMessage.mock.calls[2][0].data.link).toBeUndefined();
+  });
+
+  it("warns only the founders when the old address was never confirmed", async () => {
+    await alertAccessChange(
+      change({ kind: "email", after: ["admin"], newEmail: "dana.r@example.com" })
+    );
+    expect(sent()).toEqual([
+      expect.objectContaining({ to: "robin@example.com" }),
+      expect.objectContaining({ to: "sam@example.com" }),
+    ]);
   });
 
   it("sends nothing for a guest's login or a save that changed nothing", async () => {

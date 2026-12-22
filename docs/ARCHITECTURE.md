@@ -999,7 +999,8 @@ the one who made the change is told too.
   whose roles hold `team:manage`, not banned, lowercased, read after the change), and
   only those: `accessAlertRecipients` (`recipients.ts`) never adds the login changed, so
   a super admin taken off or deactivated isn't told who did it. On an email change, the
-  old address is `oldAddress` and gets its own copy, never both.
+  old address is `oldAddress` and gets its own copy, never both, only when it was
+  confirmed (`oldEmailConfirmed`, from the login's `emailVerified`).
 - **What:** `team.alert` messages, kind `access_changed`, words built in
   `features/messaging/access-change.ts`: `accessAlert` (subject "Access change: …", who
   did it, to whom, `accessWords` before → after, the time on `TEAM_TIMEZONE`, a link to
@@ -1468,7 +1469,9 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
     (`addBroker`, Add person > Broker, which needs `commission:manage` too), and someone
     else's staff or broker login: its email, phone and name, a password email,
     deactivating and deleting (`assertMayChangeLogin` in `features/users/user.data.ts`,
-    the rule in `loginLockedFor`, `features/users/login-guard.ts`). The login of someone
+    the rule in `loginLockedFor`, `features/users/login-guard.ts`; "your own" is
+    `isOwnLogin`, which compares ids in one case, as the database matches a uuid in
+    any). The login of someone
       on an owner's team needs `owner:members` instead (admins hold it; a delete leaves an
     owner's team to its own "remove them there first"). Making someone a captain or
     crew, or stopping it (`promoteToCaptain`, `promoteToCrew`, `endJob`), needs
@@ -1748,8 +1751,9 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   without the action (Finance on a trip write or a lead's claim, assign or edit,
   Operations asking for pay later) get "You don't have access to that." from
   `assertTripAccess` and `assertInquiryAccess` (since 2026-12-22: they are the KOS
-  team), and staff without `user:delete` get "Only an admin can delete a login." from
-  `assertMayDeleteLogin` and `deleteLogin`.
+  team). A login's Delete refuses staff without `user:delete` at its door with the
+  same words; "Only an admin can delete a login." in `assertMayDeleteLogin` and
+  `deleteLogin` is only a backstop behind it.
 - A broker's new guest is their client, and their new trips and leads are assigned to
   them (below). Every broker signs in (since 2026-11-06). A super admin adds one with
   Add person > Broker (`addBroker` in `features/commissions/brokers.data.ts`):

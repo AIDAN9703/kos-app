@@ -8,6 +8,16 @@ import { isTeamLogin } from "./user-roles.constants";
  */
 
 /**
+ * Whether an id sent with a request is the signed-in person's own login. A
+ * login id is a uuid, which the database matches in any case, so `ABC…`
+ * finds the same login as `abc…`: always compared in one case, never as
+ * typed, or a door's "never your own" could be stepped round in capitals.
+ */
+export function isOwnLogin(id: string, me: { id: string }): boolean {
+  return id.toLowerCase() === me.id.toLowerCase();
+}
+
+/**
  * Whether `me` is kept out of someone else's login. A staff or broker login
  * (isTeamLogin) is a super admin's (team:manage). One on an owner's team
  * (not KOS fleet's) needs owner:members, which admins hold, as it decides

@@ -43,6 +43,13 @@ export interface AccessChange {
   after: readonly Role[];
   /** An email change: the address it signs in with now. */
   newEmail?: string | null;
+  /**
+   * An email change: the old address was confirmed (a code or a link to it
+   * worked). Only then is it warned (oldAddressAlert): an address never
+   * proven to be theirs, such as a typo fixed after an invite, could be a
+   * stranger's, and the warning names the new address.
+   */
+  oldEmailConfirmed?: boolean;
   at: Date;
 }
 

@@ -10,7 +10,7 @@ import type { CrewOption } from "@/features/trips/trip-page.types";
 import { takeOffUpcoming } from "@/features/trips/use-cases";
 import { OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
 import { recordRoleChange } from "@/features/users/use-cases";
-import { crewJobsLockedFor } from "@/features/users/login-guard";
+import { crewJobsLockedFor, isOwnLogin } from "@/features/users/login-guard";
 import { removeUserRole } from "@/features/users/user-access.service";
 import { CREW_JOBS } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
@@ -48,7 +48,7 @@ async function assertMayGiveJobs(userId: string): Promise<SessionUser> {
   const login = await userService.loginGuardOf(userId);
   if (!login) throw new UserFacingError("User not found", 404);
   const locked = crewJobsLockedFor({
-    isSelf: userId === me.id,
+    isSelf: isOwnLogin(userId, me),
     maySetRoles: can(me, { user: ["set-role"] }),
     mayManageTeam: can(me, { team: ["manage"] }),
     mayManageOwnerTeams: can(me, OWNER_MEMBERS),

@@ -283,8 +283,8 @@ the code still calls it the team (`features/team`, `team:manage`). Search finds 
   every super admin who can sign in, and only to them, with who did it, to whom, the
   access before and after, when, and Open in admin to Workspace members; a super admin
   who stops being one because of the change isn't emailed. A changed email's old address
-  gets its own copy, headed "KOS Yachts" (not "KOS admin") and with no admin link, as
-  it may reach a broker.
+  gets its own copy when it was confirmed, headed "KOS Yachts" (not "KOS admin") and
+  with no admin link, as it may reach a broker.
 - **The page** follows the owner portal's Team panel. **Members** lists who has
   signed in, then an **Invited** list of who hasn't ("Hasn't signed in yet · invited
   {day} by {name}", from the role change that put them on, not when the login was made),
@@ -359,8 +359,8 @@ chip and the profile rail say the same, and the set-up email says "You've been a
 KOS Yachts as part of the operations team" (finance, marketing). Operations are given
 and claim trips like admins, see and write every trip's team chat, and make captains and
 crew, though not on their own login, a staff or broker login, or one on an owner's team
-(the person page's ⋯ shows Make a captain, Make crew and Stop only where they may;
-Deactivate only with that permission; admins and super admins may on any login).
+(the person page's ⋯ shows Make a captain, Make crew and Stop only where they may,
+which for admins and super admins is any login; Deactivate only with that permission).
 Operations also change a trip's deposit and due date, within limits (9.3). Finance read
 the team chat without a composer ("You can read these messages…") and their reading
 doesn't mark it read for the team.
@@ -1297,7 +1297,8 @@ row, as in the September round 3 layout)
   without pay later (Operations, since 2026-12-22) the Deposit hint reads "50% or more:
   only an admin can go lower." (the usual deposit from Settings, or the trip's own when
   an admin set it lower), and the Balance due on hint adds "No later than {the trip's
-  first day}." (or a later date an admin already set). Going past either shows the
+  first day}." (or a later date an admin already set; no date limit on a trip already
+  on pay later, whose due date makes nothing overdue). Going past either shows the
   server's words under the field ("Only an admin can set a deposit that low.", "The
   balance can't be due after the trip starts. An admin can put a trip on pay later.")
   and Save stays off. For anyone without pay later (Operations, and a broker changing

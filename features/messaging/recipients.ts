@@ -61,17 +61,18 @@ export function assigneeOrTeam(assigneeEmail: string | null): string[] {
  *   stolen, their own inbox shows it. Only those: a super admin this change
  *   took that away from (a level, or deactivated) isn't one any more, so
  *   isn't told who did it.
- * - `oldAddress`: an email change's old address, which gets its own copy
- *   (oldAddressAlert), so a takeover that starts by moving a founder's
- *   sign-in email is still seen there. Null otherwise.
+ * - `oldAddress`: an email change's old address, when it was confirmed
+ *   (`oldEmailConfirmed`), which gets its own copy (oldAddressAlert), so a
+ *   takeover that starts by moving a founder's sign-in email is still seen
+ *   there. Null otherwise: an unconfirmed address may be a stranger's.
  * Lowercased, each once; the old address is never in both.
  */
 export function accessAlertRecipients(
-  c: Pick<AccessChange, "kind" | "person" | "before" | "after">,
+  c: Pick<AccessChange, "kind" | "person" | "before" | "after" | "oldEmailConfirmed">,
   superAdmins: readonly string[]
 ): { superAdmins: string[]; oldAddress: string | null } {
   const lower = (a: string) => a.trim().toLowerCase();
-  const oldAddress = c.kind === "email" ? lower(c.person.email) : null;
+  const oldAddress = c.kind === "email" && c.oldEmailConfirmed ? lower(c.person.email) : null;
   const all = superAdmins.map(lower).filter(Boolean);
   return { superAdmins: [...new Set(all)].filter((a) => a !== oldAddress), oldAddress };
 }

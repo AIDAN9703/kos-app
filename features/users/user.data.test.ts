@@ -25,6 +25,10 @@ interface Row {
   role?: string;
   /** On an owner's team (loginGuardOf's onOwnerTeam). */
   onOwnerTeam?: boolean;
+  /** Its email was confirmed (loginGuardOf's emailVerified). */
+  emailVerified?: boolean;
+  /** Deactivated (loginGuardOf's deactivated). */
+  banned?: boolean;
 }
 
 const mocks = vi.hoisted(() => ({
@@ -36,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   saveError: null as unknown,
   logEvent: vi.fn(),
   alert: vi.fn(),
+  banUser: vi.fn(),
 }));
 
 vi.mock("@/database/client", () => ({
@@ -59,7 +64,9 @@ vi.mock("@/database/client", () => ({
 }));
 vi.mock("@/features/history/log", () => ({ logEvent: mocks.logEvent }));
 vi.mock("@/features/messaging/access-alerts", () => ({ alertAccessChange: mocks.alert }));
-vi.mock("@/shared/lib/auth/auth", () => ({ auth: {} }));
+vi.mock("@/shared/lib/auth/auth", () => ({
+  auth: { api: { banUser: (...args: unknown[]) => mocks.banUser(...args) } },
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/features/owner-accounts/owner-accounts.service", () => ({}));
 vi.mock("@/features/users/user-access.service", () => ({}));
@@ -136,6 +143,7 @@ beforeEach(() => {
     lastName: "Alvarez",
     email: "maria@old.com",
     phoneNumber: "+13055550142",
+    emailVerified: true,
   };
   mocks.saved = [];
   mocks.saveError = null;
@@ -222,6 +230,10 @@ describe("updateUserDetails", () => {
       await expect(updateUserDetails(MARIA, { email: "me@new.com" })).rejects.toThrow(
         OWN_EMAIL_REFUSAL
       );
+      // Your own id in capitals finds the same login in the database: still yours.
+      await expect(updateUserDetails(MARIA.toUpperCase(), { email: "me@new.com" })).rejects.toThrow(
+        OWN_EMAIL_REFUSAL
+      );
     }
     expect(OWN_EMAIL_REFUSAL).toBe(
       "Change your own email in Account settings, where it's confirmed with a code."
@@ -246,6 +258,7 @@ describe("updateUserDetails", () => {
       before: ["admin"],
       after: ["admin"],
       newEmail: "maria@new.com",
+      oldEmailConfirmed: true,
       at: expect.any(Date),
     });
     // A phone or a name isn't access: nothing for the super admins.
@@ -361,5 +374,31 @@ describe("the team's logins", () => {
     await expect(setUserDeactivated(MARIA, true)).rejects.toThrow(
       "You can't deactivate your own account."
     );
+    // Your own id in capitals is still yours.
+    await expect(setUserDeactivated(MARIA.toUpperCase(), true)).rejects.toThrow(
+      "You can't deactivate your own account."
+    );
+  });
+
+  it("tells the super admins about a deactivation that was saved before a later step failed", async () => {
+    mocks.user = superAdmin;
+    mocks.current!.role = "ops";
+    // Better Auth saves the ban; the clean-up after it fails (this fake database can't delete).
+    mocks.banUser.mockImplementationOnce(async () => {
+      mocks.current!.banned = true;
+    });
+    await expect(setUserDeactivated(MARIA, true)).rejects.toThrow();
+    expect(mocks.alert).toHaveBeenCalledTimes(1);
+    expect(mocks.alert).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "deactivated", before: ["ops"], after: ["ops"] })
+    );
+  });
+
+  it("tells no one when the ban itself failed", async () => {
+    mocks.user = superAdmin;
+    mocks.current!.role = "ops";
+    mocks.banUser.mockRejectedValueOnce(new Error("down"));
+    await expect(setUserDeactivated(MARIA, true)).rejects.toThrow("down");
+    expect(mocks.alert).not.toHaveBeenCalled();
   });
 });

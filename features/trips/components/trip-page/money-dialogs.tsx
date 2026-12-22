@@ -426,6 +426,7 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
   const [busy, setBusy] = useState(false);
   const limits = scheduleLimits({
     mayPayLater: trip.viewer.canPayLater,
+    onPayLater: trip.terms.onPayLater,
     firstDay: trip.terms.firstDay,
     normalDepositBps: trip.terms.normalDepositBps,
     now: { depositBps: trip.terms.depositBps, dueDate: trip.money.dueDate },

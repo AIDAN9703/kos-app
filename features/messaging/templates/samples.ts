@@ -672,6 +672,7 @@ export const VARIANTS: TemplateSample[] = [
       kind: "email",
       after: ACCESS_CHANGE.before,
       newEmail: "dana.r@example.com",
+      oldEmailConfirmed: true,
     })
   ),
   sample("team.alert", "the reply-due job, no note", {

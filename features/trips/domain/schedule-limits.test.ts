@@ -21,6 +21,7 @@ const NOW: ScheduleTerms = { depositBps: 5_000, dueDate: addDays(FIRST_DAY, -7) 
 const refusals = (after: Partial<ScheduleTerms>, o: { before?: ScheduleTerms } = {}) =>
   scheduleRefusals({
     mayPayLater: false,
+    onPayLater: false,
     firstDay: FIRST_DAY,
     normalDepositBps: NORMAL,
     before: o.before ?? NOW,
@@ -84,6 +85,7 @@ describe("scheduleRefusals without pay later (Operations)", () => {
     const noBoat = (before: ScheduleTerms, after: ScheduleTerms) =>
       scheduleRefusals({
         mayPayLater: false,
+        onPayLater: false,
         firstDay: null,
         normalDepositBps: NORMAL,
         before,
@@ -100,6 +102,7 @@ describe("scheduleRefusals without pay later (Operations)", () => {
   it("refuses hard, so the change isn't offered again as a warning", () => {
     const [v] = scheduleRefusals({
       mayPayLater: false,
+      onPayLater: false,
       firstDay: FIRST_DAY,
       normalDepositBps: NORMAL,
       before: NOW,
@@ -109,11 +112,44 @@ describe("scheduleRefusals without pay later (Operations)", () => {
   });
 });
 
+describe("a trip an admin already put on pay later (Operations)", () => {
+  const onPayLater = (after: Partial<ScheduleTerms>) =>
+    scheduleRefusals({
+      mayPayLater: false,
+      onPayLater: true,
+      firstDay: FIRST_DAY,
+      normalDepositBps: NORMAL,
+      before: NOW,
+      after: { ...NOW, ...after },
+    }).map((v) => v.message);
+
+  it("lets the due date go after the trip: it makes nothing overdue", () => {
+    expect(onPayLater({ dueDate: addDays(FIRST_DAY, 21) })).toEqual([]);
+  });
+
+  it("still keeps the deposit floor", () => {
+    expect(onPayLater({ depositBps: 100 })).toEqual([DEPOSIT_LOWER_REFUSED]);
+  });
+
+  it("gives the dialog no latest date, and the same deposit floor", () => {
+    expect(
+      scheduleLimits({
+        mayPayLater: false,
+        onPayLater: true,
+        firstDay: FIRST_DAY,
+        normalDepositBps: NORMAL,
+        now: NOW,
+      })
+    ).toEqual({ minDepositBps: NORMAL, latestDueOn: null });
+  });
+});
+
 describe("scheduleRefusals with pay later (admins)", () => {
   it("refuses nothing", () => {
     expect(
       scheduleRefusals({
         mayPayLater: true,
+        onPayLater: false,
         firstDay: FIRST_DAY,
         normalDepositBps: NORMAL,
         before: NOW,
@@ -136,7 +172,13 @@ describe("scheduleRefusals with pay later (admins)", () => {
 describe("scheduleLimits", () => {
   it("has no limits with pay later", () => {
     expect(
-      scheduleLimits({ mayPayLater: true, firstDay: FIRST_DAY, normalDepositBps: NORMAL, now: NOW })
+      scheduleLimits({
+        mayPayLater: true,
+        onPayLater: false,
+        firstDay: FIRST_DAY,
+        normalDepositBps: NORMAL,
+        now: NOW,
+      })
     ).toEqual({
       minDepositBps: null,
       latestDueOn: null,
@@ -145,7 +187,13 @@ describe("scheduleLimits", () => {
 
   it("is the usual deposit (or an admin's lower one) and the first day (or an admin's later date)", () => {
     const limits = (now: ScheduleTerms) =>
-      scheduleLimits({ mayPayLater: false, firstDay: FIRST_DAY, normalDepositBps: NORMAL, now });
+      scheduleLimits({
+        mayPayLater: false,
+        onPayLater: false,
+        firstDay: FIRST_DAY,
+        normalDepositBps: NORMAL,
+        now,
+      });
     expect(limits(NOW)).toEqual({ minDepositBps: 5_000, latestDueOn: FIRST_DAY });
     expect(limits({ ...NOW, depositBps: 8_000 })).toEqual({
       minDepositBps: NORMAL,
@@ -166,6 +214,7 @@ describe("scheduleLimits", () => {
     ]) {
       const { minDepositBps, latestDueOn } = scheduleLimits({
         mayPayLater: false,
+        onPayLater: false,
         firstDay: FIRST_DAY,
         normalDepositBps: NORMAL,
         now,
@@ -173,6 +222,7 @@ describe("scheduleLimits", () => {
       for (let bps = 0; bps <= 10_000; bps += 250) {
         const refused = scheduleRefusals({
           mayPayLater: false,
+          onPayLater: false,
           firstDay: FIRST_DAY,
           normalDepositBps: NORMAL,
           before: now,
@@ -184,6 +234,7 @@ describe("scheduleLimits", () => {
         const dueDate = addDays(FIRST_DAY, d);
         const refused = scheduleRefusals({
           mayPayLater: false,
+          onPayLater: false,
           firstDay: FIRST_DAY,
           normalDepositBps: NORMAL,
           before: now,

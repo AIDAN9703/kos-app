@@ -325,15 +325,23 @@ class UserService {
    * team. With its name, for the super admins' email about a change to it
    * (alertAccessChange). Null when there's no such login.
    */
-  async loginGuardOf(
-    id: string
-  ): Promise<{ roles: Role[]; email: string; name: string; onOwnerTeam: boolean } | null> {
+  async loginGuardOf(id: string): Promise<{
+    roles: Role[];
+    email: string;
+    emailVerified: boolean;
+    name: string;
+    onOwnerTeam: boolean;
+    /** Deactivated (banned): can't sign in. */
+    deactivated: boolean;
+  } | null> {
     const [row] = await db
       .select({
         role: users.role,
         email: users.email,
+        emailVerified: users.emailVerified,
         name: users.name,
         onOwnerTeam: onOwnerTeamSql(users.id),
+        banned: users.banned,
       })
       .from(users)
       .where(eq(users.id, id))
@@ -342,8 +350,10 @@ class UserService {
       ? {
           roles: parseRoles(row.role),
           email: row.email,
+          emailVerified: row.emailVerified === true,
           name: row.name,
           onOwnerTeam: row.onOwnerTeam === true,
+          deactivated: row.banned === true,
         }
       : null;
   }

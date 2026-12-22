@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Role } from "@/shared/lib/auth/permissions";
-import { crewJobsLockedFor, emailWouldChange, loginLockedFor } from "./login-guard";
+import { crewJobsLockedFor, emailWouldChange, isOwnLogin, loginLockedFor } from "./login-guard";
 
 /**
  * Who may change someone's login (staff roles spec, money 3): someone
@@ -9,6 +9,19 @@ import { crewJobsLockedFor, emailWouldChange, loginLockedFor } from "./login-gua
  * team's logins need owner:members (admins and super admins, as today), so
  * staff without it can't take over an owner's portal and its money.
  */
+describe("isOwnLogin", () => {
+  const me = { id: "5b0f3a2e-8f9c-4d1a-9a57-0c2d3e4f5a6b" };
+
+  it("knows your own id in any case, as the database does", () => {
+    expect(isOwnLogin(me.id, me)).toBe(true);
+    expect(isOwnLogin(me.id.toUpperCase(), me)).toBe(true);
+  });
+
+  it("knows someone else's id is not yours", () => {
+    expect(isOwnLogin("0f6c1d2e-3b4a-4c5d-8e6f-7a8b9c0d1e2f", me)).toBe(false);
+  });
+});
+
 describe("loginLockedFor", () => {
   const admin = { isSelf: false, mayManageTeam: false, mayManageOwnerTeams: true };
   const superAdmin = { isSelf: false, mayManageTeam: true, mayManageOwnerTeams: true };

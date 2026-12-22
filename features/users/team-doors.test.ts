@@ -65,8 +65,10 @@ vi.mock("@/features/users/user.service", () => ({
       mocks.login && {
         roles: mocks.login.roles,
         email: mocks.login.email,
+        emailVerified: true,
         name: mocks.login.name,
         onOwnerTeam: false,
+        deactivated: false,
       },
     createUser: mocks.createUser,
     setAssignableRoles: mocks.setAssignableRoles,

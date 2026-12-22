@@ -70,6 +70,7 @@ export const setPaymentSchedule: UseCase<
   const { schedule } = before.facts;
   const refused = scheduleRefusals({
     mayPayLater: actorCan(ctx.actor, { trip: ["pay-later"] }),
+    onPayLater: schedule.payLater,
     firstDay: schedule.firstStartLocalDate,
     normalDepositBps: (await getPolicy(ctx.tx)).depositBps,
     before: { depositBps: trip.depositBps, dueDate: before.money.dueDate },
