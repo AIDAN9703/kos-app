@@ -215,8 +215,11 @@ describe("The composer and the guest box", () => {
     const own = await tripDoor.getComposerData({ customerId: kos.customerId });
     expect(own.customer?.broker).toBeNull();
     expect(assignDefaultLabel(own, initialDraft(own))).toBe("Me");
-    // The team's guest box names the broker too.
-    expect(await searchCustomersForComposer(client.name)).toEqual([
+    // The team's guest box names the broker too. The box searches every guest, and a name
+    // with three or more digits in it also matches phone numbers, so another test's guest
+    // can turn up beside this one: check this guest's row only.
+    const box = await searchCustomersForComposer(client.name);
+    expect(box.filter((c) => c.id === client.customerId)).toEqual([
       {
         id: client.customerId,
         name: client.name,
@@ -264,13 +267,8 @@ describe("A lead still with a broker the guest has left", () => {
     const b = await makeBroker();
     const client = await makeClient(a.brokerId);
     const logged = async () =>
-      (
-        await runUseCase(
-          submitInquiry,
-          { customerId: client.customerId, source: "PHONE" },
-          a.actor
-        )
-      ).inquiryId;
+      (await runUseCase(submitInquiry, { customerId: client.customerId, source: "PHONE" }, a.actor))
+        .inquiryId;
     const first = await logged();
     const second = await logged();
 
