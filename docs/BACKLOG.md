@@ -74,6 +74,19 @@ One line of work at a time, in this order. The detail of each step is where it p
    7. Past years as read-only rows (on request).
 5. Everything else in this file, in its own order.
 
+### Raised by Aidan on 2026-12-21, for later
+
+- **The owner setup.** Owners can be managed from the admin and from their own portal
+  (and a test owner account shows both sides); how the two fit together, and what the
+  owners themselves should do, needs sorting out with Luke.
+- **Regions.** Only Miami, Chicago, Connecticut and Greece exist, boats sail in other
+  places too, and boats are assigned to regions. Decide what a region is for (search,
+  money reports, the team's time zone) and which ones the business needs.
+- **Automations.** Settings > Automations shows them, but they can't be tested, changed
+  or switched off from there.
+- **A marketing area.** Campaigns, the mailing list and the blog sit in Settings for now;
+  they may become their own area for the Marketing role.
+
 ## Waiting on Aidan
 
 Decisions only you (with Luke, where it says) can make. Each has a default or an interim
