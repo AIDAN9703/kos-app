@@ -221,7 +221,7 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
       })),
       // No amounts in a team alert (alert-figures.ts): the owner's page has them.
       note: "Everything is tried again on tomorrow's run. Details and figures are on the owner's page under Payouts.",
-      link: "/admin/people?role=owner",
+      link: "/admin/directory?role=owner",
       dedupeKey: `team:owner_payouts:run:${now.toISOString().slice(0, 10)}`,
     });
   }

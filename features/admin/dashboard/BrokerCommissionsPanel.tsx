@@ -67,7 +67,7 @@ export function BrokerCommissionsPanel({ data }: { data: BrokersVM }) {
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Link
-                  href={`/admin/people/${r.brokerId}`}
+                  href={`/admin/directory/${r.brokerId}`}
                   className="min-w-0 truncate font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
                 >
                   {r.name}

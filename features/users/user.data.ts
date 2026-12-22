@@ -1,25 +1,47 @@
 import "server-only";
 
 import { db } from "@/database/client";
+import { findLoginByEmail } from "@/features/commissions/queries/brokers.reads";
 import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
 import { deleteGuest, linkCustomerToUser } from "@/features/customers/use-cases";
 import { OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
+import {
+  mayWithdrawInvite,
+  TEAM_REFUSALS,
+  teamGrantRefusal,
+  teamStatus,
+} from "@/features/team/domain/team";
+import { findTeamLogin, type TeamLoginRow } from "@/features/team/queries/team.reads";
+import type {
+  InviteToTeamResult,
+  SetTeamAccessResult,
+  TeamEmail,
+} from "@/features/team/team.types";
 import { deleteLogin, recordRoleChange } from "@/features/users/use-cases";
 import { recordDeactivation } from "@/features/users/use-cases/record-deactivation";
 import { recordLoginDetailsChange } from "@/features/users/use-cases/record-login-details-change";
 import { emailWouldChange, loginLockedFor } from "@/features/users/login-guard";
-import type { PasswordEmail } from "@/features/users/sign-in-state";
-import { isTeamLogin, type AssignableRole } from "@/features/users/user-roles.constants";
+import { signInState, type PasswordEmail } from "@/features/users/sign-in-state";
+import {
+  ASSIGNABLE_ROLES,
+  isTeamLogin,
+  rolesForTeamAccess,
+  type AssignableRole,
+  type TeamAccess,
+} from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import {
   assignableRolesSchema,
   createUserSchema,
+  inviteToTeamSchema,
+  teamAccessSchema,
   updateUserDetailsSchema,
   type CreateUserInput,
+  type InviteToTeamInput,
   type UpdateUserDetailsInput,
 } from "@/features/users/user.validation";
 import { staffActor } from "@/shared/lib/auth/actor";
-import type { Role } from "@/shared/lib/auth/permissions";
+import { holdsAdminPortal, type Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -27,15 +49,17 @@ import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /**
- * Logins (admins): a person's account on their People page, and changes to
- * it. Each function checks Better Auth's user permissions (get, create,
+ * Logins (admins): a person's account on their Directory page, and changes
+ * to it. Each function checks Better Auth's user permissions (get, create,
  * update, set-email, set-role, ban, delete). The team's logins are a super
- * admin's (team:manage): their access, adding one, and changing a staff or
- * broker login. The login of someone on an owner's team needs owner:members
- * (admins hold it) (assertMayChangeLogin, loginLockedFor). Changing the email
- * a login signs in with needs set-email as well as update. People manage their own
- * accounts through profile.data.ts instead. The People list and the person page read through
- * features/people/people.data.ts.
+ * admin's (team:manage): Settings > Team's doors (inviteToTeam,
+ * setTeamAccess, withdrawTeamInvite), the Access row's Broker
+ * (setBrokerAccess), and changing a staff or broker login. The login of
+ * someone on an owner's team needs owner:members (admins hold it)
+ * (assertMayChangeLogin, loginLockedFor). Changing the email a login signs
+ * in with needs set-email as well as update. People manage their own
+ * accounts through profile.data.ts instead. The Directory list and the
+ * person page read through features/people/people.data.ts.
  *
  * Every role change is logged, and granting the broker role gives them a
  * broker row (recordRoleChange); so is every deactivation and reactivation
@@ -67,7 +91,7 @@ function requireUserId(id: string): void {
  * (loginLockedFor), so an admin can't take over a founder's account, nor
  * staff without owner:members an owner's and its money in the portal (a new
  * email, then a password link to it). Returns the
- * login's email as stored. `forDelete`: a delete leaves an owner's team to
+ * login's email as stored, and its roles. `forDelete`: a delete leaves an owner's team to
  * the delete's own rule, which refuses every such login ("remove them there
  * first").
  */
@@ -75,7 +99,7 @@ async function assertMayChangeLogin(
   me: SessionUser,
   id: string,
   { forDelete = false }: { forDelete?: boolean } = {}
-): Promise<{ email: string }> {
+): Promise<{ email: string; roles: Role[] }> {
   requireUserId(id);
   const login = await userService.loginGuardOf(id);
   if (!login) throw new UserFacingError("User not found", 404);
@@ -93,7 +117,7 @@ async function assertMayChangeLogin(
         : "Only a super admin can change a staff or broker login."
     );
   }
-  return { email: login.email };
+  return { email: login.email, roles: login.roles };
 }
 
 /**
@@ -112,40 +136,25 @@ export async function assertMayDeleteLogin(me: SessionUser, id: string): Promise
 // ============================================================================
 
 /**
- * Create an account. Staff and brokers are emailed how to sign in straight
- * away (the set-up email, which names the roles the account was made with).
- * A login with no team role is a captain or crew member from Add person,
- * whose profile their page opens next: saving it sends the email
- * (promoteToCaptain, promoteToCrew), so it says captain or crew. Returns its
- * id and whether it was emailed. The account and the email are done before
- * the follow-ups run, so a follow-up that fails doesn't fail the create:
- * `accessIncomplete` says their roles' log line and broker row didn't save
- * (saving their access again redoes both). The customer link is retried by
+ * Add person > Captain or Crew (user:create): a login with no role, whose
+ * profile their page opens next. Nothing is emailed here: saving the
+ * profile sends the set-up email (promoteToCaptain, promoteToCrew), so it
+ * says captain or crew. It never gives a role: staff are invited from
+ * Settings > Team (inviteToTeam) and brokers added through Add person >
+ * Broker (addBroker). Returns its id. The customer link is retried by
  * itself when they verify.
  */
-export async function createUser(
-  input: CreateUserInput
-): Promise<{ id: string; emailed: boolean; accessIncomplete: boolean }> {
+export async function createUser(input: CreateUserInput): Promise<{ id: string }> {
   const me = await assertCan({ user: ["create"] });
   const parsed = createUserSchema.safeParse(input);
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);
-  // Every assignable role is the team's.
-  if (parsed.data.roles.length > 0 && !can(me, { team: ["manage"] })) {
-    throw new AccessDenied("Only a super admin can add staff and brokers.");
-  }
-  const { id, email } = await userService.createUser(parsed.data);
-  const emailed = parsed.data.roles.length > 0;
-  if (emailed) await userService.sendPasswordEmail(email);
-
-  let accessIncomplete = false;
-  if (parsed.data.roles.length > 0) {
-    try {
-      await recordRoles(me, id, [], parsed.data.roles);
-    } catch (error) {
-      console.error("[createUser] roles follow-up failed", error);
-      accessIncomplete = true;
-    }
-  }
+  const { id } = await userService.createUser({
+    firstName: parsed.data.firstName,
+    lastName: parsed.data.lastName,
+    email: parsed.data.email,
+    phoneNumber: parsed.data.phoneNumber ?? null,
+    roles: [],
+  });
   try {
     // Links only a verified email; a new account's isn't yet, so this is
     // usually a no-op and the link happens when they verify (auth hooks).
@@ -153,7 +162,7 @@ export async function createUser(
   } catch (error) {
     console.error("[createUser] customer link failed", error);
   }
-  return { id, emailed, accessIncomplete };
+  return { id };
 }
 
 /**
@@ -174,24 +183,201 @@ export async function updateUserDetails(id: string, input: UpdateUserDetailsInpu
   await runUseCase(recordLoginDetailsChange, { userId: id, changes }, staffActor(me));
 }
 
+// ============================================================================
+// THE TEAM (Settings > Team) AND THE ACCESS ROW'S BROKER
+// ============================================================================
+
 /**
- * Set someone's staff role (Admin, Super admin, Operations, Finance,
- * Marketing) and broker access (super admins). You
- * can't take away your own admin or super admin, so a super admin is always
- * left: only a super admin can take it from someone else.
+ * The set-up email, when the login hasn't signed in yet: after the login
+ * and its role change are saved, so a failed send leaves the access given
+ * and says so ("failed": Resend invite sends it again).
  */
-export async function setUserAccess(id: string, roles: AssignableRole[]): Promise<void> {
-  const me = await assertCan({ user: ["set-role"] });
+async function setUpEmailFor(userId: string): Promise<TeamEmail> {
+  try {
+    return (await userService.sendSetUpEmail(userId)) ? "sent" : "none";
+  } catch (error) {
+    console.error("[team] set-up email failed", error);
+    return "failed";
+  }
+}
+
+/** The team's doors are a super admin's (team:manage), said plainly to anyone else. */
+function assertManagesTeam(me: SessionUser): void {
   if (!can(me, { team: ["manage"] })) {
     throw new AccessDenied("Only a super admin can change someone's access.");
   }
-  requireUserId(id);
-  const picked = assignableRolesSchema.parse(roles);
-  if (id === me.id && !picked.includes("superadmin")) {
-    throw new UserFacingError("You can't remove your own super admin access.");
+}
+
+/** A login, read for a team door, or a 404. */
+async function teamLoginOf(by: { id: string } | { email: string }): Promise<TeamLoginRow> {
+  const login = await findTeamLogin(db, by);
+  if (!login) throw new UserFacingError("User not found", 404);
+  return login;
+}
+
+/**
+ * Settings > Team > Invite (team:manage, super admins; user create and
+ * set-role, which Better Auth checks again on its own calls). One level
+ * per login (TEAM_ACCESS).
+ * - A new email: the login is made with the level's roles, the change is
+ *   logged with who did it (recordRoleChange), then the set-up email goes
+ *   (as Add person's did: it names the level). A send that fails leaves
+ *   the invite standing (`email: "failed"`); a log line that fails is
+ *   `accessIncomplete`. The guest record links when they verify.
+ * - An email that already has a login: refused when it's on the team, a
+ *   broker or deactivated (teamGrantRefusal). Otherwise nothing changes and
+ *   the sheet asks first (`exists`); with `existing` it's given the level
+ *   (captain and crew kept), logged, and emailed the set-up email only if
+ *   it has never signed in (`granted`).
+ */
+export async function inviteToTeam(input: InviteToTeamInput): Promise<InviteToTeamResult> {
+  const me = await assertCan({ user: ["create", "set-role"] });
+  assertManagesTeam(me);
+  const parsed = inviteToTeamSchema.safeParse(input);
+  if (!parsed.success) throw invalidFieldsFrom(parsed.error);
+  const { access, existing, ...person } = parsed.data;
+  const email = person.email.trim().toLowerCase();
+
+  const found = await findLoginByEmail(db, email);
+  if (found) {
+    const login = await teamLoginOf({ id: found.id });
+    const refusal = teamGrantRefusal(login);
+    if (refusal) throw new UserFacingError(refusal, 409);
+    await assertMayChangeLogin(me, login.id);
+    const signedIn = signInState(login) !== "never";
+    if (!existing) return { outcome: "exists", userId: login.id, name: login.name, signedIn };
+    const { before, after } = await userService.setAssignableRoles(
+      login.id,
+      assignableRolesSchema.parse(rolesForTeamAccess(access))
+    );
+    await recordRoles(me, login.id, before, after);
+    const sent = signedIn ? "none" : await setUpEmailFor(login.id);
+    return { outcome: "granted", userId: login.id, name: login.name, email: sent };
   }
+
+  const roles = rolesForTeamAccess(access);
+  const { id } = await userService.createUser({
+    firstName: person.firstName,
+    lastName: person.lastName,
+    email,
+    phoneNumber: person.phoneNumber ?? null,
+    roles,
+  });
+  let accessIncomplete = false;
+  try {
+    await recordRoles(me, id, [], roles);
+  } catch (error) {
+    console.error("[inviteToTeam] role change log failed", error);
+    accessIncomplete = true;
+  }
+  const sent = await setUpEmailFor(id);
+  try {
+    // Links only a verified email; a new login's isn't yet, so this is usually a no-op and
+    // the link happens when they verify (auth hooks).
+    await runUseCase(linkCustomerToUser, { userId: id }, staffActor(me));
+  } catch (error) {
+    console.error("[inviteToTeam] customer link failed", error);
+  }
+  return { outcome: "invited", userId: id, email: sent, accessIncomplete };
+}
+
+/**
+ * Settings > Team's Manage sheet, and Add to the KOS team on a person page
+ * (team:manage and user:set-role): give a login a level, change it, or
+ * take it away (null: No admin access; they keep their account). The
+ * level replaces every assignable role, so an older login that is staff and
+ * a broker loses Broker too (its broker record is retired by
+ * recordRoleChange); captain and crew are kept. Refused: a level for a
+ * login that is only a broker or is deactivated (teamGrantRefusal), null
+ * for one not on the team, and taking away your own super admin. A login
+ * given its first level that has never signed in gets the set-up email.
+ */
+export async function setTeamAccess(
+  id: string,
+  rawAccess: TeamAccess | null
+): Promise<SetTeamAccessResult> {
+  const me = await assertCan({ user: ["set-role"] });
+  assertManagesTeam(me);
+  requireUserId(id);
+  const parsed = teamAccessSchema.nullable().safeParse(rawAccess);
+  if (!parsed.success) throw new UserFacingError(parsed.error.issues[0].message);
+  const access = parsed.data;
+  // Only a super admin gets here, so their own login stays one: one is always left.
+  if (id === me.id && access !== "superadmin") {
+    throw new UserFacingError(TEAM_REFUSALS.ownSuperAdmin);
+  }
+  await assertMayChangeLogin(me, id);
+  const login = await teamLoginOf({ id });
+  const onTeam = holdsAdminPortal(login.roles);
+  if (!onTeam) {
+    if (access === null) throw new UserFacingError(TEAM_REFUSALS.notOnTeam);
+    const refusal = teamGrantRefusal(login);
+    if (refusal) throw new UserFacingError(refusal);
+  }
+  // The one-department-role rule's home, checked again.
+  const picked = assignableRolesSchema.parse(access ? rolesForTeamAccess(access) : []);
   const { before, after } = await userService.setAssignableRoles(id, picked);
   await recordRoles(me, id, before, after);
+  const email = !onTeam && signInState(login) === "never" ? await setUpEmailFor(id) : "none";
+  return {
+    name: login.name,
+    joined: !onTeam,
+    left: access === null,
+    brokerOff: before.includes("broker") && !after.includes("broker"),
+    email,
+  };
+}
+
+const isAssignable = (role: Role): role is AssignableRole =>
+  (ASSIGNABLE_ROLES as readonly Role[]).includes(role);
+
+/**
+ * The person page's Access row (team:manage and user:set-role): Broker on
+ * or off. On gives them their broker record (made once, active again), off
+ * retires it (recordRoleChange). Turning it on is refused for a login on the
+ * team (a login is on the team or a broker, not both) and for a deactivated
+ * one (an active broker record nobody can sign in to, in the broker lists);
+ * turning it off is always allowed and keeps any team level.
+ */
+export async function setBrokerAccess(id: string, on: boolean): Promise<void> {
+  const me = await assertCan({ user: ["set-role"] });
+  assertManagesTeam(me);
+  requireUserId(id);
+  const { roles } = await assertMayChangeLogin(me, id);
+  if (on && holdsAdminPortal(roles)) throw new UserFacingError(TEAM_REFUSALS.teamBroker);
+  if (on && (await teamLoginOf({ id })).deactivated) {
+    throw new UserFacingError(TEAM_REFUSALS.deactivated);
+  }
+  const kept = roles.filter(isAssignable).filter((role) => role !== "broker");
+  const picked = assignableRolesSchema.parse(on ? ["broker"] : kept);
+  const { before, after } = await userService.setAssignableRoles(id, picked);
+  await recordRoles(me, id, before, after);
+}
+
+/**
+ * Settings > Team's Withdraw (team:manage and user:delete): deletes an
+ * invite's login, so the set-up link stops working. Only one that is
+ * nothing but the invite (mayWithdrawInvite: never signed in, no other
+ * role, guest record, owner team or history); any other is refused, and
+ * the team level is taken away instead. The delete checks the login again
+ * under its lock (`bareInviteOnly`), so a sign-in or a new role meanwhile
+ * keeps it. The delete is logged on whoever withdrew it (deleteLogin).
+ */
+export async function withdrawTeamInvite(id: string): Promise<void> {
+  const me = await assertCan({ user: ["delete"] });
+  assertManagesTeam(me);
+  await assertMayDeleteLogin(me, id);
+  const login = await teamLoginOf({ id });
+  const withdrawable = mayWithdrawInvite({
+    roles: login.roles,
+    status: teamStatus(login),
+    hasGuestRecord: login.hasGuestRecord,
+    onOwnerTeam: login.onOwnerTeam,
+    noRecords: await userService.hasNoRecords(id),
+    isSelf: id === me.id,
+  });
+  if (!withdrawable) throw new UserFacingError(TEAM_REFUSALS.withdraw, 409);
+  await runUseCase(deleteLogin, { userId: id, bareInviteOnly: true }, staffActor(me));
 }
 
 /**

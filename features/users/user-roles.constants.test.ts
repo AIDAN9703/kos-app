@@ -7,55 +7,11 @@ import {
   departmentLabel,
   isTeamLogin,
   roleChangeNeeds,
-  STAFF_ROLES,
-  toggleAssignableRole,
+  rolesForTeamAccess,
+  TEAM_ACCESS,
+  teamAccessOf,
 } from "./user-roles.constants";
 import { rolesCan } from "@/shared/lib/auth/permissions";
-
-describe("toggleAssignableRole", () => {
-  it("ticks Admin with Super admin, since a super admin is an admin too", () => {
-    expect(toggleAssignableRole([], "superadmin")).toEqual(["admin", "superadmin"]);
-    expect(toggleAssignableRole(["admin"], "superadmin")).toEqual(["admin", "superadmin"]);
-  });
-
-  it("unticks Super admin with Admin, and leaves Admin when only Super admin goes", () => {
-    expect(toggleAssignableRole(["admin", "superadmin"], "admin")).toEqual([]);
-    expect(toggleAssignableRole(["admin", "superadmin"], "superadmin")).toEqual(["admin"]);
-  });
-
-  it("never leaves Admin and Broker ticked together, as the server refuses that", () => {
-    expect(toggleAssignableRole(["admin", "superadmin"], "broker")).toEqual(["broker"]);
-    expect(toggleAssignableRole(["broker"], "admin")).toEqual(["admin"]);
-    expect(toggleAssignableRole(["broker"], "superadmin")).toEqual(["admin", "superadmin"]);
-    expect(toggleAssignableRole(["broker"], "broker")).toEqual([]);
-  });
-});
-
-describe("toggleAssignableRole with the department roles", () => {
-  it("lets Operations, Finance and Marketing each stand alone", () => {
-    expect(toggleAssignableRole([], "ops")).toEqual(["ops"]);
-    expect(toggleAssignableRole(["admin", "superadmin"], "finance")).toEqual(["finance"]);
-    expect(toggleAssignableRole(["broker"], "marketing")).toEqual(["marketing"]);
-    expect(toggleAssignableRole(["ops"], "finance")).toEqual(["finance"]);
-    expect(toggleAssignableRole(["ops"], "ops")).toEqual([]);
-  });
-
-  it("unticks a department role when another role is ticked", () => {
-    expect(toggleAssignableRole(["ops"], "admin")).toEqual(["admin"]);
-    expect(toggleAssignableRole(["finance"], "superadmin")).toEqual(["admin", "superadmin"]);
-    expect(toggleAssignableRole(["marketing"], "broker")).toEqual(["broker"]);
-  });
-
-  it("never leaves a combination the server refuses", () => {
-    for (const start of [[], ["admin"], ["admin", "superadmin"], ["broker"], ["ops"]] as const) {
-      for (const role of ASSIGNABLE_ROLES) {
-        expect(departmentClash(toggleAssignableRole([...start], role)), `${start} + ${role}`).toBe(
-          false
-        );
-      }
-    }
-  });
-});
 
 describe("isTeamLogin", () => {
   it("is a login with admin, super admin, a department role or broker", () => {
@@ -71,7 +27,7 @@ describe("isTeamLogin", () => {
 });
 
 describe("the roles a super admin assigns", () => {
-  it("lists the staff roles, then Broker, each with a label", () => {
+  it("lists the team's roles, then Broker, each with a label", () => {
     expect(ASSIGNABLE_ROLES).toEqual([
       "admin",
       "superadmin",
@@ -80,7 +36,6 @@ describe("the roles a super admin assigns", () => {
       "marketing",
       "broker",
     ]);
-    expect(STAFF_ROLES).toEqual(["admin", "superadmin", "ops", "finance", "marketing"]);
     expect(ASSIGNABLE_ROLES.map((r) => ASSIGNABLE_ROLE_LABELS[r].label)).toEqual([
       "Admin",
       "Super admin",
@@ -157,6 +112,42 @@ describe("roleChangeNeeds", () => {
     expect(rolesCan(["ops"], CREW_JOBS)).toBe(true);
     for (const role of ["finance", "marketing", "broker", "captain", "customer"] as const) {
       expect(rolesCan([role], CREW_JOBS), role).toBe(false);
+    }
+  });
+});
+
+describe("a team login's one access level (Settings > Team)", () => {
+  it("offers five levels, most access first", () => {
+    expect(TEAM_ACCESS).toEqual(["superadmin", "admin", "ops", "finance", "marketing"]);
+  });
+
+  it("saves Super admin as admin and superadmin, as every super admin login holds today", () => {
+    expect(rolesForTeamAccess("superadmin")).toEqual(["admin", "superadmin"]);
+    for (const access of ["admin", "ops", "finance", "marketing"] as const) {
+      expect(rolesForTeamAccess(access), access).toEqual([access]);
+    }
+  });
+
+  it("reads a login's level back from its roles, the highest when it holds more than one", () => {
+    expect(teamAccessOf(["admin", "superadmin"])).toBe("superadmin");
+    // An older super admin login with only the one role.
+    expect(teamAccessOf(["superadmin"])).toBe("superadmin");
+    expect(teamAccessOf(["admin"])).toBe("admin");
+    expect(teamAccessOf(["admin", "broker"])).toBe("admin");
+    expect(teamAccessOf(["ops", "captain"])).toBe("ops");
+    expect(teamAccessOf(["finance"])).toBe("finance");
+    expect(teamAccessOf(["marketing"])).toBe("marketing");
+  });
+
+  it("is null for a login off the team", () => {
+    for (const roles of [["customer"], ["broker"], ["captain", "crew"], []] as const) {
+      expect(teamAccessOf([...roles]), roles.join(",")).toBeNull();
+    }
+  });
+
+  it("round-trips every level", () => {
+    for (const access of TEAM_ACCESS) {
+      expect(teamAccessOf(rolesForTeamAccess(access)), access).toBe(access);
     }
   });
 });

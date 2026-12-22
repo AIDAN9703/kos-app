@@ -116,7 +116,7 @@ export async function openAsOwner(accountId: string): Promise<void> {
 /** Back to admin from "Open as owner": the owner face it came from, or the owners list. */
 export async function exitOwnerView(): Promise<string> {
   const accountId = await endOwnerView();
-  return accountId ? `/admin/people/owners/${accountId}` : "/admin/people?role=owner";
+  return accountId ? `/admin/directory/owners/${accountId}` : "/admin/directory?role=owner";
 }
 
 export async function getMyBoats(): Promise<OwnerBoat[]> {

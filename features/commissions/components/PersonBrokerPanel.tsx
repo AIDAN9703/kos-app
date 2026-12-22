@@ -167,7 +167,7 @@ export function BrokerClientsList({ clients, now }: { clients: ClientRow[]; now:
       {clients.map((c) => (
         <li key={c.customerId}>
           <Link
-            href={`/admin/people/${c.customerId}`}
+            href={`/admin/directory/${c.customerId}`}
             className="flex items-center justify-between gap-4 rounded-xl px-2 py-2.5 transition-colors hover:bg-glass-inset"
           >
             <div className="min-w-0">

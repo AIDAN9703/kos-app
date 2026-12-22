@@ -15,7 +15,7 @@ const VIEWS: { label: string; status: BlogStatus | null; featured: boolean | nul
   { label: "Featured", status: null, featured: true },
 ];
 
-/** Posts toolbar: search, and which posts to show. New post is on the tabs' row (SettingsTabs). */
+/** Posts toolbar: search, and which posts to show. New post is in Blog's title row (GlassHeader). */
 export function AdminBlogFilter() {
   const [filters, setFilters] = useQueryStates(blogSearchParams, {
     clearOnDefault: true,

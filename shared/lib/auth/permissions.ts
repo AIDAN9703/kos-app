@@ -238,7 +238,7 @@ export function rolesHolding(request: PermissionRequest): Role[] {
  * The roles that open the admin portal (portal:admin), worked out from the
  * role table: admin, super admin, ops, finance and marketing. Any query that needs the staff's
  * role names takes them from here (shared/lib/auth/role-sql.ts), never
- * typed out. (STAFF_ROLES, in features/users, is Add person's own list.)
+ * typed out. (TEAM_ACCESS, in features/users, is Settings > Team's levels.)
  */
 export const PORTAL_ROLES: readonly Role[] = rolesHolding({ portal: ["admin"] });
 

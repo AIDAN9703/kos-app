@@ -101,7 +101,7 @@ export function OwnerFaceHeader({
       <div className="flex flex-col gap-5 p-5">
         <RecordTitle
           id="owner-title"
-          back="/admin/people?role=owner"
+          back="/admin/directory?role=owner"
           title={account.name}
           titleAside={
             <>

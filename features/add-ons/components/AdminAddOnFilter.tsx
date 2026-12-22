@@ -29,8 +29,8 @@ const VIEWS: { value: StatusView; label: string }[] = [
 
 /**
  * Add-ons toolbar: search, which add-ons to show and the category filter.
- * New add-on isn't here: like every Settings tab's "New …", it sits at the
- * end of the tabs' row (NewAddOnButton, SettingsTabs' `action`).
+ * New add-on isn't here: like every settings section's "New …", it sits in
+ * the section's title row (NewAddOnButton, in GlassHeader's `actions`).
  */
 export function AdminAddOnFilter() {
   const [filters, setFilters] = useQueryStates(addOnSearchParams, {

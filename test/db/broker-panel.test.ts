@@ -249,7 +249,7 @@ describe("Broker rates", () => {
     expect(listed.find((b) => b.brokerId === earns.brokerId)).toEqual({
       brokerId: earns.brokerId,
       name: earns.name,
-      href: `/admin/people/${earns.userId}`,
+      href: `/admin/directory/${earns.userId}`,
       rateBps: 1000,
       notEarning: null,
     });
@@ -272,7 +272,7 @@ describe("Broker rates", () => {
     );
     await refigure(trip.tripId);
     expect((await getBrokerRates()).brokers.find((b) => b.brokerId === quiet.id)).toMatchObject({
-      href: `/admin/people/${quiet.id}`,
+      href: `/admin/directory/${quiet.id}`,
       notEarning: "no-login",
     });
   });

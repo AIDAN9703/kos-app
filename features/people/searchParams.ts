@@ -9,15 +9,15 @@ import { ADMIN_LIST_DEFAULT_PAGE_SIZE } from "@/shared/admin/list-pagination";
 import { PEOPLE_PILLS } from "./domain/people";
 
 /**
- * The People list's URL state, shared by the page (createSearchParamsCache)
- * and its toolbar (useQueryStates). ?list=email shows the marketing email
- * list instead (its own state is features/marketing/searchParams.ts).
+ * The Directory list's URL state, shared by the page (createSearchParamsCache)
+ * and its toolbar (useQueryStates). The old ?list=email (the mailing list)
+ * and ?role=staff are read raw by the page, which sends them to Settings
+ * (features/people/domain/old-addresses.ts).
  */
 export const peopleSearchParams = {
   search: parseAsString.withDefault(""),
   /** A pill; none = Everyone. */
   role: parseAsStringLiteral(PEOPLE_PILLS),
-  list: parseAsStringLiteral(["email"] as const),
   emailOk: parseAsBoolean.withDefault(false),
   textsOk: parseAsBoolean.withDefault(false),
   hasLogin: parseAsBoolean.withDefault(false),

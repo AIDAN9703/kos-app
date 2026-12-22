@@ -417,9 +417,10 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | The Dashboard's money: cash position, owner payouts, performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
 | See the company's own income, overhead and take | | | ✓ | | | ✓ |
 | Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | | | | ✓ |
-| Campaigns (the marketing list and email broadcasts) and the Blog | | | | ✓ | ✓ | ✓ |
+| Campaigns (email broadcasts), the Mailing list (Settings > Mailing list: who agreed, importing a list, unsubscribing someone) and the Blog | | | | ✓ | ✓ | ✓ |
 | Change the settings (the campaigns' mailing address too) | | | | | | ✓ |
-| Staff (Admin, Super admin, Operations, Finance, Marketing) and broker logins: access, adding one, its email, the set-up or password email, deactivating | | | | | | ✓ |
+| See who is on the KOS team, at what level, invited or deactivated (Settings > Team, 13.13) | | ✓ | ✓ | | ✓ | ✓ |
+| Staff (Admin, Super admin, Operations, Finance, Marketing) and broker logins: access (Settings > Team; Broker on the person's Access row), inviting one, withdrawing an invite, its email, the set-up or password email, deactivating | | | | | | ✓ |
 | The logins of people on an owner's team: email, phone, name, the password email, deactivating | | | | | ✓ | ✓ |
 | Add a broker (with their login and rate) | | | | | | ✓ |
 | Deactivate or delete a broker record with no login (delete only with no commissions and no clients) | | | | | | ✓ |
@@ -499,7 +500,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
     its own, so a missing permission leaves that part out and the rest shows.
   - A warning or flag a viewer without the money sees names the problem, never an
     amount. The owner-pay flags (no owner pay set, a decision waiting) don't reach them
-    at all, on any page, and People's Owners pill shows how each owner is paid only to
+    at all, on any page, and the Directory's Owners pill shows how each owner is paid only to
     those who see payouts.
   - **Timelines** (a trip's, a lead's, a person's, an owner's) for someone without the
     money permissions show only the kinds of line that have been listed as carrying no
@@ -550,14 +551,16 @@ There are three ways, and all three make the same kind of record: a **trip**.
     else: no trip, lead, price, boat or owner changes, no refunds, no releasing owner
     pay or paying brokers, no settings. They can read a trip's messages with its guest
     but don't write there, and reading doesn't mark them read for the team.
-  - **Marketing** have Campaigns and the Blog, and nothing else.
+  - **Marketing** have Campaigns, the Mailing list and the Blog, and nothing else. A
+    Mailing list row doesn't open the person for them (person pages aren't theirs); for
+    admins and super admins it does.
   - Making someone a captain or crew, or stopping it, is for the team who add people
     and put captains and crew on trips: admins, super admins and Operations. It isn't
     Access: the role given is always captain or crew, and it's logged as a role change.
     Operations do it only on a login they may change: never their own, a staff or
     broker login, or the login of someone on an owner's team (admins still may on any).
 - **13.11** **Each role sees only what it can use** (2026-12-21). The admin's top bar,
-  the gear's tabs, the + menu and search show each person only what their role opens
+  the gear's sections, the + menu and search show each person only what their role opens
   (PORTALS 3.1, 3.3); a button that would only be refused isn't shown. The checks stay
   on the server: hiding is never the protection.
   - Admins, super admins, Operations and Finance start on the Dashboard; Marketing start
@@ -586,6 +589,26 @@ There are three ways, and all three make the same kind of record: a **trip**.
     sharing their screen; they then see exactly what Operations see. It is a display
     preference held by that browser, not a permission: it never lets anyone see more, and
     it covers the Dashboard only (a trip page opened while sharing still shows amounts).
+- **13.13** **The KOS team is Settings > Team** (2026-12-21; PORTALS 3.5). Every login
+  that opens the admin is on it, at one level: Super admin, Admin, Operations, Finance or
+  Marketing.
+  - Admins, super admins, Operations and Finance can see the list; only a super admin
+    invites, changes a level, resends or withdraws an invite, deactivates or reactivates.
+  - A login is the team's or a broker's, not both: a broker is refused a level until
+    Broker is turned off on their Directory page, and Broker can't be turned on for someone on the
+    team, or for a deactivated login. An older login that is both can be given a level,
+    which turns Broker off.
+  - Inviting an email that already has a KOS account asks first, then gives that account
+    the level; only someone who has never signed in is emailed. If the invite email fails,
+    the invite stands and Resend invite sends it again.
+  - Withdrawing an invite deletes the login, so only an invite that is nothing else can
+    be withdrawn: never signed in, no other role, no guest record, no owner team, no
+    history, checked again as the login is deleted. Anyone else is taken off the team
+    with No admin access and keeps their account.
+  - A super admin can't take away their own super admin, so one is always left.
+  - Settings > Team is the only way onto the team. Add person gives no access level: a
+    captain or crew member it adds has a login with no role until their profile is saved,
+    and a level sent with it is ignored (2026-12-22).
 
 ## 14. Messages
 

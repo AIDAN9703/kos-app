@@ -19,7 +19,7 @@ import type { OwnerFaceExtras } from "./people.types";
 import { listOwnerWaiting } from "./queries/people.reads";
 
 /**
- * The owner face (PORTALS 9.7, /admin/people/owners/[id]). The owner's
+ * The owner face (PORTALS 9.7, /admin/directory/owners/[id]). The owner's
  * record, boats, payouts and team come from the owner-accounts and
  * owner-payouts doors; this adds what only the face shows: the boats on
  * upcoming trips that wait for the owner's answer (ownerJob: asked, overdue,

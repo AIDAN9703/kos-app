@@ -165,7 +165,7 @@ export function OwnerLine({
             <span className="text-[13px]">{status}</span>
           ) : boat.ownerAccountId ? (
             <Link
-              href={`/admin/people/owners/${boat.ownerAccountId}`}
+              href={`/admin/directory/owners/${boat.ownerAccountId}`}
               className="underline-offset-4 hover:underline"
             >
               {name}

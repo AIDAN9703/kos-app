@@ -239,8 +239,8 @@ export interface AdminNavItem {
 /**
  * The viewer's permission check, `can(user, …)` on the server, the admin
  * layout's roles in the browser (useAdminCan). The admin's shell asks it of
- * each entry, so a pill, a tab, a + item or a search row shows only to staff
- * whose role holds what its page or door needs.
+ * each entry, so a pill, a settings section, a + item or a search row shows
+ * only to staff whose role holds what its page or door needs.
  */
 export type MayDo = (request: PermissionRequest) => boolean;
 
@@ -305,11 +305,12 @@ export const ADMIN_NAV_ITEMS: (AdminNavItem & StaffEntry)[] = [
     access: ADMIN_PAGE_ACCESS.boats,
   },
   {
-    label: "People",
-    href: "/admin/people",
+    label: "Directory",
+    href: "/admin/directory",
     icon: Users,
-    // The old Customers, Users and Owners pages redirect here.
-    keywords: "customers guests users owners brokers captains crew staff contacts",
+    // People was its name, so "people" finds it. The old People, Customers, Users and Owners
+    // pages redirect here; the team is Settings > Team, the mailing list Settings > Mailing list.
+    keywords: "people customers guests clients users owners brokers captains crew",
     access: ADMIN_PAGE_ACCESS.people,
   },
   {
@@ -352,67 +353,123 @@ export const ADMIN_BELL_ACCESS: readonly PermissionRequest[] = [{ trip: ["view"]
  */
 export const ADMIN_NOT_FOR_ROLE_HREF = "/admin/not-for-your-role";
 
-/** The gear's page, and its tabs (PORTALS 3.3). */
+/** The gear's page, and its sections (the left rail, PORTALS 3.3). */
 export const ADMIN_SETTINGS_HREF = "/admin/settings";
+
+/** The rail's groups, in its order: the business's own rules, then what goes out to guests. */
+export const ADMIN_SETTINGS_GROUPS = ["Business", "Marketing"] as const;
+
+export type AdminSettingsGroup = (typeof ADMIN_SETTINGS_GROUPS)[number];
 
 export interface AdminSettingsTab extends StaffEntry {
   label: string;
   href: string;
+  group: AdminSettingsGroup;
   keywords?: string;
 }
 
 /**
- * The gear's tabs, each for staff whose role opens it: Business rules,
- * Regions and Automations need the settings to read; Add-ons the boats;
- * Campaigns and Blog their own permissions, so Marketing has those two and
- * no other.
+ * The gear's sections (the left rail), in its order, each for staff whose
+ * role opens it: Business rules, Regions and Automations need the settings
+ * to read; Team the logins to list; Add-ons the boats; Campaigns, Mailing
+ * list and Blog their own permissions, so Marketing has those three and no
+ * other.
  */
 export const ADMIN_SETTINGS_TABS: AdminSettingsTab[] = [
   {
     label: "Business rules",
     href: ADMIN_SETTINGS_HREF,
+    group: "Business",
     keywords: "settings service fee deposit balance quote hold reminders owner answer rounding",
     access: ADMIN_PAGE_ACCESS.settings,
   },
   {
+    label: "Team",
+    href: "/admin/settings/team",
+    group: "Business",
+    keywords: "staff employees invite access roles admins operations finance marketing",
+    // Admins, super admins, Operations and Finance read it; super admins change it.
+    access: ADMIN_PAGE_ACCESS.team,
+  },
+  {
     label: "Add-ons",
     href: "/admin/settings/add-ons",
+    group: "Business",
     keywords: "extras catalog",
     access: ADMIN_PAGE_ACCESS.addOns,
   },
   {
-    label: "Campaigns",
-    href: "/admin/settings/campaigns",
-    keywords: "marketing email broadcasts import list",
-    access: ADMIN_PAGE_ACCESS.campaigns,
-  },
-  {
-    label: "Blog",
-    href: "/admin/settings/blog",
-    keywords: "news posts",
-    access: ADMIN_PAGE_ACCESS.blog,
-  },
-  {
     label: "Regions",
     href: "/admin/settings/regions",
+    group: "Business",
     keywords: "miami chicago connecticut greece",
     access: ADMIN_PAGE_ACCESS.settings,
   },
   {
     label: "Automations",
     href: "/admin/settings/automations",
+    group: "Business",
     keywords: "jobs cron runs",
     access: ADMIN_PAGE_ACCESS.settings,
   },
+  {
+    label: "Campaigns",
+    href: "/admin/settings/campaigns",
+    group: "Marketing",
+    keywords: "marketing email broadcasts",
+    access: ADMIN_PAGE_ACCESS.campaigns,
+  },
+  {
+    label: "Mailing list",
+    href: "/admin/settings/mailing-list",
+    group: "Marketing",
+    keywords: "contacts subscribers email list import csv resend unsubscribe",
+    // Those who send campaigns: admins, super admins and Marketing.
+    access: ADMIN_PAGE_ACCESS.mailingList,
+  },
+  {
+    label: "Blog",
+    href: "/admin/settings/blog",
+    group: "Marketing",
+    keywords: "news posts",
+    access: ADMIN_PAGE_ACCESS.blog,
+  },
 ];
 
-/** The settings tabs this viewer's role opens, in the gear's order. */
+/** The settings sections this viewer's role opens, in the rail's order. */
 export function settingsTabsFor(may: MayDo): AdminSettingsTab[] {
   return allowed(ADMIN_SETTINGS_TABS, may);
 }
 
 /**
- * Where the gear goes for this viewer: the first tab their role opens
+ * The rail as this viewer sees it: each group with the sections their role
+ * opens, in order, and no group they have none of (Marketing: Marketing only).
+ */
+export function settingsGroupsFor(
+  may: MayDo
+): { group: AdminSettingsGroup; sections: AdminSettingsTab[] }[] {
+  const sections = settingsTabsFor(may);
+  return ADMIN_SETTINGS_GROUPS.map((group) => ({
+    group,
+    sections: sections.filter((section) => section.group === group),
+  })).filter(({ sections: inGroup }) => inGroup.length > 0);
+}
+
+/**
+ * The section a settings path belongs to: the longest section path it sits
+ * under (a post's editor lights Blog, a campaign's Campaigns), else Business
+ * rules.
+ */
+export function activeSettingsHref(pathname: string): string {
+  const match = ADMIN_SETTINGS_TABS.filter(
+    (t) =>
+      t.href !== ADMIN_SETTINGS_HREF && (pathname === t.href || pathname.startsWith(`${t.href}/`))
+  ).sort((a, b) => b.href.length - a.href.length)[0];
+  return match?.href ?? ADMIN_SETTINGS_HREF;
+}
+
+/**
+ * Where the gear goes for this viewer: the first section their role opens
  * (Business rules for most, Campaigns for Marketing); null with none, and
  * then there's no gear.
  */
@@ -432,7 +489,7 @@ export type AdminQuickAction = {
  * lead: the composer saves a lead when there's no boat yet. Each item needs
  * what its door does (and the page it lands on): the composer trip:create,
  * a boat boat:edit, an owner owner:edit (and the owner page), a person Add
- * person's customer:edit with People to read.
+ * person's customer:edit with the Directory to read.
  */
 export const ADMIN_QUICK_ACTIONS: (AdminQuickAction & StaffEntry)[] = [
   {
@@ -460,10 +517,11 @@ export const ADMIN_QUICK_ACTIONS: (AdminQuickAction & StaffEntry)[] = [
   },
   {
     label: "New person",
-    href: "/admin/people?new=1",
+    href: "/admin/directory?new=1",
     icon: UserPlus,
-    keywords: "customer guest user broker captain crew staff",
-    // Add person (getAddPersonChoices, addGuest), on the People page.
+    keywords: "customer guest user broker captain crew",
+    // Add person (getAddPersonChoices, addGuest), on the Directory. Staff are invited from
+    // Settings > Team.
     access: [{ user: ["list"], customer: ["view", "view-all", "edit"], owner: ["view"] }],
   },
 ];
@@ -476,8 +534,8 @@ export function quickActionsFor(may: MayDo): AdminQuickAction[] {
 /**
  * Where this staff member's admin starts (the table in the staff roles
  * spec): the Dashboard for admins, super admins, Operations and Finance; for
- * a role without it, the first pill, then the first settings tab, their role
- * opens (Marketing: Campaigns). Null when their role opens none of them.
+ * a role without it, the first pill, then the first settings section, their
+ * role opens (Marketing: Campaigns). Null when their role opens none of them.
  * Signing in, the logo, /admin itself and "not for your role" all go here.
  */
 export function adminHomeFor(may: MayDo): { href: string; label: string } | null {

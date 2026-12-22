@@ -29,7 +29,7 @@ export async function loadCommissionLines(
 /**
  * Each broker's totals by that rule, today on the team's calendar (their
  * Earnings' lines: what's owed and this year's paid): the Broker panel's,
- * People > Brokers' and Broker rates' figures. A broker with no line isn't
+ * Directory > Brokers' and Broker rates' figures. A broker with no line isn't
  * in the map. With `brokerId`, one broker's.
  */
 export async function loadBrokerTotals(

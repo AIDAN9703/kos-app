@@ -9,6 +9,7 @@ import {
   type PersonRoleFacts,
 } from "@/features/people/domain/people";
 import { listPeople, ownerNumbers } from "@/features/people/queries/people.reads";
+import { listStaffLogins } from "@/features/team/queries/team.reads";
 import { recordRoleChange } from "@/features/users/use-cases";
 import { recordLoginDetailsChange } from "@/features/users/use-cases/record-login-details-change";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
@@ -145,11 +146,12 @@ describe("listPeople", () => {
       expect(rolesOfPerson(person.facts), person.name).toEqual(row?.roles);
     }
     expect(listed.find((r) => r.name === named("Outside broker"))).toMatchObject({ kind: "broker", noLogin: true });
-    expect(listed.find((r) => r.name === named("owner-only"))).toMatchObject({ kind: "login", href: expect.stringMatching(/^\/admin\/people\/[^/]+$/) });
+    expect(listed.find((r) => r.name === named("owner-only"))).toMatchObject({ kind: "login", href: expect.stringMatching(/^\/admin\/directory\/[^/]+$/) });
 
-    // The Staff pill: super admins and admins; a broker who signs in is under Brokers.
-    const staff = await listPeople(db, { text: tag, pill: "staff", only: [], page: 1, pageSize: 100 });
-    expect(staff.rows.map((r) => r.name).sort()).toEqual([named("Staff member"), named("super-admin")].sort());
+    // KOS's own staff have no pill: Settings > Team lists them (its logins, by their login's
+    // name), the super admin and the admin; a broker who signs in is under Brokers.
+    const team = (await listStaffLogins(db)).filter((r) => r.email.startsWith(`${tag}-`));
+    expect(team.map((r) => r.name).sort()).toEqual([named("staff"), named("super-admin")].sort());
 
     // The Owners pill: the owner records only, with their team by name, owners before managers.
     const owners = await listPeople(db, { text: tag, pill: "owner", only: [], page: 1, pageSize: 100 });

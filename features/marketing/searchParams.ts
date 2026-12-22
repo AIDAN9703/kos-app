@@ -4,9 +4,10 @@ import { ADMIN_LIST_DEFAULT_PAGE_SIZE } from "@/shared/admin/list-pagination";
 export const CONTACT_FILTERS = ["subscribed", "unsubscribed", "pending"] as const;
 
 /**
- * The email list's URL state (People, ?list=email), shared by the page and
- * its toolbar. "list" picks the People view, so the contact's list (its
- * customer.source) is "source".
+ * Settings > Mailing list's URL state, shared by the page and its toolbar.
+ * The contact's list (its customer.source) is "source": it kept its name
+ * from when "list" picked the view in People, so old links and their
+ * redirect (features/people/domain/old-addresses.ts) stay simple.
  */
 export const contactSearchParams = {
   search: parseAsString.withDefault(""),

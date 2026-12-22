@@ -7,7 +7,7 @@ function Bar({ className }: { className: string }) {
 }
 
 /**
- * The person page's shape while it loads (its own, so the People list's
+ * The person page's shape while it loads (its own, so the Directory list's
  * doesn't flash): the header with the name, its chips, the buttons row on
  * the right (New trip and ⋯, as most people have) and the contact line along
  * the bottom, then Details on the left and Activity on the right (first on a

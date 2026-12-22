@@ -22,8 +22,8 @@ import {
 } from "@/features/users/user-access.service";
 import { passwordEmailFor, signInState, type PasswordEmail } from "@/features/users/sign-in-state";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
-import type { AdminUserAccount, LoginDetailChange } from "@/features/users/user.types";
-import type { CreateUserData, UpdateUserDetailsInput } from "@/features/users/user.validation";
+import type { AdminUserAccount, LoginDetailChange, NewLogin } from "@/features/users/user.types";
+import type { UpdateUserDetailsInput } from "@/features/users/user.validation";
 import { auth } from "@/shared/lib/auth/auth";
 import {
   DEFAULT_ROLE,
@@ -117,14 +117,15 @@ class UserService {
 
   /**
    * Create an account with no password, holding its roles. Returns its id and
-   * address. Nothing is emailed here: user.data.ts sends the set-up email
-   * (sendPasswordEmail) and links their customer and broker rows afterwards.
-   * Better Auth checks the caller's session: user:create, and user:set-role
-   * only when roles are given (staff, a super admin's). A login with none
-   * (a captain or crew member to be, from Add person) is made with the
-   * default role, so Operations, who hold no set-role, can add one too.
+   * address. Nothing is emailed here: the door that made it sends the set-up
+   * email and links their customer and broker rows afterwards (inviteToTeam,
+   * addBroker). Better Auth checks the caller's session: user:create, and
+   * user:set-role only when roles are given (a team level or broker, a super
+   * admin's). A login with none (a captain or crew member to be, from Add
+   * person) is made with the default role, so Operations, who hold no
+   * set-role, can add one too.
    */
-  async createUser(input: CreateUserData): Promise<{ id: string; email: string }> {
+  async createUser(input: NewLogin): Promise<{ id: string; email: string }> {
     const email = input.email.trim().toLowerCase();
     const roles = parseRoles(formatRoles(input.roles));
     let createdId: string;

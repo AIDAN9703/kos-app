@@ -101,13 +101,12 @@ import {
   listCustomerLeads,
   listPeople,
   ownerNumbers,
-  staffNumbers,
   type CaptainDetailsRow,
 } from "./queries/people.reads";
 import { dayWords } from "@/shared/domain/when-words";
 
 /**
- * People (PORTALS 9.6): one directory of everyone KOS deals with, and one
+ * The Directory (PORTALS 9.6; People until 2026-12-21): everyone KOS deals with, and one
  * page per person. Admins (the user, customer and owner permissions). A
  * person's page takes a customer, user or broker id and sends the others to
  * the one canonical id (PORTALS 3.4); owner records have their own page,
@@ -158,7 +157,7 @@ function licenseOf(
   };
 }
 
-/** One page of the People list, with the numbers its pill shows. */
+/** One page of the Directory list, with the numbers its pill shows. */
 export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
   const me = await assertCan({ user: ["list"], customer: ["view"], owner: ["view"] });
   const f = parseOrThrow(peopleListSchema, raw);
@@ -257,15 +256,6 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
         },
         commissions
       );
-    }
-  } else if (f.pill === "staff") {
-    const numbers = await staffNumbers(
-      db,
-      ids((r) => r.userId)
-    );
-    for (const r of items) {
-      const n = r.userId ? numbers.get(r.userId) : undefined;
-      if (n) r.staffInfo = n;
     }
   }
 
@@ -654,15 +644,15 @@ async function mayDelete(
 export const getPersonPage = cache(readPersonPage);
 
 /**
- * What Add person offers the viewer: the team's (a broker adds a client with
- * a trip or lead). Null for staff who can't add a guest (Finance, which only
- * reads People): no + and no sheet.
+ * What Add person offers the viewer besides a guest, captain, crew member and
+ * owner: a broker, for a super admin (a broker adds a client with a trip or
+ * lead). KOS's own staff are invited from Settings > Team. Null for staff who
+ * can't add a guest (Finance, which only reads the Directory): no + and no sheet.
  */
 export async function getAddPersonChoices(): Promise<AddPersonChoices | null> {
   const me = await assertCan({ portal: ["admin"] });
   if (!can(me, { customer: ["edit", "view-all"] })) return null;
   return {
-    staff: can(me, { team: ["manage"] }),
     broker: can(me, { team: ["manage"], commission: ["manage"] }),
   };
 }

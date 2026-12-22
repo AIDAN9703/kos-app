@@ -38,7 +38,7 @@ export function OwnerPayoutsPanel({
         rows={owners.map((o) => ({
           key: o.ownerAccountId,
           name: o.name,
-          href: `/admin/people/owners/${o.ownerAccountId}`,
+          href: `/admin/directory/owners/${o.ownerAccountId}`,
           a: o.owedNowCents,
           b: o.toSailCents,
         }))}

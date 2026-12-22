@@ -23,7 +23,7 @@ import { brokerOf } from "./use-cases/broker-clients";
  * only their own clients (broker-clients.ts). Moving a client to another
  * broker or unlinking them decides who earns: commission:manage (super
  * admins). Deleting a guest record with no history (with its login, when
- * it has one) is the team's. The People list and the person page read
+ * it has one) is the team's. The Directory list and the person page read
  * through features/people/people.data.ts.
  */
 

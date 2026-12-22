@@ -12,7 +12,7 @@ export default function OwnerNotFound() {
         className="w-full max-w-md"
         action={
           <Button asChild variant="glass" size="pill">
-            <Link href="/admin/people?role=owner">Back to People</Link>
+            <Link href="/admin/directory?role=owner">Back to Directory</Link>
           </Button>
         }
       >

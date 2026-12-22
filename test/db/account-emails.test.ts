@@ -13,9 +13,10 @@ import { makeLogin, newPhone, outside, PASSWORD, sessionOf, signInForReal, uniqu
  * Better Auth on the test branch. Only the staff session the doors check is
  * a stand-in; Better Auth's own admin calls (create a login, give a role)
  * check a real super admin's session cookie.
- * - Add person > Staff (an admin) and Add person > Broker: the set-up email
- *   straight away, naming the role, a code to sign in and an optional
- *   password. Staff aren't added as brokers.
+ * - Settings > Team > Invite (an admin, Finance) and Add person > Broker: the
+ *   set-up email straight away, naming the level or the team, a code to sign
+ *   in and an optional password, and Resend invite sends it again. Broker
+ *   isn't a team level.
  * - Add person > Captain or Crew: nothing at first; the set-up email goes once
  *   the profile is saved, so it names captain or crew.
  * - Forgot password: "choose a password" for a guest who came in by a code,
@@ -89,11 +90,22 @@ async function forgotPassword(email: string) {
   await auth.api.requestPasswordReset({ body: { email, redirectTo: "/reset-password" } });
 }
 
-/** A new login's address, as Add person types it. */
+/** A new login's address, as Add person and Invite type it. */
 const newEmail = () => `${unique("added")}@kos.test`;
 
-const addPerson = (email: string, roles: ("admin" | "superadmin" | "broker")[]) =>
-  userDoors.createUser({ firstName: "Dana", lastName: "Reyes", email, phoneNumber: null, roles });
+/** Add person > Captain or Crew: a login with no role yet. */
+const addPerson = (email: string) =>
+  userDoors.createUser({ firstName: "Dana", lastName: "Reyes", email, phoneNumber: null });
+
+/** Settings > Team > Invite, as the sheet sends it. */
+const invite = (email: string, access: "admin" | "finance") =>
+  userDoors.inviteToTeam({
+    firstName: "Dana",
+    lastName: "Reyes",
+    email,
+    phoneNumber: null,
+    access,
+  });
 
 async function loginId(email: string): Promise<string> {
   const [row] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
@@ -145,11 +157,11 @@ beforeAll(async () => {
   await sent();
 });
 
-describe("Add person > Staff", () => {
+describe("Settings > Team > Invite and Add person > Broker", () => {
   it("emails an admin straight away: added as an admin, a code to sign in, a password optional", async () => {
     const email = newEmail();
-    const result = await addPerson(email, ["admin"]);
-    expect(result).toMatchObject({ emailed: true, accessIncomplete: false });
+    const result = await invite(email, "admin");
+    expect(result).toMatchObject({ outcome: "invited", email: "sent", accessIncomplete: false });
 
     const [mail, ...more] = await sent();
     expect(more).toEqual([]);
@@ -171,7 +183,29 @@ describe("Add person > Staff", () => {
     expect((await userService.getAdminAccount(id))?.signInState).toBe("never");
   });
 
-  it("names a broker (Add person > Broker), and adds no broker as staff", async () => {
+  it("emails a Finance invite straight away, naming the team, and Resend invite sends it again", async () => {
+    const email = newEmail();
+    const result = await invite(email, "finance");
+    expect(result).toMatchObject({ outcome: "invited", email: "sent" });
+
+    const [mail, ...more] = await sent();
+    expect(more).toEqual([]);
+    expect(mail.subject).toBe("You've been added to KOS Yachts");
+    expect(mail.text).toContain("You've been added to KOS Yachts as part of the finance team.");
+    expect(mail.text).toContain(`To sign in, enter ${email} on the sign-in page`);
+    expect(await passwordEmailsTo(email)).toEqual([{ subject: "You've been added to KOS Yachts" }]);
+    outside.emails.length = 0;
+
+    // Resend invite: the same set-up email again, as they still haven't signed in.
+    const id = await loginId(email);
+    await expect(userDoors.sendUserPasswordEmail(id)).resolves.toBe("setup");
+    const [again, ...others] = await sent();
+    expect(others).toEqual([]);
+    expect(again.subject).toBe("You've been added to KOS Yachts");
+    outside.emails.length = 0;
+  });
+
+  it("names a broker (Add person > Broker), and invites no broker to the team", async () => {
     const email = newEmail();
     await brokerDoors.addBroker({
       firstName: "Dana",
@@ -187,8 +221,9 @@ describe("Add person > Staff", () => {
     outside.emails.length = 0;
 
     const staffEmail = newEmail();
-    await expect(addPerson(staffEmail, ["broker"])).rejects.toBeInstanceOf(InvalidFields);
-    await expect(addPerson(staffEmail, ["admin", "broker"])).rejects.toBeInstanceOf(InvalidFields);
+    await expect(invite(staffEmail, "broker" as unknown as "admin")).rejects.toBeInstanceOf(
+      InvalidFields
+    );
     expect(await sent()).toEqual([]);
   });
 });
@@ -196,7 +231,7 @@ describe("Add person > Staff", () => {
 describe("Add person > Captain or Crew", () => {
   it("emails nothing at first, then the set-up email once the captain profile is saved", async () => {
     const email = newEmail();
-    expect(await addPerson(email, [])).toMatchObject({ emailed: false });
+    expect(await addPerson(email)).toEqual({ id: expect.any(String) });
     expect(await sent()).toEqual([]);
 
     const id = await loginId(email);
@@ -220,7 +255,7 @@ describe("Add person > Captain or Crew", () => {
 
   it("says crew for a crew member", async () => {
     const email = newEmail();
-    await addPerson(email, []);
+    await addPerson(email);
     await expect(profiles.promoteToCrew(await loginId(email), {}, true)).resolves.toBe("sent");
     const [mail] = await sent();
     expect(mail.text).toContain("You've been added to KOS Yachts as crew.");
@@ -228,7 +263,7 @@ describe("Add person > Captain or Crew", () => {
 
   it("sends nothing when the profile is saved from the ⋯ menu instead (not Add person's next step)", async () => {
     const email = newEmail();
-    await addPerson(email, []);
+    await addPerson(email);
     await expect(profiles.promoteToCrew(await loginId(email), {})).resolves.toBeNull();
     expect(await sent()).toEqual([]);
   });
@@ -330,7 +365,7 @@ describe("Forgot password", () => {
 describe("a session someone else opens as them", () => {
   it("isn't their first sign-in: a login an admin made still reads as never signed in", async () => {
     const email = newEmail();
-    await addPerson(email, []);
+    await addPerson(email);
     const id = await loginId(email);
     // The super admin's real session opens one as them (Better Auth's impersonation,
     // off over HTTP, callable on the server).

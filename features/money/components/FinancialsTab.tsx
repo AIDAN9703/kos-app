@@ -430,7 +430,7 @@ function Brokers({ data }: { data: FinancialsVM }) {
         rows={data.brokers.map((b) => ({
           key: b.brokerId,
           name: b.name,
-          href: `/admin/people/${b.brokerId}`,
+          href: `/admin/directory/${b.brokerId}`,
           chip: b.estimated ? <MoneyChip tone="neutral">Estimate</MoneyChip> : null,
           a: b.earnedCents,
           b: b.paidCents,
@@ -497,7 +497,7 @@ function OwedToOwners({ data }: { data: FinancialsVM }) {
         rows={owners.map((o) => ({
           key: o.ownerAccountId,
           name: o.name,
-          href: `/admin/people/owners/${o.ownerAccountId}`,
+          href: `/admin/directory/owners/${o.ownerAccountId}`,
           a: o.owedNowCents,
           b: o.toSailCents,
         }))}

@@ -101,10 +101,26 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   A row opens its record; no ⋯ column. The pager (`AdminListPagination`)
   sits 20px under the table and hides itself at a count of 0. Toolbars sit
   20px above the table (`pb-5`).
-- **Settings tabs** have no list title, so a tab's gold **New …** sits at the
-  right end of the tab row (`SettingsTabs` `action` + `SettingsNewButton`:
-  the words from sm, the round + on a phone); the toolbar under it holds
-  only search and filters.
+- **Settings sections:** each settings page renders `SettingsFrame`
+  (`features/settings/components/`) inside its one `GlassPage` (`fill` on
+  both for a list section), with its own `requirePage`. The frame draws the
+  left rail from lg (a sticky column of words, grouped Business and
+  Marketing, the current one in SegmentedNav's neutral look, no icons or
+  counts) and one `SegmentedNav` row above the page below lg. The section's
+  `GlassHeader` is its name, and its gold **New …** sits in that header's
+  `actions` (`SettingsNewButton`: the words from sm, the round + on a
+  phone); the toolbar under it holds search and filters (Mailing list's
+  Import CSV and Sync, which make nothing new, sit at the toolbar's end).
+  The editors (a post, a campaign) have no frame.
+- **Choosing one of a few levels** (Settings > Team's access level):
+  radio cards (`TeamAccessChoice`, `features/team/components/`), each a
+  soft inset card with a round mark, its name, a muted line of what it can
+  and can't see and one of what it opens; the picked card goes neutral
+  (gold stays the sheet's button), nothing is picked until someone picks,
+  and arrow keys move between cards. A list of people with a status (the
+  owner portal's Team, Settings > Team) is hairline rows in one
+  `GlassPanel`, the not-yet-signed-in under a small muted "Invited" label,
+  the row's actions as glass `pill-sm` buttons beside a plain text chip.
 - **A record's contact band** (the trip, lead, person and owner pages) is
   `ContactLine` (`features/trips/components/shared/ContactLine.tsx`) along the
   bottom of the hero: the email and the phone as text that copies on click
@@ -115,7 +131,7 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   the band and the owner page shows its amber "Add an email or phone" band
   instead. The address and number are edited on the Details rows, never in
   the header.
-- **The person page** (`/admin/people/[id]`): the header is the name with
+- **The person page** (`/admin/directory/[id]`): the header is the name with
   its role chips, a meta line ("Joined Thu, May 15, 2025 · Owner of Test
   Owner", the owner links going to the owner page), then on the right the
   gold New trip for {first name} (guests, full width on a phone) and ⋯, a row
@@ -218,7 +234,11 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
 - **Group fields with `FieldGroup`** (a title and a hairline above). Two
   fields side by side: `grid gap-4 sm:grid-cols-2`.
 - **A form in a side sheet is `FormSheet`** (`shared/components/FormSheet.tsx`):
-  title, scrolling fields, Cancel + the gold action pinned at the bottom.
+  title, scrolling fields, Cancel + the gold action pinned at the bottom. What the
+  button will do, when its label doesn't say it (Invite's "already has a KOS account"
+  question, Manage's "also turns off Broker"), is its `notice`, above the buttons, so
+  it's never scrolled out of view. A sheet that can't be acted on (a refusal) passes
+  `hideSubmit`: only Close shows.
 - **Dialogs** (`Dialog`): `DialogHeader` (title + one line), the fields,
   `DialogFooter` with Cancel (`variant="glass"`) and the gold action
   (`size="pill"`). `DialogContent` is already inset from a phone's edges
@@ -227,8 +247,9 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   needs no `pr-8` of its own.
 - **Choices of two to six short options are pills** (`SegmentedPills` in
   `shared/admin/filters`); longer lists are a `Select`. `disabled` locks
-  them while a change saves. Page tabs are `SegmentedNav`; `fill` makes the
-  pills share the row on a phone. The track is as wide as its pills (no
+  them while a change saves. Page tabs are `SegmentedNav` (also Settings'
+  row of sections on a phone); `fill` makes the pills share the row on a
+  phone. The track is as wide as its pills (no
   `self-start` or `w-fit` needed) and never wider than its column: a set
   that doesn't fit scrolls inside the track, fades at the end that has more,
   and keeps the picked pill in view. Don't wrap it in a scrolling div. Any
@@ -325,7 +346,7 @@ instead of repeating classes:
   page (Back to Dashboard; Back to Campaigns for Marketing). Hide a link or
   pill to such a page where the screen knows; the door refuses either way.
 - **Every entry in the admin's shell names what it needs.** A pill, a settings
-  tab, a + item, a command-bar page or a top-bar circle carries `access` (the
+  section, a + item, a command-bar page or a top-bar circle carries `access` (the
   page's `ADMIN_PAGE_ACCESS`, or its door's permission), and the shell shows it
   only to a role that holds it (`adminNavFor`, `settingsTabsFor`,
   `quickActionsFor`, `adminCommandPagesFor`; `useAdminCan()` in the browser). A
@@ -333,11 +354,12 @@ instead of repeating classes:
   drawn at all.
 - **A control someone's role can't use isn't shown** on a page they can open:
   the page's view model carries a `can` flag from the same permission the
-  door checks (People's + for staff who can't add a guest, the person page's
+  door checks (the Directory's + for staff who can't add a guest, the person page's
   Make a captain and Deactivate, an owner's Team read-only without the
   owner's-team permission, the Calendar's `startsTrips`, Trips' `canCreate`).
   In a client part with no view model, `useAdminCan()` asks the same table
-  (New owner's Zelle and contact, a boat's Delete). A form section that's left
+  (New owner's Zelle and contact, a boat's Delete, a Mailing list row opening
+  the person only for a role that opens person pages). A form section that's left
   out says in one plain line who fills it in. The door still refuses it.
 - **A panel with nothing to say is hidden**, not shown empty at full size;
   a list's pager hides at a count of 0.

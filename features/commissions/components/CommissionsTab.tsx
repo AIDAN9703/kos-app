@@ -41,7 +41,7 @@ import { MarkCommissionsPaidButton } from "./MarkCommissionsPaidButton";
 
 const TAB_HREF = "/admin/money?tab=commissions";
 const monthHref = (month: string) => `${TAB_HREF}&month=${month}`;
-const brokerHref = (brokerId: string) => `/admin/people/${brokerId}`;
+const brokerHref = (brokerId: string) => `/admin/directory/${brokerId}`;
 const tripHref = (tripId: string) => `/admin/trips/${tripId}`;
 
 /** Paid lines shown per broker; the rest are counted. */

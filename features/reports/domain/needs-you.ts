@@ -890,7 +890,7 @@ function gapRows(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow[] {
 
 /** Due by the end of the payout day (payout-date.ts, as Money and the daily run), so it's Today's that day. */
 function zelleRow(z: ZelleDueFacts, o: NeedsYouOptions): NeedsYouRow {
-  const href = `/admin/people/owners/${z.owner.accountId}`;
+  const href = `/admin/directory/owners/${z.owner.accountId}`;
   return row("ZELLE_DUE", z.tripBoatId, {
     title: `Pay ${z.owner.name} ${formatCents(z.amountCents)} by Zelle`,
     detail: `${z.tripRef} ended ${endedWhen(z.endsAt, z.timezone, o.now)}${z.owner.approved || !z.owner.zelleContact ? "" : " · approve their Zelle first"}`,
@@ -917,7 +917,7 @@ function zelleRow(z: ZelleDueFacts, o: NeedsYouOptions): NeedsYouRow {
 
 /** Released by the end of the payout day, so the next run sends it; a bank still to approve opens the owner. */
 function releaseRow(r: ReleaseDueFacts, o: NeedsYouOptions): NeedsYouRow {
-  const href = `/admin/people/owners/${r.owner.accountId}`;
+  const href = `/admin/directory/owners/${r.owner.accountId}`;
   return row("PAY_TO_RELEASE", r.tripBoatId, {
     title: `Release ${r.owner.name}'s ${formatCents(r.amountCents)}`,
     detail: `${r.tripRef} ended ${endedWhen(r.endsAt, r.timezone, o.now)}${r.owner.approved ? "" : " · approve their bank first"}`,
@@ -942,7 +942,7 @@ function releaseRow(r: ReleaseDueFacts, o: NeedsYouOptions): NeedsYouRow {
 
 /** A new or changed Zelle or bank: Approve is on the owner face, after a call. */
 function approvalRow(a: PayoutApprovalFacts): NeedsYouRow {
-  const href = `/admin/people/owners/${a.ownerAccountId}`;
+  const href = `/admin/directory/owners/${a.ownerAccountId}`;
   return row("PAYOUT_APPROVAL", a.ownerAccountId, {
     title: `Approve ${a.ownerName}'s payout details`,
     detail: a.waiting.join(" · "),
@@ -954,7 +954,7 @@ function approvalRow(a: PayoutApprovalFacts): NeedsYouRow {
 }
 
 function payoutFailedRow(p: PayoutFailedFacts): NeedsYouRow {
-  const href = `/admin/people/owners/${p.ownerAccountId}`;
+  const href = `/admin/directory/owners/${p.ownerAccountId}`;
   return row("PAYOUT_FAILED", `${p.ownerAccountId}:${p.tripId}:${p.boatName}`, {
     title: `Payout to ${p.ownerName} failed`,
     detail: [p.tripRef, p.boatName, p.reason].filter(Boolean).join(" · "),
@@ -993,9 +993,9 @@ function messageRow(m: FailedMessageFacts, o: NeedsYouOptions): NeedsYouRow | nu
     : m.inquiryId
       ? { href: `/admin/trips/leads/${m.inquiryId}`, label: "Open the lead" }
       : m.ownerAccountId
-        ? { href: `/admin/people/owners/${m.ownerAccountId}`, label: "Open owner" }
+        ? { href: `/admin/directory/owners/${m.ownerAccountId}`, label: "Open owner" }
         : m.customerId
-          ? { href: `/admin/people/${m.customerId}`, label: "Open the person" }
+          ? { href: `/admin/directory/${m.customerId}`, label: "Open the person" }
           : null;
   if (!target) return null;
   return row("MESSAGE_FAILED", m.messageId, {

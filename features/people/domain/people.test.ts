@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalHref,
   clientBrokerWords,
+  PEOPLE_FILTER_LABELS,
+  PEOPLE_PILL_LABELS,
+  PEOPLE_PILLS,
   peopleFiltersFor,
   personRoles,
   resolveCanonicalPerson,
@@ -149,7 +152,7 @@ describe("rolesOfPerson", () => {
 describe("toPersonListRow (the union mapping)", () => {
   it("opens a customer on their person page by the customer id", () => {
     const row = toPersonListRow(facts({ userId: U }));
-    expect(row.href).toBe(`/admin/people/${C}`);
+    expect(row.href).toBe(`/admin/directory/${C}`);
     expect(row.roles).toEqual(["guest"]);
     expect(row.noLogin).toBe(false);
     expect(row.initials).toBe("MA");
@@ -166,7 +169,7 @@ describe("toPersonListRow (the union mapping)", () => {
         guest: false,
       })
     );
-    expect(row.href).toBe(`/admin/people/${U}`);
+    expect(row.href).toBe(`/admin/directory/${U}`);
     expect(row.roles).toEqual(["admin"]);
   });
 
@@ -182,14 +185,14 @@ describe("toPersonListRow (the union mapping)", () => {
         guest: false,
       })
     );
-    expect(row.href).toBe(`/admin/people/${B}`);
+    expect(row.href).toBe(`/admin/directory/${B}`);
     expect(row.noLogin).toBe(true);
     expect(row.roles).toEqual(["broker"]);
   });
 
   it("sends owner records to the owner face, with Kept by KOS for KOS fleet", () => {
     const owner = facts({ kind: "owner", id: O, customerId: null, owner: true, guest: false });
-    expect(toPersonListRow(owner).href).toBe(`/admin/people/owners/${O}`);
+    expect(toPersonListRow(owner).href).toBe(`/admin/directory/owners/${O}`);
     expect(toPersonListRow(owner).keptByKos).toBe(false);
     expect(toPersonListRow({ ...owner, isHouse: true, name: "KOS fleet" }).keptByKos).toBe(true);
   });
@@ -270,7 +273,7 @@ describe("resolveCanonicalPerson", () => {
   it("sends an owner record's id to the owner face", () => {
     const p = resolveCanonicalPerson(O, { ...none, owner: { id: O } });
     expect(p).toEqual({ kind: "owner", id: O, redirect: true });
-    expect(p && canonicalHref(p)).toBe(`/admin/people/owners/${O}`);
+    expect(p && canonicalHref(p)).toBe(`/admin/directory/owners/${O}`);
   });
 
   it("is null for nobody", () => {
@@ -284,12 +287,32 @@ describe("peopleFiltersFor", () => {
     expect(peopleFiltersFor("guest")).toEqual(["emailOk", "textsOk", "hasLogin", "deactivated"]);
   });
   it("offers only what can narrow the other pills", () => {
-    // Owner records have no login or consent; captains, crew, brokers and staff all sign in.
+    // Owner records have no login or consent; captains, crew and brokers all sign in.
     expect(peopleFiltersFor("owner")).toEqual([]);
     expect(peopleFiltersFor("crew")).toEqual(["deactivated"]);
-    expect(peopleFiltersFor("staff")).toEqual(["deactivated"]);
     // The Brokers pill is brokers who sign in; a record with no login is under Everyone.
     expect(peopleFiltersFor("broker")).toEqual(["deactivated"]);
+  });
+});
+
+describe("the Directory's pills and filters", () => {
+  it("has no Staff pill: KOS's own staff are Settings > Team", () => {
+    expect(PEOPLE_PILLS).toEqual(["guest", "owner", "crew", "broker"]);
+    expect(Object.keys(PEOPLE_PILL_LABELS)).toEqual(["guest", "owner", "crew", "broker"]);
+  });
+
+  it("names the consent filter so it isn't taken for the Mailing list", () => {
+    expect(PEOPLE_FILTER_LABELS.emailOk).toBe("Marketing email OK");
+    expect(Object.values(PEOPLE_FILTER_LABELS).join(" ")).not.toMatch(/list/i);
+  });
+});
+
+describe("canonicalHref", () => {
+  it("puts a person's page and an owner face in the Directory", () => {
+    expect(canonicalHref({ kind: "customer", id: C })).toBe(`/admin/directory/${C}`);
+    expect(canonicalHref({ kind: "user", id: U })).toBe(`/admin/directory/${U}`);
+    expect(canonicalHref({ kind: "broker", id: B })).toBe(`/admin/directory/${B}`);
+    expect(canonicalHref({ kind: "owner", id: O })).toBe(`/admin/directory/owners/${O}`);
   });
 });
 

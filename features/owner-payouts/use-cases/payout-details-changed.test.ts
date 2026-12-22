@@ -91,7 +91,7 @@ describe("recordPayoutDetailsChange", () => {
         { label: "By", value: "Sam Rivera" },
       ],
       note: "Saved in the owner portal. Nothing is paid to it until a super admin approves it on the owner's page: call the owner on a number you already have first.",
-      link: `/admin/people/owners/${ACCOUNT}`,
+      link: `/admin/directory/owners/${ACCOUNT}`,
       dedupeKey: "team:payout_details_changed:event-1",
     });
   });

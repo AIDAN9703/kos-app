@@ -12,7 +12,7 @@ export default function PersonNotFound() {
         className="w-full max-w-md"
         action={
           <Button asChild variant="glass" size="pill">
-            <Link href="/admin/people">Back to People</Link>
+            <Link href="/admin/directory">Back to Directory</Link>
           </Button>
         }
       >

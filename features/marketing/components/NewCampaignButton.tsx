@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { SettingsNewButton } from "@/features/settings/components/SettingsTabs";
+import { SettingsNewButton } from "@/features/settings/components/SettingsNewButton";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { createCampaign } from "@/features/marketing/marketing.actions";
 
-/** The Campaigns tab's gold "New campaign" (on the tabs' row): starts a draft campaign and opens it. */
+/** Campaigns' gold "New campaign" (in the section's title row): starts a draft campaign and opens it. */
 export function NewCampaignButton() {
   const router = useRouter();
   const { toast } = useToast();

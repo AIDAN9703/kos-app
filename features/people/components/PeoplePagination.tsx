@@ -12,7 +12,6 @@ const UNITS: Record<PeoplePill | "everyone", { many: string; one: string }> = {
   owner: { many: "owners", one: "owner" },
   crew: { many: "captains and crew", one: "person" },
   broker: { many: "brokers", one: "broker" },
-  staff: { many: "staff", one: "staff member" },
 };
 
 export function PeoplePagination({

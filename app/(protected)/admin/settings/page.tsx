@@ -4,7 +4,7 @@ import { AdminSettingsClient } from "@/features/app-settings/components/AdminSet
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { requirePage } from "@/shared/lib/utils/auth-utils";
 
-export const metadata: Metadata = { title: "Settings · Admin" };
+export const metadata: Metadata = { title: "Business rules · Settings · Admin" };
 
 export const dynamic = "force-dynamic";
 

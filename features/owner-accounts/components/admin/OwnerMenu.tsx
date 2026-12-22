@@ -40,7 +40,7 @@ export function OwnerMenu({ accountId, name }: { accountId: string; name: string
       }
       toast({ title: result.message ?? "Deleted" });
       setConfirming(false);
-      router.replace("/admin/people?role=owner");
+      router.replace("/admin/directory?role=owner");
     });
   }
 

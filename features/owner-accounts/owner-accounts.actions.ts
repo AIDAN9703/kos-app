@@ -13,9 +13,9 @@ import * as ownersData from "./owner-accounts.data";
  * features/owner-payouts/owner-payouts.actions.ts.
  */
 
-/** Owner changes show on People (the owner face), the boats list and the owner portal. */
+/** Owner changes show in the Directory (the owner face), the boats list and the owner portal. */
 function refresh() {
-  revalidatePath("/admin/people", "layout");
+  revalidatePath("/admin/directory", "layout");
   revalidatePath("/admin/boats", "layout");
   revalidatePath("/owner", "layout");
 }

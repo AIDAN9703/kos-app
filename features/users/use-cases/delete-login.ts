@@ -7,6 +7,8 @@ import {
 import { ON_OWNER_TEAM } from "@/features/customers/domain/guest-delete";
 import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
 import { logEvent } from "@/features/history/log";
+import { isBareInvite, TEAM_REFUSALS } from "@/features/team/domain/team";
+import { findTeamLogin } from "@/features/team/queries/team.reads";
 import {
   loginHasNoRecords,
   loginName,
@@ -39,13 +41,24 @@ export function deletedBy(actor: Actor): string {
  * team. Its empty broker record goes first, then the login. Returns that
  * record's id, or null.
  *
+ * `bareInviteOnly` (Settings > Team's Withdraw): the login must also still be
+ * nothing but a team invite (isBareInvite: its level alone, never signed in,
+ * not deactivated). A sign-in leaves only rows that go with the login, and a
+ * role grant only a roles_changed event, which the history check doesn't
+ * count, so this is read again here, under the lock.
+ *
  * Lock order: the broker advisory lock and the broker record (a role grant
  * holds the advisory lock while it writes a record pointing at the login),
  * then the login's row (lockLogin), then the checks.
  */
 export async function releaseLogin(
   ctx: Ctx,
-  input: { userId: string; apartFromCustomer: string | null; history: string }
+  input: {
+    userId: string;
+    apartFromCustomer: string | null;
+    history: string;
+    bareInviteOnly?: boolean;
+  }
 ): Promise<{ brokerId: string | null }> {
   // A role grant at the same moment would make the record this misses.
   await lockBrokerForUser(ctx.tx, input.userId);
@@ -53,6 +66,11 @@ export async function releaseLogin(
   if (record) await lockBroker(ctx.tx, record.id);
   if (!(await lockLogin(ctx.tx, input.userId))) {
     throw new AccessDenied("That person doesn't exist.", 404);
+  }
+  if (input.bareInviteOnly) {
+    // A sign-in or a role change waits on the lock, or was committed before it and is read here.
+    const login = await findTeamLogin(ctx.tx, { id: input.userId });
+    if (!login || !isBareInvite(login)) throw new ConflictError(TEAM_REFUSALS.withdraw);
   }
   const clean = await loginHasNoRecords(ctx.tx, input.userId, {
     apartFromCustomer: input.apartFromCustomer,
@@ -68,9 +86,13 @@ export async function releaseLogin(
 /**
  * A login with no guest record, and its empty broker record: checked, both
  * deleted, and one person.deleted line on whoever did it (name only).
- * Returns the login's name.
+ * Returns the login's name. `bareInviteOnly`: Withdraw's extra check
+ * (releaseLogin).
  */
-export const deleteLogin: UseCase<{ userId: string }, { name: string }> = async (ctx, input) => {
+export const deleteLogin: UseCase<
+  { userId: string; bareInviteOnly?: boolean },
+  { name: string }
+> = async (ctx, input) => {
   requireActorCan(ctx.actor, { user: ["delete"] }, "Only the KOS team can do that.");
   const by = deletedBy(ctx.actor);
   const name = await loginName(ctx.tx, input.userId);
@@ -82,7 +104,10 @@ export const deleteLogin: UseCase<{ userId: string }, { name: string }> = async 
   const { brokerId } = await releaseLogin(ctx, {
     userId: input.userId,
     apartFromCustomer: null,
-    history: "This person has trips or history, so they can't be deleted. Deactivate them instead.",
+    history: input.bareInviteOnly
+      ? TEAM_REFUSALS.withdraw
+      : "This person has trips or history, so they can't be deleted. Deactivate them instead.",
+    bareInviteOnly: input.bareInviteOnly,
   });
   await logEvent(ctx, {
     subjectUserId: by,

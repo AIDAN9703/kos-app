@@ -323,7 +323,7 @@ export function UserActionsMenu({
                 confirming === "delete"
                   ? void run(
                       () => (guestRecordId ? deleteGuestAction(guestRecordId) : deleteUser(userId)),
-                      () => router.replace("/admin/people")
+                      () => router.replace("/admin/directory")
                     )
                   : void run(() => setUserDeactivated(userId, true))
               }

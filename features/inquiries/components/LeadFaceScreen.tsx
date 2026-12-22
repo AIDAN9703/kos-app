@@ -143,7 +143,7 @@ export async function LeadFaceScreen({
           status={lead.status}
           replied={replied}
           guestName={lead.customerName}
-          guestHref={portal === "admin" ? `/admin/people/${lead.customerId}` : null}
+          guestHref={portal === "admin" ? `/admin/directory/${lead.customerId}` : null}
           created={`Created ${formatDistanceStrict(lead.createdAt, now)} ago`}
           boatImage={lead.boatImage}
           email={lead.customerEmail}

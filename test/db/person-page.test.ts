@@ -203,7 +203,7 @@ describe("The Broker panel on the person page", () => {
     const own = await makeClient(null, { userId: broker.userId });
     request.user = admin;
     for (const id of [broker.userId, broker.brokerId]) {
-      expect(await getPersonPage(id)).toEqual({ redirect: `/admin/people/${own.customerId}` });
+      expect(await getPersonPage(id)).toEqual({ redirect: `/admin/directory/${own.customerId}` });
     }
     const page = await pageOf(own.customerId, admin);
     expect(page.kind).toBe("customer");

@@ -13,7 +13,7 @@ import * as payoutsDoor from "./owner-payouts.data";
 
 /** Payout changes show on the owner faces, Money, Today, the trip pages and the owner portal. */
 function refresh() {
-  revalidatePath("/admin/people", "layout");
+  revalidatePath("/admin/directory", "layout");
   revalidatePath("/admin/money");
   revalidatePath("/admin");
   revalidatePath("/admin/trips", "layout");

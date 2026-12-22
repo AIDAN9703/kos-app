@@ -60,8 +60,8 @@ export function matchCommands<T extends CommandWords>(query: string, items: read
 
 /**
  * Every admin page the bar goes to, with what its page asks: the six pills,
- * Messages, Settings (its Business rules tab) and the other tabs, and the
- * Assistant.
+ * Messages, Settings (its Business rules section) and the other sections, in
+ * the rail's order, and the Assistant.
  */
 const ADMIN_COMMAND_PAGES: (PageRow & { access: readonly PermissionRequest[] })[] = [
   ...ADMIN_NAV_ITEMS.map((p) => ({
@@ -117,8 +117,8 @@ const ADMIN_COMMAND_PAGES: (PageRow & { access: readonly PermissionRequest[] })[
 /**
  * The admin pages this viewer's role opens, as the bar lists them (none
  * outside the staff portal). A role with none of the pages listed before
- * anything is typed (Marketing: Campaigns and Blog only) gets all of its
- * pages listed up front, so the bar is never blank.
+ * anything is typed (Marketing: Campaigns, Mailing list and Blog only) gets
+ * all of its pages listed up front, so the bar is never blank.
  */
 export function adminCommandPagesFor(may: MayDo): PageRow[] {
   if (!may({ portal: ["admin"] })) return [];

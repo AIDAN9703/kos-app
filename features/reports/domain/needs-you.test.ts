@@ -496,7 +496,7 @@ describe("buildNeedsYouRows: money and system", () => {
       kind: "money",
       title: "Release Bayview Marine's $2,400.00",
       detail: "KOS-1042 ended yesterday",
-      href: "/admin/people/owners/o2",
+      href: "/admin/directory/owners/o2",
       action: { do: "release", tripBoatId: "tb4", amountCents: 240000, bankLast4: "4421" },
     });
     expect(r.at).toEqual(new Date("2026-11-06T05:00:00Z"));
@@ -507,7 +507,7 @@ describe("buildNeedsYouRows: money and system", () => {
     );
     expect(waiting).toMatchObject({
       detail: "KOS-1042 ended yesterday · approve their bank first",
-      action: { do: "open", label: "Approve their bank", href: "/admin/people/owners/o2" },
+      action: { do: "open", label: "Approve their bank", href: "/admin/directory/owners/o2" },
     });
   });
 
@@ -529,7 +529,7 @@ describe("buildNeedsYouRows: money and system", () => {
       type: "PAYOUT_APPROVAL",
       title: "Approve Harbor Line's payout details",
       detail: "Zelle sam.r@example.com (was sam@example.com)",
-      action: { do: "open", label: "Check and approve", href: "/admin/people/owners/o1" },
+      action: { do: "open", label: "Check and approve", href: "/admin/directory/owners/o1" },
     });
     expect(needsYouGroup(r, NOW)).toBe("now");
   });
@@ -552,7 +552,7 @@ describe("buildNeedsYouRows: money and system", () => {
       kind: "money",
       title: "Pay Harbor Line $1,850.00 by Zelle",
       detail: "KOS-1036 ended yesterday",
-      href: "/admin/people/owners/o1",
+      href: "/admin/directory/owners/o1",
       action: { do: "mark-sent", amountCents: 185000, ownerAccountId: "o1" },
     });
     // The payout day is Thu Nov 5: due by its end, Fri 12:00 AM EST.
@@ -662,7 +662,7 @@ describe("buildNeedsYouRows: money and system", () => {
     expect(r).toMatchObject({
       title: "Text to Bayview Marine failed",
       detail: "New booking",
-      href: "/admin/people/owners/o2",
+      href: "/admin/directory/owners/o2",
       action: { label: "Open owner" },
     });
     const [onTrip] = buildNeedsYouRows(

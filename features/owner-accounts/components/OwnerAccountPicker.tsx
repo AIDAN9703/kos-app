@@ -70,7 +70,7 @@ export function OwnerAccountPicker({
             <CommandEmpty className="px-3 py-2 text-sm text-muted-foreground">
               {onNewOwner
                 ? "No owner by that name."
-                : "No owner by that name. Add one from People."}
+                : "No owner by that name. Add one from Directory."}
             </CommandEmpty>
             <CommandGroup>
               {owners.map((owner) => (

@@ -6,6 +6,8 @@ import { createColumnHelper } from "@tanstack/react-table";
 import { MoreHorizontal, UserX } from "lucide-react";
 import type { MarketingContactRow } from "@/features/marketing/marketing.types";
 import { listLabel } from "@/features/marketing/domain/lists";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { useAdminCan } from "@/shared/admin/components/AdminAccess";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
 import { Button } from "@/shared/components/ui/button";
@@ -15,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
+import { mayAny } from "@/shared/lib/constants/navigation-data";
 import { cn, formatDate } from "@/shared/lib/utils/general-utils";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { unsubscribeContact } from "@/features/marketing/marketing.actions";
@@ -54,8 +57,10 @@ function consentLine(c: MarketingContactRow): string {
 
 /**
  * The marketing list: customers who agreed, or unsubscribed. A row opens the
- * person. Unsubscribing someone here (they asked) is recorded as the team's,
- * and reaches Resend with the next sync. On a phone only Email and Status show.
+ * person in the Directory, for a viewer whose role opens person pages;
+ * Marketing's rows don't open (that page isn't theirs). Unsubscribing
+ * someone here (they asked) is recorded as the team's, and reaches Resend
+ * with the next sync. On a phone only Email and Status show.
  *
  * The ⋯ column stays until the person page's Marketing email row can
  * unsubscribe; then Unsubscribe moves there and the column goes.
@@ -64,6 +69,7 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
   const router = useRouter();
   const { toast } = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const opensPerson = mayAny(useAdminCan(), ADMIN_PAGE_ACCESS.person);
 
   const columns = useMemo(
     () => [
@@ -117,7 +123,7 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
         header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) =>
           row.original.status === "SUBSCRIBED" ? (
-            // The row opens the customer; clicks in here (and in the menu's portal) stay here.
+            // The row may open the customer; clicks in here (and in the menu's portal) stay here.
             <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -166,7 +172,7 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
     <AdminDataTable
       data={contacts}
       columns={columns}
-      onRowClick={(c) => router.push(`/admin/people/${c.customerId}`)}
+      onRowClick={opensPerson ? (c) => router.push(`/admin/directory/${c.customerId}`) : undefined}
       emptyTitle="No contacts match"
       emptyDescription="People join the list when they agree to marketing email, or when you import a list they agreed to."
     />

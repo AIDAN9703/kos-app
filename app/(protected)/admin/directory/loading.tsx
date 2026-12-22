@@ -1,5 +1,5 @@
 import { AdminListLoading } from "@/shared/admin/components/AdminListLoading";
 
-export default function PeopleLoading() {
+export default function DirectoryLoading() {
   return <AdminListLoading />;
 }

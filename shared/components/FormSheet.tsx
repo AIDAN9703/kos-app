@@ -16,7 +16,11 @@ import { cn } from "@/shared/lib/utils/general-utils";
  * A form in a side sheet, laid out the same everywhere (Add person, New
  * boat, Set owner, …): the title and a line under it at the top, the fields
  * scrolling in the middle, and Cancel plus the gold action pinned at the
- * bottom. A general error shows above the buttons.
+ * bottom. A general error shows above the buttons, and so does a `notice`:
+ * what pressing the button will do when that isn't plain from its label
+ * (Invite's "already has a KOS account" question), kept beside the button
+ * so it's never scrolled out of view. `hideSubmit`: nothing to do here (a
+ * refusal), so only Close shows.
  */
 export function FormSheet({
   open,
@@ -28,6 +32,8 @@ export function FormSheet({
   saving = false,
   submitDisabled = false,
   error,
+  notice,
+  hideSubmit = false,
   onSubmit,
   size = "md",
   children,
@@ -43,6 +49,10 @@ export function FormSheet({
   saving?: boolean;
   submitDisabled?: boolean;
   error?: ReactNode;
+  /** A neutral line or two above the buttons, read out when it appears. */
+  notice?: ReactNode;
+  /** Only Close: the sheet can't be acted on. */
+  hideSubmit?: boolean;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   size?: "md" | "lg";
   children: ReactNode;
@@ -71,6 +81,11 @@ export function FormSheet({
         >
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">{children}</div>
           <div className="space-y-3 border-t border-border px-6 py-4">
+            {notice ? (
+              <div role="status" className="text-sm leading-relaxed text-foreground">
+                {notice}
+              </div>
+            ) : null}
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             <div className="flex items-center gap-2">
               <div className="ml-auto flex items-center gap-2">
@@ -81,12 +96,14 @@ export function FormSheet({
                   onClick={() => onOpenChange(false)}
                   disabled={saving}
                 >
-                  Cancel
+                  {hideSubmit ? "Close" : "Cancel"}
                 </Button>
-                <Button type="submit" size="pill" disabled={saving || submitDisabled}>
-                  {saving ? <Loader2 className="animate-spin" /> : null}
-                  {saving ? (savingLabel ?? submitLabel) : submitLabel}
-                </Button>
+                {hideSubmit ? null : (
+                  <Button type="submit" size="pill" disabled={saving || submitDisabled}>
+                    {saving ? <Loader2 className="animate-spin" /> : null}
+                    {saving ? (savingLabel ?? submitLabel) : submitLabel}
+                  </Button>
+                )}
               </div>
             </div>
           </div>

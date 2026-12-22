@@ -79,7 +79,7 @@ export const handleBankPayoutFailed: UseCase<
       ],
       note: "The money is back in their Stripe balance, and their earnings show it as not paid yet. Ask them to check their bank details in their Stripe dashboard (Earnings → Stripe dashboard); the daily run deposits it again after that.",
       figures: owner ? "owner" : undefined,
-      link: owner ? `/admin/people/owners/${owner.id}` : undefined,
+      link: owner ? `/admin/directory/owners/${owner.id}` : undefined,
       dedupeKey: `team:bank_payout_failed:${payout.id}`,
     })
   );

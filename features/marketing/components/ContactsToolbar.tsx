@@ -8,6 +8,7 @@ import {
   FilterChips,
   FilterField,
   FilterPopover,
+  FilterSearch,
   FilterSelect,
   SegmentedPills,
   type FilterChipItem,
@@ -23,9 +24,9 @@ const FILTERS: { value: (typeof CONTACT_FILTERS)[number] | null; label: string }
 ];
 
 /**
- * Which contacts, which list (customer.source) under Filters, and the list's
- * `actions` (Import CSV, Sync), on one row. The search is the People
- * toolbar's, on the same ?search=.
+ * Settings > Mailing list's toolbar, on one row: the search (name or
+ * email), which contacts, which list (customer.source) under Filters, and
+ * the list's `actions` (Import CSV, Sync) at the end.
  */
 export function ContactsToolbar({ lists, actions }: { lists: string[]; actions?: ReactNode }) {
   const [filters, setFilters] = useQueryStates(contactSearchParams, {
@@ -41,6 +42,14 @@ export function ContactsToolbar({ lists, actions }: { lists: string[]; actions?:
   return (
     <div className="space-y-3 pb-5">
       <AdminToolbar className="gap-3" trailing={actions}>
+        {/* On a phone the search keeps a usable width and the pills drop to the next line. */}
+        <div className="flex min-w-[180px] max-w-md flex-[1_1_180px]">
+          <FilterSearch
+            value={filters.search}
+            onChange={(search) => setFilters({ search, page: 1 })}
+            placeholder="Search name or email"
+          />
+        </div>
         <SegmentedPills
           label="Show"
           options={FILTERS}

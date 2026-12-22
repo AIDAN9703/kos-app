@@ -68,7 +68,7 @@ export function TripHeader({ trip, assign }: { trip: TripPageVM; assign: AssignC
     activeBoats(trip).find((b) => b.image)?.image ?? trip.boats.find((b) => b.image)?.image ?? null;
   const name = trip.customer.name || "Unnamed guest";
   const isAdmin = trip.viewer.basePath === "/admin/trips";
-  const personHref = isAdmin ? `/admin/people/${trip.customer.id}` : null;
+  const personHref = isAdmin ? `/admin/directory/${trip.customer.id}` : null;
   const facts = summary(trip, now);
 
   return (

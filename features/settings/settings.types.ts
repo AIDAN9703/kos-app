@@ -1,7 +1,7 @@
 import type { RegionId } from "@/shared/domain/values";
 
 /**
- * View models for the Settings tabs this module serves (client-safe):
+ * View models for the Settings sections this module serves (client-safe):
  * Regions and Automations.
  */
 

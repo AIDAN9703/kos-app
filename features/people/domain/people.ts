@@ -1,7 +1,7 @@
 import { mailableEmail, personInitials } from "@/shared/lib/utils/people-display";
 
 /**
- * People (PORTALS 9.6): one directory over everyone KOS deals with. The union
+ * The Directory (PORTALS 9.6, once People): everyone KOS deals with. The union
  * read (queries/people.reads.ts) finds the rows and works out each row's
  * facts in SQL; these rules turn the facts into what the list and the person
  * page show, and decide which id is a person's one home (PORTALS 3.4).
@@ -39,8 +39,12 @@ export const PERSON_ROLE_LABELS: Record<PersonRole, string> = {
   guest: "Guest",
 };
 
-/** The pills under the People title (?role=); none is Everyone. */
-export const PEOPLE_PILLS = ["guest", "owner", "crew", "broker", "staff"] as const;
+/**
+ * The pills under the Directory title (?role=); none is Everyone. KOS's own
+ * staff have no pill: the team is Settings > Team (an old ?role=staff link
+ * goes there).
+ */
+export const PEOPLE_PILLS = ["guest", "owner", "crew", "broker"] as const;
 export type PeoplePill = (typeof PEOPLE_PILLS)[number];
 
 export const PEOPLE_PILL_LABELS: Record<PeoplePill, string> = {
@@ -48,7 +52,6 @@ export const PEOPLE_PILL_LABELS: Record<PeoplePill, string> = {
   owner: "Owners",
   crew: "Crew",
   broker: "Brokers",
-  staff: "Staff",
 };
 
 /** The toggles beside the pills. */
@@ -56,7 +59,7 @@ export const PEOPLE_FILTERS = ["emailOk", "textsOk", "hasLogin", "deactivated"] 
 export type PeopleFilter = (typeof PEOPLE_FILTERS)[number];
 
 export const PEOPLE_FILTER_LABELS: Record<PeopleFilter, string> = {
-  emailOk: "Email list OK",
+  emailOk: "Marketing email OK",
   textsOk: "Texts OK",
   hasLogin: "Has a login",
   deactivated: "Deactivated",
@@ -64,9 +67,8 @@ export const PEOPLE_FILTER_LABELS: Record<PeopleFilter, string> = {
 
 /**
  * The filters that mean something on each pill (none = Everyone). Consent
- * is a guest's; owner records have no login; every captain, crew member,
- * broker and staff member listed signs in, so "Has a login" would match
- * them all.
+ * is a guest's; owner records have no login; every captain, crew member
+ * and broker listed signs in, so "Has a login" would match them all.
  */
 export function peopleFiltersFor(pill: PeoplePill | null): readonly PeopleFilter[] {
   switch (pill) {
@@ -74,7 +76,6 @@ export function peopleFiltersFor(pill: PeoplePill | null): readonly PeopleFilter
       return [];
     case "crew":
     case "broker":
-    case "staff":
       return ["deactivated"];
     default:
       return PEOPLE_FILTERS;
@@ -120,7 +121,7 @@ export interface PersonFacts {
   lastActivityAt: Date | null;
 }
 
-/** A row of the People list, ready to show. */
+/** A row of the Directory list, ready to show. */
 export interface PersonListRow {
   kind: PersonKind;
   id: string;
@@ -272,7 +273,7 @@ export function canonicalHref(p: {
   kind: PersonKind | CanonicalPerson["kind"];
   id: string;
 }): string {
-  return p.kind === "owner" ? `/admin/people/owners/${p.id}` : `/admin/people/${p.id}`;
+  return p.kind === "owner" ? `/admin/directory/owners/${p.id}` : `/admin/directory/${p.id}`;
 }
 
 // ── A guest's trip email ────────────────────────────────────────────────────

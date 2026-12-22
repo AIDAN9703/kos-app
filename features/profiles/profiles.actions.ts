@@ -14,8 +14,8 @@ export async function updateCaptainDetailsAction(
 ): Promise<ActionResponse<null>> {
   try {
     await profiles.updateCaptainDetails(userId, input);
-    // A person's page may sit at their customer id, so every People page is refreshed.
-    revalidatePath("/admin/people", "layout");
+    // A person's page may sit at their customer id, so every Directory page is refreshed.
+    revalidatePath("/admin/directory", "layout");
     return { success: true, data: null, message: "Saved." };
   } catch (error) {
     return actionError(error, "Couldn't save the captain's details.");

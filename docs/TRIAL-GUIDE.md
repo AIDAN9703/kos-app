@@ -43,7 +43,7 @@ site (below).
 
 ## 2. The owner portal and the broker portal
 
-**As an owner (read-only).** People → Owners → open the owner with a boat (not KOS
+**As an owner (read-only).** Directory → Owners → open the owner with a boat (not KOS
 fleet) → **Open as owner**. You see their portal as the owner sees it, in the site's
 light look, for 2 hours. A banner
 says Read-only, and every save is refused. **Back to admin** in the banner brings you
@@ -86,11 +86,20 @@ the price editor. There's no page-wide Edit mode any more.
 | **Trips** | <ul><li>The lanes and the Next column. Open the Reserved trip: its money card, the owner line, and the timeline, where automatic steps carry an Auto chip.</li><li>A broker's trip has a small Broker tag in Assigned (section 5 makes one).</li><li>Cancel and refund on a test trip with a Zelle part you don't tick as sent. It waits in Money > To pay.</li></ul> |
 | **Calendar** | <ul><li>Boats × days, with region, size and owner filters.</li><li>Find a free boat for a date, a start and a length.</li><li>Drag across a row to block dates.</li></ul> |
 | **Boats** | <ul><li>The list's filters (Live, region, owner, No rate).</li><li>A boat page: the calendar, rates with Fill nets, booking rules, To go live.</li><li>Change the owner with the Set owner sheet, and upload an insurance policy.</li></ul> |
-| **People** | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers, Staff, Mailing list. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner. Brokers lists the outside brokers who sign in.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>A broker's page: the Broker panel (rate, Zelle, owed, paid this year, clients) and a Clients tab on the right (section 6, step 15).</li><li>A guest's Broker row: "KOS", or "Client of …", with Move and Unlink in its ⋯ for a super admin (section 5).</li><li>The ⋯ on a person: Stop being a captain or crew, Deactivate and Delete, in red; Delete shows only for someone with nothing on them (section 6, steps 16 to 20).</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
+| **Directory** (People until 2026-12-21; old links still work) | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers (KOS's own staff are Settings > Team, the mailing list Settings > Mailing list). The filter Marketing email OK is who agreed to marketing email. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner. Brokers lists the outside brokers who sign in.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>A broker's page: the Broker panel (rate, Zelle, owed, paid this year, clients) and a Clients tab on the right (section 6, step 15).</li><li>A guest's Broker row: "KOS", or "Client of …", with Move and Unlink in its ⋯ for a super admin (section 5).</li><li>The ⋯ on a person: Stop being a captain or crew, Deactivate and Delete, in red; Delete shows only for someone with nothing on them (section 6, steps 16 to 20).</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
 | **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, To release (Release), Released, Waiting on a decision (Use $X), Problems; the pill's total counts To release, and trips not over yet aren't listed.</li><li>Commissions: one panel per broker, and Broker rates on the right, read-only: each name opens the broker's page, where the rate is set (change the test broker's rate there, then look at their Activity). The payroll month holds only the team's older commissions.</li><li>Financials (section 8).</li></ul> |
 
-**The gear (Settings).** Business rules, Add-ons, Campaigns, Blog, Regions and
-Automations.
+**The gear (Settings).** A rail down the left with two groups: Business (Business rules,
+Team, Add-ons, Regions, Automations) and Marketing (Campaigns, Mailing list, Blog). Each page is titled
+with its section, and its New … button sits by the title. On a phone the sections are one
+row of pills above the page.
+- Team: everyone on the KOS team with their level, Invited for anyone who hasn't signed
+  in yet, and Deactivated at the bottom; Access levels on the right says what each level
+  opens. Invite, Manage, Resend invite and Withdraw are a super admin's (step 6).
+- Mailing list: everyone who agreed to marketing email, with its own search, Subscribed,
+  Unsubscribed and Waiting to sync, the list under Filters, Import CSV and Sync. A row
+  opens the person. Campaigns' Open list goes here, and so does an old People mailing
+  list link.
 - Regions: a region with live boats can't be turned off, and the switch says why. A
   region that's off refuses new trips, leads and boats.
 - Automations lists each job's last run. Here the line at the top ends "Nothing runs on
@@ -132,7 +141,7 @@ Trips, Clients, Calendar and Earnings. They start with no clients and no trips.
 **Walk through it.** Keep two windows side by side: yours (a super admin) and the
 private one, signed in as the test broker.
 
-1. **Give the broker a rate.** Yours: **People** → **Brokers** → "testbroker broker" →
+1. **Give the broker a rate.** Yours: **Directory** → **Brokers** → "testbroker broker" →
    the **Broker** panel's **Rate** pencil → Commission % `10` → **Save**. In **Money** →
    **Commissions**, **Broker rates** (on the right; on a phone, below the panels) now
    reads "10% · Paid by Zelle". With no rate a broker earns nothing.
@@ -173,7 +182,7 @@ private one, signed in as the test broker.
    gone since 2026-11-12) → Full name `Trial Client`, Email the client's address, any
    Phone, tick "I agree to the Terms of Service" → **Send request**. The lead lands in
    the broker's Trips, under New: the email matched their client.
-8. **Unlink the client, then link them back** (super admins). Yours: **People** →
+8. **Unlink the client, then link them back** (super admins). Yours: **Directory** →
    **Guests** → open Trial Client → Details' **Broker** row reads "Client of testbroker
    broker" → its **⋯** → **Unlink** (in red) → **Unlink**. It reads "KOS" now, and their
    Activity says so.
@@ -266,12 +275,13 @@ to Boats.
 View the website and Sign out. On the website (**View the website**), the avatar menu
 lists Admin, then Owner portal. The test broker's avatar has Your profile and no Switch.
 
-**6. Add a staff member, and follow their email.** Yours: **+ → New person** →
-**Staff** → First name, Last name, Email a spare address (`you+staff@gmail.com`) →
-Access **Admin** → **Add**.
-- It says "Added. We emailed them how to sign in." and opens their page. Login details'
-  **How they sign in** reads "Not signed in yet", and their **⋯** has **Send set-up
-  email**.
+**6. Invite a staff member, and follow their email.** Yours: **Settings → Team →
+Invite** → First name, Last name, Email a spare address (`you+staff@gmail.com`) → the
+**Admin** card → **Send invite**.
+- It says "Invited. We emailed … how to sign in." They're under **Invited** with "Hasn't
+  signed in yet · invited … by" you, **Resend invite** and **Withdraw** on the row. Their
+  page's Login details read "Admin, KOS team" for Access and "Not signed in yet" for
+  **How they sign in**.
 - The terminal prints the email: "You've been added to KOS Yachts as an admin.", a
   **Sign in with a code** button to the sign-in page, and a smaller **Or choose a
   password** link. The line `[auth] account setup link for …` is that link.
@@ -280,7 +290,7 @@ Access **Admin** → **Add**.
 
 **7. Choose a password from the email.** Add a broker: **+ → New person** → **Broker**
 → names, a spare address (`you+broker@gmail.com`) and Commission % `10` → **Add**: the
-email says "as a broker". (Staff is Admin or Super admin only now.) In the private
+email says "as a broker". (Staff are invited from Settings → Team now.) In the private
 window, signed out, open the link after their `[auth] account setup link for …`. The
 page reads "Choose a password" and "You'll be signed in straight away." Type a strong
 password you don't use anywhere, twice → **Save and sign in**: you land on the broker
@@ -306,14 +316,14 @@ out, on the sign-in page: **Password** → **Forgot password?** → the new gues
 prints "Choose a password for your KOS Yachts account", never "created for you". A
 login with a password gets "Reset your password" instead.
 
-**10. Deactivate someone.** Yours: **People → Staff** → the first staff member from
-step 6 → **⋯ → Deactivate → Deactivate**.
+**10. Deactivate someone.** Yours: **Settings → Team** → the staff member from step 6 →
+**Manage → Deactivate → Deactivate** (or their page's **⋯ → Deactivate**).
 - In the private window, sign in as them by code. The code still prints. Once it's typed:
   "This account has been deactivated. If you think that's a mistake, contact us at
   contact@kosyachts.com."
 - Their ⋯ has no password email now. Forgot password for their address sends nothing:
   the terminal prints `[auth] user … is deactivated: no password email sent`.
-- **⋯ → Reactivate** undoes it.
+- **Manage → Reactivate** (or **⋯ → Reactivate**) undoes it.
 
 **11. Sign up as Al Wu.** In the private window, type `http://localhost:3000/sign-up`
 (nothing links to it). First name `Al`, Last name `Wu`, a spare address, Phone left
@@ -340,7 +350,7 @@ refuses. Yours: **+ → New person** → **Broker** (only a super admin sees it)
 - The new guest's address from step 1: "They already have a login: open their page and
   turn on Broker in Access."
 
-**15. The Broker panel.** Open the broker from step 7 (**People → Brokers**).
+**15. The Broker panel.** Open the broker from step 7 (**Directory → Brokers**).
 - The **Broker** panel: Rate 10%, Zelle Not set, Owed "Nothing owed right now", Paid
   this year, Clients "None yet", and a **Commissions** link (Mark paid stays there).
 - **Rate** pencil → `12` → **Save**: their Activity has the change. **Zelle** pencil →
@@ -348,14 +358,15 @@ refuses. Yours: **+ → New person** → **Broker** (only a super admin sees it)
   **Earnings**' Your rate reads "Paid by Zelle to …".
 - **Money → Commissions → Broker rates** lists them, read-only, "12% · Paid by Zelle";
   the name opens their page.
-- Login details' **Access** pencil → tick **Admin** as well → **Save**: "Admins don't
-  earn commission: pick Admin or Broker, not both."
+- Login details' **Access** has only Broker (on or off); the KOS team is Settings → Team,
+  which refuses a broker: "They're a broker. A login is on the team or a broker, not
+  both: turn Broker off on their Directory page first."
 - The test broker's page, after section 5, has the same panel with Owed and Paid this
   year as Commissions shows them, and a **Clients** tab on the right listing Trial
   Client.
 
 **16. Make a guest a captain with just a name, then Stop.** Open the new guest from
-step 1 (**People**, search their address) → **⋯ → Make a captain** → notes empty →
+step 1 (**Directory**, search their address) → **⋯ → Make a captain** → notes empty →
 **Make a captain**. They get the Captain chip, and Captain details shows no license.
 - Open Trial Client's trip from section 5 (Reserved) → **Assign captain**: the picker
   says "No license expiry on file" beside them, and choosing them is refused ("…license
@@ -375,18 +386,18 @@ yours: their **⋯ → Stop being crew** lists the trip → **Stop being crew**:
 crew. Taken off KOS-…."
 
 **18. Delete a test guest.** **+ → New person** → **Guest** → Name `Delete Me`, nothing
-else → **Add** → their page → **⋯ → Delete guest** → **Delete**. You're back on People,
+else → **Add** → their page → **⋯ → Delete guest** → **Delete**. You're back on the Directory,
 and they're gone. (The delete is logged on you, but no page shows that line yet.)
 - Trial Client has no Delete (they have trips). Neither does anyone with a trip, a lead,
   a message sent, consent to email or texts, or a place on an owner's team.
 - A broker's client is a super admin's to delete; an admin reads "They're …'s client: a
   super admin can delete them."
 
-**19. A broker record with no login.** **People → Everyone** → the row with Broker and
+**19. A broker record with no login.** **Directory → Everyone** → the row with Broker and
 "No login" (the trial has one until someone deletes it; nothing makes a new one now).
 **⋯ → Deactivate** → **Deactivate**: the red Deactivated chip, and its Activity says
 so. **⋯ → Reactivate** brings it back. **⋯ → Delete broker** →
-**Delete**: it's gone from People. A record with commissions or clients has no Delete
+**Delete**: it's gone from the Directory. A record with commissions or clients has no Delete
 broker.
 
 **20. Deactivating a broker lists their trips.** The test broker's page (after section 5)

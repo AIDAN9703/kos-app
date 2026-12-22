@@ -252,7 +252,7 @@ export function CrewControl({
         title={`Crew for ${boat.boatName}`}
         description="People with the crew role. What they cost goes in the trip's costs."
         options={crew.filter((c) => !onBoat.has(c.userId))}
-        empty="No one else to add. Make someone crew from their page in People."
+        empty="No one else to add. Make someone crew from their page in Directory."
         busy={busy}
         onPick={(id) => void save([...current, { userId: id, role: null }])}
       />

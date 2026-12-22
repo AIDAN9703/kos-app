@@ -37,14 +37,15 @@ import { PORTAL_ROLES } from "@/shared/lib/auth/permissions";
 import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 
 /**
- * People reads (PORTALS 9.6). The list is one union over customer (joined to
+ * Directory reads (PORTALS 9.6). The list is one union over customer (joined to
  * its login), the logins with no customer, the broker records with no login
  * and the owner records. Each row's role facts are worked out here, once, so
  * the pills filter on the same facts the chips show:
  * - Staff: the logins whose roles open the admin portal (PORTAL_ROLES:
  *   super admins, admins, Operations, Finance and Marketing), each with its
- *   chip (Super admin, Admin, Operations, Finance, Marketing).
- *   Broker: the broker role, or a broker record. The Brokers pill is the
+ *   chip (Super admin, Admin, Operations, Finance, Marketing). They have no
+ *   pill of their own: the team is Settings > Team (features/team).
+ * - Broker: the broker role, or a broker record. The Brokers pill is the
  *   outside brokers who sign in (the role, not staff, not a team record); a
  *   broker record with no login is under Everyone only.
  * - Owner: in an owner other than KOS fleet, or an owner record.
@@ -87,8 +88,6 @@ function pillCondition(pill: PeoplePill | null): SQL {
       // isBrokerSql's rule, with the role: no record with no login, no staff, no team record.
       return sql`(broker AND kind IN ('customer', 'login') AND NOT staff
         AND NOT EXISTS (SELECT 1 FROM broker b WHERE b.user_id = listed.user_id AND b.is_team))`;
-    case "staff":
-      return sql`staff`;
     default:
       // Everyone: people only. The owner records are the Owners pill's.
       return sql`kind <> 'owner'`;
@@ -204,7 +203,7 @@ interface PeopleRow extends Record<string, unknown> {
   owner: boolean;
   captain: boolean;
   crew: boolean;
-  /** Their roles open the admin portal (PORTAL_ROLES): the Staff pill. */
+  /** Their roles open the admin portal (PORTAL_ROLES): left out of Brokers and Guests. */
   staff: boolean;
   ops: boolean;
   finance: boolean;
@@ -219,7 +218,7 @@ const toDate = (v: Date | string | null): Date | null =>
   v === null ? null : v instanceof Date ? v : new Date(v);
 
 /**
- * One page of the People list, most recent activity first (the Owners pill
+ * One page of the Directory list, most recent activity first (the Owners pill
  * puts KOS fleet first). `page` starts at 1; the door has checked it and the
  * page size (peopleListSchema).
  */
@@ -486,44 +485,6 @@ export async function brokerNumbers(
     .where(inArray(brokers.id, brokerIds));
   for (const r of rows) {
     out.set(r.id, { isTeam: r.isTeam, defaultCommissionBps: r.defaultCommissionBps });
-  }
-  return out;
-}
-
-interface StaffNumbers {
-  openLeads: number;
-  openTrips: number;
-}
-
-/** For the Staff pill: the open leads and trips assigned to each of them. */
-export async function staffNumbers(
-  q: Queryable,
-  userIds: string[]
-): Promise<Map<string, StaffNumbers>> {
-  const out = new Map<string, StaffNumbers>();
-  if (userIds.length === 0) return out;
-  const tripCounts = await q
-    .select({ id: trips.staffUserId, n: sql<number>`count(*)`.mapWith(Number) })
-    .from(trips)
-    .where(
-      and(
-        inArray(trips.staffUserId, userIds),
-        inArray(trips.stage, [...OPEN_STAGES]),
-        eq(trips.hiddenUntilPaid, false)
-      )
-    )
-    .groupBy(trips.staffUserId);
-  const leadCounts = await q
-    .select({ id: inquiries.staffUserId, n: sql<number>`count(*)`.mapWith(Number) })
-    .from(inquiries)
-    .where(
-      and(inArray(inquiries.staffUserId, userIds), inArray(inquiries.status, ["NEW", "REPLIED"]))
-    )
-    .groupBy(inquiries.staffUserId);
-  const tripsBy = new Map(tripCounts.map((r) => [r.id, r.n]));
-  const leadsBy = new Map(leadCounts.map((r) => [r.id, r.n]));
-  for (const id of userIds) {
-    out.set(id, { openTrips: tripsBy.get(id) ?? 0, openLeads: leadsBy.get(id) ?? 0 });
   }
   return out;
 }

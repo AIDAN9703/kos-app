@@ -73,7 +73,7 @@ export async function getBrokerRates(): Promise<BrokerRatesVM> {
       .map(({ b, why }) => ({
         brokerId: b.id,
         name: b.name,
-        href: `/admin/people/${b.userId ?? b.id}`,
+        href: `/admin/directory/${b.userId ?? b.id}`,
         rateBps: b.defaultCommissionBps,
         notEarning: why,
       })),

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { rolesCan, type Role } from "@/shared/lib/auth/permissions";
 import type { MayDo } from "@/shared/lib/constants/navigation-data";
 import { searchScopesFor } from "@/features/admin/search-access";
+import { teamAccessPages } from "@/features/team/domain/team";
+import { rolesForTeamAccess, TEAM_ACCESS } from "@/features/users/user-roles.constants";
 import { adminCommandPagesFor, asksKos, matchCommands, searchWords } from "./commands";
 
 const mayFor =
@@ -45,15 +47,17 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     "Trips",
     "Calendar",
     "Boats",
-    "People",
+    "Directory",
     "Money",
     "Messages",
     "Settings",
+    "Team (typed)",
     "Add-ons (typed)",
-    "Campaigns (typed)",
-    "Blog (typed)",
     "Regions (typed)",
     "Automations (typed)",
+    "Campaigns (typed)",
+    "Mailing list (typed)",
+    "Blog (typed)",
     "Business rules (typed)",
     "Assistant",
   ];
@@ -65,9 +69,12 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     }
   });
 
-  it("lists Operations' pages: no Campaigns, Blog or Assistant, and no Ask KOS", () => {
+  it("lists Operations' pages: no Campaigns, Mailing list, Blog or Assistant, and no Ask KOS", () => {
     expect(pagesOf("ops")).toEqual(
-      EVERY_PAGE.filter((p) => !["Campaigns (typed)", "Blog (typed)", "Assistant"].includes(p))
+      EVERY_PAGE.filter(
+        (p) =>
+          !["Campaigns (typed)", "Mailing list (typed)", "Blog (typed)", "Assistant"].includes(p)
+      )
     );
     expect(asksKos(mayFor("ops"))).toBe(false);
   });
@@ -77,10 +84,11 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
       "Dashboard",
       "Trips",
       "Calendar",
-      "People",
+      "Directory",
       "Money",
       "Messages",
       "Settings",
+      "Team (typed)",
       "Regions (typed)",
       "Automations (typed)",
       "Business rules (typed)",
@@ -89,9 +97,25 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     expect(asksKos(mayFor("finance"))).toBe(true);
   });
 
-  it("lists Campaigns and Blog up front for Marketing, with no Ask KOS", () => {
-    expect(pagesOf("marketing")).toEqual(["Campaigns", "Blog"]);
+  it("lists Campaigns, Mailing list and Blog up front for Marketing, with no Ask KOS", () => {
+    expect(pagesOf("marketing")).toEqual(["Campaigns", "Mailing list", "Blog"]);
     expect(asksKos(mayFor("marketing"))).toBe(false);
+  });
+
+  it("opens what Settings > Team's level cards say each level opens", () => {
+    for (const access of TEAM_ACCESS) {
+      const rows = adminCommandPagesFor(mayFor(...rolesForTeamAccess(access)));
+      const { pages, sections } = teamAccessPages(access);
+      expect(pages, access).toEqual(
+        rows.filter((r) => r.hint !== "Settings" && r.label !== "Settings").map((r) => r.label)
+      );
+      expect([...sections].sort(), access).toEqual(
+        rows
+          .filter((r) => r.hint === "Settings")
+          .map((r) => r.label)
+          .sort()
+      );
+    }
   });
 
   it("lists nothing for a login outside the staff portal", () => {

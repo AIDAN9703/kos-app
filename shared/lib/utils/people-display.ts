@@ -9,7 +9,7 @@ function nameWords(name: string): string[] {
     .filter(Boolean);
 }
 
-/** "Maria Alvarez" → "MA", "bayview marine llc" → "BM", "" → "?". Avatars' fallback (the People rows, the top bar). */
+/** "Maria Alvarez" → "MA", "bayview marine llc" → "BM", "" → "?". Avatars' fallback (the Directory rows, the top bar). */
 export function initials(name: string): string {
   const words = nameWords(name);
   if (words.length === 0) return "?";

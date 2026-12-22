@@ -1,11 +1,16 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ADMIN_BELL_ACCESS,
   ADMIN_MESSAGES_ACCESS,
   ADMIN_NAV_ITEMS,
   ADMIN_QUICK_ACTIONS,
+  ADMIN_SETTINGS_GROUPS,
+  ADMIN_SETTINGS_HREF,
   ADMIN_SETTINGS_TABS,
   AREA_LINKS,
+  activeSettingsHref,
   adminHomeFor,
   adminNavFor,
   areasFor,
@@ -14,6 +19,7 @@ import {
   portalsFor,
   profileAreasFor,
   quickActionsFor,
+  settingsGroupsFor,
   settingsHomeFor,
   settingsTabsFor,
   type MayDo,
@@ -111,11 +117,21 @@ describe("areasFor", () => {
 });
 
 describe("the admin shell follows the viewer's permissions", () => {
-  const ALL_PILLS = ["Dashboard", "Trips", "Calendar", "Boats", "People", "Money"];
-  const ALL_TABS = ["Business rules", "Add-ons", "Campaigns", "Blog", "Regions", "Automations"];
+  const ALL_PILLS = ["Dashboard", "Trips", "Calendar", "Boats", "Directory", "Money"];
+  // The rail's order: the Business group, then Marketing.
+  const ALL_TABS = [
+    "Business rules",
+    "Team",
+    "Add-ons",
+    "Regions",
+    "Automations",
+    "Campaigns",
+    "Mailing list",
+    "Blog",
+  ];
   const ALL_NEW = ["New trip or lead", "New boat", "New owner", "New person"];
 
-  it("gives admins and super admins every pill, tab and + item, as today", () => {
+  it("gives admins and super admins every pill, settings section and + item, as today", () => {
     expect(labels(ADMIN_NAV_ITEMS)).toEqual(ALL_PILLS);
     expect(labels(ADMIN_SETTINGS_TABS)).toEqual(ALL_TABS);
     expect(labels(ADMIN_QUICK_ACTIONS)).toEqual(ALL_NEW);
@@ -131,11 +147,12 @@ describe("the admin shell follows the viewer's permissions", () => {
     }
   });
 
-  it("gives Operations the day's work: every pill, the working tabs and every + item", () => {
+  it("gives Operations the day's work: every pill, the working sections and every + item", () => {
     const may = mayFor("ops");
     expect(labels(adminNavFor(may))).toEqual(ALL_PILLS);
     expect(labels(settingsTabsFor(may))).toEqual([
       "Business rules",
+      "Team",
       "Add-ons",
       "Regions",
       "Automations",
@@ -149,18 +166,30 @@ describe("the admin shell follows the viewer's permissions", () => {
 
   it("gives Finance the reading pills, no Boats, and nothing to start", () => {
     const may = mayFor("finance");
-    expect(labels(adminNavFor(may))).toEqual(["Dashboard", "Trips", "Calendar", "People", "Money"]);
-    expect(labels(settingsTabsFor(may))).toEqual(["Business rules", "Regions", "Automations"]);
+    expect(labels(adminNavFor(may))).toEqual([
+      "Dashboard",
+      "Trips",
+      "Calendar",
+      "Directory",
+      "Money",
+    ]);
+    expect(labels(settingsTabsFor(may))).toEqual([
+      "Business rules",
+      "Team",
+      "Regions",
+      "Automations",
+    ]);
+    expect(settingsHomeFor(may)).toBe("/admin/settings");
     expect(quickActionsFor(may)).toEqual([]);
     expect(adminHomeFor(may)?.href).toBe("/admin");
     expect(mayAny(may, ADMIN_BELL_ACCESS)).toBe(true);
     expect(mayAny(may, ADMIN_MESSAGES_ACCESS)).toBe(true);
   });
 
-  it("gives Marketing no pills, no bell and no Messages: the gear opens on Campaigns and Blog", () => {
+  it("gives Marketing no pills, no bell and no Messages: the gear opens on Campaigns", () => {
     const may = mayFor("marketing");
     expect(adminNavFor(may)).toEqual([]);
-    expect(labels(settingsTabsFor(may))).toEqual(["Campaigns", "Blog"]);
+    expect(labels(settingsTabsFor(may))).toEqual(["Campaigns", "Mailing list", "Blog"]);
     expect(settingsHomeFor(may)).toBe("/admin/settings/campaigns");
     expect(quickActionsFor(may)).toEqual([]);
     expect(adminHomeFor(may)).toEqual({ href: "/admin/settings/campaigns", label: "Campaigns" });
@@ -180,17 +209,19 @@ describe("the admin shell follows the viewer's permissions", () => {
     }
   });
 
-  it("asks of each pill and tab what its page asks, so a link never leads to 'not part of your role'", () => {
+  it("asks of each pill and section what its page asks, so a link never leads to 'not part of your role'", () => {
     const pageOf: Record<string, readonly unknown[]> = {
       Dashboard: ADMIN_PAGE_ACCESS.dashboard,
       Trips: ADMIN_PAGE_ACCESS.trips,
       Calendar: ADMIN_PAGE_ACCESS.calendar,
       Boats: ADMIN_PAGE_ACCESS.boats,
-      People: ADMIN_PAGE_ACCESS.people,
+      Directory: ADMIN_PAGE_ACCESS.people,
       Money: ADMIN_PAGE_ACCESS.money,
       "Business rules": ADMIN_PAGE_ACCESS.settings,
+      Team: ADMIN_PAGE_ACCESS.team,
       "Add-ons": ADMIN_PAGE_ACCESS.addOns,
       Campaigns: ADMIN_PAGE_ACCESS.campaigns,
+      "Mailing list": ADMIN_PAGE_ACCESS.mailingList,
       Blog: ADMIN_PAGE_ACCESS.blog,
       Regions: ADMIN_PAGE_ACCESS.settings,
       Automations: ADMIN_PAGE_ACCESS.settings,
@@ -221,5 +252,100 @@ describe("the admin shell follows the viewer's permissions", () => {
         }
       }
     }
+  });
+});
+
+describe("the Directory and the Mailing list", () => {
+  it("opens the Directory from its pill and New person, and finds it by its old name", () => {
+    const pill = ADMIN_NAV_ITEMS.find((item) => item.label === "Directory");
+    expect(pill?.href).toBe("/admin/directory");
+    expect(pill?.keywords?.split(" ")).toEqual(expect.arrayContaining(["people", "clients"]));
+    expect(ADMIN_QUICK_ACTIONS.find((a) => a.label === "New person")?.href).toBe(
+      "/admin/directory?new=1"
+    );
+  });
+
+  it("puts the Mailing list in the Marketing group, after Campaigns, for those who send them", () => {
+    const section = ADMIN_SETTINGS_TABS.find((tab) => tab.label === "Mailing list");
+    expect(section).toMatchObject({ href: "/admin/settings/mailing-list", group: "Marketing" });
+    expect(section?.access).toEqual(ADMIN_PAGE_ACCESS.campaigns);
+    // Campaigns no longer stands in for the list in search.
+    expect(ADMIN_SETTINGS_TABS.find((tab) => tab.label === "Campaigns")?.keywords).not.toMatch(
+      /import|list/
+    );
+  });
+});
+
+describe("the settings rail", () => {
+  const railOf = (...roles: Role[]) =>
+    settingsGroupsFor(mayFor(...roles)).map(({ group, sections }) => [group, labels(sections)]);
+
+  it("groups the sections Business, then Marketing, each in the rail's order", () => {
+    expect(ADMIN_SETTINGS_GROUPS).toEqual(["Business", "Marketing"]);
+    // One run per group, so the flat order (search, the phone row) is the rail's.
+    const groupsInOrder = ADMIN_SETTINGS_TABS.map((s) => s.group).filter(
+      (group, i, all) => i === 0 || all[i - 1] !== group
+    );
+    expect(groupsInOrder).toEqual(["Business", "Marketing"]);
+  });
+
+  it("shows admins and super admins both groups and every section", () => {
+    for (const name of ADMIN_LIKE) {
+      expect(railOf(...VIEWERS[name]), name).toEqual([
+        ["Business", ["Business rules", "Team", "Add-ons", "Regions", "Automations"]],
+        ["Marketing", ["Campaigns", "Mailing list", "Blog"]],
+      ]);
+    }
+  });
+
+  it("shows Operations and Finance the Business group only", () => {
+    expect(railOf("ops")).toEqual([
+      ["Business", ["Business rules", "Team", "Add-ons", "Regions", "Automations"]],
+    ]);
+    expect(railOf("finance")).toEqual([
+      ["Business", ["Business rules", "Team", "Regions", "Automations"]],
+    ]);
+  });
+
+  it("shows Marketing the Marketing group only", () => {
+    expect(railOf("marketing")).toEqual([["Marketing", ["Campaigns", "Mailing list", "Blog"]]]);
+  });
+
+  it("shows nothing outside the staff portal", () => {
+    for (const name of ["broker", "captain", "customer"]) {
+      expect(settingsGroupsFor(mayFor(...VIEWERS[name])), name).toEqual([]);
+    }
+  });
+
+  it("links only to settings pages that exist", () => {
+    const settingsDir = join(process.cwd(), "app", "(protected)", "admin", "settings");
+    for (const { href, label } of ADMIN_SETTINGS_TABS) {
+      const rest = href.slice(ADMIN_SETTINGS_HREF.length).split("/").filter(Boolean);
+      expect(existsSync(join(settingsDir, ...rest, "page.tsx")), label).toBe(true);
+    }
+  });
+});
+
+describe("activeSettingsHref", () => {
+  it("lights Business rules on the gear's own page and anything not under a section", () => {
+    expect(activeSettingsHref("/admin/settings")).toBe("/admin/settings");
+    expect(activeSettingsHref("/admin/settings/")).toBe("/admin/settings");
+    expect(activeSettingsHref("/admin/settings/elsewhere")).toBe("/admin/settings");
+  });
+
+  it("lights the section a page sits under, its editors included", () => {
+    expect(activeSettingsHref("/admin/settings/team")).toBe("/admin/settings/team");
+    expect(activeSettingsHref("/admin/settings/add-ons")).toBe("/admin/settings/add-ons");
+    expect(activeSettingsHref("/admin/settings/regions")).toBe("/admin/settings/regions");
+    expect(activeSettingsHref("/admin/settings/automations")).toBe("/admin/settings/automations");
+    expect(activeSettingsHref("/admin/settings/mailing-list")).toBe("/admin/settings/mailing-list");
+    expect(activeSettingsHref("/admin/settings/blog")).toBe("/admin/settings/blog");
+    expect(activeSettingsHref("/admin/settings/blog/create")).toBe("/admin/settings/blog");
+    expect(activeSettingsHref("/admin/settings/blog/x/edit")).toBe("/admin/settings/blog");
+    expect(activeSettingsHref("/admin/settings/campaigns/123")).toBe("/admin/settings/campaigns");
+  });
+
+  it("doesn't light a section for a path that only starts with its name", () => {
+    expect(activeSettingsHref("/admin/settings/blogroll")).toBe("/admin/settings");
   });
 });

@@ -5,7 +5,7 @@ import { AdminAddOnFilter } from "@/features/add-ons/components/AdminAddOnFilter
 import { AdminAddOnsTable } from "@/features/add-ons/components/AdminAddOnsTable";
 import { AdminAddOnTablePagination } from "@/features/add-ons/components/AdminAddOnTablePagination";
 import { NewAddOnButton } from "@/features/add-ons/components/NewAddOnButton";
-import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
+import { SettingsFrame } from "@/features/settings/components/SettingsFrame";
 import type { SearchParams } from "nuqs/server";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
@@ -33,31 +33,35 @@ export default async function AddOnsPage({
 
   return (
     <GlassPage fill>
-      <AdminListShell
-        toolbar={
-          <>
-            <GlassHeader title="Settings" />
-            <SettingsTabs
-              action={<NewAddOnButton costs={result.canEditCosts} prices={result.canEditPrices} />}
+      <SettingsFrame fill>
+        <AdminListShell
+          toolbar={
+            <>
+              <GlassHeader
+                title="Add-ons"
+                actions={
+                  <NewAddOnButton costs={result.canEditCosts} prices={result.canEditPrices} />
+                }
+              />
+              <AdminAddOnFilter />
+            </>
+          }
+          pagination={
+            <AdminAddOnTablePagination
+              totalCount={result.totalCount}
+              totalPages={result.totalPages}
+              page={result.page}
+              limit={result.limit}
             />
-            <AdminAddOnFilter />
-          </>
-        }
-        pagination={
-          <AdminAddOnTablePagination
-            totalCount={result.totalCount}
-            totalPages={result.totalPages}
-            page={result.page}
-            limit={result.limit}
+          }
+        >
+          <AdminAddOnsTable
+            addOns={result.addOns}
+            costs={result.canEditCosts}
+            prices={result.canEditPrices}
           />
-        }
-      >
-        <AdminAddOnsTable
-          addOns={result.addOns}
-          costs={result.canEditCosts}
-          prices={result.canEditPrices}
-        />
-      </AdminListShell>
+        </AdminListShell>
+      </SettingsFrame>
     </GlassPage>
   );
 }

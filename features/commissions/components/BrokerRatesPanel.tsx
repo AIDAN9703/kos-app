@@ -27,7 +27,7 @@ export function BrokerRatesPanel({ rates }: { rates: BrokerRatesVM }) {
   if (rates.brokers.length === 0) {
     return (
       <GlassPanel title="Broker rates">
-        <EmptyLine>No brokers yet. Add one from People: + then Broker.</EmptyLine>
+        <EmptyLine>No brokers yet. Add one from Directory: + then Broker.</EmptyLine>
       </GlassPanel>
     );
   }

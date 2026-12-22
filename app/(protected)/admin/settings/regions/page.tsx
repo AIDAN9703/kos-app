@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { RegionsList } from "@/features/settings/components/RegionsList";
-import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
+import { SettingsFrame } from "@/features/settings/components/SettingsFrame";
 import { listRegionsForAdmin } from "@/features/settings/regions.data";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
@@ -16,9 +16,10 @@ export default async function RegionsPage() {
   const { regions, canEdit } = await listRegionsForAdmin();
   return (
     <GlassPage>
-      <GlassHeader title="Settings" />
-      <SettingsTabs />
-      <RegionsList regions={regions} canEdit={canEdit} />
+      <SettingsFrame>
+        <GlassHeader title="Regions" />
+        <RegionsList regions={regions} canEdit={canEdit} />
+      </SettingsFrame>
     </GlassPage>
   );
 }

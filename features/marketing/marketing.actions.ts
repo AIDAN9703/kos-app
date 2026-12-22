@@ -13,8 +13,10 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 
 /** Marketing actions (admins). Thin wrappers over marketing.data.ts. */
 
+/** Campaigns (its numbers and editors) and the Mailing list show the list. */
 function revalidateMarketing() {
   revalidatePath("/admin/settings/campaigns", "layout");
+  revalidatePath("/admin/settings/mailing-list");
 }
 
 export async function previewImport(emails: string[]): Promise<ActionResponse<ImportPreview>> {

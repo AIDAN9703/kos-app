@@ -50,11 +50,14 @@ import {
  *   company's money); can't record or correct a payment, refund, change
  *   rates or the margin, move boats, invite anyone to an owner, change a
  *   login's email or roles, or delete a guest. They add a captain (a login
- *   with no role, then Make a captain) and change names and phones.
+ *   with no role, then Make a captain) and change names and phones. They
+ *   read Settings > Team but can't invite anyone or change anyone's access.
  * - Finance read all the money and record and correct a Zelle, cash or
  *   check payment, opening the trip to look at it; they can't change a
  *   trip, its price, a boat or an owner, or refund.
- * - Marketing open Campaigns and the Blog, and nothing else.
+ * - Marketing open Campaigns, the Mailing list and the Blog, and nothing
+ *   else: not a contact's person page, so the Mailing list's rows don't open
+ *   for them. Operations and Finance don't open the Mailing list.
  * Written against the fixtures in ./setup and not yet run (npm run test:db).
  */
 
@@ -109,7 +112,7 @@ const profiles = await import("@/features/profiles/profiles.data");
 const { getAddPersonChoices, getPersonPage, listPeoplePage } = await import(
   "@/features/people/people.data"
 );
-const { getContactSummary, updateMailingAddress } = await import(
+const { getContactSummary, listMarketingContacts, updateMailingAddress } = await import(
   "@/features/marketing/marketing.data"
 );
 const { listPosts } = await import("@/features/blog/blog.data");
@@ -505,7 +508,6 @@ describe("Operations", () => {
       lastName: "Ortiz",
       email,
       phoneNumber: null,
-      roles: [],
     });
     expect(await rolesOf(made.id)).toEqual(["customer"]);
     // …then Make a captain, written by the app (CREW_JOBS), and logged as theirs.
@@ -527,17 +529,28 @@ describe("Operations", () => {
       userDoors.updateUserDetails(made.id, { email: `${unique("taken-over")}@kos.test` })
     );
 
-    // Staff logins and Access are a super admin's.
+    // Add person never gives a role: one sent with it is dropped.
+    const plain = await userDoors.createUser({
+      firstName: "Robin",
+      lastName: "Lee",
+      email: `${unique("new-captain")}@kos.test`,
+      phoneNumber: null,
+      ...({ roles: ["admin", "superadmin"] } as object),
+    });
+    expect(await rolesOf(plain.id)).toEqual(["customer"]);
+    // Staff logins and Access are a super admin's: Settings > Team reads for them, and its
+    // doors are a super admin's.
     await expect(
-      userDoors.createUser({
+      userDoors.inviteToTeam({
         firstName: "Robin",
         lastName: "Lee",
         email: `${unique("new-staff")}@kos.test`,
         phoneNumber: null,
-        roles: ["ops"],
+        access: "ops",
       })
-    ).rejects.toThrow("Only a super admin can add staff and brokers.");
-    await denied(userDoors.setUserAccess(made.id, ["admin"]));
+    ).rejects.toBeInstanceOf(AccessDenied);
+    await denied(userDoors.setTeamAccess(made.id, "admin"));
+    await denied(userDoors.setBrokerAccess(made.id, true));
     await denied(userDoors.setUserDeactivated(made.id, true));
     expect(await rolesOf(made.id)).toEqual(["captain"]);
 
@@ -637,15 +650,30 @@ describe("Finance", () => {
     await expect(listPeoplePage({})).resolves.toBeTruthy();
     await expect(getAddPersonChoices()).resolves.toBeNull();
   });
+
+  it("can't open the Mailing list, and nor can Operations", async () => {
+    for (const role of ["finance", "ops"] as Role[]) {
+      await signInAs([role]);
+      await denied(getContactSummary());
+      await denied(listMarketingContacts({ page: 1, limit: 10 }));
+    }
+  });
 });
 
 describe("Marketing", () => {
-  it("opens Campaigns and the Blog, and nothing else", async () => {
+  it("opens Campaigns, the Mailing list and the Blog, and nothing else", async () => {
     const trip = await paidTrip();
+    const customerId = (await tripRow(trip.tripId))!.customerId;
     await signInAs(["marketing"]);
 
     await expect(getContactSummary()).resolves.toBeTruthy();
+    // Settings > Mailing list's rows.
+    await expect(listMarketingContacts({ page: 1, limit: 10 })).resolves.toMatchObject({
+      totalCount: expect.any(Number),
+    });
     await expect(listPosts()).resolves.toBeTruthy();
+    // A contact's person page isn't theirs, so the Mailing list's rows don't open for them.
+    await denied(getPersonPage(customerId));
 
     // The campaigns' mailing address stays a super admin's.
     await denied(updateMailingAddress({ mailingAddress: "1 Ocean Dr, Miami, FL 33139" }));

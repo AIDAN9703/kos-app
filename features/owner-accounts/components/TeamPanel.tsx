@@ -67,7 +67,7 @@ export function TeamPanel({
   /** Prefills the invite (the owner's contact email when nobody has joined). */
   suggestedEmail?: string | null;
   title?: string;
-  /** "/admin/people/": each name links to their person page. */
+  /** "/admin/directory/": each name links to their person page. */
   memberHrefBase?: string;
 }) {
   const canManage = !readOnly;

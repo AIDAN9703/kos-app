@@ -99,7 +99,7 @@ export function RecordActionsMenu(props: RecordActionsMenuProps) {
     run(
       () =>
         props.kind === "guest" ? deleteGuestAction(props.id) : deleteBrokerRecordAction(props.id),
-      () => router.replace("/admin/people")
+      () => router.replace("/admin/directory")
     );
 
   return (

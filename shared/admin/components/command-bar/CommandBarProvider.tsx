@@ -23,7 +23,7 @@ export function useCommandBar(): CommandBarApi {
 
 /**
  * Wraps the admin area: the search dialog, its shortcut, and the one New
- * owner sheet. A new owner opens on their page in People. The broker portal
+ * owner sheet. A new owner opens on their page in the Directory. The broker portal
  * wraps its pages too (portal="broker"): its own search, and no New owner.
  */
 export function CommandBarProvider({
@@ -72,7 +72,7 @@ export function CommandBarProvider({
         <NewOwnerDialog
           open={newOwnerOpen}
           onOpenChange={setNewOwnerOpen}
-          onCreated={(owner) => router.push(`/admin/people/owners/${owner.id}`)}
+          onCreated={(owner) => router.push(`/admin/directory/owners/${owner.id}`)}
         />
       ) : null}
     </CommandBarContext.Provider>

@@ -9,7 +9,7 @@ import type { TripStage } from "@/shared/domain/values";
 import type { PeoplePill, PersonListRow, PersonRole, TripEmailLag } from "./domain/people";
 import type { PersonLead } from "./queries/people.reads";
 
-/** View models for the People pages (client-safe). */
+/** View models for the Directory pages (client-safe). */
 
 /** How an owner is paid, as the Owners pill says it. */
 export type PaidBy = "DIRECT_DEPOSIT" | "ZELLE" | "NOT_SET";
@@ -48,10 +48,6 @@ export interface PeopleListItem extends PersonListRow {
     notEarning: NotEarning | null;
     owedCents: number | null;
     paidThisYearCents: number | null;
-  };
-  staffInfo?: {
-    openLeads: number;
-    openTrips: number;
   };
 }
 
@@ -234,7 +230,10 @@ export interface PersonPageVM {
      * login, a staff or broker one, or one on an owner's team).
      */
     crewJobs: boolean;
-    /** Their Access row (team:manage). */
+    /**
+     * Their Access row (team:manage): Broker on or off, "Add to the KOS
+     * team", or "Change in Team" for a login on the team.
+     */
     setRoles: boolean;
     editCommission: boolean;
     /** It's the viewer's own login: no deactivate or delete. */
@@ -263,8 +262,6 @@ export type PersonPageResult = { redirect: string } | { page: PersonPageVM };
 
 /** Who Add person may add besides guests, owners, captains and crew: a super admin's. */
 export interface AddPersonChoices {
-  /** A staff login: Admin, Super admin, Operations, Finance or Marketing (team:manage). */
-  staff: boolean;
   /** A broker: their login, broker record and rate (team:manage and commission:manage). */
   broker: boolean;
 }

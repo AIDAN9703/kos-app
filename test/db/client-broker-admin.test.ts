@@ -155,7 +155,7 @@ describe("The person page's Broker row", () => {
       data: null,
       message: "Moved. Their new trips and leads go to that broker.",
     });
-    expect(revalidated).toContain(`/admin/people/${client.customerId}`);
+    expect(revalidated).toContain(`/admin/directory/${client.customerId}`);
     expect(await brokerOf(client.customerId)).toBe(to.brokerId);
     expect((await tripRow(old))?.staffUserId).toBe(from.userId);
     expect((await personPage(client.customerId)).customer?.broker).toEqual({

@@ -165,7 +165,7 @@ export function CampaignEditor({
       ? campaignProblem(fields, mailingAddress)
       : "Add the company's mailing address on the Campaigns page.",
     pendingUnsubscribes > 0 &&
-      `${pendingUnsubscribes.toLocaleString()} ${pendingUnsubscribes === 1 ? "unsubscribe is" : "unsubscribes are"} waiting to sync. Sync on the People email list first.`,
+      `${pendingUnsubscribes.toLocaleString()} ${pendingUnsubscribes === 1 ? "unsubscribe is" : "unsubscribes are"} waiting to sync. Sync ${pendingUnsubscribes === 1 ? "it" : "them"} on the Mailing list first.`,
     recipients === 0 && "Nobody on that list is subscribed.",
   ].filter(Boolean) as string[];
 
@@ -563,7 +563,7 @@ export function CampaignEditor({
                 <Link
                   href={
                     pendingUnsubscribes > 0
-                      ? "/admin/people?list=email"
+                      ? "/admin/settings/mailing-list"
                       : "/admin/settings/campaigns"
                   }
                   className="font-medium underline"
@@ -577,8 +577,8 @@ export function CampaignEditor({
               {pending > pendingUnsubscribes && (
                 <p className="text-sm text-muted-foreground">
                   {(pending - pendingUnsubscribes).toLocaleString()} new or changed contacts
-                  haven&apos;t reached Resend yet. New ones won&apos;t get this unless you sync on
-                  the People email list first.
+                  haven&apos;t reached Resend yet. New ones won&apos;t get this unless you sync them
+                  on the Mailing list first.
                 </p>
               )}
               <SegmentedPills

@@ -36,6 +36,19 @@ export interface AdminUserAccount {
   canDelete: boolean;
 }
 
+/**
+ * A login to make (userService.createUser), with the roles it's made with:
+ * none for Add person's captain or crew, the level's for a Settings > Team
+ * invite (inviteToTeam), broker for Add person > Broker (addBroker).
+ */
+export interface NewLogin {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phoneNumber: string | null;
+  roles: Role[];
+}
+
 /** One detail staff changed on a login (the person page): its old and new value, null for none. */
 export interface LoginDetailChange {
   field: "email" | "phone" | "name";

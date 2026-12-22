@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignableRolesSchema, createUserSchema } from "./user.validation";
+import { assignableRolesSchema, createUserSchema, inviteToTeamSchema } from "./user.validation";
 
 const person = {
   firstName: "Dana",
@@ -51,24 +51,33 @@ describe("assignableRolesSchema (a person's Access row)", () => {
   });
 });
 
-describe("createUserSchema (Add person: staff, captains, crew)", () => {
-  it("adds staff as Admin or Super admin, and a broker only through Add person > Broker", () => {
-    expect(createUserSchema.parse({ ...person, roles: ["admin", "superadmin"] }).roles).toEqual([
-      "admin",
-      "superadmin",
-    ]);
-    expect(createUserSchema.parse(person).roles).toEqual([]);
-    expect(
-      createUserSchema.safeParse({ ...person, roles: ["broker"] }).error?.issues[0]?.message
-    ).toBe("Add a broker with Add person > Broker, which takes their rate.");
+describe("createUserSchema (Add person: captains and crew)", () => {
+  it("takes who they are and no roles: a role sent with it is dropped", () => {
+    expect(createUserSchema.parse({ ...person, roles: ["admin", "superadmin"] })).toEqual(person);
+  });
+});
+
+describe("inviteToTeamSchema (Settings > Team > Invite)", () => {
+  it("takes one of the five levels, and isn't an existing login unless said", () => {
+    for (const access of ["superadmin", "admin", "ops", "finance", "marketing"] as const) {
+      expect(inviteToTeamSchema.parse({ ...person, access })).toEqual({
+        ...person,
+        access,
+        existing: false,
+      });
+    }
+    expect(inviteToTeamSchema.parse({ ...person, access: "ops", existing: true }).existing).toBe(
+      true
+    );
   });
 
-  it("adds staff as Operations, Finance or Marketing, one at a time", () => {
-    expect(createUserSchema.parse({ ...person, roles: ["ops"] }).roles).toEqual(["ops"]);
-    expect(createUserSchema.parse({ ...person, roles: ["finance"] }).roles).toEqual(["finance"]);
-    expect(createUserSchema.parse({ ...person, roles: ["marketing"] }).roles).toEqual([
-      "marketing",
-    ]);
-    expect(createUserSchema.safeParse({ ...person, roles: ["ops", "admin"] }).success).toBe(false);
+  it("refuses Broker, a captain, two levels or none", () => {
+    for (const access of ["broker", "captain", "customer", ["ops", "admin"], undefined]) {
+      const issues = inviteToTeamSchema.safeParse({ ...person, access }).error?.issues;
+      expect(
+        issues?.find((i) => i.path[0] === "access")?.message,
+        JSON.stringify(access ?? null)
+      ).toBe("Pick what they can open.");
+    }
   });
 });

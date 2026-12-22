@@ -1,6 +1,9 @@
 import type { PermissionRequest, Role } from "@/shared/lib/auth/permissions";
 
-/** Roles a super admin assigns on the people pages (shared with the browser). */
+/**
+ * Roles a super admin assigns (shared with the browser): a team level in
+ * Settings > Team (TEAM_ACCESS), or Broker on a person's Access row.
+ */
 export const ASSIGNABLE_ROLES = [
   "admin",
   "superadmin",
@@ -14,7 +17,7 @@ export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 /**
  * The department roles (staff roles spec): Operations, Finance, Marketing.
  * Each stands alone on a login: never two of them, never with Admin, Super
- * admin or Broker (user.validation, toggleAssignableRole).
+ * admin or Broker (departmentClash, user.validation).
  */
 export const DEPARTMENT_ROLES = [
   "ops",
@@ -23,12 +26,32 @@ export const DEPARTMENT_ROLES = [
 ] as const satisfies readonly AssignableRole[];
 export type DepartmentRole = (typeof DEPARTMENT_ROLES)[number];
 
-/** Add person > Staff's roles: a broker is added as a Broker, with their rate. */
-export const STAFF_ROLES = [
-  "admin",
+/**
+ * The KOS team's access levels (Settings > Team), most first: one per
+ * login. Each opens the admin portal (portal:admin); a broker isn't one.
+ */
+export const TEAM_ACCESS = [
   "superadmin",
-  ...DEPARTMENT_ROLES,
+  "admin",
+  "ops",
+  "finance",
+  "marketing",
 ] as const satisfies readonly AssignableRole[];
+export type TeamAccess = (typeof TEAM_ACCESS)[number];
+
+/** The roles a level is stored as: a super admin is an admin too ("admin,superadmin"). */
+export function rolesForTeamAccess(access: TeamAccess): AssignableRole[] {
+  return access === "superadmin" ? ["admin", "superadmin"] : [access];
+}
+
+/**
+ * A login's level on the team: the first of Super admin, Admin, Operations,
+ * Finance and Marketing it holds, so an old "admin,superadmin" login is a
+ * super admin. Null when it holds none (not on the team).
+ */
+export function teamAccessOf(roles: readonly Role[]): TeamAccess | null {
+  return TEAM_ACCESS.find((access) => roles.includes(access)) ?? null;
+}
 
 export const ASSIGNABLE_ROLE_LABELS: Record<
   AssignableRole,
@@ -55,7 +78,7 @@ export const ASSIGNABLE_ROLE_LABELS: Record<
   },
   marketing: {
     label: "Marketing",
-    description: "Campaigns and the blog, and nothing else.",
+    description: "Campaigns, the mailing list and the blog, and nothing else.",
   },
   broker: {
     label: "Broker",
@@ -82,31 +105,6 @@ export function isTeamLogin(roles: readonly Role[]): boolean {
   return roles.some((role) => (ASSIGNABLE_ROLES as readonly Role[]).includes(role));
 }
 
-/**
- * The picked roles with one switched on or off. A super admin is always an
- * admin too: Super admin brings Admin with it, and Admin takes it away. An
- * admin is never a broker (admins don't earn commission): ticking one
- * unticks the other. A department role stands alone: ticking one unticks
- * every other role, and ticking any other role unticks it.
- */
-export function toggleAssignableRole(
-  picked: readonly AssignableRole[],
-  role: AssignableRole
-): AssignableRole[] {
-  if (picked.includes(role)) {
-    return picked.filter((r) => r !== role && !(role === "admin" && r === "superadmin"));
-  }
-  if (isDepartment(role)) return [role];
-  const others = picked.filter((r) => !isDepartment(r));
-  const kept: AssignableRole[] =
-    role === "broker"
-      ? others.filter((r) => r !== "admin" && r !== "superadmin")
-      : others.filter((r) => r !== "broker");
-  return role === "superadmin" && !kept.includes("admin")
-    ? [...kept, "admin", role]
-    : [...kept, role];
-}
-
 /** Said when a department role is picked with another role. */
 export const DEPARTMENT_STANDS_ALONE =
   "Operations, Finance and Marketing each stand alone: pick one, without Admin, Super admin or Broker.";
@@ -114,7 +112,7 @@ export const DEPARTMENT_STANDS_ALONE =
 /**
  * Whether these assignable roles break the department rule: a department
  * role stands alone (one per login, never with Admin, Super admin or
- * Broker). The Access row's and Add person's check (user.validation).
+ * Broker). The server's check on every role a door saves (user.validation).
  */
 export function departmentClash(roles: readonly AssignableRole[]): boolean {
   const departments = roles.filter(isDepartment).length;

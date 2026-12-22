@@ -1,6 +1,11 @@
 import * as z from "zod";
 import { emailSchema, nameSchema, phoneSchema } from "@/shared/lib/validation/common";
-import { ASSIGNABLE_ROLES, DEPARTMENT_STANDS_ALONE, departmentClash } from "./user-roles.constants";
+import {
+  ASSIGNABLE_ROLES,
+  DEPARTMENT_STANDS_ALONE,
+  departmentClash,
+  TEAM_ACCESS,
+} from "./user-roles.constants";
 
 /**
  * What an admin sets on a person. Their bio, city and photo are theirs to
@@ -9,9 +14,11 @@ import { ASSIGNABLE_ROLES, DEPARTMENT_STANDS_ALONE, departmentClash } from "./us
  */
 
 /**
- * Admin, super admin, Operations, Finance, Marketing, broker (a person's
- * Access row). Captain and crew are granted through their own flows. Admins
- * never earn commission, so one login is the team's or a broker, not both.
+ * Admin, super admin, Operations, Finance, Marketing, broker: the roles
+ * Settings > Team's doors and the Access row's Broker save, checked once
+ * more here (inviteToTeam, setTeamAccess, setBrokerAccess). Captain and
+ * crew are granted through their own flows. Admins never earn commission,
+ * so one login is the team's or a broker, not both.
  * A department role (Operations, Finance, Marketing) stands alone: one per
  * login, never with Admin, Super admin or Broker (departmentClash).
  */
@@ -26,8 +33,9 @@ export const assignableRolesSchema = z
   .refine((roles) => !departmentClash(roles), { message: DEPARTMENT_STANDS_ALONE });
 
 /**
- * Add person: staff get Admin, Super admin, Operations, Finance or
- * Marketing; captains and crew get none here. A broker is added through
+ * Add person > Captain or Crew: a login with no role yet, made captain or
+ * crew when their profile is saved. It takes no roles: staff are invited
+ * from Settings > Team (inviteToTeamSchema), and a broker is added through
  * Add person > Broker (addBroker), which takes their rate.
  */
 export const createUserSchema = z.object({
@@ -35,11 +43,23 @@ export const createUserSchema = z.object({
   lastName: nameSchema,
   email: emailSchema,
   phoneNumber: phoneSchema,
-  roles: assignableRolesSchema
-    .refine((roles) => !roles.includes("broker"), {
-      message: "Add a broker with Add person > Broker, which takes their rate.",
-    })
-    .default([]),
+});
+
+/** A team level as a door takes it (Settings > Team): one of the five. */
+export const teamAccessSchema = z.enum(TEAM_ACCESS, { error: "Pick what they can open." });
+
+/**
+ * Settings > Team > Invite: who they are and the one level they get.
+ * `existing`: the email already has a login, and the super admin said yes
+ * to giving that login the level (the sheet's "Give access").
+ */
+export const inviteToTeamSchema = z.object({
+  firstName: nameSchema,
+  lastName: nameSchema,
+  email: emailSchema,
+  phoneNumber: phoneSchema,
+  access: teamAccessSchema,
+  existing: z.boolean().default(false),
 });
 
 /** One row of the person's page at a time: their name, email or phone. */
@@ -53,5 +73,5 @@ export const updateUserDetailsSchema = z
   .partial();
 
 export type CreateUserInput = z.input<typeof createUserSchema>;
-export type CreateUserData = z.output<typeof createUserSchema>;
+export type InviteToTeamInput = z.input<typeof inviteToTeamSchema>;
 export type UpdateUserDetailsInput = z.infer<typeof updateUserDetailsSchema>;

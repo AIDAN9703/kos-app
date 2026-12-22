@@ -7,9 +7,9 @@ import * as brokerDoor from "./brokers.data";
 
 /** Brokers: thin wrappers over brokers.data.ts, which checks access and validates. */
 
-/** A person's page may sit at their customer id, so every People page is refreshed, and Money's Commissions. */
+/** A person's page may sit at their customer id, so every Directory page is refreshed, and Money's Commissions. */
 function refresh() {
-  revalidatePath("/admin/people", "layout");
+  revalidatePath("/admin/directory", "layout");
   revalidatePath("/admin/money");
 }
 
@@ -52,7 +52,7 @@ export async function updateBrokerAction(
   try {
     await brokerDoor.updateBrokerRecord(brokerId, patch);
     refresh();
-    revalidatePath(`/admin/people/${personId}`);
+    revalidatePath(`/admin/directory/${personId}`);
     return { success: true, data: null, message: "Saved." };
   } catch (error) {
     return actionError(error, "Couldn't save that change.");
@@ -73,7 +73,7 @@ export async function setBrokerRecordActiveAction(
   }
 }
 
-/** ⋯ Delete broker on a broker record with no login. The page then goes back to People. */
+/** ⋯ Delete broker on a broker record with no login. The page then goes back to the Directory. */
 export async function deleteBrokerRecordAction(brokerId: string): Promise<ActionResponse<null>> {
   try {
     await brokerDoor.deleteBrokerRecord(brokerId);

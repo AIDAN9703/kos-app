@@ -8,8 +8,8 @@ import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
  * stand-in database, and the Activity line it leaves. A line only when the
  * saved value really changed, compared the way the save stores it, and none
  * when the save fails. A new sign-in email needs user:set-email too. And
- * the team's logins: only a super admin gives access, adds an admin or
- * broker, or changes someone else's staff or broker login; the login of
+ * the team's logins: only a super admin gives access or changes someone
+ * else's staff or broker login; the login of
  * someone on an owner's team needs owner:members (admins hold it).
  */
 
@@ -78,10 +78,10 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
 });
 
 const {
-  createUser,
   deleteUser,
   sendUserPasswordEmail,
-  setUserAccess,
+  setBrokerAccess,
+  setTeamAccess,
   setUserDeactivated,
   updateUserDetails,
 } = await import("./user.data");
@@ -278,22 +278,15 @@ describe("the team's logins", () => {
     expect(mocks.saved).toHaveLength(1);
   });
 
-  it("refuses an admin giving anyone access, or adding an admin or broker", async () => {
-    await expect(setUserAccess(MARIA, ["broker"])).rejects.toThrow(
+  it("refuses an admin giving anyone access", async () => {
+    // Settings > Team's level and the Access row's Broker (team-doors.test.ts has the rest,
+    // and that Add person's createUser never gives a role).
+    await expect(setTeamAccess(MARIA, "ops")).rejects.toThrow(
       "Only a super admin can change someone's access."
     );
-    // A broker is added through Add person > Broker (addBroker), never here.
-    for (const roles of [["admin"], ["admin", "superadmin"]] as const) {
-      await expect(
-        createUser({
-          firstName: "Eve",
-          lastName: "Climb",
-          email: "eve@kos.test",
-          phoneNumber: null,
-          roles: [...roles],
-        })
-      ).rejects.toThrow("Only a super admin can add staff and brokers.");
-    }
+    await expect(setBrokerAccess(MARIA, true)).rejects.toThrow(
+      "Only a super admin can change someone's access."
+    );
   });
 
   it("never deletes your own login, and a broker deletes no one", async () => {
@@ -315,7 +308,7 @@ describe("the team's logins", () => {
 
   it("never lets a super admin take away their own super admin, so one is always left", async () => {
     mocks.user = { ...superAdmin, id: MARIA };
-    await expect(setUserAccess(MARIA, ["admin"])).rejects.toThrow(
+    await expect(setTeamAccess(MARIA, "admin")).rejects.toThrow(
       "You can't remove your own super admin access."
     );
     await expect(setUserDeactivated(MARIA, true)).rejects.toThrow(

@@ -17,8 +17,12 @@ export interface LoginMarksRow extends LoginMarks {
   deactivated: boolean;
 }
 
-/** The joined account rows' providers, oldest first; none for a login with no account row. */
-const providersSql = sql<string[]>`coalesce(
+/**
+ * The joined account rows' providers, oldest first; none for a login with no
+ * account row. For a select from the user table left-joined to account and
+ * grouped by the user (Settings > Team reads every staff login this way).
+ */
+export const loginProvidersSql = sql<string[]>`coalesce(
   array_agg(${accounts.providerId} ORDER BY ${accounts.createdAt}, ${accounts.id})
     FILTER (WHERE ${accounts.id} IS NOT NULL),
   '{}'
@@ -29,7 +33,7 @@ export async function loginMarksOf(q: Queryable, userId: string): Promise<LoginM
   const [row] = await q
     .select({
       email: users.email,
-      providers: providersSql,
+      providers: loginProvidersSql,
       emailVerified: users.emailVerified,
       phoneVerified: users.phoneVerified,
       firstSignedInAt: users.firstSignedInAt,

@@ -21,8 +21,8 @@ function codeOnly(account: AdminUserAccount): string {
 }
 
 /**
- * Their login details: their admin, super admin and broker access (its own
- * pencil, for a super admin), the email they sign in with (a guest whose
+ * Their login details: their access (their KOS team level, which Settings >
+ * Team changes, or Broker, with its own pencil for a super admin), the email they sign in with (a guest whose
  * email follows it has it on Details' Email row, with the pencil, so this row
  * only says so; a guest with a relay or stand-in login address keeps this
  * row's pencil), and how they sign in ("Not signed in yet" for a login an
@@ -43,6 +43,7 @@ export function PersonLogin({ person }: { person: PersonPageVM }) {
         userId={account.id}
         firstName={person.firstName}
         roles={account.roles}
+        deactivated={account.deactivated}
         canEdit={person.can.setRoles}
       />
       {person.emailFollowsLogin ? (

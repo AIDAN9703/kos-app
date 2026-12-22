@@ -42,7 +42,7 @@ This proposal fixes all five:
 ## 2. Principles and words
 
 ### 2.1 Principles
-1. **One home per thing.** A lead or trip lives in Trips, a person in People, a boat in
+1. **One home per thing.** A lead or trip lives in Trips, a person in the Directory, a boat in
    Boats, a dollar in Money. Other screens link to that home; they don't copy it.
 2. **The next step is a button, not a sentence.** It's gold, it's a verb, and it often
    has a name in it ("Send Maria the balance link"). When nothing needs doing, there's no
@@ -90,7 +90,7 @@ every use, and the code's words match the screen's.
 
 ### 3.1 The top bar
 ```
-[logo  Admin · Thu Nov 5]   Dashboard  Trips  Calendar  Boats  People  Money     (search) (+) (bell) (messages) (gear) (account)
+[logo  Admin · Thu Nov 5]   Dashboard  Trips  Calendar  Boats  Directory  Money     (search) (+) (bell) (messages) (gear) (account)
 ```
 - **Six pills, always labelled.** Drop the icon-only hover in `NavPill.tsx`. Six labels
   fit at 1280px.
@@ -98,12 +98,12 @@ every use, and the code's words match the screen's.
   menu button. Search, + and the bell stay visible.
 - **Brokers** get their own portal with four pills (section 5).
 - **Each role sees its own bar** (since 2026-12-21, BUSINESS-RULES 13.11). Every pill,
-  settings tab, + item and search row names the permission its page or door needs, and the
-  layout shows only those the viewer's role holds. Admins and super admins see the whole
-  bar. Operations see the six pills, every + item and the bell. Finance see Dashboard,
-  Trips, Calendar, People and Money and the bell, with no + (they start nothing) and no
-  Boats. Marketing see no pills, no +, no bell and no Messages: the gear opens Campaigns,
-  and its tabs are Campaigns and Blog only.
+  settings section, + item and search row names the permission its page or door needs, and
+  the layout shows only those the viewer's role holds. Admins and super admins see the
+  whole bar. Operations see the six pills, every + item and the bell. Finance see
+  Dashboard, Trips, Calendar, Directory and Money and the bell, with no + (they start
+  nothing) and no Boats. Marketing see no pills, no +, no bell and no Messages: the gear
+  opens Campaigns, and their sections are Campaigns, Mailing list and Blog only.
 - **Where each role starts:** the Dashboard for admins, super admins, Operations and
   Finance; Campaigns (`/admin/settings/campaigns`) for Marketing. Signing in, `/admin`
   itself (the proxy redirects), the logo and "not for your role"'s back button go there.
@@ -116,7 +116,7 @@ every use, and the code's words match the screen's.
 | **Trips** `/admin/trips` | <ul><li>**Every lead and every trip in one list**, from the first message to Done</li><li>The trip page and its lead face</li><li>The composer</li></ul> | <ul><li>**Inquiries is merged in.** A lead is the first stage of this list.</li><li>"Log an inquiry" and "New trip" become one door</li><li>The staff "Owner" column becomes Assigned</li><li>The Trips calendar view moves to Calendar</li></ul> |
 | **Calendar** `/admin/calendar` | <ul><li>A boats × days grid</li><li>**Find a free boat:** date, time, length, guests</li><li>Click an empty cell to start a trip there</li></ul> | <ul><li>The Trips calendar view, `DeskCalendar`, the per-boat calendar page and the showcase heat map: four calendars become one component</li></ul> |
 | **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region, owner, live, needs setup, no nets, insurance due</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
-| **People** `/admin/people` | <ul><li>**Everyone KOS deals with**, filtered by role chips</li><li>The person page, and the owner face for owner records</li></ul> | <ul><li>**Customers, Users, the hidden Owners page and Marketing > Contacts**</li><li>Broker records, which had no page</li></ul> |
+| **Directory** `/admin/directory` (People at `/admin/people` until 2026-12-21) | <ul><li>**Everyone KOS deals with**, filtered by role chips</li><li>The person page, and the owner face for owner records</li></ul> | <ul><li>**Customers, Users and the hidden Owners page**</li><li>Broker records, which had no page</li><li>Marketing > Contacts was its Mailing list view until 2026-12-21; it is Settings > Mailing list now</li></ul> |
 | **Money** `/admin/money` | Tabs: **To collect · To pay · Commissions · Financials** (Report until 2026-11-18) | <ul><li>New</li><li>Takes in the Owners page's "Owed now" column, the desk's "Outstanding balances", Zelle payouts recorded one owner page at a time, and the monthly roll-ups</li></ul> |
 
 **Campaigns, Blog and Add-ons move behind the gear.** They're set up once or used
@@ -124,17 +124,32 @@ weekly at most, so the six pills are all daily nouns. If the team sends broadcas
 more often than that, Campaigns can come back as a seventh pill.
 
 ### 3.3 Gear, +, search and the bell
-- **Gear → `/admin/settings`**, with tabs:
-  - **Business rules:**
-    - service fee, deposit, balance due, quote hold
-    - **owner answer window** (new)
-    - reminders, alerts, rounding, mailing address
-  - **Add-ons:** the catalog.
-  - **Campaigns:** email broadcasts and the list import.
-  - **Blog.**
-  - **Regions:** turn Greece off (active, no boats).
-  - **Automations:** a read-only list of each job's last run. Nobody has to watch it;
-    failures go to the bell (10.3).
+- **Gear → `/admin/settings`**, with a left rail of sections (since 2026-12-21; it was a
+  row of pill tabs). Every address stays the same. Each section is its own page, titled
+  with its name, and a section with something to make has its gold New … in that title
+  row. Below lg the rail is one row of pills above the page, scrolling sideways. Two
+  groups:
+  - **Business**
+    - **Business rules:**
+      - service fee, deposit, balance due, quote hold
+      - **owner answer window** (new)
+      - reminders, alerts, rounding, mailing address
+    - **Add-ons:** the catalog.
+    - **Regions:** turn Greece off (active, no boats).
+    - **Automations:** a read-only list of each job's last run. Nobody has to watch it;
+      failures go to the bell (10.3).
+  - **Marketing**
+    - **Campaigns:** email broadcasts, with the list's numbers ("Open list") and the
+      sender.
+    - **Mailing list** (`/admin/settings/mailing-list`, since 2026-12-21; it was People's
+      Mailing list view): everyone who agreed to marketing email or unsubscribed, with
+      its own search ("Search name or email"), Subscribed / Unsubscribed / Waiting to
+      sync, the list under Filters, Import CSV and Sync. A row opens the person in the
+      Directory only for a role that opens person pages; Marketing's rows don't open.
+    - **Blog.**
+
+  **Team** (Business, after Business rules; since 2026-12-21) is KOS's own staff (3.5).
+  The editors (a post, a campaign) have no rail: full width, with a back arrow.
 - **+** opens a menu: **New trip or lead · New boat · New owner · New person**. "New blog
   post" moves to Settings > Blog.
 - **Search** (the circle, or Cmd+K) finds:
@@ -152,7 +167,7 @@ more often than that, Campaigns can come back as a seventh pill.
   guests and people the person page's permissions, owners the owner page's, boats the
   boat page's (Finance find no boats). The pages, + actions and Ask KOS it offers follow
   the role too (Ask KOS only with the Assistant). Marketing's bar finds no records: it
-  reads "Go to a page" and lists Campaigns and Blog.
+  reads "Go to a page" and lists Campaigns, Mailing list and Blog.
 - **The bell** is Needs you: every group (Now, Today, This week), with Mine or Everyone
   for admins. The badge counts Now and Today, red when something is in Now. Brokers see
   only their own items. It shows only to roles that read trips (`trip:view`): Operations
@@ -163,9 +178,11 @@ more often than that, Campaigns can come back as a seventh pill.
   live, "9+" past nine. It's a circle, not a seventh pill: a seventh label would crowd the
   bar at 1024px. Search finds it too. It shows only to roles that read every trip
   (admins, super admins, Operations, Finance), and its count isn't read for anyone else.
-- **The gear** shows only to roles with a settings tab, and opens their first one
-  (Business rules; Campaigns for Marketing). Finance's tabs are Business rules, Regions
-  and Automations; Operations' add Add-ons.
+- **The gear** shows only to roles with a settings section, and opens their first one
+  (Business rules; Campaigns for Marketing). The rail shows each role only its sections,
+  and a group only when it has one: Finance see Business rules, Team, Regions and
+  Automations; Operations add Add-ons; Marketing see the Marketing group alone (Campaigns,
+  Mailing list, Blog).
 
 ### 3.4 Admin URL map
 
@@ -179,12 +196,14 @@ more often than that, Campaigns can come back as a seventh pill.
 | `/admin/inquiries` | → `/admin/trips?lane=new` |
 | `/admin/inquiries/[id]` | → `/admin/trips/leads/[id]` (a converted lead redirects on to its trip) |
 | `/admin/inquiries?log=true` | → `/admin/trips/new` |
-| `/admin/customers` | → `/admin/people?role=guest` |
-| `/admin/customers/[id]` | → `/admin/people/[id]` |
-| `/admin/users` | → `/admin/people` |
-| `/admin/users/[id]` | → `/admin/people/[id]` (resolves to the person's customer id when they have one) |
-| `/admin/owners` | → `/admin/people?role=owner` |
-| `/admin/owners/[id]` | → `/admin/people/owners/[id]` (the owner face) |
+| `/admin/customers` | → `/admin/directory?role=guest` |
+| `/admin/customers/[id]` | → `/admin/directory/[id]` |
+| `/admin/users` | → `/admin/directory` (`?view=admin` → `/admin/settings/team`) |
+| `/admin/users/[id]` | → `/admin/directory/[id]` (resolves to the person's customer id when they have one) |
+| `/admin/owners` | → `/admin/directory?role=owner` |
+| `/admin/owners/[id]` | → `/admin/directory/owners/[id]` (the owner face) |
+| `/admin/people/**` (People, until 2026-12-21) | → `/admin/directory/**`, with the query string (a person's `?promote=` included) |
+| `/admin/people?list=email` (also `/admin/directory?list=email`) | → `/admin/settings/mailing-list`, keeping `search`, `source`, `filter`, `page` and `limit` |
 | `/admin/boats` | `/admin/boats` (ops filters) |
 | `/admin/boats/create` | → `/admin/boats?new=1` (a sheet) |
 | `/admin/boats/[id]` | `/admin/boats/[id]` |
@@ -193,21 +212,23 @@ more often than that, Campaigns can come back as a seventh pill.
 | `/admin/add-ons` | → `/admin/settings/add-ons` |
 | `/admin/blog/**` | → `/admin/settings/blog/**` |
 | `/admin/marketing` | → `/admin/settings/campaigns` |
-| `/admin/marketing/contacts` | → `/admin/people?list=email` |
+| `/admin/marketing/contacts` | → `/admin/settings/mailing-list` (its `?list=` becomes `?source=`) |
 | `/admin/assistant` | Kept, opened from search; no pill |
-| `/admin/settings` | `/admin/settings` (Business rules tab) |
-| *(new)* | `/admin/calendar`, `/admin/money?tab=collect\|pay\|commissions\|financials`, `/admin/people/owners/[id]`, `/admin/trips/leads/[id]` |
+| `/admin/settings` | `/admin/settings` (Business rules, the rail's first section) |
+| *(new)* | `/admin/calendar`, `/admin/money?tab=collect\|pay\|commissions\|financials`, `/admin/directory/owners/[id]` (`/admin/people/owners/[id]` until 2026-12-21), `/admin/trips/leads/[id]` |
 | *(new, 2026-11-07)* | `/admin/messages` (3.6) |
 | *(new, 2026-12-21)* | `/admin/not-for-your-role` (3.5): where `requirePage` sends staff whose role holds none of a page's permissions |
+| *(new, 2026-12-21)* | `/admin/settings/team` (3.5): KOS's own staff; `/admin/people?role=staff` (and `/admin/directory?role=staff`) goes there |
+| *(new, 2026-12-21)* | `/admin/directory` (9.6) and `/admin/settings/mailing-list` (3.3). Every old address redirects (307, as the other moved pages do) in one hop; `features/people/domain/old-addresses.ts` says where each goes |
 | `/admin/bookings/**`, `/brokers/deals/[id]` | Legacy redirects stay, for old email links. An old link opens only a trip or lead the viewer can open; anyone else's is not found |
 
 ### 3.5 Admin and super admin
 The admin is one place for both. A super admin (Aidan and Luke) sees the same pages, with
 the buttons only they may press: refunds, owner payouts and an owner's Zelle, a
 broker's rate and Zelle and Mark paid, moving a trip or lead to or from a broker, moving
-or unlinking a broker's client, Settings changes, and the team (the Access row, adding
-staff or a broker, changing someone else's staff or broker login, and deactivating or
-deleting a broker record). An admin sees those as words
+or unlinking a broker's client, Settings changes, and the team (Settings > Team, Broker on
+the Access row, adding a broker, changing someone else's staff or broker login, and
+deactivating or deleting a broker record). An admin sees those as words
 instead: "Waiting for a super admin" on Needs you, "A super admin sends it" on To pay,
 "A super admin sets broker rates." on a broker's page, "Read-only" on Settings, "Super
 admin · refund $120" in Trips' Next,
@@ -225,15 +246,66 @@ Marketing). The Assistant also needs the money permissions (it reads KOS's figur
 Links and buttons that would only lead there, or to a refusal, aren't shown to that role
 (BUSINESS-RULES 13.11).
 
+**Settings > Team** (`/admin/settings/team`, since 2026-12-21; BUSINESS-RULES 13.13) is
+KOS's own staff: every login that opens the admin, each at one access level (Super admin,
+Admin, Operations, Finance or Marketing; Super admin is saved as admin and superadmin).
+It takes the place of People's Staff pill and Add person > Staff (People is the
+Directory now), and it is not the owner portal's Team (an owner's own people), which is
+unchanged and shares no code.
+- **Who:** admins, super admins, Operations and Finance read it (`user:list`); only a
+  super admin changes anything (`team:manage`), and the doors check it
+  (`inviteToTeam`, `setTeamAccess`, `withdrawTeamInvite`; Resend invite is the password
+  email, Deactivate the person page's). Marketing don't see it.
+- **The page** follows the owner portal's Team panel. **On the team** lists who has
+  signed in, then an **Invited** list of who hasn't ("Hasn't signed in yet · invited
+  {day} by {name}", from the role change that put them on, not when the login was made),
+  each with its level chip (and Broker on an older login that is both); someone who takes
+  trips shows "2 open trips · 1 open lead". **Deactivated** follows when anyone is. The
+  list a row sits in says its status, so there's no status chip. Anyone who can't change
+  the team reads "Read-only" on the panel. A loading screen keeps the rail and the title. Beside them, **Access levels** says what each
+  level can and can't see and the pages it opens ("Opens Dashboard, Trips, … In
+  Settings: …", worked out from the same access lists as the top bar and search).
+- **Invite** (the gold button, or `?invite=1`) asks first and last name, email, phone
+  (optional) and "What can they open?" as one radio card per level, none picked. A new
+  email gets a login at that level, the change is logged on whoever invited them, then
+  the set-up email goes ("You've been added to KOS Yachts as part of the operations
+  team"). If that email fails the invite stands: "Invited, but the email didn't go. Use
+  Resend invite." An email that already has a KOS account asks first ("… already has a
+  KOS account (name). Give it Operations access?", beside the button, which now reads
+  Give access) and Give access gives it the level,
+  emailing them only if they have never signed in. A broker's, a team member's or a
+  deactivated account's email is refused with its reason.
+- **On an invited row:** Resend invite, and **Withdraw** only while the login is nothing
+  but the invite (never signed in, no other role, no guest record, no owner team, no
+  history): it deletes the login after a confirm, checking all that again as it deletes,
+  so a sign-in or a new role in the meantime keeps the login. Anyone else is taken off
+  the team with No admin access instead. Resend invite answers "Invite sent again."
+- **Manage** (`?member=`, on every row but your own) opens the level cards plus **No
+  admin access** ("They keep their KOS account but can't open the admin."), Save access,
+  Deactivate (asks first) or Reactivate, and Open their page. On your own login (from
+  your person page's Change in Team) only Super admin can be picked. An older login that
+  is staff and a broker is told beside Save access that saving "also turns off Broker",
+  and the toast says "Broker is off."
+- **From a person page:** for a super admin, a login that isn't on the team, a broker or
+  deactivated shows **Add to the KOS team** on its Access row, which opens the same cards
+  for that login (`?grant=`), so nobody retypes the email. A login that can't be added
+  (a broker, deactivated, already on the team) gets the reason, Close and Open their page,
+  with no button to press. Add person shows a super admin
+  "Adding someone to the KOS team? Invite them from Settings > Team." Add person itself
+  gives no level: its captain or crew login is made with no role, and one sent with it
+  is dropped (`createUser`, since 2026-12-22).
+- **Old addresses:** `/admin/people?role=staff`, `/admin/directory?role=staff` and
+  `/admin/users?view=admin` go to Settings > Team.
+
 **Operations, Finance and Marketing** (since 2026-12-21, BUSINESS-RULES 13.10): staff
 roles with only what their work needs, one per login, never with Admin, Super admin or
-Broker. A super admin gives one on the Access row or in Add person > Staff, where each
-is a card beside Admin and Super admin ("Operations": runs trips and leads at rate-card
+Broker. A super admin gives one in Settings > Team (Invite, or Manage on a member), where
+each is a card beside Admin and Super admin ("Operations": runs trips and leads at rate-card
 prices and adds guests, captains and crew, sees what guests pay, never what KOS keeps,
 owner pay or payouts; "Finance": sees all the money, every Money tab and the
-accountant's CSV, records Zelle, cash and check payments; "Marketing": Campaigns and the
-blog), and ticking one unticks the
-rest. The Access row then reads "Operations", "Finance" or "Marketing"; the person's
+accountant's CSV, records Zelle, cash and check payments; "Marketing": Campaigns, the
+mailing list and the blog), and picking one unpicks the
+rest. The Access row then reads "Operations, KOS team" (Finance, Marketing); the person's
 chip and the profile rail say the same, and the set-up email says "You've been added to
 KOS Yachts as part of the operations team" (finance, marketing). Operations are given
 and claim trips like admins, see and write every trip's team chat, and make captains and
@@ -241,7 +313,7 @@ crew, though not on their own login, a staff or broker login, or one on an owner
 (the person page's ⋯ shows Make a captain, Make crew and Stop only where they may;
 Deactivate only with that permission). Finance read the team chat without a composer
 ("You can read these messages…") and their reading doesn't mark it read for the team.
-Finance see People but add no one: People has no + for them.
+Finance see the Directory but add no one: it has no + for them.
 On an owner page, its Team is read-only for anyone who may not change who is on it
 (Operations, Finance), and its Details have no pencils for Finance; the contact email
 and phone (and turning texts on) have none for Operations while nobody is in the
@@ -262,9 +334,9 @@ boat, the owner's page). Who gets them is unchanged, but an owner's payouts and 
 go to the trip's assignee only when their role sees them (`alertTeam`'s `ALERT_NEEDS`):
 an Operations assignee doesn't hear them, the team alert address does.
 
-**`/admin/people/[id]`** takes a customer, user or broker id and redirects to one canonical
+**`/admin/directory/[id]`** takes a customer, user or broker id and redirects to one canonical
 person: the customer id when there is one, otherwise the user id, otherwise the broker
-id. **Owner records have their own path**, `/admin/people/owners/[id]`, inside the same
+id. **Owner records have their own path**, `/admin/directory/owners/[id]`, inside the same
 family. So an owner has one home, and no URL has to guess which table an id belongs to.
 
 ### 3.6 Messages on a trip (2026-11-07)
@@ -1303,16 +1375,19 @@ status, note or summary, and it opens nothing. The key reads Your trip, Held, Bu
 Find a free boat gives a broker "Busy 10 AM–2 PM" for every busy boat, blocks included.
 An admin who opens `/brokers/calendar` sees the same.
 
-### 9.6 People, `/admin/people`
-**Purpose:** one directory of everyone KOS deals with. It ends "Customers vs Users".
+### 9.6 Directory, `/admin/directory`
+**Purpose:** one directory of everyone KOS deals with. It ends "Customers vs Users". It
+was People, at `/admin/people`, until 2026-12-21; every old address redirects (3.4).
 
 **Regions:** a toolbar, then the table. The toolbar holds:
-- "People" and a round gold **+**. The sheet asks for name, email, phone and "What are
-  they?" (Guest · Owner · Captain · Crew · Broker · Staff). Owner opens the owner sheet.
+- "Directory" and a round gold **+**. The sheet asks for name, email, phone and "What are
+  they?" (Guest · Owner · Captain · Crew · Broker). Owner opens the owner sheet.
   On the Owners pill the + is **New owner** and opens the New
   owner sheet straight away (`?role=owner&new=1`); everywhere else, and from the top
   bar's + menu, it opens Add person.
-  - **Broker** and **Staff** show only to a super admin (since 2026-11-06).
+  - **Broker** shows only to a super admin (since 2026-11-06). KOS's own staff are
+    invited from Settings > Team (3.5; since 2026-12-21): a super admin sees "Adding
+    someone to the KOS team? Invite them from Settings > Team." in the sheet.
   - **Broker** takes a first and last name, an email, an optional phone and a required
     **Commission %** ("Give their rate: with none, their trips earn nothing."). One save
     makes their login with the broker role and their outside broker record at that rate,
@@ -1322,18 +1397,18 @@ An admin who opens `/brokers/calendar` sees the same.
     toast says so. An email that's already a login's is refused on the Email field, with
     **Open their page** ("They already have a login: open their page and turn on Broker
     in Access."; a broker, an admin and a deactivated login each get their own words).
-  - **Staff** is Admin, Super admin, Operations, Finance or Marketing (one of the last
-    three, alone). A broker isn't added as staff, and one login can't be both an admin
-    and a broker (admins don't earn). With none picked: "Pick their role."
   - Staff who can't add a guest (Finance, Marketing) get no **+** and no sheet.
     Operations get Guest, Owner, Captain and Crew.
   - **Captain** and **Crew** make the login, then the page opens Make a captain or Make
     crew, which ask for notes only. A captain's license goes in Captain details later;
     a trip still refuses a captain with no license expiry on file.
 - the search pill
-- pills: **Everyone · Guests · Owners · Crew · Brokers · Staff · Mailing list**
-- filters: Email list OK, Texts OK, Has a login, Deactivated (Crew, Brokers and Staff
-  offer Deactivated only: everyone listed there signs in)
+- pills: **Everyone · Guests · Owners · Crew · Brokers** (on 2026-12-21 the Staff pill
+  went to Settings > Team and the Mailing list view to Settings > Mailing list;
+  `?role=staff` and `?list=email` go there)
+- filters: Marketing email OK (Email list OK until 2026-12-21, renamed so it isn't taken
+  for the Mailing list), Texts OK, Has a login, Deactivated (Crew and Brokers offer
+  Deactivated only: everyone listed there signs in)
 
 **Rows** (rebuilt 2026-10-30: Everyone is people only)
 - **Everyone lists people only,** one row per person: a customer joined to its login; a
@@ -1341,8 +1416,6 @@ An admin who opens `/brokers/calendar` sees the same.
   chip, "No login"; no screen makes one since 2026-11-06, and its ⋯ deletes it). A person who only
   uses the owner portal gets a row too, with the pink Owner chip. The Owner chip means
   "on an owner account's team"; their page says which ("Owner of Test Owner").
-- **Staff lists the logins that open the admin portal,** each with its chip: Super
-  admin, Admin, Operations, Finance or Marketing. A broker who signs in is under Brokers.
 - **Brokers lists outside brokers who sign in** (the broker role, not an admin, not a team
   record; since 2026-11-06), deactivated ones too with their red chip. A broker record
   with no login is only under Everyone.
@@ -1363,7 +1436,6 @@ An admin who opens `/brokers/calendar` sees the same.
 | Owners | Owner (+ "Kept by KOS") · Phone · Boats · Paid by (Direct deposit / Zelle / **Not set** in amber) · Owed now · **People** |
 | Crew | Person · Captain or Crew · Next trip · Trips this month · License expires |
 | Brokers | Broker · Phone · Commission ("Not set" with no rate) · Owed · Paid this year (Team or Outside went on 2026-11-06) |
-| Staff | Person · Phone · Open leads and trips (the role is the chip) |
 
 Since 2026-12-21 the money columns follow the viewer's permissions (BUSINESS-RULES 13.7):
 Paid by and Owed now on Owners need `payout:view` (without it the pill reads Owner ·
@@ -1388,7 +1460,7 @@ ways.
 - Jane Park · Admin · Nov 5
 
 **Actions:** a row opens the person page (Everyone and the people pills) or the owner face
-(Owners). ⋯ in the header has "Import a list" (moved from Marketing).
+(Owners). Importing a list is on Settings > Mailing list (3.3).
 
 **States:** "No one matches." for search. On Everyone it adds where the businesses went:
 "No one matches. Try a name, an email or a phone number. Owner businesses are under
@@ -1398,7 +1470,7 @@ Owners." "No brokers yet." for an empty pill; standard loading and error.
 (Owed now, Next trip, Trips). Owners shows the name, the phone line and Owed now; the
 People column is hidden.
 
-### 9.7 The owner face, `/admin/people/owners/[id]`
+### 9.7 The owner face, `/admin/directory/owners/[id]`
 **Purpose:** an owner's whole relationship with KOS on one page. It's the owner console
 plus what only admins can do.
 
@@ -1435,7 +1507,7 @@ plus what only admins can do.
    approves only what it showed: if the details changed since, nothing is approved.
    Release reads "Approve their bank to release" until then.
 4. **Team:** Rob Hale (Owner), Kim Hale (Manager); Invite, Resend, Remove. Each name
-   links to that person's page (`TeamPanel memberHrefBase="/admin/people/"`); the owner
+   links to that person's page (`TeamPanel memberHrefBase="/admin/directory/"`); the owner
    portal's own Team page has no links. The Owner role sees the owner's money, so
    inviting someone as an Owner, making a member one, or taking someone out of the Owner
    role (another role, or Remove) is an admin's (`owner:members`), as is any role for
@@ -1480,7 +1552,7 @@ income and overhead (super admins, `company:view`).
 **Mobile:** one column, in the order above, except that until someone joins the Team
 block (with the invite) comes first (since 2026-11-09).
 
-**The person page,** `/admin/people/[id]`, follows the same pattern (rebuilt 2026-10-30):
+**The person page,** `/admin/directory/[id]`, follows the same pattern (rebuilt 2026-10-30):
 - **Header** (glass, no photo)
   - Back arrow, the avatar (hidden on a phone) and the name. The role chips sit right of
     the name from 640px up and on their own line under it on a phone, in the order
@@ -1585,7 +1657,10 @@ block (with the invite) comes first (since 2026-11-09).
     (super admins): Reactivate, or Deactivate (marked deactivated; anything owed stays
     payable; adding them again through Add person > Broker reactivates it), and Delete
     broker while it has no commissions and no clients.
-- **Who changes what:** admin and broker access is the Access row; captain and crew the ⋯
+- **Who changes what:** admin access is Settings > Team (the Access row reads "Operations,
+  KOS team" and, for a super admin, links there with **Change in Team**); Broker is the
+  Access row's one on/off card (a login is the team's or a broker's, not both; a
+  deactivated login's Broker can only be turned off); captain and crew the ⋯
   menu, Stop included; an owner's team the owner face's Team block; a guest's broker the
   Broker row's ⋯ (super admins); a broker's rate and Zelle the **Broker** panel (super
   admins; since 2026-11-06). A broker record with no login keeps its name, email, phone
@@ -1747,7 +1822,7 @@ has rows. The pill's total is what's to send by hand plus what's to release:
     until it has one". The row opens the broker's page; the aside reads "Set on their
     page".
   - Mark paid is a super admin's (`commission:manage`): an admin reads "Payable now"
-    instead. With no brokers: "No brokers yet. Add one from People: + then Broker."
+    instead. With no brokers: "No brokers yet. Add one from Directory: + then Broker."
   - The rates load on their own, with their own Retry, so a failure doesn't hide the
     board.
 
@@ -1889,7 +1964,7 @@ become cards.
 
 ### 9.13 Not mocked, but specified
 - **Broker portal:** the same Trips, Calendar and trip page components (section 5).
-- **Settings:** pill tabs (3.3), each a list of rows edited in place.
+- **Settings:** a left rail (3.3), each section a list of rows edited in place.
 - **New boat sheet:** name, owner (required, no default), region, category, guests, and
   the first rate's net. It lands on the boat page.
 - **Signing in** (2026-11-06) opens the person's own portal: admins and super admins the
@@ -2046,7 +2121,7 @@ confirmation, payouts and commissions real.
 ### 11.3 What it means on screen
 | Where | What it shows |
 |---|---|
-| People > Owners | "KOS fleet" pinned first, with a **Kept by KOS** chip. No payout setup, no invite. |
+| Directory > Owners | "KOS fleet" pinned first, with a **Kept by KOS** chip. No payout setup, no invite. |
 | Boat header | "Owner KOS fleet · Kept by KOS · Listing run by KOS" |
 | Money card | The same rows as every trip: "Owner gets · KOS fleet · kept", or "KOS fleet share $2,400 · kept" |
 | Owner confirmation | `AUTO` on fleet boats (after the owner move) |
@@ -2386,7 +2461,8 @@ and BACKLOG section 1 lists it:
   - **Brokers** see only their own rows of the `BROKER_TYPES` kinds (since 2026-11-03):
     lead and request replies, a quote about to lapse, a late balance. They never see
     owner pay, System rows or an owner's phone.
-- **People (9.6)** at `/admin/people`.
+- **People (9.6)** at `/admin/people` (the Directory, at `/admin/directory`, since
+  2026-12-21; its Staff pill and Mailing list view moved to Settings then).
   - **The rows:** one per person (a customer with its login, a login with no customer,
     a broker with no login), and one per owner record. KOS fleet comes first, with "Kept
     by KOS". Sorted by last activity.
@@ -2399,13 +2475,13 @@ and BACKLOG section 1 lists it:
     - Captain or Crew: a login, then their profile
     - Broker: a record with no login (since 2026-11-06: a login with its rate, 9.6)
     - Staff
-  - **The person page,** `/admin/people/[id]`, takes a customer, user or broker id and
+  - **The person page,** `/admin/people/[id]` (now `/admin/directory/[id]`), takes a customer, user or broker id and
     redirects to the canonical one (3.4).
     - Blocks: Details (row editing, as on the old Users page), Trips and leads, Work,
       Commission (rate % and team or outside; since 2026-11-06 the Broker panel, 9.7),
       Owner of, Consent and Timeline.
     - A guest's gold button is New trip for {name}.
-  - **The owner face,** `/admin/people/owners/[id]`.
+  - **The owner face,** `/admin/people/owners/[id]` (now `/admin/directory/owners/[id]`).
     - The header says how they're paid and who uses the portal.
     - Blocks: Waiting on them (Answer for {owner}), Boats (Move boats here, Move to…),
       Money, Team, Details and Timeline.
@@ -2473,10 +2549,11 @@ and BACKLOG section 1 lists it:
 - **The lead page** has the switch above its header and keeps its back arrow.
   - The admin leads list is titled Trips.
   - The switch reads "Leads · 3 open", the "Label · n" style of the owner's Charters tab.
-- **People**
-  - Import is on the Mailing list view (Import CSV and Sync), not a ⋯ on every view.
-  - The Mailing list's own list filter is now `?source=`, since `?list=email` picks the
-    view.
+- **People** (the Directory since 2026-12-21)
+  - Import is on the Mailing list view (Import CSV and Sync), not a ⋯ on every view. The
+    Mailing list is its own page, Settings > Mailing list, since 2026-12-21.
+  - The Mailing list's own list filter is now `?source=`, since `?list=email` picked the
+    view (an old `?list=email` link now goes to Settings > Mailing list).
   - On a phone it's the same table, with the secondary columns hidden.
 - **The owner face**
   - No Open as owner: there's no read-only view as the owner yet.

@@ -7,7 +7,7 @@ function Bar({ className }: { className: string }) {
 }
 
 /**
- * The owner face's shape while it loads (its own, so the People list's
+ * The owner face's shape while it loads (its own, so the Directory list's
  * doesn't flash): the header with the name, its "Owner account" tag beside
  * it, Open as owner on the right and the contact line along the bottom, then
  * Boats on the left and Team on the right.

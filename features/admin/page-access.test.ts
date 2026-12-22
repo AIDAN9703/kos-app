@@ -52,11 +52,11 @@ describe("ADMIN_PAGE_ACCESS", () => {
     expect(mayOpen(["broker"], ADMIN_PAGE_ACCESS.dashboard)).toBe(false);
   });
 
-  it("opens Campaigns, its email list and the Blog for Marketing, and nothing else", () => {
-    expect(pagesFor(["marketing"])).toEqual(["blog", "campaigns", "emailList"]);
+  it("opens Campaigns, the Mailing list and the Blog for Marketing, and nothing else", () => {
+    expect(pagesFor(["marketing"])).toEqual(["blog", "campaigns", "mailingList"]);
   });
 
-  it("opens the day's work for Operations: no Money's KOS side, no assistant, no Campaigns or Blog", () => {
+  it("opens the day's work for Operations, and Team to read: no Money's KOS side, no assistant, no Campaigns or Blog", () => {
     expect(pagesFor(["ops"])).toEqual(
       [
         "addOns",
@@ -71,12 +71,13 @@ describe("ADMIN_PAGE_ACCESS", () => {
         "people",
         "person",
         "settings",
+        "team",
         "trips",
       ].sort()
     );
   });
 
-  it("opens the money and the reading pages for Finance, never a page that only changes things", () => {
+  it("opens the money and the reading pages for Finance (Team too), never a page that only changes things", () => {
     expect(pagesFor(["finance"])).toEqual(
       [
         "assistant",
@@ -89,6 +90,7 @@ describe("ADMIN_PAGE_ACCESS", () => {
         "people",
         "person",
         "settings",
+        "team",
         "trips",
       ].sort()
     );

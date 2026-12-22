@@ -217,7 +217,7 @@ export async function searchAdmin(rawQuery: string): Promise<AdminSearchHit[]> {
       id: person.personId,
       title: person.name,
       subtitle: join([person.email ?? person.phone, personRoles(person)]) || undefined,
-      url: `/admin/people/${person.personId}`,
+      url: `/admin/directory/${person.personId}`,
       match: "text" as const,
     })),
     ...owners.map((owner) => ({
@@ -229,7 +229,7 @@ export async function searchAdmin(rawQuery: string): Promise<AdminSearchHit[]> {
         `${owner.boatCount} boat${owner.boatCount === 1 ? "" : "s"}`,
         owner.contactEmail,
       ]),
-      url: `/admin/people/owners/${owner.id}`,
+      url: `/admin/directory/owners/${owner.id}`,
       match: "text" as const,
     })),
     ...fleet.map((boat) => ({

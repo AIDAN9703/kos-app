@@ -4,7 +4,8 @@ import { blogSearchParamsCache } from "@/features/blog/searchParams";
 import { AdminBlogFilter } from "@/features/blog/components/admin/AdminBlogFilter";
 import { AdminBlogTablePagination } from "@/features/blog/components/admin/AdminBlogTablePagination";
 import { AdminBlogsTable } from "@/features/blog/components/admin/AdminBlogsTable";
-import { SettingsNewButton, SettingsTabs } from "@/features/settings/components/SettingsTabs";
+import { SettingsFrame } from "@/features/settings/components/SettingsFrame";
+import { SettingsNewButton } from "@/features/settings/components/SettingsNewButton";
 import type { SearchParams } from "nuqs/server";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
@@ -28,27 +29,29 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
 
   return (
     <GlassPage fill>
-      <AdminListShell
-        toolbar={
-          <>
-            <GlassHeader title="Settings" />
-            <SettingsTabs
-              action={<SettingsNewButton label="New post" href="/admin/settings/blog/create" />}
+      <SettingsFrame fill>
+        <AdminListShell
+          toolbar={
+            <>
+              <GlassHeader
+                title="Blog"
+                actions={<SettingsNewButton label="New post" href="/admin/settings/blog/create" />}
+              />
+              <AdminBlogFilter />
+            </>
+          }
+          pagination={
+            <AdminBlogTablePagination
+              totalCount={result.totalCount}
+              totalPages={result.totalPages}
+              page={result.page}
+              limit={result.limit}
             />
-            <AdminBlogFilter />
-          </>
-        }
-        pagination={
-          <AdminBlogTablePagination
-            totalCount={result.totalCount}
-            totalPages={result.totalPages}
-            page={result.page}
-            limit={result.limit}
-          />
-        }
-      >
-        <AdminBlogsTable posts={result.posts} />
-      </AdminListShell>
+          }
+        >
+          <AdminBlogsTable posts={result.posts} />
+        </AdminListShell>
+      </SettingsFrame>
     </GlassPage>
   );
 }

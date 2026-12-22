@@ -32,7 +32,7 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
  * assertMayGiveJobs; after Add person, it also sends the new login its
  * set-up email), a captain's details (the team
  * who edit logins: user:update), and the people staff can put on a trip
- * boat. The people themselves are on the People list; assigning them to a
+ * boat. The people themselves are on the Directory list; assigning them to a
  * trip is the trip page's (trip.data.ts), which re-checks each one.
  */
 

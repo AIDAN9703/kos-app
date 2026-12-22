@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { SettingsNewButton } from "@/features/settings/components/SettingsTabs";
+import { SettingsNewButton } from "@/features/settings/components/SettingsNewButton";
 import { AddOnFormModal } from "./AddOnFormModal";
 
 /**
- * The Add-ons tab's gold "New add-on" (on the tabs' row): opens the add-on
+ * Add-ons' gold "New add-on" (in the section's title row): opens the add-on
  * dialog. `costs`: it asks for the cost and vendor (listAddOns' canEditCosts);
  * `prices`: for the guest price (canEditPrices).
  */

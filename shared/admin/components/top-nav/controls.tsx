@@ -27,7 +27,7 @@ export function CircleLink({
 }: {
   href: string;
   label: string;
-  /** The path whose pages light it (the gear: every settings tab, whichever it opens). */
+  /** The path whose pages light it (the gear: every settings section, whichever it opens). */
   within?: string;
   className?: string;
   children: ReactNode;

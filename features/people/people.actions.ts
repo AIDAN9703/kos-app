@@ -15,7 +15,7 @@ import * as peopleDoor from "./people.data";
 export async function addGuestAction(raw: unknown): Promise<ActionResponse<{ customerId: string }>> {
   try {
     const { customerId, created } = await peopleDoor.addGuest(raw);
-    revalidatePath("/admin/people");
+    revalidatePath("/admin/directory");
     return {
       success: true,
       data: { customerId },

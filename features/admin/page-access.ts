@@ -18,10 +18,11 @@ export type AdminPage =
   | "messages"
   | "money"
   | "people"
-  | "emailList"
+  | "mailingList"
   | "person"
   | "owner"
   | "settings"
+  | "team"
   | "addOns"
   | "blog"
   | "campaigns"
@@ -44,16 +45,18 @@ export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> 
   messages: [{ trip: ["view-all"] }],
   // Any one of Money's tabs (MONEY_TAB_ACCESS); each tab loads on its own.
   money: Object.values(MONEY_TAB_ACCESS),
-  // listPeoplePage.
+  // The Directory (listPeoplePage).
   people: [{ user: ["list"], customer: ["view"], owner: ["view"] }],
-  // People's ?list=email: the marketing email list (getContactSummary, listMarketingContacts).
-  emailList: [{ marketing: ["send"] }],
+  // Settings > Mailing list: the marketing email list (getContactSummary, listMarketingContacts).
+  mailingList: [{ marketing: ["send"] }],
   // getPersonPage.
   person: [{ user: ["get"], customer: ["view"], trip: ["view-all"] }],
   // getOwnerAccount, and getOwnerFaceExtras, which the owner page needs as a whole.
   owner: [{ owner: ["view"], trip: ["view-all"] }],
   // Business rules, Regions, Automations: getPolicyForAdmin, listRegionsForAdmin, listAutomations.
   settings: [{ settings: ["view"] }],
+  // Settings > Team: getTeamPage (changing anything is team:manage, on the doors).
+  team: [{ user: ["list"] }],
   // listAddOns.
   addOns: [{ boat: ["edit"] }],
   // listPosts, getPost.

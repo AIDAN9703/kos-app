@@ -40,8 +40,8 @@ const WHY: Record<DecisionRow["why"], string> = {
 /** KOS's balance in the Stripe Dashboard: where staff add money before a run. */
 const STRIPE_BALANCE_URL = "https://dashboard.stripe.com/balance/overview";
 
-/** The owner face (PORTALS 3.4: owner records live under People). */
-const ownerHref = (id: string) => `/admin/people/owners/${id}`;
+/** The owner face (PORTALS 3.4: owner records live in the Directory). */
+const ownerHref = (id: string) => `/admin/directory/owners/${id}`;
 const tripHref = (id: string) => `/admin/trips/${id}`;
 
 /** In place of Mark sent for someone who can't send it. */

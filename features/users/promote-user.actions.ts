@@ -14,9 +14,9 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
  * that hasn't signed in yet is then emailed how to sign in.
  */
 
-/** A person's page may sit at their customer id, so every People page is refreshed. */
+/** A person's page may sit at their customer id, so every Directory page is refreshed. */
 function revalidatePerson() {
-  revalidatePath("/admin/people", "layout");
+  revalidatePath("/admin/directory", "layout");
 }
 
 /** "Captain profile saved.", and what happened to the set-up email. */
@@ -60,7 +60,7 @@ export async function promoteUserToCrewAction(
  * ⋯ Stop being a captain / Stop being crew. The message names the trips they
  * came off ("No longer a captain. Taken off KOS-1006: it needs a new
  * captain."); `trips` are those refs. Trips changed: every admin page is
- * refreshed (the trips, Needs you); otherwise the People pages.
+ * refreshed (the trips, Needs you); otherwise the Directory's pages.
  */
 export async function endJobAction(
   userId: string,
@@ -68,7 +68,7 @@ export async function endJobAction(
 ): Promise<ActionResponse<{ trips: string[] }>> {
   try {
     const { trips } = await crew.endJob({ userId, job });
-    revalidatePath(trips.length > 0 ? "/admin" : "/admin/people", "layout");
+    revalidatePath(trips.length > 0 ? "/admin" : "/admin/directory", "layout");
     return { success: true, data: { trips }, message: endJobMessage(job, trips) };
   } catch (error) {
     return actionError(

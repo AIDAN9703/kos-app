@@ -37,7 +37,7 @@ export async function notifyPayoutDetailsChangedFlow(i: {
         { label: "By", value: by },
       ],
       note: "Saved in the owner portal. Nothing is paid to it until a super admin approves it on the owner's page: call the owner on a number you already have first.",
-      link: `/admin/people/owners/${i.ownerAccountId}`,
+      link: `/admin/directory/owners/${i.ownerAccountId}`,
       dedupeKey: `team:payout_details_changed:${i.eventId}`,
     });
     for (const to of await ownerPayRecipients(db, i.ownerAccountId)) {

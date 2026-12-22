@@ -7,9 +7,8 @@ import { useQueryState } from "nuqs";
 import { addBrokerAction } from "@/features/commissions/brokers.actions";
 import { RATE_HINT } from "@/features/commissions/domain/broker-rates";
 import { NewOwnerDialog } from "@/features/owner-accounts/components/admin/NewOwnerButton";
-import { RoleToggles } from "@/features/users/components/RoleToggles";
-import { STAFF_ROLES, type AssignableRole } from "@/features/users/user-roles.constants";
 import { createUser } from "@/features/users/user.actions";
+import { useAdminCan } from "@/shared/admin/components/AdminAccess";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { FormSheet } from "@/shared/components/FormSheet";
 import { Field } from "@/shared/components/ui/field";
@@ -20,7 +19,7 @@ import { addGuestAction } from "../people.actions";
 import type { AddPersonChoices } from "../people.types";
 import { peopleSearchParams } from "../searchParams";
 
-type What = "guest" | "owner" | "captain" | "crew" | "broker" | "staff";
+type What = "guest" | "owner" | "captain" | "crew" | "broker";
 
 const WHAT: { value: What; label: string }[] = [
   { value: "guest", label: "Guest" },
@@ -28,7 +27,6 @@ const WHAT: { value: What; label: string }[] = [
   { value: "captain", label: "Captain" },
   { value: "crew", label: "Crew" },
   { value: "broker", label: "Broker" },
-  { value: "staff", label: "Staff" },
 ];
 
 const EMPTY = {
@@ -42,11 +40,10 @@ const EMPTY = {
 type Key = keyof typeof EMPTY;
 
 /** Who signs in: they get an email saying how (a code by email; a password is optional). */
-const needsLogin = (what: What) =>
-  what === "captain" || what === "crew" || what === "staff" || what === "broker";
+const needsLogin = (what: What) => what === "captain" || what === "crew" || what === "broker";
 
 /** Emailed how to sign in as soon as they're added. */
-const emailedNow = (what: What) => what === "staff" || what === "broker";
+const emailedNow = (what: What) => what === "broker";
 
 /**
  * Add person (PORTALS 9.6), from the right-hand sheet at ?new=1: name, email,
@@ -55,17 +52,17 @@ const emailedNow = (what: What) => what === "staff" || what === "broker";
  *   or phone opens instead of being added twice.
  * - An owner opens the New owner sheet; on the Owners pill (?role=owner) the
  *   + (New owner) opens it straight away.
- * - Captains, crew, brokers and staff get a login and an email saying how to
- *   sign in. Staff and brokers are emailed straight away; captains and crew
- *   then fill in their profile on their page, and saving it sends theirs, so
- *   it names the role.
- * - Staff are an Admin, a Super admin, or one of Operations, Finance and
- *   Marketing (each stands alone), picked here (none ticked at first).
+ * - Captains, crew and brokers get a login and an email saying how to sign
+ *   in. Brokers are emailed straight away; captains and crew then fill in
+ *   their profile on their page, and saving it sends theirs, so it names the
+ *   role.
  * - A broker comes with their commission rate (required: with none, their
  *   trips earn nothing). An earlier broker record with no login and their
  *   email becomes theirs. An email that's already someone's login is
  *   refused, with a link to their page (Broker is turned on in Access there).
- * Staff and brokers show only to a super admin (`can`).
+ * Brokers show only to a super admin (`can`). KOS's own staff are invited
+ * from Settings > Team: a super admin (team:manage) sees one line pointing
+ * there.
  */
 export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
   const router = useRouter();
@@ -75,21 +72,19 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
   const ownerStraight = open === 1 && role === "owner";
   const [what, setWhat] = useState<What>("guest");
   const [values, setValues] = useState(EMPTY);
-  const [roles, setRoles] = useState<AssignableRole[]>([]);
   const [saving, setSaving] = useState(false);
   // The person whose login already has the email typed (Add person > Broker refused it).
   const [existingPersonId, setExistingPersonId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [ownerOpen, setOwnerOpen] = useState(false);
-  const offered = WHAT.filter(({ value }) =>
-    value === "staff" || value === "broker" ? can[value] : true
-  );
+  // Staff are invited from Settings > Team, whose doors are a super admin's.
+  const invitesStaff = useAdminCan()({ team: ["manage"] });
+  const offered = WHAT.filter(({ value }) => (value === "broker" ? can.broker : true));
 
   const reset = () => {
     setWhat("guest");
     setValues(EMPTY);
-    setRoles([]);
     setExistingPersonId(null);
     setError(null);
     setFieldErrors({});
@@ -123,10 +118,6 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
       setOwnerOpen(true);
       return;
     }
-    if (what === "staff" && roles.length === 0) {
-      setError("Pick their role.");
-      return;
-    }
     setSaving(true);
     if (what === "guest") {
       const result = await addGuestAction({
@@ -134,7 +125,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
         email: values.email,
         phone: values.phone,
       });
-      done(result, (d) => `/admin/people/${d.customerId}`);
+      done(result, (d) => `/admin/directory/${d.customerId}`);
     } else if (what === "broker") {
       const result = await addBrokerAction({
         firstName: values.firstName,
@@ -144,19 +135,16 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
         commissionPercent: values.commissionPercent,
       });
       if (!result.success && result.data) setExistingPersonId(result.data.userId);
-      done(result, (d) => `/admin/people/${d.userId}`);
+      done(result, (d) => `/admin/directory/${d.userId}`);
     } else {
       const result = await createUser({
         firstName: values.firstName,
         lastName: values.lastName,
         email: values.email,
         phoneNumber: values.phone.trim() || null,
-        roles: what === "staff" ? roles : [],
       });
       // Captains and crew go on to their profile, which their page opens.
-      done(result, (d) =>
-        what === "staff" ? `/admin/people/${d.id}` : `/admin/people/${d.id}?promote=${what}`
-      );
+      done(result, (d) => `/admin/directory/${d.id}?promote=${what}`);
     }
   }
 
@@ -222,6 +210,17 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
             }}
           />
         </Field>
+        {invitesStaff ? (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Adding someone to the KOS team?{" "}
+            <Link
+              href="/admin/settings/team?invite=1"
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
+              Invite them from Settings &gt; Team.
+            </Link>
+          </p>
+        ) : null}
 
         {what === "owner" ? (
           <p className="text-sm leading-relaxed text-muted-foreground">
@@ -243,7 +242,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
             })}
             {existingPersonId ? (
               <Link
-                href={`/admin/people/${existingPersonId}`}
+                href={`/admin/directory/${existingPersonId}`}
                 className="self-start text-sm font-medium text-foreground underline-offset-4 hover:underline"
               >
                 Open their page
@@ -254,16 +253,6 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
               optional: true,
               placeholder: "+1 305 555 0123",
             })}
-            {what === "staff" ? (
-              <Field label="Access">
-                <RoleToggles
-                  options={STAFF_ROLES}
-                  value={roles}
-                  onChange={setRoles}
-                  disabled={saving}
-                />
-              </Field>
-            ) : null}
             {what === "broker"
               ? field("commissionPercent", "Commission %", {
                   required: true,
@@ -303,7 +292,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
         initialName={values.name}
         onCreated={(owner) => {
           reset();
-          router.push(`/admin/people/owners/${owner.id}`);
+          router.push(`/admin/directory/owners/${owner.id}`);
         }}
       />
     </>

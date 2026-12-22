@@ -38,7 +38,6 @@ const EMPTY: Record<string, { title: string; description: string }> = {
     description: "Make someone a captain or crew from the ⋯ on their page.",
   },
   broker: { title: "No brokers yet", description: "Add one with the + button." },
-  staff: { title: "No staff yet", description: "Add someone with the + button." },
 };
 
 /** The role every row of a pill has, so its chip would only repeat the pill. */
@@ -345,25 +344,6 @@ function columnsFor(
             ) : (
               <Muted>—</Muted>
             ),
-        }),
-      ];
-    case "staff":
-      return [
-        person,
-        phone,
-        col.display({
-          id: "open",
-          header: "Open leads and trips",
-          cell: ({ row }) => {
-            const s = row.original.staffInfo;
-            if (!s || s.openLeads + s.openTrips === 0) return <Muted>—</Muted>;
-            return (
-              <Num>
-                {s.openLeads} {s.openLeads === 1 ? "lead" : "leads"} · {s.openTrips}{" "}
-                {s.openTrips === 1 ? "trip" : "trips"}
-              </Num>
-            );
-          },
         }),
       ];
     default:

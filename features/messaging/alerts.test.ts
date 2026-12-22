@@ -117,9 +117,9 @@ describe("alertTeam", () => {
 
   it("makes a path absolute and keeps a full link", async () => {
     mocks.teamRecipients.mockResolvedValue(["ops@kos.test"]);
-    await alertTeam({ ...alert, link: "/admin/people/owners/o-1" });
+    await alertTeam({ ...alert, link: "/admin/directory/owners/o-1" });
     expect(mocks.sendMessage.mock.calls[0][0].data.link).toBe(
-      "https://kos.test/admin/people/owners/o-1"
+      "https://kos.test/admin/directory/owners/o-1"
     );
     await alertTeam({ ...alert, link: "https://dashboard.stripe.com/x" });
     expect(mocks.sendMessage.mock.calls[1][0].data.link).toBe("https://dashboard.stripe.com/x");

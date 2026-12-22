@@ -117,7 +117,7 @@ export function BoatHero({
               <span className="flex items-center gap-2">
                 <span className="text-muted-foreground">Owner</span>
                 <Link
-                  href={`/admin/people/owners/${boat.ownerAccountId}`}
+                  href={`/admin/directory/owners/${boat.ownerAccountId}`}
                   className="font-semibold underline-offset-4 hover:underline"
                 >
                   {boat.ownerName}

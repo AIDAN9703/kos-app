@@ -530,7 +530,7 @@ describe("Open as owner (PORTALS 9.7)", () => {
 
     // Back to admin ends it, and says where to go.
     request.headers = new Headers();
-    expect(await ownerDoor.exitOwnerView()).toBe(`/admin/people/owners/${mine.ownerAccountId}`);
+    expect(await ownerDoor.exitOwnerView()).toBe(`/admin/directory/owners/${mine.ownerAccountId}`);
     expect(request.cookies.has(access.OWNER_VIEW_COOKIE)).toBe(false);
     await denied(ownerDoor.getMyOwnerView(), 403);
   });

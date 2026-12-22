@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PEOPLE_FILTERS, PEOPLE_PILLS } from "./domain/people";
 
-/** The People list's filters, as the page reads them from the URL. */
+/** The Directory list's filters, as the page reads them from the URL. */
 export const peopleListSchema = z.object({
   text: z.string().trim().max(200).optional(),
   pill: z.enum(PEOPLE_PILLS).nullable().default(null),

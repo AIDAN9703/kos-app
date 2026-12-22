@@ -96,7 +96,7 @@ export function AccountMenu({
         >
           <Avatar className="size-10 ring-1 ring-glass-border">
             <AvatarImage src={user.image || undefined} alt={user.name} />
-            {/* Their initials on the bar's glass, as the People rows draw a person with no photo. */}
+            {/* Their initials on the bar's glass, as the Directory rows draw a person with no photo. */}
             <AvatarFallback className="bg-glass-inset text-[13px] font-semibold text-foreground/85">
               {initials(user.name)}
             </AvatarFallback>
