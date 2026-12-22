@@ -29,7 +29,9 @@ export interface DueDateGuard {
 
 /**
  * Read before the change: null when nothing can go wrong (pay later is the
- * actor's, the trip has no override, or it's on pay later already).
+ * actor's, or the trip has no override). A trip on pay later is held to it
+ * too: its due date makes nothing overdue now, but pay later ends when the
+ * trip is lost, and a late date would then stand as an admin's on a reopen.
  */
 export async function dueDateGuard(
   ctx: Ctx,
@@ -37,7 +39,7 @@ export async function dueDateGuard(
 ): Promise<DueDateGuard | null> {
   if (trip.balanceDueOn === null || actorCan(ctx.actor, { trip: ["pay-later"] })) return null;
   const facts = await loadOneTripMoneyFacts(ctx.tx, trip.id);
-  if (!facts || facts.schedule.payLater) return null;
+  if (!facts) return null;
   return {
     tripId: trip.id,
     dueOn: trip.balanceDueOn,

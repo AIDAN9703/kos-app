@@ -85,14 +85,17 @@ describe("the due date when a trip moves or gains a boat", () => {
     await expect(move(["ops"], "2027-03-24", FIRST_DAY, "2027-03-19")).resolves.toBeUndefined();
   });
 
-  it("reads nothing for an admin, a trip with no override, or one on pay later", async () => {
+  it("reads nothing for an admin or a trip with no override", async () => {
     await expect(move(["admin"], FIRST_DAY, FIRST_DAY, "2027-03-19")).resolves.toBeUndefined();
     expect(m.reads).toBe(0);
     await expect(move(["ops"], null, FIRST_DAY, "2027-03-19")).resolves.toBeUndefined();
     expect(m.reads).toBe(0);
+  });
+
+  it("holds a trip on pay later to it too: pay later ends if the trip is lost", async () => {
     m.payLater = true;
-    await expect(move(["ops"], FIRST_DAY, FIRST_DAY, "2027-03-19")).resolves.toBeUndefined();
-    // Read once, to see it's on pay later; nothing after.
-    expect(m.reads).toBe(1);
+    await expect(move(["ops"], FIRST_DAY, FIRST_DAY, "2027-03-19")).rejects.toThrow(
+      DUE_AFTER_MOVED_TRIP_REFUSED
+    );
   });
 });

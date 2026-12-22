@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
 
 /**
  * A staff edit to a login's email, phone or name (updateUserDetails, the
@@ -230,9 +231,9 @@ describe("updateUserDetails", () => {
       await expect(updateUserDetails(MARIA, { email: "me@new.com" })).rejects.toThrow(
         OWN_EMAIL_REFUSAL
       );
-      // Your own id in capitals finds the same login in the database: still yours.
+      // An id in capitals (the app never sends one) is refused before anything is read.
       await expect(updateUserDetails(MARIA.toUpperCase(), { email: "me@new.com" })).rejects.toThrow(
-        OWN_EMAIL_REFUSAL
+        "User not found"
       );
     }
     expect(OWN_EMAIL_REFUSAL).toBe(
@@ -374,10 +375,8 @@ describe("the team's logins", () => {
     await expect(setUserDeactivated(MARIA, true)).rejects.toThrow(
       "You can't deactivate your own account."
     );
-    // Your own id in capitals is still yours.
-    await expect(setUserDeactivated(MARIA.toUpperCase(), true)).rejects.toThrow(
-      "You can't deactivate your own account."
-    );
+    // An id in capitals (the app never sends one) is refused before anything is read.
+    await expect(setUserDeactivated(MARIA.toUpperCase(), true)).rejects.toThrow("User not found");
   });
 
   it("tells the super admins about a deactivation that was saved before a later step failed", async () => {
@@ -392,6 +391,12 @@ describe("the team's logins", () => {
     expect(mocks.alert).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "deactivated", before: ["ops"], after: ["ops"] })
     );
+    // Their history says so too: trying again wouldn't be a change, so it's now or never.
+    expect(mocks.logEvent).toHaveBeenCalledTimes(1);
+    expect(mocks.logEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ type: EVENT_TYPES.USER_DEACTIVATED })
+    );
   });
 
   it("tells no one when the ban itself failed", async () => {
@@ -400,5 +405,6 @@ describe("the team's logins", () => {
     mocks.banUser.mockRejectedValueOnce(new Error("down"));
     await expect(setUserDeactivated(MARIA, true)).rejects.toThrow("down");
     expect(mocks.alert).not.toHaveBeenCalled();
+    expect(mocks.logEvent).not.toHaveBeenCalled();
   });
 });

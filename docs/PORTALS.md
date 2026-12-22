@@ -1297,8 +1297,7 @@ row, as in the September round 3 layout)
   without pay later (Operations, since 2026-12-22) the Deposit hint reads "50% or more:
   only an admin can go lower." (the usual deposit from Settings, or the trip's own when
   an admin set it lower), and the Balance due on hint adds "No later than {the trip's
-  first day}." (or a later date an admin already set; no date limit on a trip already
-  on pay later, whose due date makes nothing overdue). Going past either shows the
+  first day}." (or a later date an admin already set). Going past either shows the
   server's words under the field ("Only an admin can set a deposit that low.", "The
   balance can't be due after the trip starts. An admin can put a trip on pay later.")
   and Save stays off. For anyone without pay later (Operations, and a broker changing

@@ -1469,10 +1469,11 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
     (`addBroker`, Add person > Broker, which needs `commission:manage` too), and someone
     else's staff or broker login: its email, phone and name, a password email,
     deactivating and deleting (`assertMayChangeLogin` in `features/users/user.data.ts`,
-    the rule in `loginLockedFor`, `features/users/login-guard.ts`; "your own" is
-    `isOwnLogin`, which compares ids in one case, as the database matches a uuid in
-    any). The login of someone
-      on an owner's team needs `owner:members` instead (admins hold it; a delete leaves an
+    the rule in `loginLockedFor`, `features/users/login-guard.ts`). These doors and
+    the captain and crew ones take a login id only as the database writes it, in lower
+    case (`isLoginId`): the database matches a uuid in any case, but password links,
+    locks and "your own" don't; `isOwnLogin` compares in one case behind it. The login
+    of someone on an owner's team needs `owner:members` instead (admins hold it; a delete leaves an
     owner's team to its own "remove them there first"). Making someone a captain or
     crew, or stopping it (`promoteToCaptain`, `promoteToCrew`, `endJob`), needs
     `CREW_JOBS` (`user:create`, `user:update`, `trip:confirm`; admins, super admins and

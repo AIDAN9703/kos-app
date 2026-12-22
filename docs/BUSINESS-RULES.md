@@ -269,9 +269,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
     down to the usual one. Moving the date earlier, or later up to and including the
     first day, is fine, so they can still extend an overdue balance. A lower deposit or
     a later date an admin already set stays, and Operations may keep it, raise the
-    deposit, or move the date earlier. On a trip an admin already put on pay later,
-    Operations may move the due date anywhere (it makes nothing overdue); the deposit
-    limit still holds.
+    deposit, or move the date earlier.
   - Moving a trip earlier, or adding an earlier boat, can't get round that. Anyone
     without pay later (Operations, and a broker changing their own trip before it's
     booked) is refused when it would leave the trip's due date, whoever set it, after

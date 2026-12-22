@@ -13,9 +13,7 @@ import type { RuleViolation } from "@/shared/lib/errors";
  *   overdue once the boat has sailed. Moving the date earlier is fine, and
  *   so is moving it later up to and including the first day (rule 8.1:
  *   staff may extend an overdue balance). Moving the trip itself earlier
- *   can't get round it either (movedTripRefusals). A trip an admin already
- *   put on pay later (`onPayLater`) has no such limit: its due date makes
- *   nothing overdue and sends no reminder, so there's nothing to guard.
+ *   can't get round it either (movedTripRefusals).
  * Admins and super admins (trip:pay-later) aren't limited. Brokers never
  * reach the schedule (no trip:set-schedule), but moving their own trip
  * before it's booked is held to movedTripRefusals like Operations. Pure and
@@ -58,12 +56,10 @@ function depositFloor(nowBps: number, normalDepositBps: number): number {
  * trip's first day in its region's time zone (ScheduleFacts'
  * firstStartLocalDate). With no first day nothing can be judged, so a due
  * date may only stay or move earlier. `normalDepositBps` is the policy's
- * deposit (Settings). `onPayLater`: an admin already put the trip on pay
- * later, so its due date isn't limited (the deposit still is).
+ * deposit (Settings).
  */
 export function scheduleRefusals(i: {
   mayPayLater: boolean;
-  onPayLater: boolean;
   firstDay: LocalDate | null;
   normalDepositBps: number;
   before: ScheduleTerms;
@@ -76,7 +72,7 @@ export function scheduleRefusals(i: {
   }
   const due = i.after.dueDate;
   const movesLater = due !== null && (i.before.dueDate === null || due > i.before.dueDate);
-  if (!i.onPayLater && movesLater && (i.firstDay === null || due > i.firstDay)) {
+  if (movesLater && (i.firstDay === null || due > i.firstDay)) {
     refused.push({ code: "DUE_AFTER_TRIP", message: DUE_AFTER_TRIP_REFUSED, hard: true });
   }
   return refused;
@@ -87,23 +83,18 @@ export function scheduleRefusals(i: {
  * the latest due date this viewer may pick (null: no limit). The lowest is
  * the usual deposit, or the trip's own when an admin set it lower. The
  * latest is the trip's first day, or the due date it has now when an admin
- * already set one after it (moving that earlier is fine); none on a trip
- * already on pay later (`onPayLater`).
+ * already set one after it (moving that earlier is fine).
  */
 export function scheduleLimits(i: {
   mayPayLater: boolean;
-  onPayLater: boolean;
   firstDay: LocalDate | null;
   normalDepositBps: number;
   now: ScheduleTerms;
 }): { minDepositBps: number | null; latestDueOn: LocalDate | null } {
   if (i.mayPayLater) return { minDepositBps: null, latestDueOn: null };
   const { dueDate } = i.now;
-  const latest = i.onPayLater
-    ? null
-    : i.firstDay === null || (dueDate !== null && dueDate > i.firstDay)
-      ? dueDate
-      : i.firstDay;
+  const latest =
+    i.firstDay === null || (dueDate !== null && dueDate > i.firstDay) ? dueDate : i.firstDay;
   return { minDepositBps: depositFloor(i.now.depositBps, i.normalDepositBps), latestDueOn: latest };
 }
 

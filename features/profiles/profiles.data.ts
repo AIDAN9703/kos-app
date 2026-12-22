@@ -21,7 +21,7 @@ import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
-import { isUuid } from "@/shared/lib/utils/general-utils";
+import { isLoginId } from "@/shared/lib/utils/general-utils";
 
 /**
  * Crew data layer: making someone a captain or crew member and stopping it
@@ -44,7 +44,7 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
  */
 async function assertMayGiveJobs(userId: string): Promise<SessionUser> {
   const me = await assertCan(CREW_JOBS);
-  if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
+  if (!isLoginId(userId)) throw new UserFacingError("User not found", 404);
   const login = await userService.loginGuardOf(userId);
   if (!login) throw new UserFacingError("User not found", 404);
   const locked = crewJobsLockedFor({
@@ -142,7 +142,7 @@ export async function endJob(raw: unknown): Promise<{ trips: string[] }> {
  */
 export async function updateCaptainDetails(userId: string, raw: unknown): Promise<void> {
   const me = await assertCan({ user: ["update"] });
-  if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
+  if (!isLoginId(userId)) throw new UserFacingError("User not found", 404);
   const patch = parseOrThrow(captainDetailsSchema, raw);
   // What KOS usually pays them is KOS's economics: changed as a trip's costs are (setTripCosts).
   if (patch.defaultTripCostCents !== undefined && !can(me, EDIT_CAPTAIN_COST)) {

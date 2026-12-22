@@ -38,6 +38,16 @@ export function isUuid(value: string): boolean {
   return UUID_PATTERN.test(value);
 }
 
+/**
+ * A login's id as the database writes it: a uuid in lower case. The database
+ * matches a uuid in any case, but text columns (password links), locks and
+ * comparisons with the signed-in id don't, so a door that acts on a login
+ * takes only this form; the app never sends another.
+ */
+export function isLoginId(value: string): boolean {
+  return isUuid(value) && value === value.toLowerCase();
+}
+
 export async function cachedFetch<T>(
   key: string,
   fetchFn: () => Promise<T>,

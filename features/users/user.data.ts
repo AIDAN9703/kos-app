@@ -47,7 +47,7 @@ import { displayName, type SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
-import { isUuid } from "@/shared/lib/utils/general-utils";
+import { isLoginId } from "@/shared/lib/utils/general-utils";
 
 /**
  * Logins (admins): a person's account on their Directory page, and changes
@@ -89,7 +89,7 @@ async function recordRoles(
 }
 
 function requireUserId(id: string): void {
-  if (!isUuid(id)) throw new UserFacingError("User not found", 404);
+  if (!isLoginId(id)) throw new UserFacingError("User not found", 404);
 }
 
 /**
@@ -537,10 +537,21 @@ export async function setUserDeactivated(id: string, deactivated: boolean): Prom
   } finally {
     // Better Auth saves the ban before the steps after it (signing them out, the old
     // password links), so one of those can fail with the change made: then what the
-    // login is now decides, or the super admins would never hear (trying again isn't
-    // a change).
+    // login is now decides, and the person's history and the super admins both hear
+    // of it now, as trying again isn't a change.
     const changed =
       wasDeactivated !== deactivated && (saved || (await stateNow(id)) === deactivated);
+    if (changed && !saved) {
+      try {
+        await runUseCase(
+          recordDeactivation,
+          { userId: id, wasDeactivated, deactivated },
+          staffActor(me)
+        );
+      } catch {
+        // The first error is the one to report; the alert below still goes.
+      }
+    }
     if (changed) {
       await tellSuperAdmins(me, {
         kind: deactivated ? "deactivated" : "reactivated",
