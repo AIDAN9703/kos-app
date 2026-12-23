@@ -2356,6 +2356,16 @@ In order. C is the coding agent, A is Aidan, L is Luke.
     switching branch, and git won't switch over uncommitted changes. Turn off Vercel's automatic assignment of the production domain, so a new
     build waits to be promoted. `mkdir -p ~/kos-cutover-exports`. A one-page list of
     known quirks for the team.
+    Resend: make a webhook for `https://www.kosyachts.com/api/webhook/resend` with
+    `contact.updated`, `contact.deleted`, `email.complained` and `email.bounced` (the app
+    acts on the first three; a bounce is taken and changes nothing), and put its signing
+    secret into Vercel's Production settings as `RESEND_WEBHOOK_SECRET`. Without both,
+    an unsubscribe or a spam complaint made in Resend never reaches KOS, so a campaign
+    could mail that person again. On 2026-12-22 the Resend account had no webhook at all,
+    and `kosyachts.com` was verified for sending (marketing mail goes from
+    `marketing@kosyachts.com`). The old app has the same route and the same check, and
+    its live build was made without the secret, so it refuses the events until the
+    night and Resend tries again; the night's build picks the secret up.
 
 Not needed for launch: live chat (it needs Postgres 18 and a new Neon project; chat
 works without it), moving boats to their real owners, sales tax, error monitoring.
@@ -2527,7 +2537,7 @@ all night. Don't skip a
 | 19 | Check the clock: `npm run db:rehearse -- --checks PROD_DATABASE_URL`, first list: `guest_mail_gate_closed` is true for every region. Then **promote the new build.** Repeat step 4's `curl`. | The site is live. The `curl` no longer says 503 (400 is right: it sent no signature). Stripe's held events arrive over minutes to hours; each is handled once. | A region is past 9:00: the guests on step 7's lists get their emails on the first run. If Luke hasn't accepted those lists, wait for the next window in maintenance, or go back. After the promote there is no going back (16.6). |
 | 20 | `npm run db:figures -- --prod --confirm-prod=<prod host>`, then the same with `--check`. | "Compared n trips: wrote n …" then, from the second, "All current." | "Not current.": the lines above name the trips. Run it again; `--all` repairs. Tell Luke the Dashboard's numbers wait for this. |
 | 21 | Stripe, live mode: on the endpoint for `https://www.kosyachts.com/api/webhook/stripe`, add the seven refund and dispute events and remove the six `payment_intent.*` (16.3 step 12). Twilio console: point the number's incoming-message webhook at `https://www.kosyachts.com/api/webhook/twilio` (POST). Vercel: five crons listed. Settings > Automations after 15 minutes. | The first `tick` ran, every step OK. | A failed step names itself. `expire-checkouts` and `trip-figures` matter most; read the error before the next run. |
-| 22 | Checks: sign in by emailed code and by Google; one trip page; one owner page; the Dashboard; the home page form to your own address (the guest email and the team alert both arrive; KOSi as decided); Stripe > Webhooks shows 2xx on both endpoints. | All of it. | Fix forward. If it has to be paused: the new app's own maintenance switch (16.2), provided it was built and tested in 16.3 step 4. |
+| 22 | Checks: sign in by emailed code and by Google; one trip page; one owner page; the Dashboard; the home page form to your own address (the guest email and the team alert both arrive; KOSi as decided); Stripe > Webhooks shows 2xx on both endpoints; Resend > Webhooks shows no failures. | All of it. | Fix forward. If it has to be paused: the new app's own maintenance switch (16.2), provided it was built and tested in 16.3 step 4. |
 | 23 | **Luke, before 8:00 Eastern:** approve each owner's payout details and release pay that's due (nobody is paid until then). Re-save one owner OK on each trip in "Trips stuck at Reserved". Give hidden boats a region. Then `npm run db:rehearse -- --checks PROD_DATABASE_URL` once more and read the balance list and the two pull-back lists again. | The pull-back lists still (none). | A row appears: fix that trip boat's owner or owner pay before 10:00 Eastern. |
 | 24 | The next day: watch `daily` (13:00 UTC) and `owner-payouts` (15:00 UTC) in Settings > Automations, and the "Messages made in the last 2 hours" list. Decide whether to make one small real payment and refund it, so the first live payment isn't a customer's. | Each run OK; the messages are the ones the lists named. | |
 
@@ -2574,6 +2584,13 @@ nothing, on purpose.
 - Give each boat with no region a region, so it's back on the site.
 - Fill in owner nets on the rates.
 - On the 1st: owner statements go out. Read the list in the checks the day before.
+- Marketing, before any campaign. A super admin enters the company's mailing address
+  in Marketing: a campaign refuses to send without it (every marketing email has to show
+  one). And before the first campaign to contacts carried over from the old site, get
+  the lawyer's OK: 0087 brings every account and booked guest that the old site put on
+  its list by itself over as subscribed (consent source `legacy:<list>`). That is a
+  business and legal call, and the night doesn't change it. Send no campaign from the
+  old site before the night.
 - The first week: check what only production can show (the crons on their own, live
   webhooks, team alerts to real inboxes, texts, a real payout), and set up error
   monitoring.
