@@ -163,6 +163,40 @@ describe("a file that says who unsubscribed", () => {
     });
   });
 
+  it("never passes over a tag, a note or a status that mentions it in other words", () => {
+    const file = (heading: string, cell: string) =>
+      read(`Email,${heading}\nrobin@guests.test,"${cell}"\ndana@guests.test,boat show`);
+    for (const cell of ["boat show, unsubscribe", "Opt-out", "vip; opt out", "opted out"]) {
+      expect(file("Tags", cell), cell).toMatchObject({
+        people: [{ email: "dana@guests.test" }],
+        skipped: { askedOut: 1 },
+      });
+    }
+    for (const [heading, cell] of [
+      ["Status", "Spam complaint"],
+      ["Contact status", "Unsubscribed by contact"],
+      ["Tags", "unsub 2024"],
+      ["Notes", "Asked us not to email"],
+      ["Comments", "Please don't contact"],
+    ]) {
+      expect(file(heading, cell), `${heading}: ${cell}`).toMatchObject({
+        people: [{ email: "dana@guests.test" }],
+        unreadAnswers: [{ email: "robin@guests.test", answer: cell }],
+        readFrom: [heading],
+      });
+    }
+    // A remark beside a few doesn't make a list of people who asked to stop a marked one.
+    const asked = "Email,Notes\nrobin@guests.test,Asked us not to email\ndana@guests.test,";
+    expect(emails(asked, "OPT_OUT")).toEqual(["robin@guests.test", "dana@guests.test"]);
+    for (const [heading, cell] of [
+      ["Notes", "Not sure about the date, email the captain"],
+      ["Trip status", "Completed"],
+      ["Tags", "vip, spa day"],
+    ]) {
+      expect(file(heading, cell).people, `${heading}: ${cell}`).toHaveLength(2);
+    }
+  });
+
   it("takes everyone in a plain list of people who asked, whatever else it says", () => {
     const csv = "Email,Unsubscribed\nrobin@guests.test,\ndana@guests.test,no";
     expect(emails(csv, "OPT_OUT")).toEqual(["robin@guests.test", "dana@guests.test"]);

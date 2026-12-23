@@ -30,6 +30,13 @@ const OUT_WORD =
 /** The ones only a column about it uses: "Cleaned" or "Opt out" beside a boat's name is something else. */
 const OUT_STATUS =
   /^(unsubscribe|opt[ -]?out|bounced|hard bounced?|cleaned|complained|suppressed)$/;
+/** The same said as a tag. */
+const OUT_TAG = /^(unsubscribe|opt[ -]?out)$/;
+/** Columns of free words: tags, and what someone wrote beside a person. */
+const FREE_WORDS = /\b(tags?|labels?|notes?|comments?)\b/;
+/** "Unsubscribed by contact", "Spam complaint", "asked us not to email": somebody has to look at what it means. */
+const MENTIONS_OUT =
+  /unsub|\bopt(ed|ing|s)?[ -]?out\b|\bspam\b|\bcomplain|\b(not|never|stop|no more|no) (to )?(be )?(e-?mail(s|ed|ing)?|mail(ed|ings?)?|contact(ed|ing)?|marketing)\b|\bdon['’]?t (e-?mail|mail|contact)\b/;
 /** A no to the email itself, whichever way round the heading asks. In a status it may be a trip's or a quote's. */
 const TURNED_DOWN =
   /^(declined|refused|denied|rejected|not interested|no,? (thanks|thank you|thx))$/;
@@ -133,7 +140,10 @@ function columnOf(
 /** What this column's cell (cellWords) says about its person. A blank is no answer: they stay in. */
 function readCell({ kind, other }: Column, cell: string): "OUT" | "IN" | "UNREADABLE" {
   if (BLANK.has(cell)) return "IN";
-  if (kind === "STATUS") return OUT_WORD.test(cell) || OUT_STATUS.test(cell) ? "OUT" : "IN";
+  if (kind === "STATUS") {
+    if (OUT_WORD.test(cell) || OUT_STATUS.test(cell)) return "OUT";
+    return MENTIONS_OUT.test(cell) ? "UNREADABLE" : "IN";
+  }
   const answer = answerOf(cell);
   if (answer === "OUT" || answer === "IN") return answer;
   // "Do not contact: No, he asked" may be a no to either.
@@ -183,24 +193,35 @@ export function answersIn(headings: string[], rows: string[][]): FileAnswers {
     if (reading(row, i) !== "IN") return true;
     return column.kind !== "STATUS" && answerOf(cellWords(row[i])) !== null;
   };
+  const isFree = headings.map(headingWords).map((h) => FREE_WORDS.test(h) && !notAboutEmail(h));
   // A tag anywhere ("boat show, unsubscribed") counts too, whatever its column is called.
   const tagged = (cell: string | undefined, i: number) =>
     !notAboutEmail(headingWords(headings[i] ?? "")) &&
-    (cell ?? "").split(/[,;|]/).some((tag) => OUT_WORD.test(cellWords(tag)));
+    (cell ?? "").split(/[,;|]/).some((tag) => {
+      const words = cellWords(tag);
+      return OUT_WORD.test(words) || (isFree[i] && OUT_TAG.test(words));
+    });
+  /** Its tags or notes say something about it that isn't one of those words. */
+  const mentioned = (cell: string | undefined, i: number) =>
+    isFree[i] && MENTIONS_OUT.test(cellWords(cell));
   const isOut = (row: string[]) =>
     columns.some((_, i) => reading(row, i) === "OUT") || row.some(tagged);
   return {
     isOut,
     unreadable(row) {
       if (isOut(row)) return null;
-      const at = columns.findIndex((_, i) => reading(row, i) === "UNREADABLE");
+      const at = headings.findIndex(
+        (_, i) => reading(row, i) === "UNREADABLE" || mentioned(row[i], i)
+      );
       return at < 0 ? null : row[at];
     },
     marksWho: rows.some(
       (row) => columns.some((column, i) => column && reading(row, i) !== "IN") || row.some(tagged)
     ),
     readFrom: headings.filter(
-      (heading, i) => heading.trim() !== "" && rows.some((row) => says(row, i) || tagged(row[i], i))
+      (heading, i) =>
+        heading.trim() !== "" &&
+        rows.some((row) => says(row, i) || tagged(row[i], i) || mentioned(row[i], i))
     ),
     unreadColumns: headings.filter((_, i) => read[i] === "HOLD"),
   };
