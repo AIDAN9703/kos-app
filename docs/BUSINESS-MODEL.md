@@ -368,7 +368,7 @@ the rest come with a suggested default you can just confirm.
 | I1 ◆ | Is an account needed to book? | Mixed (quote forms no; boat inquiry and Instant Book yes) | One rule |
 | I2 ★ | Every message the guest gets | Inquiry received, proposal, payment received, confirmation | Add: payment reminder, balance due, trip details 48h before (the FAQ promises it), day-of, thank-you + review, cancellation, refund, reschedule |
 | I3 ⚖️ | SMS consent and STOP handling | Texts ignore the consent box; no STOP | Record consent; handle STOP/HELP |
-| I4 ⚖️ | Marketing consent | Booked guests added automatically; accounts opted in by default | Decide opt-in vs opt-out; record consent |
+| I4 ⚖️ | Marketing consent | Booked guests added automatically; accounts opted in by default | Decide opt-in vs opt-out; record consent (decided 2026-12-23: opt-out for email, BUSINESS-RULES 14.2) |
 | I5 ◆ | Liability waivers | WaiverForever, outside the app | Linked per trip; track who signed |
 | I6 ★ | Charter agreement signed by the lead guest | None (the terms mention one) | E-sign inside the proposal (B6) |
 | I7 ◆ | Passenger list (names, minors) | None | Collected before the trip |

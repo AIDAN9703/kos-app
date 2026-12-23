@@ -227,6 +227,10 @@ Still to do in this phase:
 - **Deleting an account** from inside the app (Guideline 5.1.1(v)). Deleting the login
   keeps the customer record and its trips (`customer.user_id` is cleared), which the books
   need.
+- **The line about marketing email** (since 2026-12-23 the website has it by the button):
+  "By continuing you agree to our Terms and Privacy Policy, and to offers and news by
+  email. Unsubscribe anytime." An account made in the app gets offers and news like any
+  other (BUSINESS-RULES 14.2), so its sign-in screen has to say so too.
 - **The photo:** an upload from the camera roll (the website's upload flow).
 - **Staff** can sign in, but the app is for guests. Their portals stay on the web.
 

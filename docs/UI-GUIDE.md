@@ -124,10 +124,12 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   longest one the path sits under, so an editor's address lights its list.
   The section's `GlassHeader` is its name, and its gold **New …** sits in
   that header's `actions` (`SectionNewButton`: the words from sm, the round
-  + on a phone); the toolbar under it holds search and filters (Mailing
-  list's Import CSV, Sync and Check unsubscribes, which make nothing new,
-  sit at the toolbar's end, all glass `pill`). The editors (a post, a
-  campaign, an offer) and one offer's page have no frame. A new section is
+  + on a phone; Mailing list's is **Add people**); the toolbar under it
+  holds search and filters. What a list can do that makes nothing new sits
+  in a ⋯ at the toolbar's end (`MailingListMenu`: Download this list, Check
+  unsubscribes), a glass `icon` button; what it's doing and what it found
+  show beside the button, since the menu closes on a click. The editors (a
+  post, a campaign, an offer) and one offer's page have no frame. A new section is
   one entry in its area's list, with its `access`.
 - **An access level** is its colored badge (`PersonRoleChip`, the
   Directory's role chip: Super admin gold, Admin indigo, Operations blue,
@@ -177,11 +179,12 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   that only shows when it has a button, then the contact band. The body is
   `GlassColumns split="7/5" sideFirst sticky`: Details, Login details, Broker
   (`PersonBrokerPanel`, an outside broker's rate, Zelle, owed, paid this year
-  and clients), Consent, Captain details and Crew notes on the left, each only
-  when it applies; on the right one Activity panel (`PersonStory`) whose pills
-  switch to Trips (guests), Next 30 days (captains and crew, when it has rows),
-  Assigned (staff, when it has rows) or Clients (a broker's, when they have
-  some). On a phone the Activity panel comes first.
+  and clients), Consent (rows to read; Marketing email's ⋯ holds Unsubscribe),
+  Captain details and Crew notes on the left, each only when it applies; on
+  the right one Activity panel (`PersonStory`) whose pills switch to Trips
+  (guests), Next 30 days (captains and crew, when it has rows), Assigned
+  (staff, when it has rows) or Clients (a broker's, when they have some). On a
+  phone the Activity panel comes first.
 - **A person's ⋯** is a login's `UserActionsMenu`, or, for a record with no
   login, `RecordActionsMenu` (a guest record: Delete guest; a broker record:
   Reactivate, or Deactivate, then Delete broker). The plain items come first

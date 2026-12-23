@@ -49,7 +49,6 @@ import { houseOwnerAccountId, makeBroker, makeGuest, makeStaff, newPhone, unique
  * cases the unit test runs on SQLite. Then what writes to it: an unsubscribe
  * holds until the person's own yes, and someone on the mailing list only is
  * one person from their first form on.
- * Written against the fixtures in ./setup and not yet run (npm run test:db).
  */
 
 const LIST = `import:${unique("Rule")}`;

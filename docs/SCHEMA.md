@@ -238,7 +238,11 @@ export const regions = pgTable("region", {
 ]);
 
 // customers.table.ts
-/** Everyone KOS deals with, with or without an account. The marketing list is folded in. */
+/**
+ * Everyone KOS deals with, with or without an account. The mailing list is folded in: marketing
+ * email is on for everyone with an email here, but the ones whyNotMailed leaves out
+ * (features/marketing/domain/mailable.ts, rule 14.2).
+ */
 export const customers = pgTable("customer", {
   id: pk(),
   name: text("name").notNull(),
@@ -250,15 +254,21 @@ export const customers = pgTable("customer", {
   notes: text("notes"),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }).unique(),
   brokerId: uuid("broker_id").references(() => brokers.id, { onDelete: "restrict" }),  // the outside broker whose client this is; null = KOS's own guest
-  source: text("source").notNull(),                           // 'account' | 'booking' | 'inquiry' | 'staff' | 'import:<list>'
+  // Where KOS first got them; it never changes, and it's the list they're on in Resend:
+  // 'account' | 'booking' | 'inquiry' | 'staff' | 'website:<form>', or, for an address that came in for the
+  // mailing list, 'import:<list>' | 'news' (the news page) | 'added' (Add people, by hand)
+  source: text("source").notNull(),
   stripeCustomerId: text("stripe_customer_id").unique(),
+  // Their last yes to marketing email, if there is one on record. Nobody needs one: it only counts against an
+  // older unsubscribe, and for someone who works with KOS. How: 'profile settings' | 'news form' (the person's own
+  // act, the only two that lift an unsubscribe); older ones: 'legacy:<list>' | 'booking_form' | 'import:…' | …
   marketingConsentAt: ts("marketing_consent_at"),
-  marketingConsentSource: text("marketing_consent_source"),   // how: 'booking_form' | 'legacy:<list>' | 'staff:<user id>' | …
-  marketingUnsubscribedAt: ts("marketing_unsubscribed_at"),
+  marketingConsentSource: text("marketing_consent_source"),
+  marketingUnsubscribedAt: ts("marketing_unsubscribed_at"),   // no marketing email from here on, until a newer yes of their own
   smsConsentAt: ts("sms_consent_at"),
   smsConsentSource: text("sms_consent_source"),
   smsOptedOutAt: ts("sms_opted_out_at"),                      // STOP
-  resendContactId: text("resend_contact_id"),
+  resendContactId: text("resend_contact_id"),                 // their contact in Resend; null = none, or taken off its lists
   resendSyncedAt: ts("resend_synced_at"),                     // null = a change waits to go to Resend
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -2263,7 +2273,7 @@ switch that holds one job. The schedule has five entries (`vercel.json`):
 |---|---|---|
 | `tick` | Within 15 minutes of the promote | Emails trip details for boats starting within 48 hours (from 9:00 local), balance reminders (from 9:00), thank-yous for trips ended 1 to 3 days ago (from 10:00). Alerts the team about Reserved trips starting soon. Completes ended trips, loses expired quotes. |
 | `daily` | 13:00 UTC | Captains of boats starting tomorrow. Owners whose boat's insurance ends within 30 days. On the 1st to the 3rd: a statement to every owner but the fleet with a trip or a payout last month. **`close-stale-leads` closes every migrated New or Replied lead that has been quiet 21 days, or whose fixed date passed with nothing since, as "no answer", all in the one run** (no message is sent; each gets a timeline line). The run's other steps (`stripe-reconcile`, `clear-old-sessions`, `trip-figures-audit`) write to no guest or owner; what each does on migrated data hasn't been read through for this table. |
-| `marketing-sync` | :30 every hour, so within the hour after the promote | Pushes to Resend every customer whose consent or unsubscribe hasn't been pushed yet (`resend_synced_at` empty, with consent, an unsubscribe or a Resend id on record). On migrated data that can be the whole mailing list on the first runs. It sends no email and adds nobody without consent on record. |
+| `marketing-sync` | :30 every hour, so within the hour after the promote | Pushes to Resend every customer whose consent or unsubscribe hasn't been pushed yet (`resend_synced_at` empty, with consent, an unsubscribe or a Resend id on record). On migrated data that can be the whole mailing list on the first runs. It sends no email and adds nobody without consent on record. (So it was that night. Once the change of 2026-12-23 is live, everyone who gets marketing email goes on Resend's lists, rule 14.2.) |
 | `calendar-sync` | :00 every hour | Imports each boat's outside calendar feeds (iCal), then flags imports that clash with a trip. If the rebuild carried a boat's feed addresses over, they are fetched on the first run (not checked on a copy of prod yet). |
 | `owner-payouts` | 15:00 UTC | Before any release, it **reverses** held transfers: every HELD payout whose owner isn't the trip boat's owner now (0087 takes the boat's current owner where the booking had none), and held money above the migrated owner pay. No super admin approves that. Releases wait for an approval and a release (0099 approves nobody). |
 

@@ -129,7 +129,7 @@ migrations set the pace.
 | Guest emails | 4 of the 8 messages in rule 14 exist. The confirmation promises arrival details that nothing sends. Dev and preview email real guests. | **Reshape:** 5 new templates, a message log, test inboxes outside production | M |
 | Team alerts | All go to one inbox. No alerts for the 24-hour reply, "not confirmed", overdue balances or calendar clashes. | **Reshape:** add those, routed to the trip's staff owner | S |
 | Texts | Only quote links are texted. Consent is never checked, and there's no STOP or HELP handling. | **Rebuild:** consent on the customer, a check before sending, STOP and HELP | M |
-| Marketing consent | On by default, and every booked guest is added automatically. Nothing records when or how anyone agreed. | **Reshape:** consent records, nothing added automatically | M |
+| Marketing consent | On by default, and every booked guest is added automatically. Nothing records when or how anyone agreed. | **Reshape:** consent records, nothing added automatically (built so, then changed on 2026-12-23: marketing email is on for everyone who gives their email, and says so; BUSINESS-RULES 14.2) | M |
 | Cookies | The banner only closes. Google Tag Manager and Analytics load everywhere, admin pages included. | **Rebuild** | S |
 | Scheduled jobs | 3 jobs, each safe to repeat | **New:** one scheduler that completes trips, expires holds, and sends reminders and alerts | M |
 | Tests, CI, error monitoring | None | **New:** money-rule tests first, then CI (lint, typecheck, tests on every push) and Sentry | M |

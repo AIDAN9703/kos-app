@@ -179,13 +179,18 @@ role) has nothing else.
       admins' and super admins' (`trip:discount`; `ADMIN_PAGE_ACCESS.offers`, `editOffer`).
       Marketing see the tickets, both counts and the details, never money, guests or trips.
   - **Mailing list** (`/admin/marketing/mailing-list`; it was People's Mailing list
-    view): everyone who agreed to marketing email or unsubscribed, with its own search
-    ("Search name or email"), Subscribed / Unsubscribed / Waiting to sync, the list under
-    Filters (each with its subscribed count), then Import CSV, Sync and Check
-    unsubscribes at the toolbar's end (since 2026-12-22). Unsubscribe, in a row's ⋯,
-    asks first ("The team can't undo this: only they can sign up again."). A row opens
-    the person in the Directory only for a role that opens person pages; Marketing's
-    rows don't open.
+    view): everyone who gets marketing email, which since 2026-12-23 is everyone who
+    gave KOS their email (rule 14.2), and everyone who unsubscribed. Its own search
+    ("Search name or email"), All / Subscribed / Unsubscribed with their counts, and the
+    list under Filters (each with its subscribed count).
+    - **Add people** is the gold button by the title (it was Import CSV): a file, or one
+      person by hand. The file's sheet says what it will do before anything is saved, and
+      a box marks it as people who asked not to be emailed.
+    - The ⋯ at the toolbar's end has Download this list and Check unsubscribes. Sync is
+      gone from here: the hourly job does it, and a campaign's Send dialog has Sync now.
+    - Unsubscribe, in a row's ⋯, asks first ("You can't undo this: only they can sign up
+      again."). A row opens the person in the Directory only for a role that opens person
+      pages; Marketing's rows don't open.
   - **Blog** (`/admin/marketing/blog`), with its New post.
 - **+** opens a menu: **New trip or lead · New boat · New owner · New person**. "New blog
   post" is Marketing > Blog's New post.
@@ -1511,8 +1516,12 @@ was People, at `/admin/people`, until 2026-12-21; every old address redirects (3
   went to Settings > Team, Settings > Workspace members since 2026-12-22, and the Mailing
   list view to Marketing > Mailing list; `?role=staff` and `?list=email` go there)
 - filters: Marketing email OK (Email list OK until 2026-12-21, renamed so it isn't taken
-  for the Mailing list), Texts OK, Has a login, Deactivated (Crew and Brokers offer
-  Deactivated only: everyone listed there signs in)
+  for the Mailing list; since 2026-12-23 whoever gets offers and news by email), Texts OK,
+  Has a login, Deactivated (Crew and Brokers offer Deactivated only: everyone listed there
+  signs in)
+- since 2026-12-23, someone KOS has only as an address on the mailing list (no login, trip
+  or lead) is on no pill and in no count until they sign up, ask or book; an empty search
+  says so
 
 **Rows** (rebuilt 2026-10-30: Everyone is people only)
 - **Everyone lists people only,** one row per person: a customer joined to its login; a
@@ -1564,7 +1573,7 @@ ways.
 - Jane Park · Admin · Nov 5
 
 **Actions:** a row opens the person page (Everyone and the people pills) or the owner face
-(Owners). Importing a list is on Marketing > Mailing list (3.3).
+(Owners). Adding a list of people is on Marketing > Mailing list (3.3).
 
 **States:** "No one matches." for search. On Everyone it adds where the businesses went:
 "No one matches. Try a name, an email or a phone number. Owner businesses are under
@@ -1724,7 +1733,9 @@ block (with the invite) comes first (since 2026-11-09).
          paid this year keeps the panel read-only, under "No longer a broker". A broker
          record with no login keeps its name, email, phone and notes on Details, and has
          no panel.
-    4. **Consent** (read-only)
+    4. **Consent**: texts and marketing email, read-only but for Unsubscribe in the
+       Marketing email row's ⋯ (since 2026-12-23; the KOS team, not brokers). The row says
+       Subscribed, Unsubscribed and when, or Not sent and why
     5. **Captain details** (the Usual trip pay row is KOS's economics: hidden without
        `trip:view-economics`, read-only without `trip:edit` too; since 2026-12-21)
     6. **Crew notes**
@@ -1754,8 +1765,9 @@ block (with the invite) comes first (since 2026-11-09).
   - **Deactivate** on a broker's login lists their open trips, which stay assigned to
     them; reassigning is the team's, from each trip.
   - **Delete** shows only when nothing would be lost: a guest record with no trips or
-    leads (hidden ones too), no emails or texts sent, nothing on the email or text list
-    (consent, an opt-out, a Resend contact), not on an owner's team. A broker's client
+    leads (hidden ones too), no emails or texts sent, no unsubscribe or STOP, no yes to
+    texts, not on an owner's team (since 2026-12-23 being on the mailing list doesn't stop
+    it). A broker's client
     is a super admin's to delete ("They're Coastline Concierge's client: a super admin
     can delete them.", said to an admin in Delete's place in the ⋯, as "They're on an
     owner's team: remove them there first." is). A guest with a login goes with the
@@ -2136,7 +2148,7 @@ become cards.
 | 37 | Days 1–3 of the month | Owner statements | Owner | Built |
 | 38 | Daily | Stripe reconcile; insurance reminders 30 days ahead | Team; owner | Built |
 | 39 | Hourly | iCal import and clash alerts; **owners connect their own** | Team; owner | Built + **New** |
-| 40 | Hourly; webhooks | Marketing consent sync; STOP and unsubscribe, **owners included** (`sms_opted_out_at`) | — | Built + **New** |
+| 40 | Hourly; webhooks | The mailing list kept up to date in Resend (everyone who gets marketing email, since 2026-12-23); STOP and unsubscribe, **owners included** (`sms_opted_out_at`) | — | Built + **New** |
 | 41 | A message fails 5 times | Bell item: "Text to Bayview failed: call them" | Assigned person | Retries built; **bell New** |
 | 42 | A job step fails, or hasn't logged a `job_run` in twice its interval | Bell item for admins: "Owner payouts didn't run yesterday" | Admins | **New** |
 | 43 | A broker adds a trip or a lead | Team alert: "New trip from {broker}", or the new-lead alert with Added by | Team, never the broker | Built (2026-11-05) |
@@ -2527,7 +2539,7 @@ and BACKLOG section 1 lists it:
   place) · New person. "New blog post" is now the New post button on Settings > Blog.
 - **Settings (3.3)** at `/admin/settings`. Tabs: Business rules · Add-ons · Campaigns ·
   Blog · Regions · Automations. Add-ons, Campaigns and Blog are the old pages, moved.
-  Campaigns also has Import CSV.
+  Campaigns also has Import CSV (now Add people on the Mailing list, 3.3).
   - **Regions:** an On/Off switch per region. It saves at once and is logged as a
     settings change.
   - Business rules, Regions and the mailing address are a super admin's to change
@@ -2666,7 +2678,7 @@ and BACKLOG section 1 lists it:
 - **People** (the Directory since 2026-12-21)
   - Import is on the Mailing list view (Import CSV and Sync), not a ⋯ on every view. The
     Mailing list is its own page since 2026-12-21, Marketing > Mailing list since
-    2026-12-22.
+    2026-12-22. Since 2026-12-23 Import CSV is Add people, and Sync is gone (3.3).
   - The Mailing list's own list filter is now `?source=`, since `?list=email` picked the
     view (an old `?list=email` link now goes to Marketing > Mailing list).
   - On a phone it's the same table, with the secondary columns hidden.

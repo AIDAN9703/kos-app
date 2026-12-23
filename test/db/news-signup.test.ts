@@ -15,7 +15,6 @@ import { makeGuest, unique } from "./setup";
  * The news page's form on a real database (rule 14.2): it makes one list-only
  * person per address, joining again changes nothing, it lifts that person's
  * own unsubscribe, and signing up later finds the same person.
- * Written against the fixtures in ./setup and not yet run (npm run test:db).
  */
 
 const request = vi.hoisted(() => ({ n: 0 }));

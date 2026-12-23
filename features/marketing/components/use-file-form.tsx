@@ -34,12 +34,59 @@ export type FileCheck =
   | { state: "failed"; error: string }
   | { state: "ready"; would: ImportPreview };
 
+/** How many of the people whose answer can't be read, and of the odd addresses, are written out. */
+const SHOWN = 5;
+
+/** "robin@…; dana@…; and 7 more": the first few, for staff to find in their spreadsheet. */
+function firstFew(all: string[]): string {
+  const more = all.length - SHOWN;
+  return [
+    ...all.slice(0, SHOWN),
+    ...(more > 0 ? [`and ${more.toLocaleString("en-US")} more`] : []),
+  ].join("; ");
+}
+
+/**
+ * What staff have to look at in a file, before it's saved and after: people
+ * whose yes or no can't be read, addresses that can't be, and ones that look
+ * mistyped. Adding the file again once it's fixed does no harm.
+ */
+export function linesToCheck(
+  read: Pick<FilePeople, "unreadAnswers" | "toCheck" | "mistyped">
+): string[] {
+  const { unreadAnswers, mistyped } = read;
+  const unread = unreadAnswers.map(({ email, answer }) => `${email} ("${answer}")`);
+  return [
+    unread.length > 0 &&
+      `KOS couldn't read the answer of ${people(unread.length)} and left them out: ${firstFew(unread)}. Put a yes or a no there, then add the file again.`,
+    toCheckLine(read.toCheck),
+    mistyped.length === 1 &&
+      `1 address looks mistyped: ${mistyped[0]}. KOS unsubscribes it as it is. If it's wrong, fix it in the file, then add it again.`,
+    mistyped.length > 1 &&
+      `${mistyped.length.toLocaleString("en-US")} addresses look mistyped: ${firstFew(mistyped)}. KOS unsubscribes them as they are. Fix the wrong ones in the file, then add it again.`,
+  ].filter((line) => typeof line === "string");
+}
+
+const quoted = (headings: string[]) => headings.map((heading) => `"${heading}"`).join(" and ");
+
+/** Read who said no from "Email Marketing": the columns KOS went by. Null when the file has none. */
+export function readFromLine(readFrom: string[]): string | null {
+  return readFrom.length === 0 ? null : `Read who said no from ${quoted(readFrom)}.`;
+}
+
+/** Why a file is held: the columns about email KOS can't read, and what staff change. Null when it isn't. */
+export function heldLine(unreadColumns: string[]): string | null {
+  if (unreadColumns.length === 0) return null;
+  const one = unreadColumns.length === 1;
+  return `KOS can't tell who said no in the ${one ? "column" : "columns"} ${quoted(unreadColumns)}, so nobody in this file is added or unsubscribed yet. Head ${one ? "it" : "one of them"} "Email marketing", with a yes for people who want email and a no for those who don't, ${one ? "or delete it if it's about something else" : "and delete the rest"}. Then choose the file again.`;
+}
+
 /** Enter in the list's name never starts the file: only the button does. */
 function holdEnter(e: KeyboardEvent<HTMLInputElement>) {
   if (e.key === "Enter") e.preventDefault();
 }
 
-/** What the chosen file will do, while it's checked, once it is, and when the check failed. */
+/** What the chosen file will do, while it's checked, once it is, and why it can't be used. */
 export function FilePreview({
   mode,
   read,
@@ -51,6 +98,14 @@ export function FilePreview({
   check: FileCheck;
   onRetry: () => void;
 }) {
+  const held = heldLine(read.unreadColumns);
+  if (held) {
+    return (
+      <p role="alert" className="break-words text-sm leading-relaxed text-destructive">
+        {held}
+      </p>
+    );
+  }
   if (check.state === "failed") {
     return (
       <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
@@ -61,7 +116,6 @@ export function FilePreview({
       </div>
     );
   }
-  const toCheck = toCheckLine(read.toCheck);
   return (
     <div className="flex flex-col gap-1 text-sm leading-relaxed">
       <p role="status" className="text-foreground">
@@ -69,8 +123,14 @@ export function FilePreview({
           ? `Checking ${people(read.people.length)}…`
           : filePreviewLine(mode, read, check.would)}
       </p>
-      {toCheck ? <p className="break-words text-foreground">{toCheck}</p> : null}
-      <p className="text-muted-foreground">{rowsReadLine(read.rows)}</p>
+      {linesToCheck(read).map((line) => (
+        <p key={line} className="break-words text-foreground">
+          {line}
+        </p>
+      ))}
+      <p className="break-words text-muted-foreground">
+        {[rowsReadLine(read.rows), readFromLine(read.readFrom)].filter(Boolean).join(" ")}
+      </p>
     </div>
   );
 }
@@ -144,8 +204,7 @@ export function useFileForm(): AddPeopleForm {
     setRunning(false);
     if (out.progress.sent > 0) router.refresh();
     if (out.error === null) {
-      const did = [fileDoneLine(mode, listName.name, out.progress), toCheckLine(read.toCheck)];
-      setDone(did.filter(Boolean).join(" "));
+      setDone([fileDoneLine(mode, listName.name, out.progress), ...linesToCheck(read)].join(" "));
     } else setStopped(fileStoppedLine(out.progress.sent, read.people.length, out.error));
   }
 

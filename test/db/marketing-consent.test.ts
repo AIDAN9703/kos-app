@@ -27,7 +27,6 @@ import { makeStaff, newPhone, sessionOf, unique } from "./setup";
  *   sync (resend_synced_at back to null).
  * - A campaign email's hard bounce is an unsubscribe from "resend:bounced",
  *   once.
- * Written against the fixtures in ./setup and not yet run (npm run test:db).
  */
 
 const request = vi.hoisted(() => ({ user: null as SessionUser | null }));

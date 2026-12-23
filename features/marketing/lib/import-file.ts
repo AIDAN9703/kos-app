@@ -4,12 +4,14 @@
  * says what a file would do before anything is saved, and the server checks
  * each address again with the same function.
  *
- * Every row ends up somewhere: its people, or a skipped row with its reason.
+ * Every row ends up somewhere: its people, a skipped row with its reason, or
+ * the people whose answer staff have to look at. Only a file with a yes or no
+ * column nobody can read is held whole.
  */
 
 import { isBookingSiteAddress, isRealEmail } from "@/features/marketing/domain/mailable";
 import { cleanEmail, parseCsv, type ImportedContact } from "./contact-import";
-import { answersIn } from "./file-answers";
+import { answersIn, saysNothing } from "./file-answers";
 
 /**
  * What a file is for:
@@ -35,8 +37,14 @@ export const SKIP_REASONS = [
 ] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
+/** Someone whose answer in the file's yes or no column can't be read, and what it has there ("Unknown"). */
+export interface UnreadAnswer {
+  email: string;
+  answer: string;
+}
+
 export interface FilePeople {
-  /** Rows read, the heading row aside: the number to check against the spreadsheet. */
+  /** Rows read, the headings and any title above them aside: the number to check against the spreadsheet. */
   rows: number;
   people: ImportedContact[];
   skipped: Record<SkipReason, number>;
@@ -46,33 +54,72 @@ export interface FilePeople {
    * staff look at each one. Always empty for ADD, where the row is skipped.
    */
   toCheck: string[];
+  /**
+   * OPT_OUT: the ones among `people` whose address looks mistyped
+   * ("sam@guests.test2") but may be how they write it ("josé@…"): kept as it
+   * stands, and staff look at each one. Always empty for ADD, which skips them.
+   */
+  mistyped: string[];
+  /** Neither added nor unsubscribed until staff put a yes or a no in the file. */
+  unreadAnswers: UnreadAnswer[];
+  /** The headings of the columns that said who asked not to be emailed. */
+  readFrom: string[];
+  /**
+   * Columns about marketing email that KOS can't read. With one of them the
+   * file is held: it could add someone who said no, or unsubscribe someone
+   * who said yes, so nobody in it is in `people` until staff fix it.
+   */
+  unreadColumns: string[];
 }
 
 /** What stands between the addresses in one cell ("robin@…; dana@…"), and is never part of one. */
 const BETWEEN_ADDRESSES = /[\s<>()[\]"|,:;]+/;
 
-type AddressCheck = { ok: true; email: string } | { ok: false; reason: SkipReason };
+/** What shows as nothing at all: a zero-width space, a soft hyphen, a control character. Copied text is full of them. */
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}|\p{Cf}|(?!\s)\p{Cc}/gu;
+const visible = (text: string) => text.replace(INVISIBLE, "");
 
 /**
- * One address, tidied (case, spaces, common typos) or why it can't be used.
- * Someone who asked not to be emailed is kept whatever their address looks
- * like, as long as it is one: leaving them out would lose what they asked.
+ * Quotes, bullets, footnote stars and other punctuation around an address:
+ * "'robin@…'", "* sam@…", "dana@…*". An address may start with an underscore,
+ * and an @ or a % (part of a link) says it isn't a whole one, so those stay.
+ */
+const BEFORE_ADDRESS = /^[^\p{L}\p{N}_@%]+/u;
+const AFTER_ADDRESS = /[^\p{L}\p{M}\p{N}@]+$/u;
+
+/** An address as typed, lowercased and without what's around it. Tidying it again changes nothing. */
+const tidy = (typed: string) =>
+  visible(typed)
+    .toLowerCase()
+    .replace(BEFORE_ADDRESS, "")
+    .replace(/^mailto:/, "")
+    .replace(BEFORE_ADDRESS, "")
+    .replace(AFTER_ADDRESS, "");
+
+type AddressCheck =
+  /** `mistyped`: it's only loosely an address, so it may not be the one they have (FilePeople.mistyped). */
+  { ok: true; email: string; mistyped?: true } | { ok: false; reason: SkipReason };
+
+/**
+ * One address, tidied (case, spaces, what's around it, common typos) or why
+ * it can't be used. Someone who asked not to be emailed is kept whatever
+ * their address looks like, as long as it is one: leaving them out would lose
+ * what they asked.
  */
 export function checkImportAddress(raw: string, mode: ImportMode): AddressCheck {
-  const check = cleanEmail(raw);
-  if (!check.ok && (mode === "ADD" || !raw.trim())) {
-    if (!raw.trim()) return { ok: false, reason: "noEmail" };
+  const typed = tidy(raw);
+  if (!typed) return { ok: false, reason: "noEmail" };
+  const check = cleanEmail(typed);
+  if (!check.ok && mode === "ADD") {
     return { ok: false, reason: check.reason === "spam" ? "throwaway" : "broken" };
   }
-  const email = check.ok
-    ? check.email
-    : raw
-        .trim()
-        .toLowerCase()
-        .replace(/^mailto:/, "")
-        .replace(/[.,;]+$/, "");
-  if (isRealEmail(email) && !BETWEEN_ADDRESSES.test(email)) return { ok: true, email };
-  return { ok: false, reason: isBookingSiteAddress(email) ? "bookingSite" : "broken" };
+  const email = check.ok ? check.email : typed;
+  if (!isRealEmail(email) || BETWEEN_ADDRESSES.test(email)) {
+    return { ok: false, reason: isBookingSiteAddress(email) ? "bookingSite" : "broken" };
+  }
+  return check.ok || check.reason === "spam"
+    ? { ok: true, email }
+    : { ok: true, email, mistyped: true };
 }
 
 /** The first bytes of the files Excel saves (.xlsx is a zip, .xls an older format). */
@@ -115,6 +162,37 @@ export function readRows(
 }
 
 const looksLikeAddress = (cell: string) => /\S@\S/.test(cell);
+
+/** "Email", "E-mail address", "Email *": the heading over the addresses. */
+const EMAIL_HEADING = /^\W*e-?mail([ _-]?address)?\W*$/i;
+/** How far down the headings are looked for: a title, a date and a blank line or two may come first. */
+const HEADINGS_WITHIN = 20;
+
+/**
+ * Where the headings are, or -1 when the file has none. A title or an export
+ * date may stand above them ("KOS list 2024"), and people with no address
+ * may come first below them. So it's the row that says "Email" over the
+ * column of addresses, or else the fullest row before the first address.
+ */
+function headingRow(rows: string[][]): number {
+  const first = rows.findIndex((row) => row.some(looksLikeAddress));
+  const holdsAddresses = (i: number) => rows.some((row) => looksLikeAddress(row[i] ?? ""));
+  const named = rows
+    .slice(0, HEADINGS_WITHIN)
+    .findIndex(
+      (row) =>
+        !row.some(looksLikeAddress) &&
+        row.some((cell, i) => EMAIL_HEADING.test(cell.trim()) && holdsAddresses(i))
+    );
+  if (named >= 0) return named;
+  const filled = (row: string[]) => row.filter((cell) => cell.trim() !== "").length;
+  return rows
+    .slice(0, first < 0 ? 1 : first)
+    .reduce(
+      (best, row, i, above) => (best < 0 || filled(row) > filled(above[best]) ? i : best),
+      -1
+    );
+}
 
 interface Columns {
   email: number;
@@ -190,29 +268,32 @@ const IN_ANGLE_BRACKETS = /<\s*(?:mailto:)?([^<>\s]+@[^<>\s]+)\s*>/gi;
 /** A whole address and nothing else: never part of a link. */
 const LONE_ADDRESS = /^[^@/?=&%]+@[^@/?=&%]+\.[^@/?=&%]+$/;
 
+/** The words and addresses in a cell, tidied: what's only punctuation isn't one. */
+const piecesOf = (cell: string) =>
+  cell
+    .replace(/\bmailto:/gi, " ")
+    .split(BETWEEN_ADDRESSES)
+    .map(tidy)
+    .filter(Boolean);
+
 /** The parts of a cell with an address in them, links aside. */
-const addressParts = (cell: string) =>
-  cell.split(BETWEEN_ADDRESSES).filter((piece) => LONE_ADDRESS.test(piece));
+const addressParts = (cell: string) => piecesOf(cell).filter((piece) => LONE_ADDRESS.test(piece));
 
 /**
- * The addresses in a cell, as typed, or null when it isn't clear what they
+ * The addresses in a cell, tidied, or null when it isn't clear what they
  * are. Clear is an address in angle brackets, or a cell with nothing but
- * whole addresses in it. A word beside an address may be the start of it:
- * "john smith@…" and "jane. doe@…" are John's and Jane's own, typed with a
- * space, and smith@… and doe@… are strangers'.
+ * whole addresses in it, punctuation aside. A word beside an address may be
+ * the start of it: "john smith@…" and "jane. doe@…" are John's and Jane's
+ * own, typed with a space, and smith@… and doe@… are strangers'.
  */
 function clearAddresses(cell: string): string[] | null {
-  const bracketed = [...cell.matchAll(IN_ANGLE_BRACKETS)].map((match) => match[1]);
+  const bracketed = [...cell.matchAll(IN_ANGLE_BRACKETS)].map((match) => tidy(match[1]));
   if (bracketed.length > 0) {
     // The name before the brackets may be the address again, never another one.
     const others = addressParts(cell.replace(IN_ANGLE_BRACKETS, " "));
-    const same = new Set(bracketed.map((address) => address.toLowerCase()));
-    return others.every((address) => same.has(address.toLowerCase())) ? bracketed : null;
+    return others.every((address) => bracketed.includes(address)) ? bracketed : null;
   }
-  const pieces = cell
-    .replace(/\bmailto:/gi, " ")
-    .split(BETWEEN_ADDRESSES)
-    .filter(Boolean);
+  const pieces = piecesOf(cell);
   return pieces.length > 0 && pieces.every((piece) => LONE_ADDRESS.test(piece)) ? pieces : null;
 }
 
@@ -233,7 +314,8 @@ function asTyped(cell: string): string {
 
 /**
  * The people in a file, each address once, and how many rows were skipped
- * and why. A file with no heading row keeps its first person.
+ * and why. A file with no heading row keeps its first person, and a title
+ * above the headings is left out (headingRow).
  *
  * - ADD takes the email column. Nobody under 18 (a waiver app's birthday
  *   column) is added, and nobody the file itself marks as unsubscribed or not
@@ -244,44 +326,83 @@ function asTyped(cell: string): string {
  *
  * Either way an address is taken only when it's clear (clearAddresses), so
  * nobody is added or unsubscribed for someone else's typing. An unclear one
- * among people who asked to stop is handed back for staff to look at.
+ * among people who asked to stop is handed back for staff to look at, and so
+ * is anyone whose yes or no can't be read, whichever the file. When a whole
+ * column of them can't be, nobody is read (FilePeople.unreadColumns).
  */
 export function peopleIn(rows: string[][], mode: ImportMode, today = new Date()): FilePeople {
-  const hasHeadings = !(rows[0] ?? []).some(looksLikeAddress);
-  const headings = hasHeadings ? rows[0] : [];
-  const body = hasHeadings ? rows.slice(1) : rows;
+  const cells = rows.map((row) => row.map(visible));
+  const at = headingRow(cells);
+  const headings = cells[at] ?? [];
+  // Above the headings, only a row with an address in it may be a person.
+  const body = cells.filter((row, i) => i > at || (i < at && row.some(looksLikeAddress)));
   const columns = findColumns(headings, body);
   const answers = answersIn(headings, body);
+  // Unmarked, a list of people who asked is all of them, whatever else it says.
+  const goesByAnswers = mode === "ADD" || answers.marksWho;
   const skipped = Object.fromEntries(SKIP_REASONS.map((r) => [r, 0])) as Record<SkipReason, number>;
-  const seen = new Set<string>();
-  const people: ImportedContact[] = [];
+  if (answers.unreadColumns.length > 0) {
+    return {
+      rows: body.length,
+      people: [],
+      skipped,
+      toCheck: [],
+      mistyped: [],
+      unreadAnswers: [],
+      readFrom: [],
+      unreadColumns: answers.unreadColumns.map(asTyped),
+    };
+  }
 
   const read = body.map((row) => {
-    const emailCell = row[columns.email] ?? "";
+    const emailCell = saysNothing(row[columns.email]) ? "" : row[columns.email];
+    const check = (address: string) => checkImportAddress(address, mode);
     // With nothing clear in it, the whole cell is one broken address, or none.
-    const typed = clearAddresses(emailCell) ?? [emailCell];
-    if (mode === "OPT_OUT") {
-      typed.push(
-        ...row.flatMap((cell, i) => (i === columns.email ? [] : (clearAddresses(cell) ?? [])))
-      );
-    }
-    const checks = typed.map((address) => checkImportAddress(address, mode));
+    const own = (clearAddresses(emailCell) ?? [emailCell]).map(check);
+    const others = row.flatMap((cell, i) =>
+      mode === "ADD" || i === columns.email ? [] : (clearAddresses(cell) ?? []).map(check)
+    );
+    const checks = [...own, ...others];
     const usable = [...new Set(checks.flatMap((c) => (c.ok ? [c.email] : [])))];
-    const unusable = checks.find((c) => !c.ok)?.reason ?? "noEmail";
     const unclear = mode === "OPT_OUT" ? row.filter((cell) => hidesAnother(cell, usable)) : [];
-    // Nobody to unsubscribe, and something in the email column that should have been.
-    if (mode === "OPT_OUT" && usable.length === 0 && unusable === "broken") unclear.push(emailCell);
-    return { row, usable, unusable, unclear, out: answers.isOut(row) };
+    // Something in the email column that should have been an address: another in the row may not be theirs.
+    if (mode === "OPT_OUT" && own.some((c) => !c.ok && c.reason === "broken")) {
+      unclear.push(emailCell);
+    }
+    return {
+      row,
+      usable,
+      unusable: checks.find((c) => !c.ok)?.reason ?? "noEmail",
+      mistyped: checks.flatMap((c) => (c.ok && c.mistyped ? [c.email] : [])),
+      unclear,
+      out: answers.isOut(row),
+      unread: goesByAnswers ? answers.unreadable(row) : null,
+    };
   });
   const askedOut = new Set(read.flatMap((r) => (r.out ? r.usable : [])));
+  /** Who waits for staff: an answer of theirs can't be read, and no other row says they're out. */
+  const waiting = new Map(
+    read.flatMap(({ usable, unread }) =>
+      unread === null
+        ? []
+        : usable.flatMap((email) =>
+            askedOut.has(email) ? [] : [[email, asTyped(unread)] as const]
+          )
+    )
+  );
 
   /** Why a row with an address is passed over, or null when it isn't. */
-  const passedOver = ({ row, usable, out }: (typeof read)[number]): SkipReason | null => {
-    if (mode === "OPT_OUT") return answers.marksWho && !out ? "notMarkedOut" : null;
+  const passedOver = ({ row, usable, out, unread }: (typeof read)[number]): SkipReason | null => {
+    if (mode === "OPT_OUT") {
+      return answers.marksWho && !out && unread === null ? "notMarkedOut" : null;
+    }
     if (columns.birthday !== null && isMinor(row[columns.birthday] ?? "", today)) return "minor";
     return usable.some((email) => askedOut.has(email)) ? "askedOut" : null;
   };
 
+  const seen = new Set<string>();
+  const people: ImportedContact[] = [];
+  const unreadAnswers: UnreadAnswer[] = [];
   const toCheck = new Set<string>();
   for (const r of read) {
     const { row, usable } = r;
@@ -302,8 +423,20 @@ export function peopleIn(rows: string[][], mode: ImportMode, today = new Date())
     const name = usable.length === 1 ? nameOf(row, columns) : { firstName: null, lastName: null };
     for (const email of fresh) {
       seen.add(email);
-      people.push({ email, ...name });
+      const answer = waiting.get(email);
+      if (answer === undefined) people.push({ email, ...name });
+      else unreadAnswers.push({ email, answer });
     }
   }
-  return { rows: body.length, people, skipped, toCheck: [...toCheck] };
+  const mistyped = new Set(read.flatMap((r) => r.mistyped));
+  return {
+    rows: body.length,
+    people,
+    skipped,
+    toCheck: [...toCheck],
+    mistyped: people.flatMap(({ email }) => (mistyped.has(email) ? [email] : [])),
+    unreadAnswers,
+    readFrom: goesByAnswers ? answers.readFrom.map(asTyped) : [],
+    unreadColumns: [],
+  };
 }

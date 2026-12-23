@@ -2,8 +2,9 @@
 
 _Status: **For Luke's sign-off** (updated 2026-12-23). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and has been live since
-2026-12-22; discount codes (4.4) are built and not live yet. Where a rule is still open, the app uses the default shown, and section 16
-lists every one for Luke to confirm or change._
+2026-12-22; discount codes (4.4) and marketing email for everyone who gives their email
+(14.2) are built and not live yet. Where a rule is still open, the app uses the default
+shown, and section 16 lists every one for Luke to confirm or change._
 
 **How to read it**
 - Rules are numbered (3.2, 8.1) so you can point at one.
@@ -30,7 +31,8 @@ lists every one for Luke to confirm or change._
 ## 2. The people
 - **2.1** **Customers.** Everyone KOS deals with has one customer record: guests,
   people who only asked a question, corporate clients, and the marketing list. It's
-  found by email or phone, so a repeat guest is recognized.
+  found by email or phone, so a repeat guest is recognized. Someone KOS has only on the
+  mailing list isn't counted as a guest until they sign up, ask or book (14.2).
 - **2.2** **Accounts.** Asking a question needs no account. Booking or paying online
   needs one (Luke's rule).
   - Staff can set up a trip for a customer who has no account yet. The customer signs
@@ -459,7 +461,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | "Open as owner": an owner's portal as its Owner sees it, money included | | | ✓ | | ✓ | ✓ |
 | Move a boat to another owner (sold, or "filed under the wrong owner"), from its page or the owner page | | | | | ✓ | ✓ |
 | Change an owner's contact email or phone, or turn its texts on, while nobody is in its Owner role (the contact then gets the owner's pay) | | | | | ✓ | ✓ |
-| Delete a guest record or a login added by mistake (nothing on it: no trips, leads, messages, list consent or history) | | | | | ✓ | ✓ (also a broker's client, and a staff or broker login) |
+| Delete a guest record or a login added by mistake (nothing on it: no trips, leads, messages, unsubscribe, yes to texts or history; being on the mailing list doesn't stop it) | | | | | ✓ | ✓ (also a broker's client, and a staff or broker login) |
 | Read the settings | | ✓ | ✓ | | ✓ | ✓ |
 | Refunds | | | | | | ✓ |
 | Enter or change an owner's Zelle (it waits for a super admin's Approve; the owner's Owners can too) | | | | | ✓ | ✓ |
@@ -470,7 +472,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | The Dashboard's money: cash position, owner payouts, performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
 | See the company's own income, overhead and take | | | ✓ | | | ✓ |
 | Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | | | | ✓ |
-| Campaigns (email broadcasts), the Mailing list (Marketing > Mailing list: who agreed, importing a list, unsubscribing someone) and the Blog. Importing and unsubscribing change only marketing-email consent, for anyone on the list, a past guest or lead included; never someone's text consent (2026-12-22) | | | | ✓ | ✓ | ✓ |
+| Campaigns (email broadcasts), the Mailing list (Marketing > Mailing list: who gets marketing email, adding people, downloading the list, unsubscribing someone) and the Blog. Adding someone KOS already has changes nothing about them, and unsubscribing changes only marketing email, a past guest or lead included; neither ever changes someone's text consent (2026-12-23) | | | | ✓ | ✓ | ✓ |
+| Unsubscribe someone from marketing email on their own page (14.2) | | ✓ | | | ✓ | ✓ |
 | Change the settings (the campaigns' mailing address too) | | | | | | ✓ |
 | See who is a workspace member, at what level, invited or deactivated (Settings > Workspace members, 13.13) | | ✓ | ✓ | | ✓ | ✓ |
 | Staff (Admin, Super admin, Operations, Finance, Marketing) and broker logins: access (Settings > Workspace members; Broker on the person's Access row), inviting one, withdrawing an invite, its email, the set-up or password email, deactivating | | | | | | ✓ |
@@ -621,9 +624,10 @@ There are three ways, and all three make the same kind of record: a **trip**.
     without making or changing them (their counts, never money, guests or trips), and
     nothing else. A
     Mailing list row doesn't open the person for them (person pages aren't theirs); for
-    admins and super admins it does. They unsubscribe someone and import a list, past
-    guests and leads included, but that changes only marketing-email consent, never
-    texts (2026-12-22).
+    admins and super admins it does. They add people, download the list and unsubscribe
+    someone, a past guest or lead included. Adding changes nothing about someone KOS
+    already has, and unsubscribing changes only marketing email, never texts
+    (2026-12-23).
   - Making someone a captain or crew, or stopping it, is for the team who add people
     and put captains and crew on trips: admins, super admins and Operations. It isn't
     Access: the role given is always captain or crew, and it's logged as a role change.
@@ -738,15 +742,35 @@ There are three ways, and all three make the same kind of record: a **trip**.
     a guest's OK ❓.
   - A marketing text (none is sent yet) needs both the text agreement and marketing
     consent. Agreeing to marketing email never lets KOS text someone (2026-12-22).
-- **14.2** Marketing email goes only to people who agreed, recorded with when and how.
-  Every email has an unsubscribe link ⚖️.
-  - These count as unsubscribing: the link in the email, turning it off in their
-    profile, being taken off the list in Resend, marking an email from KOS as spam, the
-    team's Unsubscribe on the Mailing list and, since 2026-12-22, a campaign email that
-    bounces for good (recorded as "resend:bounced"). A booking email that bounces, or a
-    bounce that isn't known to be for good (a full inbox, say), doesn't.
-  - Only the person can sign up again; the team can't undo an unsubscribe. An imported
-    list never signs anyone up again.
+- **14.2** Marketing email is on for everyone who gives KOS their email, until they
+  unsubscribe (Aidan, 2026-12-23). One plain line says so wherever someone gives it, and
+  every email has an unsubscribe link ⚖️. Nobody needs a yes on record, and the old list
+  goes in as people who already said yes. Texts are separate (14.1).
+  - **Who doesn't get it:**
+    - anyone who unsubscribed
+    - a broker's own client (13.3)
+    - someone whose login is deactivated
+    - an address a booking site made up (Boatsetter, GetMyBoat, Airbnb and the like): it
+      isn't the person's own
+    - people who work with KOS: staff, captains, crew, owners and brokers, unless they
+      switched News and offers on themselves in their profile
+  - **What counts as unsubscribing:**
+    - the link in the email
+    - turning News and offers off in their profile
+    - being unsubscribed or deleted in Resend
+    - marking an email from KOS as spam
+    - the team's Unsubscribe, on the Mailing list or on the person's page
+    - being in a file the team adds as "These people asked not to be emailed"
+    - a campaign email that bounces for good (recorded as "resend:bounced"). A booking
+      email that bounces, or a bounce that isn't known to be for good (a full inbox,
+      say), doesn't count.
+  - **Only the person's own act lifts one:** switching News and offers back on in their
+    profile, or joining on the news page. The team can't undo it, and neither does a
+    list they're on, or a booking or question they send later.
+  - **List only.** Someone KOS has only as an address on the mailing list (from a list,
+    the news page or added by hand, with no login, trip or lead) gets marketing email
+    like anyone, but isn't a guest yet: the Directory doesn't list or count them. The
+    moment they sign up, ask or book, they're a guest, on the same record.
 - **14.3** Analytics load only after the visitor accepts cookies ⚖️.
 - **14.4** Every message sent is logged on the trip.
 - **14.5** The team is alerted about:
@@ -813,7 +837,8 @@ Nothing here blocks the data model, and each item has a default.
 **For the lawyer**
 - The service fee: its name and wording, and showing the full price up front (4.1, 4.2).
 - Passengers for hire: captain licenses and passenger limits by boat (3.5, 12.2).
-- Texting consent and STOP handling, and marketing email consent (14.1, 14.2).
+- Texting consent and STOP handling (14.1), and marketing email being on by default, with
+  one line saying so and an unsubscribe link in every email (14.2).
 - Privacy and cookies (14.3).
 - The public terms, cancellation and privacy pages must match these rules (see Part 3 of
   `BUSINESS-MODEL.md`).
