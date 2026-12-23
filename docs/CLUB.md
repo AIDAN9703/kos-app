@@ -29,7 +29,10 @@ levels) is a placeholder until Aidan and Luke sign off (section 8). The app itse
 - **KOS Points on the KOS Club page, `/profile/club`** (since 2026-11-12; it took the
   place of the profile's overview). `features/profile/loyalty.ts` works them out from
   trips, never stored: 1 point per dollar paid on completed charters, and 1,000 points =
-  $50 credit, redeemed by asking the team. Placeholder terms.
+  $50 credit, redeemed by asking the team. Placeholder terms. Since go-live (2026-12-22)
+  the page names no dollars: `SHOW_CREDIT` in `loyalty.ts` is off until the terms are
+  agreed, so it shows points and "points to your next 1,000", and the Redeem step says
+  rewards are on the way. The phone app's `/api/v1/me` still sends the credit figures.
 - **The app** browses boats only (`docs/MOBILE.md`).
 - **The site's Yacht Club page** (`/kos-yacht-club`) is a cover page with a contact link.
 

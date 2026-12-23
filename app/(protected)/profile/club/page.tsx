@@ -6,7 +6,12 @@ import { PageHeader } from "@/features/profile/components/PageHeader";
 import { Section } from "@/features/profile/components/Section";
 import { PointsPanel } from "@/features/profile/components/club/PointsPanel";
 import { TripPointsList } from "@/features/profile/components/club/TripPointsList";
-import { POINTS_PER_DOLLAR, REDEMPTION, summarizeLoyalty } from "@/features/profile/loyalty";
+import {
+  POINTS_PER_DOLLAR,
+  REDEMPTION,
+  SHOW_CREDIT,
+  summarizeLoyalty,
+} from "@/features/profile/loyalty";
 import { getMyAccount } from "@/features/profile/profile.data";
 import { listMyTrips } from "@/features/trips/my-trips.data";
 import { Button } from "@/shared/components/ui/button";
@@ -27,7 +32,9 @@ const STEPS = [
   },
   {
     title: "Redeem",
-    body: `Every ${fmt(REDEMPTION.points)} points is $${REDEMPTION.creditDollars} off a future charter. Tell the team when you book and they'll take it off.`,
+    body: SHOW_CREDIT
+      ? `Every ${fmt(REDEMPTION.points)} points is $${REDEMPTION.creditDollars} off a future charter. Tell the team when you book and they'll take it off.`
+      : "Rewards for your points are on the way. The team will tell you when they open.",
   },
   {
     title: "Keep sailing",
@@ -96,8 +103,8 @@ export default async function ClubPage() {
       </Section>
 
       <p className="text-meta text-muted-foreground">
-        Points follow what you paid, so a refund or a cancellation takes them back. Credit has no
-        cash value.
+        Points follow what you paid, so a refund or a cancellation takes them back.
+        {SHOW_CREDIT ? " Credit has no cash value." : null}
       </p>
     </div>
   );

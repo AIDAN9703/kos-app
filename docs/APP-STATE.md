@@ -2232,7 +2232,8 @@ In order. C is the coding agent, A is Aidan, L is Luke.
    Production's `DATABASE_URL` is the `-pooler` host: the new app keeps a pool of
    connections, the old one didn't.
 5. **C: small fixes before launch**, where they aren't in already. Hide the KOS Club
-   credit lines (every migrated guest would see credit "ready to use"). The 15-minute
+   credit lines (every migrated guest would see credit "ready to use"): done 2026-12-22,
+   `SHOW_CREDIT` off in `features/profile/loyalty.ts` (CLUB.md). The 15-minute
    time picker production has. The "Reserved for 9:59" badge, which holds nothing. If
    decided: the old "New inquiry" wording for KOSi, and a guard on owner statements.
 6. **A, with C driving: let `after-rebuild.ts` write once, in test mode.** It asks

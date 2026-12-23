@@ -1,4 +1,4 @@
-import { REDEMPTION, type LoyaltySummary } from "../../loyalty";
+import { REDEMPTION, SHOW_CREDIT, type LoyaltySummary } from "../../loyalty";
 import { ClubIllustration } from "./ClubIllustration";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -6,7 +6,7 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 /**
  * The member's points, large, beside the Club's picture: the balance, what's
  * still pending from booked trips, any credit ready to use, and how far the
- * next block of credit is.
+ * next block of credit is. Dollars show only with SHOW_CREDIT.
  */
 export function PointsPanel({ loyalty }: { loyalty: LoyaltySummary }) {
   const { points, pendingPoints, creditAvailableDollars, pointsToNextCredit, progressPercent } =
@@ -27,7 +27,7 @@ export function PointsPanel({ loyalty }: { loyalty: LoyaltySummary }) {
             ? `Plus ${fmt(pendingPoints)} on the way from your booked trips`
             : "Earned on completed charters"}
         </p>
-        {creditAvailableDollars > 0 ? (
+        {SHOW_CREDIT && creditAvailableDollars > 0 ? (
           <p className="mt-3 text-body font-semibold">
             ${fmt(creditAvailableDollars)} of charter credit ready to use
           </p>
@@ -47,7 +47,9 @@ export function PointsPanel({ loyalty }: { loyalty: LoyaltySummary }) {
           />
         </div>
         <p className="mt-2 text-meta text-muted-foreground">
-          {fmt(pointsToNextCredit)} points to your next ${REDEMPTION.creditDollars} credit
+          {SHOW_CREDIT
+            ? `${fmt(pointsToNextCredit)} points to your next $${REDEMPTION.creditDollars} credit`
+            : `${fmt(pointsToNextCredit)} points to your next ${fmt(REDEMPTION.points)}`}
         </p>
       </div>
 

@@ -14,6 +14,14 @@ import type { MyTripCard } from "@/features/trips/my-trips.types";
 
 export const POINTS_PER_DOLLAR = 1;
 
+/**
+ * Whether the KOS Club page names dollars of credit. Off at go-live (APP-STATE 16.3
+ * step 5): the terms here are placeholders, and every guest carried over from the old
+ * site would otherwise read credit "ready to use". Points still show. Turn it on once
+ * the program's terms are agreed.
+ */
+export const SHOW_CREDIT = false;
+
 /** Charter credit per redemption block: 1,000 points = $50 off a future charter. */
 export const REDEMPTION = { points: 1_000, creditDollars: 50 } as const;
 
