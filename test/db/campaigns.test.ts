@@ -477,6 +477,7 @@ describe("the Overview's counts", () => {
       people: before.people + 1,
       joined: before.joined + 1,
     });
-    expect((await peopleOnList(db, inDays(1))).joined).toBe(0);
+    // Far off: other files' guests are made on clocks set a day or more ahead.
+    expect((await peopleOnList(db, inDays(3650))).joined).toBe(0);
   });
 });
