@@ -10,22 +10,14 @@ import { SYNC_SKIP_MAX } from "@/features/marketing/marketing.validation";
 import { contacts, refusedWords } from "./screen-words";
 
 /**
- * Pushes waiting consent changes to the email service (Resend) now, instead
- * of at the hourly sync. Each call does a slice; this keeps calling until
- * nothing remains, or only contacts the service refused (each slice skips
- * the ones refused before it). Nobody is added to the list by syncing.
- * Mailing list's toolbar shows it at the pill size; the Send dialog, where a
- * waiting unsubscribe holds a campaign, at `pill-sm` as "Sync now".
+ * "Sync now" in a campaign's Send dialog: brings the email service (Resend)
+ * up to date now, instead of at the hourly sync. People still waiting to go
+ * on its list would miss the campaign, and ones who still have to come off it
+ * hold the send. Each call does a slice; this keeps calling until nothing
+ * remains, or only contacts the service refused (each slice skips the ones
+ * refused before it).
  */
-export function SyncContactsButton({
-  pending,
-  size = "pill",
-  label = "Sync",
-}: {
-  pending: number;
-  size?: "pill" | "pill-sm";
-  label?: string;
-}) {
+export function SyncContactsButton({ pending }: { pending: number }) {
   const router = useRouter();
   const { toast } = useToast();
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -75,9 +67,9 @@ export function SyncContactsButton({
   }
 
   return (
-    <Button variant="glass" size={size} disabled={remaining !== null} onClick={() => void run()}>
+    <Button variant="glass" size="pill-sm" disabled={remaining !== null} onClick={() => void run()}>
       <RefreshCw className={remaining !== null ? "animate-spin" : undefined} />
-      {remaining !== null ? `Syncing… ${remaining.toLocaleString()} left` : label}
+      {remaining !== null ? `Syncing… ${remaining.toLocaleString()} left` : "Sync now"}
     </Button>
   );
 }

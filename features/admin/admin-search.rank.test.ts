@@ -127,6 +127,10 @@ describe("hitScore", () => {
     expect(hitScore("maria alv", { match: "text", title: "KOS-1051 · Maria Alvarez" })).toBe(60);
     expect(hitScore("gmail", { match: "text", title: "Maria Alvarez" })).toBe(40);
   });
+
+  it("puts someone who is only on the mailing list under every other hit, even with the exact name", () => {
+    expect(hitScore("robin lane", { match: "text", title: "Robin Lane", listOnly: true })).toBe(20);
+  });
 });
 
 describe("rankHits", () => {
@@ -173,6 +177,15 @@ describe("rankHits", () => {
       ["t1", "amount"],
       ["t2", "text"],
     ]);
+  });
+
+  it("lists the guests before the mailing list, which only fills what room is left", () => {
+    const list = (id: string) => hit({ kind: "person", id, title: "Robin", listOnly: true });
+    const guest = (id: string) => hit({ kind: "person", id, title: `Dana Robin ${id}` });
+    const people = [list("l1"), guest("g1"), list("l2"), guest("g2")];
+    expect(rankHits("robin", people, 3).map((h) => h.id)).toEqual(["g1", "g2", "l1"]);
+    const lead = hit({ kind: "lead", id: "lead", title: "Sam", match: "text" });
+    expect(rankHits("robin", [list("l1"), lead]).map((h) => h.id)).toEqual(["lead", "l1"]);
   });
 
   it("returns nothing for nothing", () => {

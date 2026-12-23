@@ -23,6 +23,7 @@ import {
   trips,
   users,
 } from "@/database/schema";
+import { listOnlySql } from "@/features/customers/queries/list-only.reads";
 import { likePattern } from "@/features/trips/queries/trip-sql";
 import type { PaymentState, TripStage } from "@/shared/domain/values";
 
@@ -53,6 +54,8 @@ export interface PersonSearchRow {
   phone: string | null;
   /** The login's roles ("admin,broker"), when they have one. */
   roles: string | null;
+  /** Only an address on the mailing list so far (listOnlySql): the caller ranks them last. */
+  listOnly: boolean;
 }
 
 /** A login's shown name: its name, else first and last, else the email. */
@@ -62,10 +65,12 @@ const userName = sql<string>`coalesce(nullif(btrim(${users.name}), ''), nullif(b
  * People whose name, email or phone matches, from all three places a person
  * lives: customers (with the login and broker record they're linked to),
  * logins (with their customer), and brokers (with their login and customer).
- * Each list is cut at `limit`; the caller merges them into one row per
- * person (mergePeople), customers first. `from` says which the viewer reads:
- * the guests (customer records), the people with a login (logins and
- * brokers), or both (the door's per-kind search).
+ * Each list is cut at `limit`. Someone who is only on the mailing list comes
+ * after the guests, so an imported list never pushes a guest out. The caller
+ * merges the lists into one row per person (mergePeople), customers first.
+ * `from` says which the viewer reads: the guests (customer records), the
+ * people with a login (logins and brokers), or both (the door's per-kind
+ * search).
  */
 export async function searchPeople(
   q: Queryable,
@@ -75,6 +80,8 @@ export async function searchPeople(
 ): Promise<PersonSearchRow[]> {
   const pattern = likePattern(text);
   const digits = phoneDigits(text);
+  // Named, so the order reads the column rather than working it out again.
+  const listOnly = listOnlySql().as("list_only");
 
   const fromCustomers = !from.guests
     ? []
@@ -87,6 +94,7 @@ export async function searchPeople(
           email: customers.email,
           phone: customers.phone,
           roles: users.role,
+          listOnly,
         })
         .from(customers)
         .leftJoin(users, eq(users.id, customers.userId))
@@ -99,7 +107,7 @@ export async function searchPeople(
             digits ? phoneDigitsLike(customers.phone, digits) : undefined
           )
         )
-        .orderBy(desc(customers.updatedAt), desc(customers.id))
+        .orderBy(listOnly, desc(customers.updatedAt), desc(customers.id))
         .limit(limit);
 
   if (!from.logins) return fromCustomers;
@@ -152,7 +160,9 @@ export async function searchPeople(
     .orderBy(desc(brokers.updatedAt), desc(brokers.id))
     .limit(limit);
 
-  return [...fromCustomers, ...fromUsers, ...fromBrokers];
+  // Someone with a login is never only on the mailing list, nor is a broker.
+  const known = [...fromUsers, ...fromBrokers].map((row) => ({ ...row, listOnly: false }));
+  return [...fromCustomers, ...known];
 }
 
 export interface OwnerSearchRow {

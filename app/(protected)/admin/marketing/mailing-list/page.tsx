@@ -2,12 +2,10 @@ import type { Metadata } from "next";
 import type { SearchParams } from "nuqs/server";
 import { getContactSummary, listMarketingContacts } from "@/features/marketing/marketing.data";
 import { contactSearchParamsCache } from "@/features/marketing/searchParams";
-import { CheckUnsubscribesButton } from "@/features/marketing/components/CheckUnsubscribesButton";
+import { AddPeopleSheet } from "@/features/marketing/components/AddPeopleSheet";
 import { ContactsPagination } from "@/features/marketing/components/ContactsPagination";
 import { ContactsTable } from "@/features/marketing/components/ContactsTable";
 import { ContactsToolbar } from "@/features/marketing/components/ContactsToolbar";
-import { ImportContactsSheet } from "@/features/marketing/components/ImportContactsSheet";
-import { SyncContactsButton } from "@/features/marketing/components/SyncContactsButton";
 import { SectionFrame } from "@/shared/admin/components/section-frame/SectionFrame";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
@@ -19,12 +17,13 @@ import { requirePage } from "@/shared/lib/utils/auth-utils";
 export const metadata: Metadata = { title: "Mailing list · Marketing · Admin" };
 
 /**
- * Marketing > Mailing list: the marketing email list, everyone who agreed to
- * marketing email or unsubscribed, with when and how they agreed. Search,
- * which contacts and which list (each with its subscribed count), then
- * Import CSV, Sync and Check unsubscribes. Campaigns send to it; its numbers
- * sit beside them on Campaigns. The old links (People's ?list=email,
- * Marketing > Contacts) come here with their filters.
+ * Marketing > Mailing list: who gets marketing email and who asked to stop
+ * (rule 14.2). Everyone who gives KOS their email is on it, with the lists
+ * the team adds. Search, on or off, which list, then the ⋯ (download, check
+ * unsubscribes); the gold button adds people. Campaigns send to it, and
+ * changes reach the email service with the hourly sync, or from a campaign's
+ * Send. The old links (People's ?list=email, Marketing > Contacts) come here
+ * with their filters.
  */
 export default async function MailingListPage({
   searchParams,
@@ -49,17 +48,8 @@ export default async function MailingListPage({
         <AdminListShell
           toolbar={
             <>
-              <GlassHeader title="Mailing list" />
-              <ContactsToolbar
-                lists={summary.lists}
-                actions={
-                  <>
-                    <ImportContactsSheet />
-                    <SyncContactsButton pending={summary.pending} />
-                    <CheckUnsubscribesButton />
-                  </>
-                }
-              />
+              <GlassHeader title="Mailing list" actions={<AddPeopleSheet />} />
+              <ContactsToolbar summary={summary} />
             </>
           }
           pagination={

@@ -2,6 +2,7 @@ import type { CaptainStatus } from "@/database/types";
 import type { BrokerPanelVM } from "@/features/commissions/commissions.types";
 import type { NotEarning } from "@/features/commissions/domain/broker-rates";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
+import type { WhyNotMailed } from "@/features/marketing/domain/mailable";
 import type { UpcomingJob } from "@/features/profiles/upcoming-jobs";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { AdminUserAccount } from "@/features/users/user.types";
@@ -79,6 +80,8 @@ export interface PersonCustomer {
   marketingConsentAt: Date | null;
   marketingConsentSource: string | null;
   marketingUnsubscribedAt: Date | null;
+  /** Why they get no marketing email (whyNotMailed), or null when they do. */
+  marketingWhyNot: WhyNotMailed | null;
   smsConsentAt: Date | null;
   smsConsentSource: string | null;
   smsOptedOutAt: Date | null;
@@ -162,6 +165,8 @@ export interface PersonPageVM {
   email: string | null;
   phone: string | null;
   hasLogin: boolean;
+  /** Only an address on the mailing list so far (isListOnly): the Directory doesn't list them yet. */
+  listOnly: boolean;
   customer: PersonCustomer | null;
   /**
    * A guest whose login has a real address (not a relay or stand-in): their
@@ -214,6 +219,8 @@ export interface PersonPageVM {
   can: {
     /** Move a guest to another broker, or unlink them (commission:manage, super admins). */
     moveClient: boolean;
+    /** Take a guest off marketing email when they ask (the team's customer:edit). */
+    unsubscribe: boolean;
     /**
      * Their login's email, phone and name, a password email, deactivating and
      * deleting: someone else's staff or broker login only for a super admin,

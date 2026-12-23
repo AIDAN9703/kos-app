@@ -12,6 +12,12 @@ import {
   nameCustomerFromAccount,
   recordConsent,
 } from "@/features/customers/use-cases";
+import {
+  newsSwitchIsOn,
+  PROFILE_CONSENT_SOURCE,
+  worksWithKos,
+} from "@/features/marketing/domain/mailable";
+import { marketingStanding } from "@/features/marketing/queries/contacts.reads";
 import * as profileService from "@/features/profile/profile.service";
 import type {
   AccountUser,
@@ -51,22 +57,43 @@ export const getMyAccount = cache(async (): Promise<AccountUser | null> => {
   return profileService.getAccount(me.id);
 });
 
+/** The News switch for someone with no customer record yet: nothing said, so on unless they work with KOS. */
+const NOTHING_SAID = {
+  marketingConsentAt: null,
+  marketingConsentSource: null,
+  marketingUnsubscribedAt: null,
+};
+
 /**
  * How the person hears from KOS, from their customer record: texts about
- * their trips (rule 14.1) and marketing email (14.2).
+ * their trips (rule 14.1) and marketing email (14.2), which is on until they
+ * turn it off. For someone who works with KOS (staff, a captain, crew, an
+ * owner, a broker) it is off until they turn it on. An address nobody has
+ * confirmed has no switch yet: nothing could be saved, on or off. A broker's
+ * own client has none: KOS sends them no offers, whatever it said.
  */
 export async function getMyContactPreferences(): Promise<ContactPreferences> {
   const me = await assertSignedIn();
   const customer = await findCustomerByUser(db, me.id);
-  if (!customer) return { texts: false, textsStopped: false, marketing: false };
-  const marketing =
-    customer.marketingConsentAt !== null &&
-    (customer.marketingUnsubscribedAt === null ||
-      customer.marketingUnsubscribedAt < customer.marketingConsentAt);
+  const works = worksWithKos(me);
+  if (!customer) {
+    return {
+      texts: false,
+      textsStopped: false,
+      marketing: me.emailVerified && newsSwitchIsOn({ ...NOTHING_SAID, worksWithKos: works }),
+      newsRow: me.emailVerified ? "SWITCH" : "CONFIRM_EMAIL",
+    };
+  }
+  const standing = await marketingStanding(db, customer.id);
+  const marketing = newsSwitchIsOn({
+    ...customer,
+    worksWithKos: standing?.worksWithKos ?? works,
+  });
   return {
     texts: customer.smsConsentAt !== null && customer.smsOptedOutAt === null,
     textsStopped: customer.smsOptedOutAt !== null,
     marketing,
+    newsRow: customer.brokerId === null ? "SWITCH" : "NONE",
   };
 }
 
@@ -191,8 +218,11 @@ export type ContactPreferencesInput = z.infer<typeof contactPreferencesSchema>;
 /**
  * Turn texts or marketing email on or off. Consent lives on the person's
  * customer record, with when and how it was given (rules 14.1, 14.2); a
- * verified account without one gets it now. Marketing reaches Resend on the
- * next sync. A STOP reply can only be undone by texting START.
+ * verified account without one gets it now. Turning News on is the person's
+ * own act: it lifts an earlier unsubscribe, and puts someone who works with
+ * KOS on the list (PROFILE_CONSENT_SOURCE). Turning it off unsubscribes them.
+ * Marketing reaches Resend on the next sync. A STOP reply can only be undone
+ * by texting START.
  */
 export async function updateMyContactPreferences(input: ContactPreferencesInput): Promise<void> {
   const me = await assertSignedIn();
@@ -213,7 +243,11 @@ export async function updateMyContactPreferences(input: ContactPreferencesInput)
       : { kind: "MARKETING_EMAIL" as const, given: parsed.data.marketing },
   ].filter((c): c is NonNullable<typeof c> => c !== null);
   for (const change of changes) {
-    await runUseCase(recordConsent, { customerId, ...change, source: "profile settings" }, actor);
+    await runUseCase(
+      recordConsent,
+      { customerId, ...change, source: PROFILE_CONSENT_SOURCE },
+      actor
+    );
   }
 }
 

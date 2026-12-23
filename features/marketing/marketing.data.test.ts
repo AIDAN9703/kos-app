@@ -4,9 +4,9 @@ import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
 
 /**
- * The campaign doors in marketing.data.ts, with the database, the flows and
- * the session stood in: who may use them, what they pass on, and the
- * editor's honest audience sizes.
+ * The doors in marketing.data.ts, with the database, the flows and the
+ * session stood in: who may use them, what they pass on, and the editor's
+ * honest audience sizes.
  */
 const m = vi.hoisted(() => ({
   user: null as SessionUser | null,
@@ -15,6 +15,8 @@ const m = vi.hoisted(() => ({
   sliceFlow: vi.fn(),
   audienceSizes: vi.fn(),
   campaignSender: vi.fn(),
+  listContacts: vi.fn(),
+  marketingStateByEmail: vi.fn(),
   campaign: null as Record<string, unknown> | null,
 }));
 
@@ -24,7 +26,7 @@ vi.mock("@/features/app-settings/queries/policy.reads", () => ({
   getPolicy: async () => ({ mailingAddress: "1 Harbor Way, Miami FL" }),
 }));
 vi.mock("@/features/app-settings/use-cases", () => ({ updatePolicy: {} }));
-vi.mock("@/features/customers/use-cases", () => ({ recordConsent: {} }));
+vi.mock("@/features/customers/use-cases", () => ({ recordConsent: "recordConsent" }));
 vi.mock("./campaigns.flow", () => ({
   cancelScheduledCampaignFlow: vi.fn(),
   sendCampaignFlow: vi.fn(),
@@ -43,18 +45,31 @@ vi.mock("./queries/contacts.reads", () => ({
   contactSummary: async () => ({
     total: 40,
     subscribed: 30,
+    unsubscribed: 10,
     pending: 0,
     lists: [
       { source: "booking", subscribed: 20 },
       { source: "import:Boat show", subscribed: 10 },
     ],
+    allLists: [
+      { source: "booking", subscribed: 20, unsubscribed: 3 },
+      { source: "import:Boat show", subscribed: 10, unsubscribed: 0 },
+      { source: "import:Asked to stop", subscribed: 0, unsubscribed: 7 },
+    ],
   }),
+  listContacts: m.listContacts,
+  marketingStateByEmail: m.marketingStateByEmail,
+  leftOutByEmail: async (_q: unknown, emails: string[]) =>
+    new Set(emails.filter((email) => email.startsWith("captain"))),
   audienceSizes: m.audienceSizes,
   pendingCount: async () => 0,
 }));
 vi.mock("./use-cases", () => ({
   createCampaign: "createCampaign",
   duplicateCampaign: "duplicateCampaign",
+  importContacts: "importContacts",
+  addToMailingList: "addToMailingList",
+  exportMailingList: "exportMailingList",
 }));
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
@@ -221,5 +236,211 @@ describe("getCampaignEditor", () => {
     m.campaignSender.mockResolvedValue(sender);
     expect((await data.getCampaignEditor(ID))?.sentBy).toEqual(sender);
     expect(m.campaignSender).toHaveBeenCalledWith({ name: "db" }, ID);
+  });
+});
+
+describe("getContactSummary", () => {
+  it("names every list, the ones where everyone opted out only for the filter", async () => {
+    const summary = await data.getContactSummary();
+    expect(summary).toMatchObject({ total: 40, subscribed: 30, unsubscribed: 10 });
+    expect(summary.lists.map((l) => l.label)).toEqual(["Bookings", "Boat show"]);
+    expect(summary.allLists).toContainEqual({
+      source: "import:Asked to stop",
+      label: "Asked to stop",
+      subscribed: 0,
+      unsubscribed: 7,
+    });
+  });
+});
+
+describe("previewImport", () => {
+  const known = [
+    { email: "robin@guests.test", marketingConsentAt: null, marketingUnsubscribedAt: null },
+    {
+      email: "dana@guests.test",
+      marketingConsentAt: null,
+      marketingUnsubscribedAt: new Date("2026-02-01"),
+    },
+  ];
+  const emails = [
+    "Robin@guests.test",
+    "dana@guests.test",
+    "sam@guests.test",
+    "captain@kos.test",
+    "not an address",
+  ];
+
+  it("counts who nothing would happen to: in KOS, left out by the rule, already unsubscribed", async () => {
+    m.marketingStateByEmail.mockResolvedValue(known);
+    expect(await data.previewImport({ mode: "ADD", emails })).toEqual({ unchanged: 2, leftOut: 1 });
+    expect(await data.previewImport({ mode: "OPT_OUT", emails })).toEqual({
+      unchanged: 1,
+      leftOut: 0,
+    });
+    expect(m.marketingStateByEmail).toHaveBeenCalledWith({ name: "db" }, [
+      "robin@guests.test",
+      "dana@guests.test",
+      "sam@guests.test",
+      "captain@kos.test",
+    ]);
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
+  it("needs marketing:send", async () => {
+    m.user = staff(["ops"]);
+    await expect(data.previewImport({ mode: "ADD", emails })).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(m.marketingStateByEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("importContacts", () => {
+  const people = [
+    { email: " Robin@Guests.test ", firstName: " Robin ", lastName: "" },
+    { email: "robin@guests.test", firstName: "Again" },
+    { email: "x@mailinator.com" },
+    { email: "abc@reply.boatsetter.com" },
+  ];
+
+  it("checks each address again and passes on the ones it can use, once each", async () => {
+    m.runUseCase.mockResolvedValue({ changed: 1, unchanged: 0, leftOut: 0 });
+    expect(await data.importContacts({ mode: "ADD", list: " Boat  show ", people })).toEqual({
+      changed: 1,
+      unchanged: 0,
+      leftOut: 0,
+    });
+    expect(m.runUseCase).toHaveBeenCalledWith(
+      "importContacts",
+      {
+        mode: "ADD",
+        list: "Boat show",
+        people: [{ email: "robin@guests.test", firstName: "Robin", lastName: null }],
+      },
+      robinActor
+    );
+  });
+
+  it("keeps a throwaway address that asked not to be emailed", async () => {
+    m.runUseCase.mockResolvedValue({ changed: 2, unchanged: 0, leftOut: 0 });
+    await data.importContacts({ mode: "OPT_OUT", list: "Asked to stop", people });
+    const [, input] = m.runUseCase.mock.calls[0] as [string, { people: { email: string }[] }];
+    expect(input.people.map((p) => p.email)).toEqual(["robin@guests.test", "x@mailinator.com"]);
+  });
+
+  it("refuses a list name KOS keeps for itself, too many at once, and a way it doesn't know", async () => {
+    const one = [{ email: "robin@guests.test" }];
+    await expect(
+      data.importContacts({ mode: "ADD", list: "Bookings", people: one })
+    ).rejects.toThrow(/already a list KOS keeps/);
+    await expect(
+      data.importContacts({ mode: "ADD", list: "Boat show", people: Array(251).fill(one[0]) })
+    ).rejects.toThrow("Send up to 250 people at a time.");
+    await expect(
+      data.importContacts({ mode: "RESUBSCRIBE", list: "Boat show", people: one })
+    ).rejects.toBeInstanceOf(Error);
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
+  it("needs marketing:send", async () => {
+    m.user = staff(["ops"]);
+    await expect(
+      data.importContacts({ mode: "ADD", list: "Boat show", people })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+});
+
+describe("addPersonToList", () => {
+  it("adds one person as the caller, with only an email needed", async () => {
+    m.runUseCase.mockResolvedValue({ result: "ADDED" });
+    expect(await data.addPersonToList({ email: " Robin@Guests.test ", name: " " })).toEqual({
+      result: "ADDED",
+    });
+    expect(m.runUseCase).toHaveBeenCalledWith(
+      "addToMailingList",
+      { email: "robin@guests.test", name: null },
+      robinActor
+    );
+  });
+
+  it("says on the email field why an address can't be used", async () => {
+    for (const [email, message] of [
+      ["", "Enter their email address."],
+      ["robin at guests", "Enter a valid email address."],
+      ["robin@mailinator.com", "That address can't be used: it's a throwaway or spam address."],
+      [
+        "abc@reply.boatsetter.com",
+        "That's a booking site's address, not their own. Ask them for theirs.",
+      ],
+    ]) {
+      await expect(data.addPersonToList({ email })).rejects.toMatchObject({
+        message,
+        fieldErrors: { email: [message] },
+      });
+    }
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
+  it("needs marketing:send", async () => {
+    m.user = staff(["finance"]);
+    await expect(data.addPersonToList({ email: "robin@guests.test" })).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+});
+
+describe("exportMarketingContacts", () => {
+  const rows = [
+    {
+      id: "c1",
+      email: "robin@guests.test",
+      name: "Robin Shore",
+      source: "added",
+      status: "SUBSCRIBED",
+      marketingConsentAt: null,
+      marketingConsentSource: null,
+      marketingUnsubscribedAt: null,
+      resendSyncedAt: null,
+      createdAt: new Date("2026-12-22T15:00:00Z"),
+    },
+  ];
+
+  it("gives the list as the screen filters it, as the caller, named for the day", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    m.runUseCase.mockResolvedValue(rows);
+    const out = await data.exportMarketingContacts({
+      search: "robin",
+      list: "added",
+      filter: "subscribed",
+    });
+    expect(m.runUseCase).toHaveBeenCalledWith(
+      "exportMailingList",
+      { text: "robin", source: "added", filter: "subscribed", testAddressesOnly: true },
+      robinActor
+    );
+    expect(out.rows).toBe(1);
+    expect(out.fileName).toMatch(/^kos-mailing-list-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(out.csv.split("\r\n").slice(0, 2)).toEqual([
+      "Email,First name,Last name,List,Status,Since,How they agreed,Unsubscribed on",
+      "robin@guests.test,Robin,Shore,Added to the list by hand,Subscribed,2026-12-22,,",
+    ]);
+  });
+
+  it("checks access itself: no marketing:send, no file", async () => {
+    for (const roles of [["ops"], ["finance"], ["broker"]] as SessionUser["roles"][]) {
+      m.user = staff(roles);
+      await expect(data.exportMarketingContacts({})).rejects.toMatchObject({ status: 403 });
+    }
+    m.user = null;
+    await expect(data.exportMarketingContacts({})).rejects.toMatchObject({ status: 401 });
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
+  it("refuses a view it doesn't know", async () => {
+    await expect(data.exportMarketingContacts({ filter: "everyone" })).rejects.toBeInstanceOf(
+      Error
+    );
+    expect(m.runUseCase).not.toHaveBeenCalled();
   });
 });

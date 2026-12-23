@@ -88,6 +88,11 @@ export const EVENT_TYPES = {
   INQUIRY_CONVERTED: "inquiry.converted",
   CUSTOMER_LINKED: "customer.linked",
   CUSTOMER_UPDATED: "customer.updated",
+  /**
+   * The mailing-list record that held a guest's email became part of the guest's own record
+   * (rule 14.2), and is gone. Its list and marketing answer in data.
+   */
+  CUSTOMER_LIST_RECORD_JOINED: "customer.list_record_joined",
   /** The guest became a broker's client, moved to another broker, or became KOS's (before/after brokerId). */
   CUSTOMER_BROKER_SET: "customer.broker_set",
   /** Their confirmed login email wasn't copied: another customer already has it (staff sort it out). */
@@ -127,6 +132,12 @@ export const EVENT_TYPES = {
   CAMPAIGN_SCHEDULED: "campaign.scheduled",
   CAMPAIGN_UNSCHEDULED: "campaign.unscheduled",
   CAMPAIGN_DELETED: "campaign.deleted",
+  /** People went on the mailing list from a file (how many, and which list) or by hand. */
+  LIST_PEOPLE_ADDED: "marketing.people_added",
+  /** Staff downloaded the mailing list: the filters and how many, never the addresses. */
+  MAILING_LIST_EXPORTED: "marketing.list_exported",
+  /** The sync put someone who said yes again back on Resend's list: that yes is used up. */
+  MARKETING_RESUBSCRIBED: "marketing.resubscribed",
 } as const;
 
 /**

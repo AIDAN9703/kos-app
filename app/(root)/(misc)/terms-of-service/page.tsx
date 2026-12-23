@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Mail, Phone, Globe, Shield, FileText, Anchor, Users, CreditCard, MessageCircle, AlertTriangle, Gavel } from "lucide-react";
 
+import { OFFERS_POLICY } from "@/features/marketing/domain/email-words";
 import { termsEffectiveLabel } from "@/shared/domain/terms";
 
 // Force static generation - this policy page has no dynamic content
@@ -249,6 +250,8 @@ export default function TermsOfServicePage() {
                 By booking with us, you agree to receive essential updates by
                 SMS, email, or phone. We do not sell or misuse personal data.
               </p>
+
+              <p className="text-gray-600 mb-4 font-light">{OFFERS_POLICY}</p>
 
               <p className="text-gray-600 font-light">
                 Refer to our{" "}

@@ -5,8 +5,7 @@ import { ADMIN_MARKETING_AREA } from "@/shared/lib/constants/navigation-data";
 
 /**
  * Mailing list loading: the Marketing rail and the title stay put while the
- * contacts load; the toolbar's end holds Import CSV, Sync and Check
- * unsubscribes.
+ * list loads; Add people sits beside the title, the ⋯ at the toolbar's end.
  */
 export default function MailingListLoading() {
   return (
@@ -15,11 +14,16 @@ export default function MailingListLoading() {
         <AdminListShell
           toolbar={
             <>
-              <GlassHeader title="Mailing list" />
+              <GlassHeader
+                title="Mailing list"
+                actions={
+                  <div className="h-10 w-10 animate-pulse rounded-full bg-glass-inset sm:w-32" />
+                }
+              />
               <div className="flex flex-wrap items-center gap-3 pb-5">
                 <div className="h-10 max-w-md flex-[1_1_180px] animate-pulse rounded-full bg-glass-inset" />
                 <div className="h-10 w-80 max-w-full animate-pulse rounded-full bg-glass-inset" />
-                <div className="ml-auto h-10 w-96 max-w-full animate-pulse rounded-full bg-glass-inset" />
+                <div className="ml-auto size-10 animate-pulse rounded-full bg-glass-inset" />
               </div>
             </>
           }

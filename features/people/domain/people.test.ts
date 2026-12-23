@@ -109,6 +109,7 @@ describe("rolesOfPerson", () => {
     ownerMember: false,
     hasCustomer: false,
     dealings: false,
+    listOnly: false,
   };
 
   it("calls a customer with trips or leads a guest, beside their other roles", () => {
@@ -128,6 +129,10 @@ describe("rolesOfPerson", () => {
   it("calls someone with nothing else a guest", () => {
     expect(rolesOfPerson({ ...base, userRoles: ["customer"] })).toEqual(["guest"]);
     expect(rolesOfPerson({ ...base, hasCustomer: true })).toEqual(["guest"]);
+  });
+
+  it("doesn't call someone who is only on the mailing list a guest", () => {
+    expect(rolesOfPerson({ ...base, hasCustomer: true, listOnly: true })).toEqual([]);
   });
 
   it("gives an owner member the Owner chip, and a broker record the Broker chip only", () => {

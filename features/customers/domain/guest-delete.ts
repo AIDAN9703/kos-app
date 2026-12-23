@@ -2,8 +2,11 @@
  * Whether a guest record (customer) may be deleted, and if not, the one
  * sentence that says why. Pure: the facts come from guestHistory
  * (customers.reads.ts). Deleting a record takes its own Activity with it
- * (event.customer_id cascades), so anything someone else's history or the
- * mailing list needs keeps it.
+ * (event.customer_id cascades), so anything someone else's history needs
+ * keeps it, and so does what they said about being written to: an unsubscribe
+ * or a STOP is what keeps the next import from writing to them, and a yes to
+ * texts is KOS's proof of it. Getting marketing email keeps nobody: everyone
+ * does, and a deleted guest is taken out of Resend too (deleteGuest).
  */
 
 export interface GuestHistory {
@@ -11,8 +14,10 @@ export interface GuestHistory {
   tripsOrLeads: boolean;
   /** An email or text written to them. */
   messages: boolean;
-  /** Marketing or SMS consent given, an unsubscribe or a STOP, or a Resend contact. */
-  listed: boolean;
+  /** They unsubscribed from marketing email, or replied STOP. */
+  optedOut: boolean;
+  /** They agreed to texts. */
+  agreedToTexts: boolean;
   /** Their login is on the team of an owner that isn't KOS's own. */
   ownerTeam: boolean;
   /** Whose client they are: their broker record's name, or null for KOS's guest. */
@@ -34,9 +39,8 @@ export function guestDeleteBlock(
 ): string | null {
   if (h.tripsOrLeads) return "They have trips or leads, so their record stays.";
   if (h.messages) return "They've been sent emails or texts, so their record stays.";
-  if (h.listed) {
-    return "They're on the email or text list (or asked to be taken off it), so their record stays.";
-  }
+  if (h.optedOut) return "They asked not to be emailed or texted, so their record stays.";
+  if (h.agreedToTexts) return "They agreed to texts, so their record stays.";
   if (h.ownerTeam) return ON_OWNER_TEAM;
   if (h.clientOf !== null && !viewer.mayDeleteClient) {
     return `They're ${h.clientOf}'s client: a super admin can delete them.`;
@@ -54,6 +58,6 @@ export function liftableGuestBlock(
   h: GuestHistory,
   viewer: { mayDeleteClient: boolean }
 ): string | null {
-  if (h.tripsOrLeads || h.messages || h.listed) return null;
+  if (h.tripsOrLeads || h.messages || h.optedOut || h.agreedToTexts) return null;
   return guestDeleteBlock(h, viewer);
 }

@@ -11,6 +11,7 @@ import { isPlaceholderEmail } from "@/shared/lib/utils/people-display";
 import { tripEmailLagWords } from "../domain/people";
 import type { PersonPageVM } from "../people.types";
 import { ClientBrokerRow } from "./ClientBrokerRow";
+import { GuestEmailRow } from "./GuestEmailRow";
 import { firstContactWords } from "./people-presentation";
 import { OwnEmailNote, ReadOnlyRow, VerifiedChip, VerifiedValue } from "./PersonRows";
 
@@ -82,9 +83,9 @@ function LoginEmailRow({ person }: { person: PersonPageVM }) {
  * A guest's contact details: the customer record's rows, whose client they
  * are (ClientBrokerRow), then how they first reached KOS. The Email row is
  * their login's when their email follows it (LoginEmailRow); else the
- * customer's own (no login, or a relay or stand-in login address), with the
- * login's Verified when it's the same address (Login details writes the
- * sign-in email out only when it differs).
+ * customer's own (GuestEmailRow: no login, or a relay or stand-in login
+ * address), with the login's Verified when it's the same address (Login
+ * details writes the sign-in email out only when it differs).
  */
 function CustomerRows({ person }: { person: PersonPageVM }) {
   const c = person.customer!;
@@ -103,19 +104,9 @@ function CustomerRows({ person }: { person: PersonPageVM }) {
       {followsLogin ? (
         <LoginEmailRow person={person} />
       ) : (
-        <EditableField
-          label="Email"
-          fields={[{ key: "email", label: "Email", type: "email" }]}
-          values={{ email: c.email }}
-          aside={
-            same && person.account ? <VerifiedChip verified={person.account.emailVerified} /> : null
-          }
-          editDescription={
-            person.hasLogin
-              ? "Where KOS writes to them. It doesn't change the email they sign in with."
-              : "Signing in with this email links their login to them."
-          }
-          onSave={save}
+        <GuestEmailRow
+          person={person}
+          verified={same && person.account ? person.account.emailVerified : null}
         />
       )}
       <EditableField

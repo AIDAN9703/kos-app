@@ -89,7 +89,7 @@ function AddressFix({ onSaved }: { onSaved: (address: string) => void }) {
 /**
  * The Send dialog: who it goes to, now or at a time, or what still stops
  * it. Every blocker is fixed where it shows: a field to write jumps there
- * (the dialog closes and the cursor lands in it), waiting unsubscribes get
+ * (the dialog closes and the cursor lands in it), people still to come off get
  * Sync now, and a missing mailing address is typed in by whoever may change
  * settings (anyone else is told a super admin adds it). `onSend` saves the
  * draft first and says whether it went.
@@ -102,7 +102,7 @@ export function CampaignSendDialog({
   recipients,
   blockers,
   pending,
-  pendingUnsubscribes,
+  pendingRemovals,
   onAddressSaved,
   onSend,
 }: {
@@ -113,9 +113,9 @@ export function CampaignSendDialog({
   audienceLabel: string;
   recipients: number;
   blockers: SendBlocker[];
-  /** Every contact change still to sync, and the unsubscribes among them. */
+  /** Every contact change still to sync, and the ones among them that take someone off. */
   pending: number;
-  pendingUnsubscribes: number;
+  pendingRemovals: number;
   onAddressSaved: (address: string) => void;
   onSend: (scheduledAt: string | null) => Promise<boolean>;
 }) {
@@ -126,7 +126,7 @@ export function CampaignSendDialog({
 
   const timeProblem =
     when === "later" && scheduleAt ? scheduleProblem(new Date(scheduleAt), new Date()) : null;
-  const newContacts = pending - pendingUnsubscribes;
+  const newContacts = pending - pendingRemovals;
 
   function jump(field: CampaignFieldId) {
     jumpTo.current = field;
@@ -178,7 +178,7 @@ export function CampaignSendDialog({
                   ) : null
                 ) : b.kind === "sync" ? (
                   <span className="self-start sm:self-auto">
-                    <SyncContactsButton pending={pending} size="pill-sm" label="Sync now" />
+                    <SyncContactsButton pending={pending} />
                   </span>
                 ) : b.field ? (
                   <Button
@@ -199,7 +199,7 @@ export function CampaignSendDialog({
               <div className="flex flex-col gap-2 text-sm text-muted-foreground">
                 <p>{newContactsLine(newContacts)}</p>
                 <span className="self-start">
-                  <SyncContactsButton pending={pending} size="pill-sm" label="Sync now" />
+                  <SyncContactsButton pending={pending} />
                 </span>
               </div>
             )}

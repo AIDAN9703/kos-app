@@ -162,13 +162,16 @@ export interface PersonRoleFacts {
   hasCustomer: boolean;
   /** Trips or leads as the customer. */
   dealings: boolean;
+  /** Only an address on the mailing list so far (isListOnly): not a guest yet. */
+  listOnly: boolean;
 }
 
 /**
  * A person's chips: Super admin or Admin for those roles, Operations,
  * Finance or Marketing for theirs, Broker for the broker role or a broker
  * record, Owner for a place in an owner, Captain and Crew for theirs, and
- * Guest for a customer with trips or leads, or anyone with nothing else.
+ * Guest for a customer with trips or leads, or anyone with nothing else but
+ * someone who is only on the mailing list, who has no chip.
  */
 export function rolesOfPerson(f: PersonRoleFacts): PersonRole[] {
   const has = (role: string) => f.userRoles.includes(role);
@@ -183,7 +186,7 @@ export function rolesOfPerson(f: PersonRoleFacts): PersonRole[] {
   const owner = f.ownerMember;
   const other =
     superadmin || admin || ops || finance || marketing || broker || captain || crew || owner;
-  const guest = !f.brokerRecordOnly && ((f.hasCustomer && f.dealings) || !other);
+  const guest = !f.brokerRecordOnly && !f.listOnly && ((f.hasCustomer && f.dealings) || !other);
   return personRoles({
     superadmin,
     admin,

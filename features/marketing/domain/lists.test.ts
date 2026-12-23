@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { WEBSITE_FORMS } from "@/shared/domain/values";
 import {
   AUDIENCE_ALL,
   checkImportListName,
-  importConsentSource,
   importedName,
   importSource,
+  isOurSegment,
   listLabel,
-  marketingStatus,
   maskEmail,
   resendNameParts,
   segmentName,
@@ -25,7 +25,16 @@ describe("listLabel and segmentName", () => {
     expect(listLabel("booking")).toBe("Bookings");
     expect(listLabel(AUDIENCE_ALL)).toBe("Everyone");
     expect(listLabel("inquiry")).toBe("Leads");
+    expect(listLabel("news")).toBe("News page");
+    expect(listLabel("added")).toBe("Added to the list by hand");
+    expect(listLabel("staff")).toBe("Guests added by staff");
     expect(listLabel("something-new")).toBe("something-new");
+  });
+
+  it("names every website form a lead can come from", () => {
+    for (const form of WEBSITE_FORMS) {
+      expect(listLabel(`website:${form.toLowerCase()}`), form).toMatch(/ form$/);
+    }
   });
 
   it("keeps the Resend segment names the old sync created", () => {
@@ -33,10 +42,24 @@ describe("listLabel and segmentName", () => {
     expect(segmentName(AUDIENCE_ALL, true)).toBe("KOS · Everyone");
     expect(segmentName("inquiry", true)).toBe("KOS · Inquiries");
     expect(segmentName("import:", true)).toBe("KOS · Import");
+    expect(segmentName("website:home", true)).toBe("KOS · website:home");
+  });
+
+  it("names the segments of the news form and Add person", () => {
+    expect(segmentName("news", true)).toBe("KOS · News page");
+    expect(segmentName("added", true)).toBe("KOS · Added by hand");
   });
 
   it("keeps test segments apart outside production", () => {
     expect(segmentName("account", false)).toBe("[test] KOS · Accounts");
+    for (const audience of [AUDIENCE_ALL, "account", "import:Boat show"]) {
+      for (const production of [true, false]) {
+        const name = segmentName(audience, production);
+        expect(isOurSegment(name, production), name).toBe(true);
+        expect(isOurSegment(name, !production), name).toBe(false);
+      }
+    }
+    expect(isOurSegment("Owners' newsletter", true)).toBe(false);
   });
 });
 
@@ -56,48 +79,20 @@ describe("checkImportListName", () => {
       "Inquiries",
       "leads",
       "Added by staff",
+      "Guests added by staff",
+      "news page",
+      "Added by hand",
+      "Added to the list by hand",
+      "Boat page form",
     ]) {
       expect(checkImportListName(reserved).ok).toBe(false);
     }
   });
 });
 
-describe("consent sources", () => {
-  it("records the list and the team's words", () => {
+describe("importSource", () => {
+  it("is the list's name, as customer.source keeps it", () => {
     expect(importSource("QuickBooks")).toBe("import:QuickBooks");
-    expect(importConsentSource("QuickBooks", "  Signed   the waiver ", " Mar  2026 ")).toBe(
-      "import:QuickBooks: Signed the waiver (agreed Mar 2026)"
-    );
-  });
-});
-
-describe("marketingStatus", () => {
-  const at = (iso: string) => new Date(iso);
-  it("is subscribed when consent is newer than any unsubscribe (rule 14.2)", () => {
-    expect(
-      marketingStatus({ marketingConsentAt: at("2026-01-01"), marketingUnsubscribedAt: null })
-    ).toBe("SUBSCRIBED");
-    expect(
-      marketingStatus({
-        marketingConsentAt: at("2026-03-01"),
-        marketingUnsubscribedAt: at("2026-02-01"),
-      })
-    ).toBe("SUBSCRIBED");
-  });
-
-  it("is unsubscribed after an unsubscribe, and none without a record", () => {
-    expect(
-      marketingStatus({
-        marketingConsentAt: at("2026-01-01"),
-        marketingUnsubscribedAt: at("2026-02-01"),
-      })
-    ).toBe("UNSUBSCRIBED");
-    expect(
-      marketingStatus({ marketingConsentAt: null, marketingUnsubscribedAt: at("2026-02-01") })
-    ).toBe("UNSUBSCRIBED");
-    expect(marketingStatus({ marketingConsentAt: null, marketingUnsubscribedAt: null })).toBe(
-      "NONE"
-    );
   });
 });
 
@@ -150,12 +145,14 @@ describe("campaign rules", () => {
     expect(scheduleProblem(new Date("nope"), now)).toMatch(/5 minutes/);
   });
 
-  it("waits for every unsubscribe to sync, in the Send dialog's words", () => {
+  it("waits for everyone who has to come off to sync, in the Send dialog's words", () => {
     expect(pendingProblem(0)).toBeNull();
     expect(pendingProblem(1)).toBe(
-      "1 unsubscribe is waiting to sync. Sync first, so nobody who unsubscribed gets this."
+      "1 person still has to come off the email service's list. Sync first, so they don't get this."
     );
-    expect(pendingProblem(1200)).toMatch(/^1,200 unsubscribes are waiting to sync\./);
+    expect(pendingProblem(1200)).toMatch(
+      /^1,200 people still have to come off the email service's list\./
+    );
   });
 
   it("says why a list is empty off the live site", () => {

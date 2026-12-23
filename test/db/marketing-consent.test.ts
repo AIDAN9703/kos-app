@@ -15,8 +15,12 @@ import { makeStaff, newPhone, sessionOf, unique } from "./setup";
 /**
  * The mailing list's consent rules on a real database (rule 14.2):
  * - The Marketing staff level (marketing:send, no customer:edit) unsubscribes
- *   someone and imports a list that meets past guests and leads. Only their
- *   marketing-email consent changes; texts stay with customer:edit.
+ *   someone, and imports a list that meets past guests and leads: those stay
+ *   as they were, since marketing email needs no yes on record. Texts stay
+ *   with customer:edit.
+ * - A file of people who asked not to be emailed unsubscribes them, and
+ *   nothing staff do afterwards undoes it. Adding one person by hand, and the
+ *   list's download, are here too.
  * - An unsubscribe Resend reported on the contact KOS synced, after KOS last
  *   pushed it, counts as synced (resend_synced_at stays set), so no campaign
  *   waits for it; one from before that push, and a complaint, go through the
@@ -90,10 +94,14 @@ async function consentEvents(customerId: string) {
     .where(and(eq(events.customerId, customerId), eq(events.type, EVENT_TYPES.CONSENT_CHANGED)));
 }
 
-const LIST = { how: "Signed up at our booth", when: "Mar 2026" };
+/** The customer with this address, if KOS has one. */
+async function byEmail(email: string) {
+  const [row] = await db.select().from(customers).where(eq(customers.email, email));
+  return row;
+}
 
 describe("the Marketing level", () => {
-  it("imports a list that meets a past guest and a lead, changing only their marketing email", async () => {
+  it("imports a list that meets a past guest and a lead, and leaves both as they were", async () => {
     await signInAsMarketing();
     const smsAt = new Date("2026-05-01T12:00:00Z");
     const guest = await makeCustomer({
@@ -104,16 +112,41 @@ describe("the Marketing level", () => {
     const lead = await makeCustomer({ name: "Dana Lead", source: "inquiry" });
     const fresh = `${unique("sam")}@guests.test`;
 
-    const outcome = await marketingDoor.importContacts({
+    const file = {
+      mode: "ADD",
       list: unique("Boat show"),
-      ...LIST,
-      contacts: [
+      people: [
         { email: guest.email, firstName: "Someone", lastName: "Else" },
         { email: lead.email },
         { email: fresh, firstName: "Sam" },
       ],
+    };
+    const emails = file.people.map((p) => p.email);
+    await expect(marketingDoor.previewImport({ mode: "ADD", emails })).resolves.toEqual({
+      unchanged: 2,
+      leftOut: 0,
     });
-    expect(outcome).toMatchObject({ added: 1, subscribed: 2, skipped: 0 });
+    expect(await marketingDoor.importContacts(file)).toEqual({
+      changed: 1,
+      unchanged: 2,
+      leftOut: 0,
+    });
+    expect(await byEmail(fresh)).toMatchObject({
+      name: "Sam",
+      source: `import:${file.list}`,
+      userId: null,
+      marketingConsentAt: null,
+      marketingUnsubscribedAt: null,
+      resendSyncedAt: null,
+    });
+    // The same file again changes nothing.
+    const before = await byEmail(fresh);
+    expect(await marketingDoor.importContacts(file)).toEqual({
+      changed: 0,
+      unchanged: 3,
+      leftOut: 0,
+    });
+    expect(await byEmail(fresh)).toEqual(before);
 
     const after = await customer(guest.id);
     expect(after).toMatchObject({
@@ -121,11 +154,117 @@ describe("the Marketing level", () => {
       source: "booking",
       smsConsentAt: smsAt,
       smsConsentSource: "booking_form",
-      resendSyncedAt: null,
+      marketingConsentAt: null,
+      marketingUnsubscribedAt: null,
     });
-    expect(after.marketingConsentAt).not.toBeNull();
-    expect(after.marketingConsentSource).toContain(LIST.how);
     expect((await customer(lead.id)).source).toBe("inquiry");
+  });
+
+  it("records people who asked not to be emailed, and no later list undoes it", async () => {
+    await signInAsMarketing();
+    // Synced before: the unsubscribe puts them back in the sync's queue.
+    const guest = await makeCustomer({ resendSyncedAt: new Date("2026-10-10T00:00:00Z") });
+    const fresh = `${unique("sam")}@guests.test`;
+    const people = [{ email: guest.email }, { email: fresh }];
+    const optOut = { mode: "OPT_OUT", list: unique("Asked to stop"), people };
+    expect(await marketingDoor.importContacts(optOut)).toEqual({
+      changed: 2,
+      unchanged: 0,
+      leftOut: 0,
+    });
+
+    const after = await customer(guest.id);
+    expect(after.marketingUnsubscribedAt).not.toBeNull();
+    expect(after.resendSyncedAt).toBeNull();
+    expect(after.source).toBe("booking");
+    expect(await consentEvents(guest.id)).toHaveLength(1);
+    const added = await byEmail(fresh);
+    expect(added.marketingUnsubscribedAt).not.toBeNull();
+
+    const list = { mode: "ADD", list: unique("Boat show"), people };
+    expect(await marketingDoor.importContacts(list)).toEqual({
+      changed: 0,
+      unchanged: 2,
+      leftOut: 0,
+    });
+    expect(await byEmail(fresh)).toEqual(added);
+    expect(await marketingDoor.importContacts(optOut)).toEqual({
+      changed: 0,
+      unchanged: 2,
+      leftOut: 0,
+    });
+    expect(await consentEvents(guest.id)).toHaveLength(1);
+  });
+
+  it("adds each person once when two files with them go in at the same moment", async () => {
+    await signInAsMarketing();
+    const people = Array.from({ length: 250 }, () => ({ email: `${unique("sam")}@guests.test` }));
+    const list = unique("Boat show");
+    const outcomes = await Promise.all([
+      marketingDoor.importContacts({ mode: "ADD", list, people }),
+      marketingDoor.importContacts({ mode: "ADD", list, people: [...people].reverse() }),
+    ]);
+    expect(outcomes.map((o) => o.changed).reduce((a, b) => a + b, 0)).toBe(250);
+    const rows = await db
+      .select()
+      .from(customers)
+      .where(eq(customers.source, `import:${list}`));
+    expect(rows).toHaveLength(250);
+  });
+
+  it("adds one person by hand, and says where someone already in KOS stands", async () => {
+    await signInAsMarketing();
+    const add = (email: string) => marketingDoor.addPersonToList({ email, name: "Sam Reef" });
+    const fresh = `${unique("sam")}@guests.test`;
+    expect(await add(fresh)).toEqual({ result: "ADDED" });
+    expect(await byEmail(fresh)).toMatchObject({ name: "Sam Reef", source: "added", userId: null });
+    expect(await add(fresh)).toEqual({ result: "ALREADY_ON" });
+
+    const at = new Date("2026-02-01T00:00:00Z");
+    const out = await makeCustomer({ marketingUnsubscribedAt: at });
+    expect(await add(out.email!)).toEqual({ result: "UNSUBSCRIBED", at });
+    expect((await customer(out.id)).marketingUnsubscribedAt).toEqual(at);
+  });
+
+  it("adds nobody who works with KOS: the new row is taken back", async () => {
+    await signInAsMarketing();
+    const colleague = await makeStaff(["ops"]);
+    await expect(marketingDoor.addPersonToList({ email: colleague.email })).rejects.toThrow(
+      /They work with KOS/
+    );
+    expect(await byEmail(colleague.email)).toBeUndefined();
+  });
+
+  it("doesn't add a colleague from a file either, and says so before and after", async () => {
+    await signInAsMarketing();
+    const email = (await makeStaff(["captain"])).email.toLowerCase();
+    await expect(marketingDoor.previewImport({ mode: "ADD", emails: [email] })).resolves.toEqual({
+      unchanged: 0,
+      leftOut: 1,
+    });
+    const file = { mode: "ADD", list: unique("Boat show"), people: [{ email }] };
+    expect(await marketingDoor.importContacts(file)).toEqual({
+      changed: 0,
+      unchanged: 0,
+      leftOut: 1,
+    });
+    expect(await byEmail(email)).toBeUndefined();
+  });
+
+  it("downloads the list as filtered, and logs it with no address", async () => {
+    const staff = await signInAsMarketing();
+    const list = unique("Boat show");
+    const email = `${unique("sam")}@guests.test`;
+    await marketingDoor.importContacts({ mode: "ADD", list, people: [{ email }] });
+    const file = await marketingDoor.exportMarketingContacts({ list: `import:${list}` });
+    expect(file.rows).toBe(1);
+    expect(file.csv).toContain(email);
+    const logged = await db.select().from(events).where(eq(events.subjectUserId, staff.userId));
+    expect(logged.map((e) => e.type).sort()).toEqual([
+      "marketing.list_exported",
+      "marketing.people_added",
+    ]);
+    expect(JSON.stringify(logged)).not.toContain(email);
   });
 
   it("unsubscribes someone from the Mailing list, as themselves", async () => {

@@ -54,7 +54,7 @@ type Confirming = "deactivate" | "delete" | null;
 /** The confirm's words, by what's being done to which record. */
 const CONFIRM_WORDS = {
   guestDelete:
-    "Their guest record is removed for good. They have no trips, leads or messages, so nothing else changes.",
+    "Their record is removed for good, from the mailing list too. If they only asked for no more emails, unsubscribe them instead: someone deleted can be added again.",
   brokerDelete:
     "Their broker record is removed for good. They have no clients or commissions, so nothing else changes.",
   brokerDeactivate:

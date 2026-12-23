@@ -12,5 +12,6 @@ export {
   releaseCampaignSend,
   unscheduleCampaign,
 } from "./campaign-sending";
-export { importContacts } from "./import-contacts";
-export { recordResendSync, recordResendUnsubscribes } from "./resend-sync";
+export { addToMailingList, importContacts } from "./import-contacts";
+export { exportMailingList } from "./export-contacts";
+export { recordOffLists, recordResendSync, recordResendUnsubscribes } from "./resend-sync";

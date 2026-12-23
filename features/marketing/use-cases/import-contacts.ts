@@ -1,103 +1,165 @@
+import { ADDED_SOURCE } from "@/features/customers/domain/list-only";
+import {
+  insertNewByEmail,
+  lockCustomersByEmail,
+  lockEmails,
+} from "@/features/customers/queries/mailing-list.writes";
 import { recordConsent } from "@/features/customers/use-cases";
-import * as customerReads from "@/features/customers/queries/customers.reads";
-import * as customerWrites from "@/features/customers/queries/customers.writes";
 import { logEvent } from "@/features/history/log";
-import { isRelayAddress, normalizeEmail } from "@/shared/domain/contact";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import type { UseCase } from "@/shared/lib/use-case";
-import { importConsentSource, importedName, importSource, marketingStatus } from "../domain/lists";
-import type { ImportOutcome } from "../marketing.types";
+import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
+import type { Ctx, UseCase } from "@/shared/lib/use-case";
+import { importedName, importSource } from "../domain/lists";
+import { hasUnsubscribed, type WhyNotMailed } from "../domain/mailable";
+import type { ImportedContact } from "../lib/contact-import";
+import type { ImportMode } from "../lib/import-file";
+import type { AddPersonOutcome, ImportOutcome } from "../marketing.types";
+import { leftOutByEmail, marketingStanding } from "../queries/contacts.reads";
 import { requireMarketing } from "./campaign-drafts";
 
+/** The staff member doing it: only staff add people, whoever else holds marketing:send. */
+function staffIdOf(ctx: Ctx): string {
+  requireMarketing(ctx);
+  if (ctx.actor.kind !== "STAFF") throw new AccessDenied();
+  return ctx.actor.userId;
+}
+
+/** Holds these addresses, so a booking or a second file can't make the same person meanwhile. */
+const holdEmails = (ctx: Ctx, people: ImportedContact[]) =>
+  lockEmails(
+    ctx.tx,
+    people.map((p) => p.email)
+  );
+
+/** Adds these people as customers from `source`, and returns the ones KOS didn't have. */
+async function addNew(ctx: Ctx, people: ImportedContact[], source: string) {
+  if (people.length === 0) return [];
+  return insertNewByEmail(
+    ctx.tx,
+    people.map((p) => ({
+      name: importedName(p),
+      email: p.email,
+      source,
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+    }))
+  );
+}
+
 interface ImportContactsInput {
+  mode: ImportMode;
   /** The list's name, already checked (checkImportListName). */
   list: string;
-  /** How these people agreed to marketing email, in the team's words. */
-  how: string;
-  /** When they agreed, in the team's words ("Mar 2026", "2023 to 2025"). */
-  when: string;
-  contacts: { email: string; firstName: string | null; lastName: string | null }[];
+  /** Addresses already cleaned (checkImportAddress), each once. */
+  people: ImportedContact[];
 }
 
 /**
- * One batch of an imported list (rule 14.2). Imports are the only way people
- * join the list in bulk; nothing is added automatically.
- * - A new address becomes a customer from `import:<list>`, subscribed, with
- *   the consent's how and when in the team's words (the source). Its time is
- *   the import's, so an unsubscribe recorded before it stays older.
- * - A customer with no marketing record (a past guest, a lead) gets that
- *   marketing-email consent recorded, and nothing else about them changes.
- *   marketing:send is enough for it (recordConsent), so the Marketing level's
- *   batch doesn't stop at someone KOS already knows.
- * - A customer who unsubscribed stays unsubscribed: an import never signs
- *   anyone up again. One already subscribed is left as they are.
- * People already in KOS keep their list (customer.source): only new ones join
- * this one. Safe to repeat: a second run finds everyone subscribed.
+ * One batch of a file of people (rule 14.2). Someone new becomes a customer
+ * from `import:<list>`, with no login. Safe to repeat: the same file again
+ * changes nothing, so an import that stopped part way is simply run again.
+ *
+ * - ADD: new people join the mailing list, except the ones the rule would
+ *   leave out (a captain's or a staff address, a deactivated login), who are
+ *   counted and not added. Everyone already in KOS stays exactly as they
+ *   are: their name, their list, and an unsubscribe.
+ * - OPT_OUT: everyone in it is unsubscribed, through recordConsent, so each
+ *   has it in their history. Someone new goes in too: a later list, a form
+ *   or a booking then finds that they asked not to be emailed.
+ *
+ * History gets one line per batch on the staff member, with how many and
+ * which list, never the addresses.
  */
 export const importContacts: UseCase<ImportContactsInput, ImportOutcome> = async (ctx, input) => {
-  requireMarketing(ctx);
+  const staffId = staffIdOf(ctx);
   const source = importSource(input.list);
-  const consentSource = importConsentSource(input.list, input.how, input.when);
-  const outcome: ImportOutcome = {
-    added: 0,
-    subscribed: 0,
-    alreadySubscribed: 0,
-    keptUnsubscribed: 0,
-    skipped: 0,
-  };
-  const seen = new Set<string>();
+  await holdEmails(ctx, input.people);
 
-  for (const contact of input.contacts) {
-    const email = normalizeEmail(contact.email);
-    if (!email || isRelayAddress(email)) {
-      outcome.skipped += 1;
-      continue;
-    }
-    if (seen.has(email)) continue;
-    seen.add(email);
-
-    // The same lock findOrCreateCustomer takes, so a booking at the same moment can't create them twice.
-    await customerWrites.lockContactKey(ctx.tx, `email:${email}`);
-    const found = await customerReads.findCustomerByEmail(ctx.tx, email);
-    if (!found) {
-      const created = await customerWrites.insertCustomer(ctx.tx, {
-        name: importedName({ email, firstName: contact.firstName, lastName: contact.lastName }),
-        email,
-        source,
-        marketingConsentAt: ctx.now,
-        marketingConsentSource: consentSource,
-        createdAt: ctx.now,
-        updatedAt: ctx.now,
-      });
+  if (input.mode === "ADD") {
+    const leftOut = await leftOutByEmail(
+      ctx.tx,
+      input.people.map((p) => p.email)
+    );
+    const people = input.people.filter((p) => !leftOut.has(p.email));
+    const added = await addNew(ctx, people, source);
+    if (added.length > 0) {
       await logEvent(ctx, {
-        customerId: created.id,
-        type: EVENT_TYPES.CONSENT_CHANGED,
-        summary: "Marketing email: consent given",
-        after: { marketingConsentAt: ctx.now, marketingConsentSource: consentSource },
-        data: { kind: "MARKETING_EMAIL", given: true, source: consentSource, list: source },
+        subjectUserId: staffId,
+        type: EVENT_TYPES.LIST_PEOPLE_ADDED,
+        summary: `Added ${added.length.toLocaleString("en-US")} to the mailing list from a file: ${input.list}`,
+        data: { list: source, added: added.length },
       });
-      outcome.added += 1;
-      continue;
     }
-
-    const customer = await customerWrites.lockCustomer(ctx.tx, found.id);
-    switch (marketingStatus(customer)) {
-      case "SUBSCRIBED":
-        outcome.alreadySubscribed += 1;
-        break;
-      case "UNSUBSCRIBED":
-        outcome.keptUnsubscribed += 1;
-        break;
-      case "NONE":
-        await recordConsent(ctx, {
-          customerId: customer.id,
-          kind: "MARKETING_EMAIL",
-          given: true,
-          source: consentSource,
-        });
-        outcome.subscribed += 1;
-        break;
-    }
+    return {
+      changed: added.length,
+      unchanged: people.length - added.length,
+      leftOut: leftOut.size,
+    };
   }
-  return outcome;
+
+  await addNew(ctx, input.people, source);
+  const known = await lockCustomersByEmail(
+    ctx.tx,
+    input.people.map((p) => p.email)
+  );
+  const toUnsubscribe = known.filter((c) => !hasUnsubscribed(c));
+  for (const { id } of toUnsubscribe) {
+    await recordConsent(ctx, {
+      customerId: id,
+      kind: "MARKETING_EMAIL",
+      given: false,
+      source,
+    });
+  }
+  return {
+    changed: toUnsubscribe.length,
+    unchanged: known.length - toUnsubscribe.length,
+    leftOut: 0,
+  };
+};
+
+/** Why someone staff just added would get nothing: they are left out of the list altogether. */
+const CANT_ADD: Partial<Record<WhyNotMailed, string>> = {
+  WORKS_WITH_KOS:
+    "They work with KOS, so they aren't on the list. They can switch News on in their profile.",
+  DEACTIVATED: "Their login is deactivated, so they can't be on the list.",
+};
+
+/**
+ * Add people, one person by hand (rule 14.2). Someone new joins the list as
+ * "Added to the list by hand". Someone already in KOS is left as they are, and the
+ * answer says where they stand: on the list, unsubscribed (which staff can't
+ * undo), or left out by the rule. A new address the rule leaves out (a
+ * captain's login) isn't added at all.
+ */
+export const addToMailingList: UseCase<
+  { email: string; name: string | null },
+  AddPersonOutcome
+> = async (ctx, input) => {
+  staffIdOf(ctx);
+  const person = { email: input.email, firstName: input.name, lastName: null };
+  await holdEmails(ctx, [person]);
+  const [added] = await addNew(ctx, [person], ADDED_SOURCE);
+
+  if (added) {
+    const whyNot = (await marketingStanding(ctx.tx, added.id))?.whyNot ?? null;
+    if (whyNot) {
+      throw new UserFacingError(CANT_ADD[whyNot] ?? "They can't be on the mailing list.");
+    }
+    await logEvent(ctx, {
+      customerId: added.id,
+      type: EVENT_TYPES.LIST_PEOPLE_ADDED,
+      summary: "Added to the mailing list by hand",
+      data: { list: ADDED_SOURCE },
+    });
+    return { result: "ADDED" };
+  }
+
+  const [known] = await lockCustomersByEmail(ctx.tx, [input.email]);
+  if (!known) throw new UserFacingError("Couldn't add them. Try again.");
+  if (hasUnsubscribed(known)) {
+    return { result: "UNSUBSCRIBED", at: known.marketingUnsubscribedAt };
+  }
+  const whyNot = (await marketingStanding(ctx.tx, known.id))?.whyNot ?? null;
+  return whyNot ? { result: "LEFT_OUT", whyNot } : { result: "ALREADY_ON" };
 };

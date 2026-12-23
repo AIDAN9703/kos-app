@@ -1,40 +1,50 @@
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { isStandInName } from "@/shared/domain/contact";
 import type { PersonCustomer } from "../people.types";
-import { consentPlace, dayWords } from "./people-presentation";
+import { consentPlace, dayWords, marketingEmailWords } from "./people-presentation";
 import { ReadOnlyRow } from "./PersonRows";
-
-/** "Subscribed since Wed, Jul 15, on the booking form". */
-function since(words: string, at: Date, source: string | null, now: Date): string {
-  const place = consentPlace(source);
-  return `${words} ${dayWords(at, now)}${place ? `, ${place}` : ""}`;
-}
-
-/** Marketing email (rule 14.2): consent newer than any unsubscribe counts. */
-function marketingLine(c: PersonCustomer, now: Date): string {
-  const consent = c.marketingConsentAt;
-  const unsubscribed = c.marketingUnsubscribedAt;
-  if (consent && (!unsubscribed || unsubscribed < consent)) {
-    return since("Subscribed since", consent, c.marketingConsentSource, now);
-  }
-  if (unsubscribed) return `Unsubscribed ${dayWords(unsubscribed, now)}`;
-  return "Not subscribed";
-}
+import { UnsubscribeMenu } from "./UnsubscribeMenu";
 
 /** Texts (rule 14.1): a STOP reply wins until START. */
 function smsLine(c: PersonCustomer, now: Date): string {
   if (c.smsOptedOutAt) return `Replied STOP on ${dayWords(c.smsOptedOutAt, now)}`;
-  if (c.smsConsentAt) return since("Agreed", c.smsConsentAt, c.smsConsentSource, now);
+  if (c.smsConsentAt) {
+    const place = consentPlace(c.smsConsentSource);
+    return `Agreed ${dayWords(c.smsConsentAt, now)}${place ? `, ${place}` : ""}`;
+  }
   return "Not agreed";
 }
 
 /**
- * What they agreed to, read-only: guests change it themselves, and STOP
- * replies and unsubscribes arrive on their own.
+ * What KOS may send them besides their trips: marketing email, on until they
+ * unsubscribe, and texts, only once they agree. Guests change both
+ * themselves, and STOP replies and unsubscribes arrive on their own. The one
+ * thing the team does here is Unsubscribe, for someone who asked, while
+ * marketing email reaches them (`canUnsubscribe`, PersonPageVM can.unsubscribe).
  */
-export function PersonConsent({ customer, now }: { customer: PersonCustomer; now: Date }) {
+export function PersonConsent({
+  customer,
+  canUnsubscribe,
+  now,
+}: {
+  customer: PersonCustomer;
+  canUnsubscribe: boolean;
+  now: Date;
+}) {
+  const who =
+    customer.email && isStandInName(customer.name, customer.email) ? customer.email : customer.name;
   return (
     <GlassPanel title="Consent" rows>
-      <ReadOnlyRow label="Marketing email">{marketingLine(customer, now)}</ReadOnlyRow>
+      <ReadOnlyRow
+        label="Marketing email"
+        action={
+          canUnsubscribe && customer.marketingWhyNot === null ? (
+            <UnsubscribeMenu customerId={customer.id} who={who} />
+          ) : undefined
+        }
+      >
+        {marketingEmailWords(customer, now)}
+      </ReadOnlyRow>
       <ReadOnlyRow label="Texts">{smsLine(customer, now)}</ReadOnlyRow>
     </GlassPanel>
   );

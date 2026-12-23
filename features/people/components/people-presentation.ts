@@ -1,4 +1,6 @@
-import type { PersonPageVM } from "../people.types";
+import type { ListedPerson } from "@/features/customers/domain/same-person";
+import type { WhyNotMailed } from "@/features/marketing/domain/mailable";
+import type { PersonCustomer, PersonPageVM } from "../people.types";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { dayWords as zoneDayWords } from "@/shared/domain/when-words";
 
@@ -20,6 +22,10 @@ const CONSENT_PLACES: Record<string, string> = {
   booking_form: "on the booking form",
   contact_form: "on the contact form",
   profile: "in their account",
+  "profile settings": "in their profile",
+  "news form": "with the news page's form",
+  news: "with the news page's form",
+  added: "by staff",
   account: "when they signed up",
   resend: "from an email",
 };
@@ -43,11 +49,62 @@ export function consentPlace(source: string | null): string | null {
   return CONSENT_PLACES[source] ?? source.replace(/_/g, " ");
 }
 
+/** Why no marketing email goes to them, for everyone but someone who unsubscribed. */
+const NOT_MAILED: Record<Exclude<WhyNotMailed, "UNSUBSCRIBED" | "BROKERS_CLIENT">, string> = {
+  NO_EMAIL: "Not sent: no email address on file",
+  NOT_A_TEST_ADDRESS: "Not sent: only test addresses get it here",
+  BOOKING_SITE_ADDRESS: "Not sent: their address is a booking site's",
+  DEACTIVATED: "Not sent: their login is deactivated",
+  WORKS_WITH_KOS: "Not sent: they work with KOS. They can switch it on in their profile.",
+};
+
+/**
+ * The person page's Marketing email row (rule 14.2). It's on for everyone who
+ * gave KOS their email, so it says when and where they agreed only if they
+ * did; when none goes to them, why.
+ */
+export function marketingEmailWords(
+  c: Pick<
+    PersonCustomer,
+    | "marketingWhyNot"
+    | "marketingConsentAt"
+    | "marketingConsentSource"
+    | "marketingUnsubscribedAt"
+    | "broker"
+  >,
+  now: Date
+): string {
+  switch (c.marketingWhyNot) {
+    case null: {
+      if (!c.marketingConsentAt) return "Subscribed";
+      const place = consentPlace(c.marketingConsentSource);
+      return `Subscribed since ${dayWords(c.marketingConsentAt, now)}${place ? `, ${place}` : ""}`;
+    }
+    case "UNSUBSCRIBED":
+      return `Unsubscribed ${dayWords(c.marketingUnsubscribedAt, now) ?? ""}`.trim();
+    case "BROKERS_CLIENT":
+      return `Not sent: they're ${c.broker ? `${c.broker.name}'s` : "a broker's"} client`;
+    default:
+      return NOT_MAILED[c.marketingWhyNot];
+  }
+}
+
+/**
+ * What staff are asked when the email they typed for a guest is someone's on
+ * the mailing list: who that is, and what a yes does.
+ */
+export function samePersonWords(guest: string, listed: ListedPerson): string {
+  const out = listed.unsubscribed;
+  return `${listed.name}${out ? " (unsubscribed)" : ""} is on the mailing list with ${listed.email}. If that's ${guest}, KOS keeps one record of them${out ? ", still unsubscribed" : ""}. You can't undo this.`;
+}
+
 const FIRST_CONTACTS: Record<string, string> = {
   booking: "Booked on the website",
   account: "Signed up on the website",
   inquiry: "Asked about a trip",
   staff: "Added by staff",
+  news: "Joined the mailing list on the website",
+  added: "Added to the mailing list by staff",
 };
 
 /**

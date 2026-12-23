@@ -19,7 +19,7 @@ const blockers = (o: Partial<Parameters<typeof sendBlockers>[0]> = {}) =>
     fields: READY,
     mailingAddress: "1 Harbor Way, Miami, FL 33101",
     canEditAddress: false,
-    pendingUnsubscribes: 0,
+    pendingRemovals: 0,
     recipients: 12,
     refused: null,
     ...o,
@@ -61,16 +61,16 @@ describe("sendBlockers", () => {
     ).toEqual([["button-label", "Add label"]]);
   });
 
-  it("offers Sync for unsubscribes still waiting", () => {
-    expect(blockers({ pendingUnsubscribes: 1 })).toEqual([
+  it("offers Sync for people who still have to come off", () => {
+    expect(blockers({ pendingRemovals: 1 })).toEqual([
       {
         kind: "sync",
         message:
-          "1 unsubscribe is waiting to sync. Sync first, so nobody who unsubscribed gets this.",
+          "1 person still has to come off the email service's list. Sync first, so they don't get this.",
       },
     ]);
-    expect(blockers({ pendingUnsubscribes: 1200 })[0].message).toMatch(
-      /^1,200 unsubscribes are waiting/
+    expect(blockers({ pendingRemovals: 1200 })[0].message).toMatch(
+      /^1,200 people still have to come off/
     );
   });
 
@@ -86,8 +86,8 @@ describe("sendBlockers", () => {
     expect(b.message).toMatch(/test addresses/);
   });
 
-  it("says a waiting unsubscribe in the send flow's own words", () => {
-    expect(blockers({ pendingUnsubscribes: 3 })[0].message).toBe(pendingProblem(3));
+  it("says it in the send flow's own words", () => {
+    expect(blockers({ pendingRemovals: 3 })[0].message).toBe(pendingProblem(3));
   });
 
   it("holds a send while the server refuses the words on screen, pointing at the field", () => {
@@ -122,7 +122,7 @@ describe("sendBlockers", () => {
     const list = blockers({
       fields: { ...READY, subject: "", buttonLabel: "Book" },
       mailingAddress: null,
-      pendingUnsubscribes: 2,
+      pendingRemovals: 2,
       recipients: 0,
     });
     expect(list.map((b) => (b.kind === "field" ? b.field : b.kind))).toEqual([

@@ -7,6 +7,7 @@ import type { UseCase } from "@/shared/lib/use-case";
 import { guestDeleteBlock } from "../domain/guest-delete";
 import { guestHistory } from "../queries/customers.reads";
 import { deleteCustomer, lockCustomer } from "../queries/customers.writes";
+import { forgetInResendFlow } from "./forget-in-resend.flow";
 
 /**
  * Staff delete a guest record added by mistake (the person page's ⋯ Delete):
@@ -15,9 +16,11 @@ import { deleteCustomer, lockCustomer } from "../queries/customers.writes";
  * transaction (releaseLogin), which must have no history apart from this
  * record (its broker record goes too when empty). The record's own Activity
  * goes with it (event.customer_id cascades), so the delete is logged once,
- * on whoever did it, with the name only. Needs customer:delete (admins) as
- * well as the team's customer:edit and view-all. `userId`: the login the
- * door checked, or null. Returns the login's id, or null.
+ * on whoever did it, with the name only. Their contact in Resend goes right
+ * after, so no campaign reaches them (forgetInResendFlow). Needs
+ * customer:delete (admins) as well as the team's customer:edit and view-all.
+ * `userId`: the login the door checked, or null. Returns the login's id, or
+ * null.
  */
 export const deleteGuest: UseCase<
   { customerId: string; userId: string | null },
@@ -47,6 +50,8 @@ export const deleteGuest: UseCase<
     }));
   }
   await deleteCustomer(ctx.tx, customer.id);
+  const { resendContactId, email } = customer;
+  if (resendContactId) ctx.after(() => forgetInResendFlow({ resendContactId, email }));
   await logEvent(ctx, {
     subjectUserId: by,
     type: EVENT_TYPES.PERSON_DELETED,

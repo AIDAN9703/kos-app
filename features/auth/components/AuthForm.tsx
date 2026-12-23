@@ -31,6 +31,7 @@ import { googleErrorMessage } from "@/features/auth/client/google-error";
 import { withCallback } from "@/features/auth/client/safe-redirect";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
 import { authInputClass, authMenuButtonClass, authPrimaryButtonClass } from "./auth-ui";
 import { VerifyEmailStep } from "./VerifyEmailStep";
 
@@ -69,7 +70,7 @@ interface Props<T extends FieldValues> {
   /** Switch sign-in ↔ sign-up without leaving the page (booking modal) */
   onSwitchToSignUp?: () => void;
   onSwitchToSignIn?: () => void;
-  /** Leave out the Google button and the footer (SignInPanel shows its own). */
+  /** Leave out the Google button, the offers line and the footer (SignInPanel shows its own). */
   hideGoogle?: boolean;
 }
 
@@ -186,44 +187,6 @@ const AuthForm = <T extends FieldValues>({
         </p>
       )}
 
-      {/* Google Sign In */}
-      {hideGoogle ? null : (
-        <div className={isEmbedded ? "mb-4" : "mb-5"}>
-          <button
-            type="button"
-            onClick={() => continueWithGoogle(callbackUrl)}
-            className={
-              isEmbedded
-                ? `${authMenuButtonClass} gap-2.5`
-                : "flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-gray-200 text-sm transition-all hover:border-gray-300 hover:bg-gray-50 active:scale-[0.98] sm:h-10"
-            }
-          >
-            <Image
-              src="/icons/google.svg"
-              alt="Google"
-              width={18}
-              height={18}
-              className="sm:h-4 sm:w-4"
-            />
-            <span
-              className={isEmbedded ? "font-medium text-foreground" : "font-medium text-gray-600"}
-            >
-              Continue with Google
-            </span>
-            {lastMethod === "google" && <LastUsedPill />}
-          </button>
-        </div>
-      )}
-
-      {/* Divider */}
-      {hideGoogle ? null : (
-        <div className={`relative flex items-center gap-3 ${isEmbedded ? "mb-4" : "mb-5"}`}>
-          <div className="h-px flex-1 bg-gray-200" />
-          <span className="text-xs uppercase tracking-wide text-gray-400">or</span>
-          <div className="h-px flex-1 bg-gray-200" />
-        </div>
-      )}
-
       {/* Form */}
       <Form {...form}>
         <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
@@ -282,6 +245,9 @@ const AuthForm = <T extends FieldValues>({
             </div>
           )}
 
+          {/* Google, just under the button, makes an account too. */}
+          {hideGoogle ? null : <EmailOffersLine line="agree" />}
+
           <Button
             type="submit"
             disabled={isSubmitting}
@@ -307,6 +273,44 @@ const AuthForm = <T extends FieldValues>({
           </Button>
         </form>
       </Form>
+
+      {/* Divider */}
+      {hideGoogle ? null : (
+        <div className={`flex items-center gap-3 ${isEmbedded ? "my-4" : "my-5"}`}>
+          <div className="h-px flex-1 bg-gray-200" />
+          <span className="text-xs uppercase tracking-wide text-gray-400">or</span>
+          <div className="h-px flex-1 bg-gray-200" />
+        </div>
+      )}
+
+      {/* Google Sign In */}
+      {hideGoogle ? null : (
+        <div>
+          <button
+            type="button"
+            onClick={() => continueWithGoogle(callbackUrl)}
+            className={
+              isEmbedded
+                ? `${authMenuButtonClass} gap-2.5`
+                : "flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-gray-200 text-sm transition-all hover:border-gray-300 hover:bg-gray-50 active:scale-[0.98] sm:h-10"
+            }
+          >
+            <Image
+              src="/icons/google.svg"
+              alt="Google"
+              width={18}
+              height={18}
+              className="sm:h-4 sm:w-4"
+            />
+            <span
+              className={isEmbedded ? "font-medium text-foreground" : "font-medium text-gray-600"}
+            >
+              Continue with Google
+            </span>
+            {lastMethod === "google" && <LastUsedPill />}
+          </button>
+        </div>
+      )}
 
       {/* Footer */}
       {hideGoogle ? null : (
@@ -336,17 +340,6 @@ const AuthForm = <T extends FieldValues>({
               {isSignIn ? "Sign up" : "Sign in"}
             </Link>
           )}
-          <br />
-          <br />
-          By continuing you agree to our{" "}
-          <Link href="/terms-of-service" className="font-medium text-primary hover:underline">
-            Terms of Service
-          </Link>{" "}
-          and{" "}
-          <Link href="/privacy" className="font-medium text-primary hover:underline">
-            Privacy Policy
-          </Link>
-          .
         </p>
       )}
     </div>

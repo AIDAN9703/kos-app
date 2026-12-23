@@ -9,7 +9,8 @@ import type { Ctx } from "@/shared/lib/use-case";
  * behind the door: a staff login whose roles lack customer:delete (no such
  * role yet, so it's withheld from an admin in requireActorCan) is refused
  * before the record is read; an admin gets through to its lock as today.
- * The database is never reached: the lock stands in for it.
+ * The database is never reached: the lock stands in for it. And what it does
+ * about the mailing list: their Resend contact goes once the delete is saved.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   deleteCustomer: vi.fn(),
   releaseLogin: vi.fn(),
   logEvent: vi.fn(),
+  guestHistory: vi.fn(),
+  forgetInResend: vi.fn(),
 }));
 
 /** Thrown by the record's lock: the permission checks let the delete through. */
@@ -42,7 +45,8 @@ vi.mock("../queries/customers.writes", () => ({
   lockCustomer: mocks.lockCustomer,
   deleteCustomer: mocks.deleteCustomer,
 }));
-vi.mock("../queries/customers.reads", () => ({ guestHistory: vi.fn() }));
+vi.mock("../queries/customers.reads", () => ({ guestHistory: mocks.guestHistory }));
+vi.mock("./forget-in-resend.flow", () => ({ forgetInResendFlow: mocks.forgetInResend }));
 vi.mock("@/features/users/use-cases/delete-login", () => ({
   deletedBy: (actor: { userId: string }) => actor.userId,
   releaseLogin: mocks.releaseLogin,
@@ -90,5 +94,54 @@ describe("deleteGuest", () => {
 
   it("lets an admin through, as today", async () => {
     expect(await outcome(deleteGuest(ctx(admin), input))).toBe("reached the record");
+  });
+});
+
+describe("deleteGuest and the mailing list", () => {
+  const clear = {
+    tripsOrLeads: false,
+    messages: false,
+    optedOut: false,
+    agreedToTexts: false,
+    ownerTeam: false,
+    clientOf: null,
+  };
+  const guest = {
+    id: input.customerId,
+    userId: null,
+    name: "Robin",
+    email: "robin@example.com",
+    resendContactId: "rc_1" as string | null,
+  };
+  /** Deletes them, and gives back what runs once the delete is saved. */
+  async function remove(over: Partial<typeof guest> = {}, history: object = clear) {
+    mocks.lockCustomer.mockResolvedValue({ ...guest, ...over });
+    mocks.guestHistory.mockResolvedValue(history);
+    const effects: (() => Promise<unknown> | unknown)[] = [];
+    await deleteGuest({ ...ctx(admin), after: (effect) => void effects.push(effect) }, input);
+    return effects;
+  }
+
+  it("takes their contact out of Resend, but only once the delete is saved", async () => {
+    const effects = await remove();
+    expect(mocks.deleteCustomer).toHaveBeenCalledWith(tx, guest.id);
+    expect(mocks.forgetInResend).not.toHaveBeenCalled();
+    for (const effect of effects) await effect();
+    expect(mocks.forgetInResend.mock.calls).toEqual([
+      [{ resendContactId: "rc_1", email: "robin@example.com" }],
+    ]);
+  });
+
+  it("has nothing to take out for someone who never reached Resend", async () => {
+    expect(await remove({ resendContactId: null })).toEqual([]);
+    expect(mocks.deleteCustomer).toHaveBeenCalled();
+  });
+
+  it("keeps someone who unsubscribed, in KOS and in Resend", async () => {
+    await expect(remove({}, { ...clear, optedOut: true })).rejects.toThrow(
+      "They asked not to be emailed or texted, so their record stays."
+    );
+    expect(mocks.deleteCustomer).not.toHaveBeenCalled();
+    expect(mocks.forgetInResend).not.toHaveBeenCalled();
   });
 });
