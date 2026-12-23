@@ -5,11 +5,11 @@ rebuilt app on branch `dev`. `README.md` has the commands; this file has the hab
 
 ## Three places
 
-| Where               | What it shows              | How it changes                                                                                        |
-| ------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Your own machine    | Your work in progress      | As you edit (`npm run dev`)                                                                           |
-| `dev.kosyachts.com` | What is on `dev` on GitHub | About two minutes after anyone pushes                                                                 |
-| `www.kosyachts.com` | The live site              | Aidan's security fixes until the night; the night by the runbook; after it, a pull request from `dev` |
+| Where               | What it shows              | How it changes                                                                                   |
+| ------------------- | -------------------------- | ------------------------------------------------------------------------------------------------ |
+| Your own machine    | Your work in progress      | As you edit (`npm run dev`)                                                                      |
+| `dev.kosyachts.com` | What is on `dev` on GitHub | About two minutes after anyone pushes                                                            |
+| `www.kosyachts.com` | The live site              | A pull request from `dev` into `main`, merged by Aidan (since the switch-over night, 2026-12-22) |
 
 Your machine and the dev site use the same trial database: test trips and test guests,
 Stripe's test mode, and no real email or texts. Nothing you do there reaches a real guest
@@ -31,11 +31,9 @@ with any future date and any CVC.
 ## The rules
 
 - **One branch, `dev`.** No other branches on GitHub. Vercel builds only `dev`
-  and `main`, on purpose (README, "Two branches"). A branch cut from `main` has no such
-  guard: never push one.
+  and `main`, on purpose (README, "Two branches").
 - **Never push to `main`.** It is the live site, and a push to it is a production
-  deploy. Until the night only Aidan changes it, for a security fix; the night itself
-  follows the runbook (`APP-STATE.md` section 16).
+  deploy. It changes by a pull request from `dev`, which Aidan merges.
 - **Never force-push.** If your push is refused, the other person pushed first: pull with
   `--rebase`, run the check again, push.
 - **Never push tags** (`git push --tags` or `--mirror`). A tag on your machine is your
@@ -47,10 +45,9 @@ with any future date and any CVC.
   are changing tables. The migration is applied by Aidan: the runner has to rule out
   production first, and the trial settings file can't (README, "Changing the database"). Its code is pushed in the same sitting. A migration
   without its code, or code without its migration, breaks the dev site for both of you.
-  Until the switch-over night there is one more step: say so before you add a
-  migration. The night's steps were rehearsed up to migration 0107 and name it, so a
-  new one means running the rehearsal again (`docs/APP-STATE.md` 16.4) and updating
-  those steps.
+  The live database got every migration up to 0107 on the switch-over night. A new
+  one reaches it separately: Aidan applies it with `npm run db:migrate:prod` from
+  `main`, in the same sitting as the pull request whose code needs it.
 - **If the dev site is broken, the last person to push fixes it or undoes the change**
   (`git revert`) the same day.
 - **This repository is public.** No keys, passwords or database addresses, and no real
@@ -85,8 +82,8 @@ a different one. Finished work comes off the list in the same commit.
 
 1. Access, all from Aidan: a collaborator on the GitHub repository, a member of the
    Vercel team (the dev site sits behind Vercel's sign-in), and the trial settings file.
-2. `git clone` the repository. It opens on `dev`. `main` is the old app
-   and the live site: never work there.
+2. `git clone` the repository. It opens on `dev`. `main` is the live site: never work
+   there.
 3. `npm ci`
 4. Put the trial settings file in the folder as `.env.local`. It is sent privately and is
    never committed. On purpose, `npm run db:migrate:dev`, `npm run db:figures`,

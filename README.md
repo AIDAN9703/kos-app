@@ -9,27 +9,25 @@ Stripe, Resend and Twilio, hosted on Vercel.
 
 ## Two branches
 
-| Branch | What it is                                                | Where it runs                                                                |
-| ------ | --------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `dev`  | The rebuilt app. **All new work goes here.**              | Every push rebuilds the dev site, `dev.kosyachts.com`, on the trial database |
-| `main` | The app that is live today (the old code). Security fixes | Every push is a production deploy to `www.kosyachts.com`                     |
+| Branch | What it is                                             | Where it runs                                                                |
+| ------ | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `dev`  | Where all work lands. **All new work goes here.**      | Every push rebuilds the dev site, `dev.kosyachts.com`, on the trial database |
+| `main` | The live site. It changes by a pull request from `dev` | Every push is a production deploy to `www.kosyachts.com`                     |
 
-The rebuilt app replaces the live one in one planned night (`docs/APP-STATE.md`,
-section 16). Until then the two branches are different apps on different database
-shapes, so never merge one into the other by hand.
+Since the switch-over night of 2026-12-22 both branches are the same app, the rebuilt
+one, on the same database shape (`docs/APP-STATE.md`, section 16). The old app is gone
+from `main`; it is still in the history before `b82d1fe8`.
 
 Until 2026-12-18 `main` was called `clean-branch` and `dev` was called `redesign`.
 Commit messages from before that day use the old names.
 
 Vercel builds only these two branches (`git.deploymentEnabled` in `vercel.json`). That
 is on purpose: the Vercel project's shared settings are production's, so a third
-branch that did build would run on the live database. That list is in the rebuilt app's
-`vercel.json` only. A branch cut from `dev` carries it and builds nothing. A branch cut
-from `main` (the old code) does not carry it and would still build, on the live
-database, so never push one. If a third branch needs a preview, give it its own settings
-on Vercel first (APP-STATE 16.1), then add its name to that list. Once `main` carries that `vercel.json` (after the
-switch-over night), a renamed production branch needs its new name in that list first,
-or pushes to it stop deploying.
+branch that did build would run on the live database. Both branches carry that
+`vercel.json`, so a branch cut from either builds nothing. If a third branch needs a
+preview, give it its own settings on Vercel first (APP-STATE 16.1), then add its name to
+that list. A renamed production branch needs its new name in that list first, or pushes
+to it stop deploying.
 
 ## Running it
 

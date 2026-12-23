@@ -5,7 +5,7 @@
 - Stage files by name. Never `git add -A` or `git add .`. Never force-push. Never push tags. Pull with `--rebase` before you push.
 - This repository is public. Never write a key, password, database address or a customer's details into code, docs, tests or commit messages. Settings live in `.env.local`, which is not in git.
 - A database change is a migration (`docs/SCHEMA.md` section 6). Never edit a migration that has been applied, and never run anything against the production database.
-- Until the switch-over night (`docs/APP-STATE.md` 16.5), say so before you add a migration: the night's steps were rehearsed up to 0107, and a new one means the rehearsal is run again.
+- Since the switch-over night (2026-12-22) the live site runs this app. A migration reaches the live database only when Aidan applies it (`docs/WORKING-TOGETHER.md`), so say so before you add one.
 - For a local production build or start, set `VERCEL_ENV=preview`. Without it the app counts as production: it uses the live Stripe keys, sends real email and texts, and a Resend sync run from it pushes trial contacts into the live Resend lists.
 - Format only the files you changed (`npx prettier --write <file>`). Never format the whole folder.
 - When you change how something works, update the document that describes it. `docs/README.md` lists them.

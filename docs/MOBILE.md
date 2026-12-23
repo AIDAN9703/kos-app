@@ -3,8 +3,8 @@
 _Status: **a trial.** Phase 1 (browse) was built 2026-10-30. Sign-in and the profile
 (the first part of phase 2) were built 2026-10-31 to see how they look and feel. The app is
 in `~/kos-mobile` (its own git repo, on Aidan's Mac only so far). It reads the API on
-branch `dev`, which isn't live yet, so for now the app only runs against the web app
-started on your own Mac (`npm run dev`). Nothing here touches production._
+branch `dev`. That API has been live since the switch-over night of 2026-12-22, but the
+app has only ever been run against the web app started on your own Mac (`npm run dev`)._
 
 **What phase 1 does:** browse the boats. A list of live boats with a region filter, and
 a page per boat with its photos, rates, what's included, specs and an availability

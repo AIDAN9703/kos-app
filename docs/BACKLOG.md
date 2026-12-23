@@ -15,6 +15,19 @@ asking the owner, and Financials with the stored trip figures on branch `dev`. I
 
 One line of work at a time, in this order. The detail of each step is where it points.
 
+**2026-12-22: steps 1 and 2 are done. The switch-over ran that night and the rebuilt app
+is live (APP-STATE 16.8).** What it left open:
+- **Texts.** The Twilio account the app uses owns no phone number, so no text has sent
+  since September (Twilio error 21660), on the old app or the new. Put a number in that
+  account (buy one, or move the old one in), set it as `TWILIO_PHONE_NUMBER` in
+  Production, and point its incoming-message webhook at `/api/webhook/twilio` (POST).
+- The live site's `CRON_SECRET` is 11 characters. Vercel sends it to the crons itself,
+  so a longer one can be set any time (then redeploy).
+- Owner-approved deletes of the leftovers (old deployments, the two maintenance
+  settings and the four nothing reads, the old trial database branches): the list in
+  APP-STATE 16.8.
+- The rest of step 3 below.
+
 1. **Before the night** (APP-STATE 16.3). What is left:
    - The last case of the payment test pass (APP-STATE 16.3 step 10): direct deposit
      end to end, which goes through Stripe's bank form and is Aidan's or Luke's to do.

@@ -1,7 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-12-19** for the boat and trip counts (sections 13 and 15),
-**2026-12-18** for the cutover (section 16),
+_Last checked: **2026-12-22** for the cutover, which ran that night (sections 1 and 16.8),
+**2026-12-19** for the boat and trip counts (sections 13 and 15),
 **2026-11-18** for Financials, Today's Business panel and the trip
 figures the reports read (sections 1, 5, 9, 11, 13 and 16), **2026-11-10** for money out waiting on a super admin (sections 1, 6, 10
 and 13), and for every booking asking the owner (sections 1, 4, 6, 7, 11 and 13),
@@ -27,11 +27,12 @@ checked in the code, not assumed. Update the date when you check again._
 
 ## 1. Where things stand
 
-- **The rebuild is done, on branch `dev`.** Every screen, route, email and
+- **The rebuild is done, and live since 2026-12-22.** Every screen, route, email and
   scheduled job runs on the new model: customers, inquiries and trips. The old booking
   code is deleted.
-- **It isn't live.** Production still runs the old app from `main`, on the old
-  booking tables. Moving it over is the cutover (section 16).
+- **It is live.** www.kosyachts.com runs the rebuilt app from `main` on the production
+  database at 0107, since the switch-over night of 2026-12-22 (section 16.8). `main`
+  and `dev` are the same app.
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
@@ -1806,6 +1807,8 @@ rebuild's log, to look things up in).
 
 ### 16.1 Where this stands (2026-12-18)
 
+_The switch-over ran on 2026-12-22 (16.8). What follows is the plan as it stood before it._
+
 **Done**
 - The whole chain rehearses in one command and passes on the dev copy
   (`npm run db:rehearse -- --inactive-logins=deactivate`, about 50 seconds of steps for
@@ -2603,3 +2606,99 @@ nothing, on purpose.
   app.
 - From the night on, work lands on `dev`, and the live site changes by a pull request
   from `dev` into `main`. (The branches have had these names since 2026-12-18, 16.1.)
+
+### 16.8 The night of 2026-12-22 (done)
+
+Aidan said go at about 21:20 Eastern ("yes tonight ... just start now, it doesn't have
+to be at midnight"). The coding agent ran it from its own worktree switched to `main`
+(the folder stayed on `dev` for the other work), with `.env.local` linked from the
+folder. Outputs are in `~/kos-cutover-exports/` (`rehearsal-20261222*.txt`,
+`night-NN-*.txt`): customer data, never in git. Totals only here.
+
+**Before going dark**
+- A practice on a fresh copy of production passed in 43 seconds. Money per sail month
+  was the same before and after in all 9 months, and both owner pull-back lists were
+  empty. It found the same one August payment and 25 values to clear as on 2026-12-18,
+  and 54 trips.
+- The way back was practised on a copy of production (16.4 step 4) for the first time.
+  The restore took 1.4 seconds, and the same address reached the old data at 0080.
+- The click-through on a kept copy (16.4 step 3) ran on a local dev server with a
+  throwaway super admin: about 40 admin and public pages answered without an error on
+  production's data. One local run of `tick` and `daily` wrote 3 messages (one
+  trip-details email and one balance email to guests, and one team alert), all of them
+  on the first-tick lists. The copy's Stripe calls failed because it had test keys,
+  which is expected. Every copy was deleted the same evening.
+- `npm run check` passed. `dev` at `b82d1fe8` built on Vercel. Production's settings
+  reach the same database as `PROD_DATABASE_URL`. Day-before steps:
+  - A live Stripe Connect endpoint was made, with its secret in Production.
+  - A Resend webhook (16.3 step 15) was made, with its secret in Production.
+  - Automatic domain assignment was turned off.
+  - The Stripe dry run found 0 open checkouts and 5 Payment Links.
+
+**The night (times Eastern)**
+- 21:04 step 1, the old app commit `e0f512b9`. 21:05 step 2: dark, and every path in
+  step 2's check answered 503 except the Stripe webhook. 21:07 step 3: 5 Payment Links
+  switched off. 21:09 step 4: the Stripe webhook answered 503. Step 5 skipped.
+- 21:09 step 6, `pre-rebuild-20261222`. Step 7 passed in 49 seconds. Step 7b removed the
+  one payment (exported). Step 8 took 15 seconds. In step 9 the report and the checks
+  were identical to step 7's, money included. Step 10 filled 25 payments: 0 differed
+  from the charge, 0 disputes, 10 PENDING (all on completed trips). Step 11 made
+  `at-0087-20261222`. Step 12 exported and cleared 25 values and deactivated 1 login.
+  Step 13 took 13 seconds (0107).
+- Step 14: Aidan and Luke are super admins. Step 15: the pull-back lists said (none) and
+  the insurance list was empty. Step 16: Aidan's go. Step 17: both maintenance variables
+  were set to `0` rather than removed, because `vercel env rm` needs the owner's
+  approval.
+- 21:14 step 18: pushed `main` `e0f512b9..b82d1fe8`, and the build was ready in about 2
+  minutes. Home, search, boat pages and the FAQ answered 200 on its own address.
+  21:16 step 19: promoted. It was evening in Miami, so the first tick sends the guest
+  emails its lists name (one trip-details email, one balance email); Aidan had waived
+  the midnight start.
+- Step 20: 54 trips filled, "All current." Step 21:
+  - The live platform endpoint now has the 11 events the app handles.
+  - The five crons are on the new deployment.
+  - **Twilio had nothing to point:** the account the app uses owns no phone number.
+    Every text it sent since September failed with Twilio's error 21660 (the From
+    number isn't this account's). That was already true for the old app. Texts don't
+    send until a number is in that account and set as `TWILIO_PHONE_NUMBER`.
+- **The first runs on production (21:30), all OK.**
+  - `marketing-sync` pushed 1 contact to Resend.
+  - `tick` expired the 10 old PENDING checkouts through live Stripe: 0 failed, no trip
+    deleted.
+  - `tick` sent one trip-details email and one balance email to guests, and one team
+    alert. All three were SENT through Resend from production, and they are the ones
+    step 15's lists named.
+- After the night:
+  - Vercel's automatic domain assignment was turned back on, so a merge to `main` goes
+    live without a manual promote.
+  - The docs were pushed to `dev` and `main` together.
+- Not checked by the agent, left to Aidan and Luke:
+  - Signing in on the live site (by emailed code and by Google) and the signed-in
+    pages there.
+  - The home page form.
+  - A live Stripe event reaching the site: none arrived that evening. The endpoint
+    uses the same secret the old app used.
+- For Luke, before 8:00 Eastern on the 23rd (step 23, lists in
+  `night-15-checks.txt`):
+  - The open leads the 13:00 UTC daily run closes as "no answer".
+  - The guests with an open quote who can't sign in on their own.
+  - The boats with no region (off the site until they get one).
+  - No owner's payout details were waiting, and nothing was stuck at Reserved.
+
+**Leftovers.** Each delete needs Aidan's OK; Vercel and Neon ask for it.
+- Keep: Neon `production`, `pre-rebuild-20261222`, `at-0087-20261222` and `dev` (the
+  dev site's database); Stripe test mode's one endpoint (the dev site's); the
+  exports.
+- Vercel deployments:
+  - Every production build of the old app (`clean-branch` or `main` at `e0f512b9` and
+    older). One promoted by mistake, or by Instant Rollback, would run the old code on
+    the new database.
+  - The old previews of `redesign` and `dev`.
+- Vercel Production settings:
+  - `MAINTENANCE` and `MAINTENANCE_WEBHOOKS` (both `0`).
+  - The four names no code reads: `NEXT_PUBLIC_API_URL`, `STRIPE_PUBLISHABLE_KEY`,
+    `STRIPE_LIVE_PUBLISHABLE_KEY`, `XAI_API_KEY`.
+- Neon: `development` (the old app's test database), `redesign-base` and
+  `redesign-pre-final-0087` (rehearsal material, not needed now).
+- On Aidan's Mac: `.env.local.old-app` in the folder (16.7). The worktree the night ran
+  from is removed when the session ends.
