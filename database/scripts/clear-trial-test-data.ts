@@ -37,7 +37,9 @@
  *     with a broker record or an unlisted guest record is refused here;
  *   - a guest record: guestHistory and guestDeleteBlock
  *     (features/customers/queries/customers.reads.ts, domain/guest-delete.ts),
- *     a broker's client refused here too;
+ *     a broker's client refused here too, and so is one with a yes to
+ *     marketing email or a Resend contact: the app takes a deleted guest out
+ *     of Resend, and this script can't;
  *   - a boat: its trips, leads and events;
  *   - an owner: KOS's own, boats not on the list, trips, payouts, its team.
  * Keep the SQL below the same as those when they change.
@@ -257,7 +259,7 @@ const LOGIN_HISTORY_SQL = `
     (SELECT count(*) FROM broker WHERE user_id = $1)::int AS "broker record",
     (SELECT count(*) FROM customer WHERE user_id = $1 AND id IS DISTINCT FROM $2::uuid)::int AS "unlisted guest record"`;
 
-/** guestHistory, clause by clause ($1 the guest record), and a broker's client. */
+/** guestHistory, clause by clause ($1 the guest record), stricter about the mailing list, and a broker's client. */
 const GUEST_HISTORY_SQL = `
   SELECT
     (SELECT count(*) FROM trip WHERE customer_id = c.id)::int AS "trips",

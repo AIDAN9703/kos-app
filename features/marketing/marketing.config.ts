@@ -1,21 +1,20 @@
-import { isProductionDeployment } from "@/shared/lib/config";
-
 /**
  * Marketing's fixed settings: who campaigns come from, and whether this
- * deployment may push real people to Resend.
+ * deployment may write to real people.
  */
+
+export { TEST_ADDRESS_DOMAIN } from "./domain/mailable";
 
 export const MARKETING_FROM = "KOS Yachts <marketing@kosyachts.com>";
 export const MARKETING_REPLY_TO = "contact@kosyachts.com";
 
-/** The only addresses a non-production deployment pushes to Resend. */
-export const TEST_ADDRESS_DOMAIN = "@resend.dev";
-
 /**
- * Production pushes everyone. Local dev and preview deployments push only
- * test addresses (…@resend.dev): Resend's contacts are shared by the whole
- * team, so a dev database full of real people must never reach them.
+ * The live site, and nothing else: VERCEL_ENV is exactly "production". Off it
+ * only test addresses (…@resend.dev) count, sync and get campaigns: Resend's
+ * contacts are shared by the whole team, so a dev database full of real
+ * people must never reach them. Stricter than isProductionDeployment, which
+ * takes a production build on a laptop for the live site.
  */
 export function marketingIsProduction(): boolean {
-  return isProductionDeployment();
+  return process.env.VERCEL_ENV === "production";
 }

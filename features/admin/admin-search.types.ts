@@ -22,4 +22,6 @@ export interface AdminSearchHit {
   subtitle?: string;
   url: string;
   match: AdminSearchMatch;
+  /** A person who is only an address on the mailing list: ranked after everything else. */
+  listOnly?: boolean;
 }

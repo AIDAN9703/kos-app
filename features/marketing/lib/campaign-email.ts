@@ -1,3 +1,4 @@
+import { WHY_THIS_EMAIL } from "@/features/marketing/domain/email-words";
 import { escapeHtml, GOLD, NAVY } from "@/features/messaging/templates/layout";
 
 /**
@@ -124,7 +125,7 @@ ${
 }
 </td></tr>
 <tr><td style="padding:22px 32px 30px;border-top:1px solid #e2e8f0;">
-<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MUTED};">You're receiving this because you've chartered with, or been in touch with, KOS Yachts.</p>
+<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MUTED};">${WHY_THIS_EMAIL}</p>
 ${address ? `<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MUTED};">${escapeHtml(address).replace(/\n/g, "<br>")}</p>` : ""}
 <p style="margin:0;font-size:12px;line-height:18px;"><a href="${unsubscribe}" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></p>
 </td></tr>
@@ -139,7 +140,7 @@ ${address ? `<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MU
     ...paragraphs(content.body).map((p) => inlineText(p, mode)),
     button ? `${button.label}: ${button.url}` : null,
     "—",
-    "You're receiving this because you've chartered with, or been in touch with, KOS Yachts.",
+    WHY_THIS_EMAIL,
     address || null,
     `Unsubscribe: ${unsubscribe}`,
   ]

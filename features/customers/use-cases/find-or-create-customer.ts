@@ -3,6 +3,7 @@ import { logEvent } from "@/features/history/log";
 import {
   normalizeEmail,
   isRelayAddress,
+  isStandInName,
   normalizePhone,
   phoneDigits,
 } from "@/shared/domain/contact";
@@ -11,14 +12,22 @@ import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { blankToNull } from "@/shared/lib/utils/general-utils";
 import type { ContactInput, CustomerRow, NewCustomer } from "../customer.types";
+import { isListSource } from "../domain/list-only";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
+import { isListOnlyCustomer } from "../queries/list-only.reads";
 import { brokerOf, refuseOthersGuests } from "./broker-clients";
+import { joinListRecord } from "./join-list-record";
 import { applyConsent } from "./record-consent";
 
 export interface FindOrCreateCustomerInput extends ContactInput {
   userId?: string | null;
   smsConsent?: { given: boolean; source: string };
+  /**
+   * A yes to marketing email that was the person's own act: the news form
+   * (NEWS_FORM_CONSENT_SOURCE). A booking or a lead form passes none: giving
+   * an email there needs no yes, and must never lift an unsubscribe.
+   */
   marketingConsent?: { given: boolean; source: string };
 }
 
@@ -56,16 +65,30 @@ export function cleanContact(input: ContactInput): CleanContact {
 /**
  * The customer these cleaned details already are (rule 2.1): the one with the email, else the only
  * one with the phone's digits, and never one that belongs to a different email. Null: a new guest.
+ *
+ * Someone found by email who is only an address on the mailing list (`listed`: no login, no trip,
+ * no lead) gives way to a guest with this phone and no email yet: an address on the list never
+ * stands in for someone who has been here before.
  */
 export async function matchCustomer(
   q: Queryable,
   c: Pick<CleanContact, "email" | "digits">
-): Promise<{ customer: CustomerRow; matchedBy: "EMAIL" | "PHONE" } | null> {
+): Promise<{ customer: CustomerRow; matchedBy: "EMAIL" | "PHONE"; listed: boolean } | null> {
   const byEmail = c.email ? await customerReads.findCustomerByEmail(q, c.email) : null;
-  if (byEmail) return { customer: byEmail, matchedBy: "EMAIL" };
-  const byPhone = c.digits ? await customerReads.findCustomersByPhone(q, c.digits) : [];
-  if (byPhone.length !== 1 || (c.email !== null && byPhone[0].email !== null)) return null;
-  return { customer: byPhone[0], matchedBy: "PHONE" };
+  const listed =
+    byEmail !== null && isListSource(byEmail.source) && (await isListOnlyCustomer(q, byEmail.id));
+  if (c.digits && (!byEmail || listed)) {
+    const byPhone = await customerReads.findCustomersByPhone(q, c.digits);
+    const [only] = byPhone;
+    if (
+      byPhone.length === 1 &&
+      only.id !== byEmail?.id &&
+      (c.email === null || only.email === null)
+    ) {
+      return { customer: only, matchedBy: "PHONE", listed: false };
+    }
+  }
+  return byEmail && { customer: byEmail, matchedBy: "EMAIL", listed };
 }
 
 /** The blanks this contact can fill on an existing customer. Nothing set is ever overwritten. */
@@ -77,6 +100,17 @@ function blanksToFill(found: CustomerRow, c: CleanContact): Partial<NewCustomer>
   if (found.relayEmail === null && c.relayEmail !== null) patch.relayEmail = c.relayEmail;
   if (found.socialHandle === null && c.socialHandle !== null) patch.socialHandle = c.socialHandle;
   if (found.company === null && c.company !== null) patch.company = c.company;
+  return patch;
+}
+
+/**
+ * What a first form fills on someone who was only an address on the mailing
+ * list: its blanks, and a name that only stands in for one (the start of
+ * their email), as if the form had made them.
+ */
+function firstDetails(found: CustomerRow, c: CleanContact): Partial<NewCustomer> {
+  const patch = blanksToFill(found, c);
+  if (c.name && isStandInName(found.name, found.email)) patch.name = c.name;
   return patch;
 }
 
@@ -103,6 +137,15 @@ function samePhone(stored: string | null, digits: string | null): boolean {
  * gave: SMS when the customer's phone is the one on the form, marketing when
  * its email is. What they typed stays on the inquiry's event for staff to
  * review.
+ *
+ * One exception: someone found by email who is only an address on the mailing
+ * list (isListOnly: no login, no trip, no lead). Their first form counts as a
+ * new guest's would: it fills their blanks, and its phone and text consent are
+ * theirs. They stay the same customer, from the same source, and an
+ * unsubscribe stands. But when the phone is a guest's who has no email yet,
+ * the form is that guest's: an address on the list never stands in for
+ * someone who has been here before. Where the form may fill their email, the
+ * list's record joins theirs (joinListRecord).
  *
  * A user is linked only on a new customer: an existing customer joins a user
  * through a verified email (linkCustomerToUser). Consent not given withdraws
@@ -135,9 +178,10 @@ export const findOrCreateCustomer: UseCase<
     found = await customerReads.findCustomerByUser(ctx.tx, input.userId);
     if (found) matchedBy = "USER";
   }
+  let listed = false;
   if (!found) {
     const match = await matchCustomer(ctx.tx, c);
-    if (match) ({ customer: found, matchedBy } = match);
+    if (match) ({ customer: found, matchedBy, listed } = match);
   }
 
   let customer: CustomerRow;
@@ -146,14 +190,18 @@ export const findOrCreateCustomer: UseCase<
   if (found) {
     // Locked, and the blanks read from the locked row: a concurrent fill can't be overwritten.
     customer = await customerWrites.lockCustomer(ctx.tx, found.id);
-    const patch = trusted ? blanksToFill(customer, c) : {};
-    // A filled-in email must still be free (another customer may hold it when we matched by user).
-    if (patch.email && customer.userId !== null) {
-      const holder = await customerReads.findCustomerByEmail(ctx.tx, patch.email);
-      if (holder && holder.id !== customer.id) delete patch.email;
+    const firstForm =
+      matchedBy === "EMAIL" && listed && (await isListOnlyCustomer(ctx.tx, customer.id));
+    let patch = firstForm ? firstDetails(customer, c) : trusted ? blanksToFill(customer, c) : {};
+    // A filled-in email must still be free: another customer may hold it when we matched by user or phone.
+    if (patch.email) {
+      const join = await joinListRecord(ctx, customer, patch.email);
+      if (join.address === "TAKEN") delete patch.email;
+      if (join.address === "JOINED") patch = { ...join.patch, ...patch };
     }
     if (Object.keys(patch).length > 0) {
       await customerWrites.updateCustomer(ctx.tx, customer.id, { ...patch, updatedAt: ctx.now });
+      if (firstForm) customer = { ...customer, ...patch };
     }
   } else {
     const record = broker ? await customerReads.getOwnBrokerRecord(ctx.tx, broker) : null;

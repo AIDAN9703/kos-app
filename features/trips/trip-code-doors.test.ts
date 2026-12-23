@@ -191,7 +191,7 @@ describe("the composer's live price", () => {
   });
 
   it("asks for the guest on file a typed email or phone is, as the save would find them", async () => {
-    m.byEmail.mockResolvedValue({ id: uuid(2), email: "robin@example.com" });
+    m.byEmail.mockResolvedValue({ id: uuid(2), email: "robin@example.com", source: "website" });
     await preview({
       offerCode: "HOLIDAY",
       contact: { email: "Robin@Example.com", phone: "" },
@@ -201,7 +201,7 @@ describe("the composer's live price", () => {
 
     // Someone else with that phone has another email, so the save makes a new guest.
     m.byEmail.mockResolvedValue(null);
-    m.byPhone.mockResolvedValue([{ id: uuid(2), email: "robin@example.com" }]);
+    m.byPhone.mockResolvedValue([{ id: uuid(2), email: "robin@example.com", source: "website" }]);
     await preview({
       offerCode: "HOLIDAY",
       contact: { email: "dana@example.com", phone: "(305) 555-0143" },
@@ -219,7 +219,7 @@ describe("the composer's live price", () => {
       guest: { customerId: null },
       trip: { staffUserId: "broker-1" },
     });
-    m.byEmail.mockResolvedValue({ id: uuid(2), email: "robin@example.com" });
+    m.byEmail.mockResolvedValue({ id: uuid(2), email: "robin@example.com", source: "website" });
     await preview({ offerCode: "HOLIDAY", contact: { email: "robin@example.com", phone: "" } });
     expect(m.checkOffer.mock.calls[1][1].guest).toEqual({ customerId: null });
   });

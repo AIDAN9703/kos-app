@@ -97,7 +97,9 @@ export function SegmentedPills<T extends string | null>({
             >
               {Icon ? <Icon className="size-3.5" /> : null}
               {optionLabel}
-              {count != null ? <span className="tabular-nums opacity-60">{count}</span> : null}
+              {count != null ? (
+                <span className="tabular-nums opacity-60">{count.toLocaleString("en-US")}</span>
+              ) : null}
             </button>
           );
         })}
@@ -138,7 +140,9 @@ export function SegmentedNav({
             >
               {link.label}
               {link.count != null ? (
-                <span className="tabular-nums opacity-60">{link.count}</span>
+                <span className="tabular-nums opacity-60">
+                  {link.count.toLocaleString("en-US")}
+                </span>
               ) : null}
             </Link>
           );

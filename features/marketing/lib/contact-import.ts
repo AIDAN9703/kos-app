@@ -1,7 +1,7 @@
 /**
- * Turns a CSV export (QuickBooks, a waiver app, a Google Sheet tab…) into
- * clean marketing contacts. Pure and browser-safe: the import sheet previews
- * with it before anything is saved, and the server re-checks with it.
+ * Reads a CSV export (QuickBooks, a waiver app, a Google Sheet tab…) and
+ * tidies the addresses in it. Pure and browser-safe: import-file.ts makes
+ * people of the rows, in the browser and again on the server.
  */
 
 export interface ImportedContact {
@@ -10,32 +10,49 @@ export interface ImportedContact {
   lastName: string | null;
 }
 
-export interface ImportResult {
-  contacts: ImportedContact[];
-  rows: number;
-  skipped: { invalid: number; spam: number; minors: number; duplicates: number };
-}
-
-/** RFC 4180-ish: quoted fields, doubled quotes, CRLF or LF, a leading BOM. */
+/**
+ * The rows of a CSV: quoted cells, doubled quotes, CRLF or LF, a leading BOM.
+ * Only a quote at the start of a cell opens one, and only if it's closed
+ * later: a stray one (Boat 40" Rob) is a character like any other, so it
+ * can't swallow the rows after it. Two stray ones look like a quoted cell
+ * with the rows between them inside. It isn't one when it holds an address on
+ * a line of its own and more of the cell follows its closing quote.
+ */
 export function parseCsv(input: string): string[][] {
-  const text = input.replace(/^﻿/, "");
+  const text = input.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
+  /** Where the open quote is, or null outside one; and a quote that turned out never to close. */
+  let opened: number | null = null;
+  let stray = -1;
+  for (let i = 0; i < text.length || opened !== null; i++) {
+    const swallowed =
+      opened !== null &&
+      text[i] === '"' &&
+      text[i + 1] !== '"' &&
+      /[\r\n]/.test(field) &&
+      /\S@\S/.test(field) &&
+      !/^[ \t]*(,|[\r\n]|$)/.test(text.slice(i + 1, i + 100));
+    if (i >= text.length || swallowed) {
+      // The quote never closes, or took in rows of its own: read on from it again, as plain text.
+      stray = i = opened!;
+      opened = null;
+      field = "";
+    }
     const ch = text[i];
-    if (quoted) {
+    if (opened !== null) {
       if (ch === '"' && text[i + 1] === '"') {
         field += '"';
         i++;
       } else if (ch === '"') {
-        quoted = false;
+        opened = null;
       } else {
         field += ch;
       }
-    } else if (ch === '"') {
-      quoted = true;
+    } else if (ch === '"' && i !== stray && field.trim() === "") {
+      opened = i;
+      field = "";
     } else if (ch === ",") {
       row.push(field);
       field = "";
@@ -102,7 +119,11 @@ const SPAM_TLDS = ["ru"];
 type EmailCheck = { ok: true; email: string } | { ok: false; reason: "invalid" | "spam" };
 
 export function cleanEmail(raw: string): EmailCheck {
-  let email = raw.trim().toLowerCase().replace(/^mailto:/, "").replace(/[.,;]+$/, "");
+  let email = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^mailto:/, "")
+    .replace(/[.,;]+$/, "");
   if (email.endsWith(".con")) email = `${email.slice(0, -4)}.com`;
   const at = email.lastIndexOf("@");
   if (at > 0) {
@@ -112,102 +133,11 @@ export function cleanEmail(raw: string): EmailCheck {
   if (!EMAIL.test(email)) return { ok: false, reason: "invalid" };
   const domain = email.slice(email.lastIndexOf("@") + 1);
   const tld = domain.slice(domain.lastIndexOf(".") + 1);
-  if (SPAM_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`)) || SPAM_TLDS.includes(tld)) {
+  if (
+    SPAM_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`)) ||
+    SPAM_TLDS.includes(tld)
+  ) {
     return { ok: false, reason: "spam" };
   }
   return { ok: true, email };
-}
-
-interface Columns {
-  email: number;
-  first: number | null;
-  last: number | null;
-  full: number | null;
-  birthday: number | null;
-}
-
-/** Finds the email, name and birthday columns from headers, falling back to content. */
-function detectColumns(rows: string[][]): Columns | null {
-  const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
-  const find = (test: (h: string) => boolean) => {
-    const i = header.findIndex(test);
-    return i >= 0 ? i : null;
-  };
-  let email = find((h) => h.includes("email") || h.includes("e-mail"));
-  if (email === null) {
-    // No header says email: take the column that most often holds an address.
-    const counts = header.map((_, col) => rows.slice(1, 200).filter((r) => (r[col] ?? "").includes("@")).length);
-    const best = counts.indexOf(Math.max(...counts, 0));
-    email = counts[best] > 0 ? best : null;
-  }
-  if (email === null) return null;
-  const isName = (h: string) => h.includes("name") && !/(company|business|file|user ?name|middle)/.test(h);
-  return {
-    email,
-    first: find((h) => /^(first[ _-]?name|first|given name)$/.test(h)),
-    last: find((h) => /^(last[ _-]?name|last|surname|family name)$/.test(h)),
-    full: find((h) => /^(full[ _-]?name|name|client|recipient name|customer)$/.test(h)) ?? find(isName),
-    birthday: find((h) => /^(birthday|birth ?date|date of birth|dob)$/.test(h)),
-  };
-}
-
-function splitName(full: string): { firstName: string | null; lastName: string | null } {
-  const parts = full.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return { firstName: null, lastName: null };
-  return { firstName: parts[0], lastName: parts.slice(1).join(" ") || null };
-}
-
-/** Under 18 on a birthday column, in the formats waiver apps export. */
-function isMinor(value: string): boolean {
-  const v = value.trim();
-  if (!v) return false;
-  const today = new Date();
-  let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  let date: Date | null = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
-  if (!date) {
-    m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-    if (m) {
-      const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-      date = new Date(year > today.getFullYear() ? year - 100 : year, Number(m[1]) - 1, Number(m[2]));
-    }
-  }
-  if (!date || Number.isNaN(date.getTime())) return false;
-  const eighteenth = new Date(date.getFullYear() + 18, date.getMonth(), date.getDate());
-  return eighteenth > today;
-}
-
-const clean = (s: string | undefined) => {
-  const t = (s ?? "").trim();
-  return t ? t.slice(0, 80) : null;
-};
-
-/** One file's rows → deduped, cleaned contacts and counts of what was dropped. */
-export function buildImport(rows: string[][]): ImportResult | null {
-  const cols = detectColumns(rows);
-  if (!cols) return null;
-  const seen = new Set<string>();
-  const contacts: ImportedContact[] = [];
-  const skipped = { invalid: 0, spam: 0, minors: 0, duplicates: 0 };
-  for (const row of rows.slice(1)) {
-    const raw = row[cols.email] ?? "";
-    if (!raw.trim()) continue;
-    const check = cleanEmail(raw);
-    if (!check.ok) {
-      skipped[check.reason]++;
-      continue;
-    }
-    if (cols.birthday !== null && isMinor(row[cols.birthday] ?? "")) {
-      skipped.minors++;
-      continue;
-    }
-    if (seen.has(check.email)) {
-      skipped.duplicates++;
-      continue;
-    }
-    seen.add(check.email);
-    const fromParts = cols.first !== null ? { firstName: clean(row[cols.first]), lastName: cols.last !== null ? clean(row[cols.last]) : null } : null;
-    const name = fromParts?.firstName ? fromParts : cols.full !== null ? splitName(row[cols.full] ?? "") : { firstName: null, lastName: null };
-    contacts.push({ email: check.email, firstName: clean(name.firstName ?? ""), lastName: clean(name.lastName ?? "") });
-  }
-  return { contacts, rows: rows.length - 1, skipped };
 }

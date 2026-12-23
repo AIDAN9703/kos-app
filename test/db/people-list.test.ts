@@ -48,6 +48,7 @@ const none: PersonRoleFacts = {
   ownerMember: false,
   hasCustomer: false,
   dealings: false,
+  listOnly: false,
 };
 
 describe("listPeople", () => {

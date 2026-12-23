@@ -13,6 +13,7 @@ import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { CustomerRow } from "../customer.types";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
+import { joinListRecord } from "./join-list-record";
 
 /**
  * A linked customer's email follows their login's once it's confirmed
@@ -21,9 +22,10 @@ import * as customerWrites from "../queries/customers.writes";
  * it's theirs. Every trip email, pay link, receipt and reminder reads
  * customer.email, and Stripe's customer gets it after COMMIT.
  *
- * When another customer already has the address, nothing is copied or merged:
- * a note goes on this customer's timeline for staff, once per address (every
- * sign-in runs this).
+ * Someone who has the address only on the mailing list is the same person:
+ * their two records become one (joinListRecord). When another guest already
+ * has it, nothing is copied or merged: a note goes on this customer's
+ * timeline for staff, once per address (every sign-in runs this).
  */
 async function followLoginEmail(ctx: Ctx, mine: CustomerRow): Promise<void> {
   const user = mine.userId ? await customerReads.getUserContact(ctx.tx, mine.userId) : null;
@@ -42,8 +44,9 @@ async function followLoginEmail(ctx: Ctx, mine: CustomerRow): Promise<void> {
   if (customer.userId !== user.id || normalizeEmail(customer.email) === email) return;
   const old = customer.email;
 
-  const holder = await customerReads.findCustomerByEmail(ctx.tx, email);
-  if (holder && holder.id !== customer.id) {
+  const join = await joinListRecord(ctx, customer, email);
+  if (join.address === "TAKEN") {
+    const holder = await customerReads.findCustomerByEmail(ctx.tx, email);
     const noted = await hasCustomerEventWith(ctx.tx, {
       customerId: customer.id,
       type: EVENT_TYPES.CUSTOMER_EMAIL_CLASH,
@@ -57,12 +60,16 @@ async function followLoginEmail(ctx: Ctx, mine: CustomerRow): Promise<void> {
       subjectUserId: user.id,
       type: EVENT_TYPES.CUSTOMER_EMAIL_CLASH,
       summary: `Their login email changed to ${email}, but another guest record already uses it, so ${stillGoes}. Staff: sort it out by hand.`,
-      data: { loginEmail: email, email: old, otherCustomerId: holder.id },
+      data: { loginEmail: email, email: old, otherCustomerId: holder?.id },
     });
     return;
   }
 
-  await customerWrites.updateCustomer(ctx.tx, customer.id, { email, updatedAt: ctx.now });
+  await customerWrites.updateCustomer(ctx.tx, customer.id, {
+    ...(join.address === "JOINED" ? join.patch : {}),
+    email,
+    updatedAt: ctx.now,
+  });
   await logEvent(ctx, {
     customerId: customer.id,
     subjectUserId: user.id,

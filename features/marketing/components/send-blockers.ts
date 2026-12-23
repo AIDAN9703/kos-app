@@ -30,7 +30,7 @@ export type SendBlocker =
    * that names no field with an input (the image) has none.
    */
   | { kind: "field"; message: string; field: CampaignFieldId | null; fix: string }
-  /** Unsubscribes still on their way to the email service: the fix is Sync, right there. */
+  /** People who still have to come off the email service's list: the fix is Sync, right there. */
   | { kind: "sync"; message: string };
 
 /** What someone who can't change settings is told about a missing mailing address. */
@@ -74,7 +74,7 @@ export function sendBlockers(input: {
   mailingAddress: string | null;
   /** May this person change the mailing address (settings:edit, as the server checks)? */
   canEditAddress: boolean;
-  pendingUnsubscribes: number;
+  pendingRemovals: number;
   /** Who the picked list reaches. */
   recipients: number;
   /** Off the live site: only test addresses (…@resend.dev) get campaigns, and only they count. */
@@ -106,7 +106,7 @@ export function sendBlockers(input: {
   if (input.refused) {
     field(`Not saved: ${input.refused.error}`, refusedInput(input.refused), "Fix it");
   }
-  const pending = pendingProblem(input.pendingUnsubscribes);
+  const pending = pendingProblem(input.pendingRemovals);
   if (pending) out.push({ kind: "sync", message: pending });
   if (input.recipients === 0) {
     field(emptyAudienceProblem(input.testAddressesOnly ?? false), "audience", "Pick a list");

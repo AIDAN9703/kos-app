@@ -37,9 +37,10 @@ import {
  * the staff session the doors check is a stand-in. A login is deleted in the
  * delete's own transaction, its sessions with it.
  * - A guest record goes only with nothing on it: trips or leads (hidden ones
- *   too), messages, the mailing list, an owner's team; a broker's client only
- *   for a super admin. Its own Activity goes with it, and one person.deleted
- *   line stays on whoever deleted it.
+ *   too), messages, an unsubscribe or a STOP, a yes to texts, an owner's team;
+ *   a broker's client only for a super admin. Getting marketing email keeps
+ *   nobody. Its own Activity goes with it, and one person.deleted line stays
+ *   on whoever deleted it.
  * - A guest who signed up goes with their login and its sessions; a login
  *   with history apart from its guest record keeps both.
  * - A login goes with its empty broker record (a broker added by mistake,
@@ -193,7 +194,7 @@ describe("Delete on a guest record", () => {
     expect(JSON.stringify(line)).not.toContain(guest.phone);
   });
 
-  it("keeps a guest with a trip (a hidden one too), a closed lead, a message, or a place on the list", async () => {
+  it("keeps a guest with a trip (a hidden one too), a closed lead, a message, an opt-out or a yes to texts", async () => {
     const staff = await makeStaff();
     const boat = await makeBoat();
     const { tripId, customerEmail } = await makeQuotedTrip(staff.actor, boat.boatId);
@@ -230,20 +231,18 @@ describe("Delete on a guest record", () => {
         status: "SENT",
       })
     );
-    const listed = await Promise.all([makeClient(null), makeClient(null), makeClient(null)]);
-    await inTransaction(async (tx) => {
-      await tx
-        .update(customers)
-        .set({ marketingConsentAt: new Date(), marketingConsentSource: "booking_form" })
-        .where(eq(customers.id, listed[0].customerId));
-      await tx
-        .update(customers)
-        .set({ smsOptedOutAt: new Date() })
-        .where(eq(customers.id, listed[1].customerId));
-      await tx
-        .update(customers)
-        .set({ resendContactId: unique("resend") })
-        .where(eq(customers.id, listed[2].customerId));
+    const said = async (what: Partial<typeof customers.$inferInsert>) => {
+      const { customerId } = await makeClient(null);
+      await inTransaction((tx) =>
+        tx.update(customers).set(what).where(eq(customers.id, customerId))
+      );
+      return customerId;
+    };
+    const unsubscribed = await said({ marketingUnsubscribedAt: new Date() });
+    const stopped = await said({ smsOptedOutAt: new Date() });
+    const agreedToTexts = await said({
+      smsConsentAt: new Date(),
+      smsConsentSource: "booking_form",
     });
 
     as(superAdmin);
@@ -251,16 +250,35 @@ describe("Delete on a guest record", () => {
       [withTrip.id, "They have trips or leads, so their record stays."],
       [lead.customerId, "They have trips or leads, so their record stays."],
       [mailed.customerId, "They've been sent emails or texts, so their record stays."],
-      ...listed.map((c): [string, string] => [
-        c.customerId,
-        "They're on the email or text list (or asked to be taken off it), so their record stays.",
-      ]),
+      [unsubscribed, "They asked not to be emailed or texted, so their record stays."],
+      [stopped, "They asked not to be emailed or texted, so their record stays."],
+      [agreedToTexts, "They agreed to texts, so their record stays."],
     ];
     for (const [customerId, why] of cases) {
       await expect(customerDoors.deleteGuest({ customerId })).rejects.toThrow(why);
       expect(await customerRow(customerId)).not.toBeNull();
       expect(await deletedLines("customerId", customerId)).toEqual([]);
     }
+  });
+
+  it("deletes someone who only gets marketing email, a yes and a Resend contact on their record too", async () => {
+    const guest = await makeClient(null);
+    await inTransaction((tx) =>
+      tx
+        .update(customers)
+        .set({
+          source: "import:Boat show",
+          marketingConsentAt: new Date(),
+          marketingConsentSource: "import:Boat show",
+          // Not a test address's, so this never calls Resend (forgetInResendFlow).
+          resendContactId: unique("resend"),
+        })
+        .where(eq(customers.id, guest.customerId))
+    );
+    as(admin);
+    await customerDoors.deleteGuest({ customerId: guest.customerId });
+    expect(await customerRow(guest.customerId)).toBeNull();
+    expect(await deletedLines("customerId", guest.customerId)).toHaveLength(1);
   });
 
   it("leaves a broker's client to a super admin", async () => {
@@ -482,7 +500,7 @@ describe("Delete on a login", () => {
         .where(eq(customers.id, listed.customerId))
     );
     await expect(userDoors.deleteUser(kept.id)).rejects.toThrow(
-      "They're on the email or text list (or asked to be taken off it), so their record stays."
+      "They asked not to be emailed or texted, so their record stays."
     );
     expect(await loginRow(kept.id)).not.toBeNull();
   });

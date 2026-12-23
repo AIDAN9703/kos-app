@@ -17,7 +17,7 @@ const r = vi.hoisted(() => {
       create: vi.fn(),
       remove: vi.fn(),
       list: vi.fn(),
-      segments: { add: vi.fn() },
+      segments: { add: vi.fn(), list: vi.fn(), remove: vi.fn() },
     },
     broadcasts: { create: vi.fn(), remove: vi.fn(), get: vi.fn() },
     production: true,
@@ -47,6 +47,8 @@ import {
   listEveryoneContacts,
   pushContact,
   ResendCallError,
+  takeOffLists,
+  unsubscribeContact,
 } from "./resend-marketing.service";
 
 const base = {
@@ -63,6 +65,9 @@ beforeEach(() => {
   r.contacts.create.mockReset();
   r.contacts.remove.mockReset();
   r.contacts.segments.add.mockReset();
+  r.contacts.segments.add.mockResolvedValue(r.ok({ id: "x" }));
+  r.contacts.segments.list.mockReset();
+  r.contacts.segments.remove.mockReset();
   r.contacts.list.mockReset();
   r.broadcasts.create.mockReset();
   r.broadcasts.remove.mockReset();
@@ -74,7 +79,7 @@ describe("pushContact", () => {
   it("creates a new subscriber in Everyone and its list", async () => {
     r.contacts.get.mockResolvedValue(r.err(404, "Contact not found", "not_found"));
     r.contacts.create.mockResolvedValue(r.ok({ id: "rc_1" }));
-    expect(await pushContact({ ...base, subscribed: true })).toEqual({
+    expect(await pushContact(base)).toEqual({
       resendContactId: "rc_1",
       unsubscribedInResend: false,
     });
@@ -89,7 +94,7 @@ describe("pushContact", () => {
 
   it("never subscribes again a contact Resend has unsubscribed", async () => {
     r.contacts.get.mockResolvedValue(r.ok({ id: "rc_9", email: "ana@x.com", unsubscribed: true }));
-    expect(await pushContact({ ...base, subscribed: true })).toEqual({
+    expect(await pushContact(base)).toEqual({
       resendContactId: "rc_9",
       unsubscribedInResend: true,
     });
@@ -99,7 +104,7 @@ describe("pushContact", () => {
 
   it("counts a contact deleted in Resend as unsubscribed", async () => {
     r.contacts.get.mockResolvedValue(r.err(404, "Contact not found", "not_found"));
-    expect(await pushContact({ ...base, subscribed: true, resendContactId: "rc_gone" })).toEqual({
+    expect(await pushContact({ ...base, resendContactId: "rc_gone" })).toEqual({
       resendContactId: null,
       unsubscribedInResend: true,
     });
@@ -112,7 +117,7 @@ describe("pushContact", () => {
     r.contacts.segments.add
       .mockResolvedValueOnce(r.ok({ id: "x" }))
       .mockResolvedValueOnce(r.err(409, "Already exists"));
-    expect(await pushContact({ ...base, subscribed: true })).toEqual({
+    expect(await pushContact(base)).toEqual({
       resendContactId: "rc_2",
       unsubscribedInResend: false,
     });
@@ -125,33 +130,22 @@ describe("pushContact", () => {
     expect(r.contacts.segments.add).toHaveBeenCalledTimes(2);
   });
 
-  it("tells Resend about an unsubscribe only when it has the contact", async () => {
-    r.contacts.update.mockResolvedValueOnce(r.ok({ id: "rc_3" }));
-    expect(await pushContact({ ...base, subscribed: false, resendContactId: "rc_3" })).toEqual({
-      resendContactId: "rc_3",
-      unsubscribedInResend: false,
-    });
-    expect(r.contacts.update).toHaveBeenCalledWith({ id: "rc_3", unsubscribed: true });
-
-    r.contacts.update.mockResolvedValueOnce(r.err(404, "Contact not found", "not_found"));
-    expect(await pushContact({ ...base, subscribed: false })).toEqual({
-      resendContactId: null,
-      unsubscribedInResend: false,
-    });
-    expect(r.contacts.create).not.toHaveBeenCalled();
-  });
-
   it("lifts an old unsubscribe KOS recorded, once they agreed again", async () => {
     r.contacts.get.mockResolvedValue(r.ok({ id: "rc_9", email: "ana@x.com", unsubscribed: true }));
     r.contacts.update.mockResolvedValue(r.ok({ id: "rc_9" }));
     r.contacts.segments.add.mockResolvedValue(r.ok({ id: "x" }));
-    expect(
-      await pushContact({ ...base, subscribed: true, resendContactId: "rc_9", reconsented: true })
-    ).toEqual({ resendContactId: "rc_9", unsubscribedInResend: false });
+    expect(await pushContact({ ...base, resendContactId: "rc_9", reconsented: true })).toEqual({
+      resendContactId: "rc_9",
+      unsubscribedInResend: false,
+    });
     expect(r.contacts.update).toHaveBeenCalledWith(
       expect.objectContaining({ id: "rc_9", unsubscribed: false })
     );
-    expect(r.contacts.segments.add).not.toHaveBeenCalled();
+    // On our lists either way: they may have been taken off them since.
+    expect(r.contacts.segments.add.mock.calls.map(([to]) => to.segmentId)).toEqual([
+      "seg-all",
+      "seg:KOS · Boat show",
+    ]);
   });
 
   it("starts over from the address when a re-consented contact was deleted in Resend", async () => {
@@ -162,7 +156,6 @@ describe("pushContact", () => {
     expect(
       await pushContact({
         ...base,
-        subscribed: true,
         resendContactId: "rc_gone",
         reconsented: true,
       })
@@ -176,7 +169,7 @@ describe("pushContact", () => {
       .mockResolvedValueOnce(r.err(404, "Contact not found", "not_found"));
     r.contacts.remove.mockResolvedValue(r.ok({ deleted: true }));
     r.contacts.create.mockResolvedValue(r.ok({ id: "rc_new" }));
-    expect(await pushContact({ ...base, subscribed: true, resendContactId: "rc_old" })).toEqual({
+    expect(await pushContact({ ...base, resendContactId: "rc_old" })).toEqual({
       resendContactId: "rc_new",
       unsubscribedInResend: false,
     });
@@ -191,7 +184,7 @@ describe("pushContact", () => {
     r.contacts.get.mockResolvedValue(
       r.ok({ id: "rc_old", email: "ana@gmial.co", unsubscribed: true })
     );
-    expect(await pushContact({ ...base, subscribed: true, resendContactId: "rc_old" })).toEqual({
+    expect(await pushContact({ ...base, resendContactId: "rc_old" })).toEqual({
       resendContactId: "rc_old",
       unsubscribedInResend: true,
     });
@@ -199,36 +192,119 @@ describe("pushContact", () => {
     expect(r.contacts.create).not.toHaveBeenCalled();
   });
 
-  it("counts an unsubscribe of an address Resend won't hold as done", async () => {
-    r.contacts.update.mockResolvedValueOnce(
-      r.err(422, "Invalid `email` field", "validation_error")
-    );
-    expect(await pushContact({ ...base, subscribed: false })).toEqual({
-      resendContactId: null,
-      unsubscribedInResend: false,
-    });
-
-    // A setup problem still fails, and so does a refusal for a contact Resend has.
-    r.contacts.update.mockResolvedValueOnce(r.err(403, "Restricted API key", "restricted_api_key"));
-    await expect(pushContact({ ...base, subscribed: false })).rejects.toBeInstanceOf(
-      ResendCallError
-    );
-    r.contacts.update.mockResolvedValueOnce(r.err(422, "Invalid", "validation_error"));
-    await expect(
-      pushContact({ ...base, subscribed: false, resendContactId: "rc_3" })
-    ).rejects.toBeInstanceOf(ResendCallError);
-  });
-
   it("says whether a failure is worth retrying", async () => {
     r.contacts.get.mockResolvedValue(r.err(429, "Too many requests", "rate_limit_exceeded"));
-    const limited = await pushContact({ ...base, subscribed: true }).catch((e: unknown) => e);
+    const limited = await pushContact(base).catch((e: unknown) => e);
     expect(limited).toBeInstanceOf(ResendCallError);
     expect((limited as ResendCallError).retryable).toBe(true);
 
     r.contacts.get.mockResolvedValue(r.err(404, "Contact not found", "not_found"));
     r.contacts.create.mockResolvedValue(r.err(422, "Invalid email"));
-    const refused = await pushContact({ ...base, subscribed: true }).catch((e: unknown) => e);
+    const refused = await pushContact(base).catch((e: unknown) => e);
     expect((refused as ResendCallError).retryable).toBe(false);
+  });
+});
+
+const leaving = (over: Partial<Parameters<typeof unsubscribeContact>[0]> = {}) => ({
+  resendContactId: null,
+  email: "ana@x.com",
+  ...over,
+});
+
+describe("unsubscribeContact", () => {
+  const gone = () => r.err(404, "Contact not found", "not_found");
+
+  it("tells Resend on the contact KOS keeps and on the one with their address now", async () => {
+    r.contacts.update
+      .mockResolvedValueOnce(r.ok({ id: "rc_old" }))
+      .mockResolvedValueOnce(r.ok({ id: "rc_new" }));
+    expect(await unsubscribeContact(leaving({ resendContactId: "rc_old" }))).toBe("rc_new");
+    expect(r.contacts.update.mock.calls).toEqual([
+      [{ id: "rc_old", unsubscribed: true }],
+      [{ email: "ana@x.com", unsubscribed: true }],
+    ]);
+  });
+
+  it("still reaches someone whose address was cleared in KOS", async () => {
+    r.contacts.update.mockResolvedValueOnce(r.ok({ id: "rc_3" }));
+    expect(await unsubscribeContact({ resendContactId: "rc_3", email: null })).toBe("rc_3");
+    expect(r.contacts.update.mock.calls).toEqual([[{ id: "rc_3", unsubscribed: true }]]);
+  });
+
+  it("adds nobody to Resend just to say no", async () => {
+    r.contacts.update.mockResolvedValue(gone());
+    expect(await unsubscribeContact(leaving())).toBeNull();
+    expect(await unsubscribeContact(leaving({ resendContactId: "rc_gone" }))).toBeNull();
+    expect(r.contacts.create).not.toHaveBeenCalled();
+  });
+
+  it("counts an address Resend won't hold as done, and nothing else it refuses", async () => {
+    r.contacts.update.mockResolvedValueOnce(r.err(422, "Invalid `email` field"));
+    expect(await unsubscribeContact(leaving())).toBeNull();
+
+    r.contacts.update.mockResolvedValueOnce(r.err(403, "Restricted API key", "restricted_api_key"));
+    await expect(unsubscribeContact(leaving())).rejects.toBeInstanceOf(ResendCallError);
+    r.contacts.update.mockResolvedValueOnce(r.err(422, "Invalid"));
+    await expect(unsubscribeContact(leaving({ resendContactId: "rc_3" }))).rejects.toBeInstanceOf(
+      ResendCallError
+    );
+  });
+});
+
+describe("takeOffLists", () => {
+  const lists = (...names: string[]) => names.map((name) => ({ id: `seg:${name}`, name }));
+
+  it("takes them off every list of ours, and never says they unsubscribed", async () => {
+    r.contacts.segments.list
+      .mockResolvedValueOnce(
+        r.ok({ data: lists("KOS · Everyone", "Owners", "[test] KOS · Everyone"), has_more: true })
+      )
+      .mockResolvedValueOnce(r.ok({ data: lists("KOS · Crew"), has_more: false }));
+    r.contacts.segments.remove.mockResolvedValue(r.ok({ id: "x", deleted: true }));
+    await takeOffLists({ resendContactId: "rc_1", email: null });
+    expect(r.contacts.segments.list.mock.calls).toEqual([
+      [{ contactId: "rc_1", limit: 100 }],
+      [{ contactId: "rc_1", limit: 100, after: "seg:[test] KOS · Everyone" }],
+    ]);
+    expect(r.contacts.segments.remove.mock.calls).toEqual([
+      [{ contactId: "rc_1", segmentId: "seg:KOS · Everyone" }],
+      [{ contactId: "rc_1", segmentId: "seg:KOS · Crew" }],
+    ]);
+    expect(r.contacts.update).not.toHaveBeenCalled();
+    expect(r.contacts.remove).not.toHaveBeenCalled();
+  });
+
+  it("looks under their address too, and is done when Resend has no such contact", async () => {
+    r.contacts.segments.list
+      .mockResolvedValueOnce(r.err(404, "Contact not found", "not_found"))
+      .mockResolvedValueOnce(r.ok({ data: lists("KOS · Bookings"), has_more: false }));
+    r.contacts.segments.remove.mockResolvedValue(r.err(404, "Not found", "not_found"));
+    await takeOffLists(leaving({ resendContactId: "rc_gone" }));
+    expect(r.contacts.segments.remove.mock.calls).toEqual([
+      [{ email: "ana@x.com", segmentId: "seg:KOS · Bookings" }],
+    ]);
+  });
+
+  it("touches only the test lists off the live site", async () => {
+    r.production = false;
+    r.contacts.segments.list.mockResolvedValue(
+      r.ok({ data: lists("KOS · Everyone", "[test] KOS · Everyone"), has_more: false })
+    );
+    r.contacts.segments.remove.mockResolvedValue(r.ok({ id: "x", deleted: true }));
+    await takeOffLists({ resendContactId: "rc_1", email: null });
+    expect(r.contacts.segments.remove.mock.calls).toEqual([
+      [{ contactId: "rc_1", segmentId: "seg:[test] KOS · Everyone" }],
+    ]);
+  });
+
+  it("fails when Resend does, so they stay waiting", async () => {
+    r.contacts.segments.list.mockResolvedValueOnce(r.err(429, "Slow down", "rate_limit_exceeded"));
+    await expect(takeOffLists(leaving())).rejects.toBeInstanceOf(ResendCallError);
+    r.contacts.segments.list.mockResolvedValueOnce(
+      r.ok({ data: lists("KOS · Everyone"), has_more: false })
+    );
+    r.contacts.segments.remove.mockResolvedValueOnce(r.err(500, "Oops", "application_error"));
+    await expect(takeOffLists(leaving())).rejects.toBeInstanceOf(ResendCallError);
   });
 });
 

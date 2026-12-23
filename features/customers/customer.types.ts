@@ -31,6 +31,8 @@ export interface CustomerOption {
   canText?: boolean;
   /** The team's picker only: their broker, whom their new trips go to (null: KOS's guest). */
   broker?: ClientBrokerOption | null;
+  /** The team's picker only: just an address on the mailing list so far, shown last and marked. */
+  listOnly?: boolean;
 }
 
 /** A guest's broker while they take work (getClientBroker), with their usual rate: for admins. */

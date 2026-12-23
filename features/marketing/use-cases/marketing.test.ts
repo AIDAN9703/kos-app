@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tx } from "@/database/client";
 import type { CustomerRow, NewCustomer } from "@/features/customers/customer.types";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { systemActor, type Actor } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
@@ -22,6 +23,9 @@ const store = vi.hoisted(() => ({
   events: [] as Record<string, unknown>[],
   locks: [] as string[],
   nextId: 1,
+  whyNot: null as string | null,
+  /** Addresses the rule would leave out: a captain's login, say. */
+  leftOut: [] as string[],
 }));
 
 vi.mock("@/features/customers/queries/customers.reads", () => ({
@@ -47,6 +51,33 @@ vi.mock("@/features/customers/queries/customers.writes", () => ({
   updateCustomer: async (_tx: unknown, id: string, patch: Partial<NewCustomer>) => {
     Object.assign(store.customers.find((c) => c.id === id)!, patch);
   },
+}));
+
+vi.mock("@/features/customers/queries/mailing-list.writes", () => ({
+  lockEmails: async (_tx: unknown, emails: string[]) => {
+    store.locks.push(...emails.map((email) => `email:${email}`));
+  },
+  insertNewByEmail: async (_tx: unknown, rows: (NewCustomer & { email: string })[]) => {
+    const created = rows
+      .filter((row) => !store.customers.some((c) => c.email === row.email))
+      .map((row) =>
+        blankCustomer({ ...row, id: `cust-${store.nextId++}` } as Partial<CustomerRow>)
+      );
+    store.customers.push(...created);
+    return created.map(({ id, email }) => ({ id, email }));
+  },
+  lockCustomersByEmail: async (_tx: unknown, emails: string[]) =>
+    store.customers.filter((c) => c.email !== null && emails.includes(c.email)),
+}));
+
+vi.mock("../queries/contacts.reads", () => ({
+  marketingStanding: async () => ({ whyNot: store.whyNot, worksWithKos: false }),
+  leftOutByEmail: async (_q: unknown, emails: string[]) =>
+    new Set(
+      emails.filter(
+        (email) => store.leftOut.includes(email) && !store.customers.some((c) => c.email === email)
+      )
+    ),
 }));
 
 vi.mock("@/features/history/log", () => ({
@@ -83,7 +114,9 @@ vi.mock("../queries/campaigns.writes", () => ({
 
 const { recordConsent } = await import("@/features/customers/use-cases");
 const {
+  addToMailingList,
   importContacts,
+  recordOffLists,
   recordResendSync,
   recordResendUnsubscribes,
   claimCampaignSend,
@@ -137,143 +170,251 @@ beforeEach(() => {
   store.events = [];
   store.locks = [];
   store.nextId = 1;
+  store.whyNot = null;
+  store.leftOut = [];
 });
 
-describe("importContacts", () => {
-  const input = (
-    contacts: { email: string; firstName?: string | null; lastName?: string | null }[]
-  ) => ({
-    list: "Boat show",
-    how: "Signed up at our booth",
-    when: "Mar 2026",
-    contacts: contacts.map((c) => ({ firstName: null, lastName: null, ...c })),
-  });
+const listOf = (
+  ...people: { email: string; firstName?: string | null; lastName?: string | null }[]
+) => people.map((p) => ({ firstName: null, lastName: null, ...p }));
+const boatShow = (...people: Parameters<typeof listOf>) => ({
+  mode: "ADD" as const,
+  list: "Boat show",
+  people: listOf(...people),
+});
+const doNotEmail = (...people: Parameters<typeof listOf>) => ({
+  mode: "OPT_OUT" as const,
+  list: "Asked to stop",
+  people: listOf(...people),
+});
 
-  it("adds new people to the list, subscribed, with when and how (rule 14.2)", async () => {
+/** A past guest who agreed to texts, and a lead: neither has said anything about marketing email. */
+const seedKnown = () => ({
+  guest: seed({
+    id: "c-guest",
+    name: "Robin Guest",
+    email: "robin@guests.test",
+    phone: "+15555550123",
+    source: "booking",
+    smsConsentAt: new Date("2026-05-01"),
+    smsConsentSource: "booking_form",
+  }),
+  lead: seed({ id: "c-lead", email: "dana@guests.test", source: "inquiry" }),
+  out: seed({
+    id: "c-out",
+    email: "out@guests.test",
+    marketingConsentAt: new Date("2026-01-01"),
+    marketingConsentSource: "legacy:QuickBooks",
+    marketingUnsubscribedAt: new Date("2026-02-01"),
+  }),
+});
+
+describe("importContacts, adding people", () => {
+  it("makes each new person a customer on that list, with no login and no made-up yes", async () => {
     const out = await importContacts(
-      ctx(),
-      input([{ email: " Ana@X.com ", firstName: "Ana", lastName: "Ruiz" }])
+      ctx(marketing),
+      boatShow(
+        { email: "sam@guests.test", firstName: "Sam", lastName: "Reef" },
+        { email: "jsmith88@guests.test" }
+      )
     );
-    expect(out).toEqual({
-      added: 1,
-      subscribed: 0,
-      alreadySubscribed: 0,
-      keptUnsubscribed: 0,
-      skipped: 0,
-    });
-    const [ana] = store.customers;
-    expect(ana).toMatchObject({
-      name: "Ana Ruiz",
-      email: "ana@x.com",
-      source: "import:Boat show",
-      marketingConsentAt: now,
-      marketingConsentSource: "import:Boat show: Signed up at our booth (agreed Mar 2026)",
-      resendSyncedAt: null,
-    });
-    expect(store.locks).toEqual(["email:ana@x.com"]);
-    expect(store.events).toEqual([
+    expect(out).toEqual({ changed: 2, unchanged: 0, leftOut: 0 });
+    expect(store.customers).toEqual([
       expect.objectContaining({
-        customerId: ana.id,
-        type: "customer.consent_changed",
-        summary: "Marketing email: consent given",
+        name: "Sam Reef",
+        email: "sam@guests.test",
+        source: "import:Boat show",
+        userId: null,
+        marketingConsentAt: null,
+        marketingConsentSource: null,
+        marketingUnsubscribedAt: null,
+        smsConsentAt: null,
+        resendSyncedAt: null,
       }),
+      expect.objectContaining({ name: "jsmith88" }),
     ]);
+    // The lock a booking takes too, so the two can't both create one person.
+    expect(store.locks).toEqual(["email:sam@guests.test", "email:jsmith88@guests.test"]);
   });
 
-  it("records consent for a customer without a record, and keeps their list", async () => {
-    const guest = seed({ id: "c-guest", email: "guest@x.com", source: "booking" });
-    const out = await importContacts(ctx(), input([{ email: "guest@x.com" }]));
-    expect(out.subscribed).toBe(1);
-    expect(guest.source).toBe("booking");
-    expect(guest.marketingConsentAt).toEqual(now);
-    expect(guest.marketingConsentSource).toBe(
-      "import:Boat show: Signed up at our booth (agreed Mar 2026)"
+  it("leaves everyone already in KOS exactly as they were, an unsubscribe above all", async () => {
+    seedKnown();
+    const before = structuredClone(store.customers);
+    const out = await importContacts(
+      ctx(marketing),
+      boatShow(
+        { email: "robin@guests.test", firstName: "Someone", lastName: "Else" },
+        { email: "dana@guests.test" },
+        { email: "out@guests.test" },
+        { email: "sam@guests.test" }
+      )
     );
+    expect(out).toEqual({ changed: 1, unchanged: 3, leftOut: 0 });
+    expect(store.customers.slice(0, 3)).toEqual(before);
   });
 
-  it("never signs up again someone who unsubscribed, and leaves subscribers be", async () => {
-    const out1 = seed({
-      id: "c-out",
-      email: "out@x.com",
-      marketingConsentAt: new Date("2026-01-01"),
-      marketingConsentSource: "legacy:QuickBooks",
-      marketingUnsubscribedAt: new Date("2026-02-01"),
-    });
-    const inList = seed({
-      id: "c-in",
-      email: "in@x.com",
-      marketingConsentAt: new Date("2026-01-01"),
-      marketingConsentSource: "booking_form",
-    });
-    const out = await importContacts(ctx(), input([{ email: "out@x.com" }, { email: "in@x.com" }]));
-    expect(out).toMatchObject({
-      added: 0,
-      subscribed: 0,
-      alreadySubscribed: 1,
-      keptUnsubscribed: 1,
-    });
-    expect(out1.marketingUnsubscribedAt).toEqual(new Date("2026-02-01"));
-    expect(inList.marketingConsentSource).toBe("booking_form");
+  it("changes nothing, and logs nothing, for the same file again", async () => {
+    const file = boatShow({ email: "sam@guests.test" }, { email: "dana@guests.test" });
+    await importContacts(ctx(), file);
+    const after = structuredClone(store.customers);
+    store.events = [];
+    expect(await importContacts(ctx(), file)).toEqual({ changed: 0, unchanged: 2, leftOut: 0 });
+    expect(store.customers).toEqual(after);
     expect(store.events).toEqual([]);
   });
 
-  it("skips relay addresses and repeats, and is safe to run twice", async () => {
-    const batch = input([
-      { email: "abc@reply.boatsetter.com" },
-      { email: "a@x.com" },
-      { email: "A@x.com" },
-    ]);
-    expect(await importContacts(ctx(), batch)).toMatchObject({ added: 1, skipped: 1 });
-    expect(await importContacts(ctx(), batch)).toMatchObject({
-      added: 0,
-      alreadySubscribed: 1,
-      skipped: 1,
-    });
-    expect(store.customers).toHaveLength(1);
-  });
-
-  it("needs marketing:send", async () => {
-    await expect(importContacts(ctx(broker), input([{ email: "a@x.com" }]))).rejects.toBeInstanceOf(
-      AccessDenied
-    );
-  });
-
-  it("lets the Marketing level import a batch that meets past guests and leads", async () => {
-    const guest = seed({
-      id: "c-guest",
-      name: "Robin Guest",
-      email: "robin@example.com",
-      phone: "+15555550123",
-      source: "booking",
-      smsConsentAt: new Date("2026-05-01"),
-      smsConsentSource: "booking_form",
-    });
-    const lead = seed({ id: "c-lead", email: "dana@example.com", source: "inquiry" });
+  it("doesn't add a captain or a staff member, and says how many it left out", async () => {
+    store.leftOut = ["captain@kos.test", "dana@guests.test"];
+    seed({ id: "c-dana", email: "dana@guests.test" });
     const out = await importContacts(
       ctx(marketing),
-      input([
-        { email: "robin@example.com", firstName: "Someone", lastName: "Else" },
-        { email: "dana@example.com" },
-        { email: "sam@example.com", firstName: "Sam" },
-      ])
+      boatShow(
+        { email: "sam@guests.test" },
+        { email: "captain@kos.test" },
+        { email: "dana@guests.test" }
+      )
     );
-    expect(out).toMatchObject({ added: 1, subscribed: 2, skipped: 0 });
-    const consent = "import:Boat show: Signed up at our booth (agreed Mar 2026)";
-    // Only their marketing-email consent is recorded: name, list and texts stay as they were.
+    expect(out).toEqual({ changed: 1, unchanged: 1, leftOut: 1 });
+    expect(store.customers.map((c) => c.email)).toEqual(["dana@guests.test", "sam@guests.test"]);
+    expect(store.events).toEqual([
+      expect.objectContaining({ data: { list: "import:Boat show", added: 1 } }),
+    ]);
+  });
+
+  it("logs how many and which list on the staff member, never an address", async () => {
+    await importContacts(
+      ctx(marketing),
+      boatShow({ email: "sam@guests.test" }, { email: "dana@guests.test" })
+    );
+    expect(store.events).toEqual([
+      {
+        subjectUserId: "marketing-1",
+        type: EVENT_TYPES.LIST_PEOPLE_ADDED,
+        summary: "Added 2 to the mailing list from a file: Boat show",
+        data: { list: "import:Boat show", added: 2 },
+      },
+    ]);
+    expect(JSON.stringify(store.events)).not.toContain("@");
+  });
+
+  it("needs marketing:send, and a staff member", async () => {
+    const file = boatShow({ email: "sam@guests.test" });
+    for (const actor of [broker, systemActor("test")]) {
+      await expect(importContacts(ctx(actor), file)).rejects.toBeInstanceOf(AccessDenied);
+    }
+    expect(store.customers).toEqual([]);
+  });
+});
+
+describe("importContacts, people who asked not to be emailed", () => {
+  it("unsubscribes the ones in KOS and keeps the new ones as unsubscribed", async () => {
+    const { guest, out: already } = seedKnown();
+    const out = await importContacts(
+      ctx(marketing),
+      doNotEmail(
+        { email: "robin@guests.test" },
+        { email: "out@guests.test" },
+        { email: "sam@guests.test", firstName: "Sam" }
+      )
+    );
+    expect(out).toEqual({ changed: 2, unchanged: 1, leftOut: 0 });
+    // Only marketing email changed: their name, their list and their texts are as they were.
     expect(guest).toMatchObject({
       name: "Robin Guest",
       source: "booking",
-      marketingConsentAt: now,
-      marketingConsentSource: consent,
+      marketingUnsubscribedAt: now,
       smsConsentAt: new Date("2026-05-01"),
       smsConsentSource: "booking_form",
+      smsOptedOutAt: null,
     });
-    expect(lead).toMatchObject({ source: "inquiry", marketingConsentSource: consent });
-    expect(store.events.map((e) => (e.data as { kind: string }).kind)).toEqual([
-      "MARKETING_EMAIL",
-      "MARKETING_EMAIL",
-      "MARKETING_EMAIL",
+    expect(already.marketingUnsubscribedAt).toEqual(new Date("2026-02-01"));
+    expect(store.customers.at(-1)).toMatchObject({
+      name: "Sam",
+      email: "sam@guests.test",
+      source: "import:Asked to stop",
+      marketingUnsubscribedAt: now,
+    });
+    expect(store.events.map((e) => [e.customerId, e.summary])).toEqual([
+      ["c-guest", "Marketing email: unsubscribed"],
+      ["cust-1", "Marketing email: unsubscribed"],
     ]);
+  });
+
+  it("keeps the unsubscribe of someone who works with KOS too", async () => {
+    store.leftOut = ["captain@kos.test"];
+    const out = await importContacts(ctx(marketing), doNotEmail({ email: "captain@kos.test" }));
+    expect(out).toEqual({ changed: 1, unchanged: 0, leftOut: 0 });
+    expect(store.customers[0].marketingUnsubscribedAt).toEqual(now);
+  });
+
+  it("holds against a list that has them later", async () => {
+    await importContacts(ctx(), doNotEmail({ email: "sam@guests.test" }));
+    const out = await importContacts(ctx(), boatShow({ email: "sam@guests.test" }));
+    expect(out).toEqual({ changed: 0, unchanged: 1, leftOut: 0 });
+    expect(store.customers).toEqual([
+      expect.objectContaining({ marketingUnsubscribedAt: now, source: "import:Asked to stop" }),
+    ]);
+  });
+
+  it("changes nothing the second time", async () => {
+    await importContacts(ctx(), doNotEmail({ email: "sam@guests.test" }));
+    store.events = [];
+    expect(await importContacts(ctx(), doNotEmail({ email: "sam@guests.test" }))).toEqual({
+      changed: 0,
+      unchanged: 1,
+      leftOut: 0,
+    });
+    expect(store.events).toEqual([]);
+  });
+});
+
+describe("addToMailingList", () => {
+  const sam = { email: "sam@guests.test", name: "Sam Reef" };
+
+  it("puts someone new on the list, with it in their history", async () => {
+    expect(await addToMailingList(ctx(marketing), sam)).toEqual({ result: "ADDED" });
+    expect(store.customers).toEqual([
+      expect.objectContaining({
+        name: "Sam Reef",
+        email: "sam@guests.test",
+        source: "added",
+        userId: null,
+        marketingConsentAt: null,
+      }),
+    ]);
+    expect(store.events).toEqual([
+      expect.objectContaining({ customerId: "cust-1", type: EVENT_TYPES.LIST_PEOPLE_ADDED }),
+    ]);
+  });
+
+  it("changes nothing for someone already in KOS, and says where they stand", async () => {
+    seedKnown();
+    const before = structuredClone(store.customers);
+    const add = (email: string) => addToMailingList(ctx(marketing), { email, name: "Someone" });
+    expect(await add("robin@guests.test")).toEqual({ result: "ALREADY_ON" });
+    expect(await add("out@guests.test")).toEqual({
+      result: "UNSUBSCRIBED",
+      at: new Date("2026-02-01"),
+    });
+    store.whyNot = "BROKERS_CLIENT";
+    expect(await add("dana@guests.test")).toEqual({
+      result: "LEFT_OUT",
+      whyNot: "BROKERS_CLIENT",
+    });
+    expect(store.customers).toEqual(before);
+    expect(store.events).toEqual([]);
+  });
+
+  it("refuses a new address the rule leaves out, so nothing of it is saved", async () => {
+    store.whyNot = "WORKS_WITH_KOS";
+    // Thrown inside the use case, so its transaction takes the new row back.
+    await expect(addToMailingList(ctx(marketing), sam)).rejects.toThrow(/They work with KOS/);
+    expect(store.events).toEqual([]);
+  });
+
+  it("needs marketing:send", async () => {
+    await expect(addToMailingList(ctx(broker), sam)).rejects.toBeInstanceOf(AccessDenied);
+    expect(store.customers).toEqual([]);
   });
 });
 
@@ -294,10 +435,23 @@ describe("the Marketing level's unsubscribe", () => {
     expect(c.marketingUnsubscribedAt).toEqual(now);
     expect(store.events).toEqual([
       expect.objectContaining({
-        summary: "Marketing email: consent withdrawn",
+        summary: "Marketing email: unsubscribed",
         data: { kind: "MARKETING_EMAIL", given: false, source: "staff:marketing-1" },
       }),
     ]);
+  });
+
+  it("holds for someone with no yes on record, and an import never undoes it", async () => {
+    const c = seed({ id: "c1", email: "robin@example.com" });
+    await recordConsent(ctx(marketing), {
+      customerId: "c1",
+      kind: "MARKETING_EMAIL",
+      given: false,
+      source: "staff:marketing-1",
+    });
+    const out = await importContacts(ctx(marketing), boatShow({ email: "robin@example.com" }));
+    expect(out).toEqual({ changed: 0, unchanged: 1, leftOut: 0 });
+    expect(c).toMatchObject({ marketingUnsubscribedAt: now, marketingConsentAt: null });
   });
 
   it("can't change someone's text agreement", async () => {
@@ -315,12 +469,13 @@ describe("the Marketing level's unsubscribe", () => {
 });
 
 describe("the re-consent sign the Resend sync reads", () => {
-  // contacts.reads RECONSENTED relies on this: consent given again over an
+  // contacts.reads RECONSENTED relies on this: the person's own yes over an
   // unsubscribe clears marketing_unsubscribed_at, and the event keeps it.
   it("keeps the old unsubscribe in the consent event's before", async () => {
     const ana = seed({
       id: "c-ana",
       email: "ana@x.com",
+      userId: "u-ana",
       marketingConsentAt: new Date("2026-09-01"),
       marketingConsentSource: "booking_form",
       resendContactId: "rc_ana",
@@ -334,8 +489,8 @@ describe("the re-consent sign the Resend sync reads", () => {
     expect(ana.marketingUnsubscribedAt).toEqual(now);
     const later = new Date("2026-10-23T09:00:00.000Z");
     await recordConsent(
-      { ...ctx(), now: later },
-      { customerId: "c-ana", kind: "MARKETING_EMAIL", given: true, source: "profile" }
+      { ...ctx({ kind: "GUEST", userId: "u-ana" }), now: later },
+      { customerId: "c-ana", kind: "MARKETING_EMAIL", given: true, source: "profile settings" }
     );
     expect(ana.marketingConsentAt).toEqual(later);
     expect(store.events.at(-1)).toMatchObject({
@@ -430,6 +585,66 @@ describe("recordResendSync", () => {
   });
 });
 
+describe("recordResendSync, after a yes over an old unsubscribe", () => {
+  const read = new Date("2026-10-01T00:00:00.000Z");
+  const push = (over: Partial<Parameters<typeof recordResendSync>[1]> = {}) =>
+    recordResendSync(ctx(systemActor("resend-sync")), {
+      customerId: "c1",
+      readUpdatedAt: read,
+      resendContactId: "rc_1",
+      unsubscribedInResend: false,
+      reconsented: true,
+      ...over,
+    });
+
+  it("keeps in the history that the push used that yes up", async () => {
+    seed({ id: "c1", email: "a@x.com", updatedAt: read });
+    await push();
+    expect(store.events).toEqual([
+      expect.objectContaining({ customerId: "c1", type: EVENT_TYPES.MARKETING_RESUBSCRIBED }),
+    ]);
+  });
+
+  it("doesn't when the push didn't count, or had no old unsubscribe to lift", async () => {
+    seed({ id: "c1", email: "a@x.com", updatedAt: read });
+    await push({ readUpdatedAt: new Date("2026-09-01") });
+    await push({ reconsented: false });
+    expect(store.events).toEqual([]);
+  });
+
+  it("says when the customer was deleted meanwhile", async () => {
+    expect(await push()).toEqual({ synced: false, gone: true });
+    expect(store.events).toEqual([]);
+  });
+});
+
+describe("recordOffLists", () => {
+  const off = (resendContactId: string) =>
+    recordOffLists(ctx(systemActor("resend-sync")), { customerId: "c1", resendContactId });
+  const synced = new Date("2026-10-10T00:00:00Z");
+
+  it("forgets the contact and waits, so they go back on if the rule lets them", async () => {
+    const c = seed({ id: "c1", email: "a@x.com", resendContactId: "rc_1", resendSyncedAt: synced });
+    const changed = c.updatedAt;
+    await off("rc_1");
+    expect(c).toMatchObject({
+      resendContactId: null,
+      resendSyncedAt: null,
+      marketingUnsubscribedAt: null,
+      updatedAt: changed,
+    });
+    expect(store.events).toEqual([]);
+  });
+
+  it("leaves a contact found meanwhile for the next sync, and a deleted customer alone", async () => {
+    const c = seed({ id: "c1", email: "a@x.com", resendContactId: "rc_2", resendSyncedAt: synced });
+    await off("rc_1");
+    expect(c).toMatchObject({ resendContactId: "rc_2", resendSyncedAt: synced });
+    store.customers = [];
+    await expect(off("rc_1")).resolves.toBeUndefined();
+  });
+});
+
 describe("recordResendUnsubscribes", () => {
   it("unsubscribes each known address once, and ignores the rest", async () => {
     const c = seed({
@@ -448,18 +663,25 @@ describe("recordResendUnsubscribes", () => {
     expect(store.events).toHaveLength(1);
   });
 
-  it("changes nothing when consent came after the unsubscribe", async () => {
+  it("changes nothing when the person's own yes came after the unsubscribe", async () => {
     const c = seed({
       id: "c1",
       email: "a@x.com",
       marketingConsentAt: new Date("2026-10-21"),
-      marketingConsentSource: "x",
+      marketingConsentSource: "news form",
     });
     await recordResendUnsubscribes(ctx(systemActor("resend-webhook")), {
       emails: ["a@x.com"],
       at: new Date("2026-10-20T00:00:00Z"),
     });
     expect(c.marketingUnsubscribedAt).toBeNull();
+  });
+
+  it("unsubscribes someone with no yes on record", async () => {
+    const c = seed({ id: "c1", email: "a@x.com" });
+    const at = new Date("2026-10-20T00:00:00Z");
+    await recordResendUnsubscribes(ctx(systemActor("resend-webhook")), { emails: ["a@x.com"], at });
+    expect(c.marketingUnsubscribedAt).toEqual(at);
   });
 
   const synced = new Date("2026-10-10T00:00:00Z");

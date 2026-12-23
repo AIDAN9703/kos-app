@@ -2,7 +2,6 @@
 
 import { useId, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
 import { continueWithGoogle } from "@/features/auth/client/email-auth";
@@ -13,6 +12,7 @@ import {
   verifyEmailWithCode,
 } from "@/features/auth/client/email-code";
 import { OtpInput } from "@/features/auth/components/OtpInput";
+import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
 import { updateAccountDetails } from "@/features/profile/account.actions";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -353,6 +353,7 @@ function AccountStep({
         </Field>
       </div>
       {problem}
+      <EmailOffersLine line="agree" newTab />
       <Button type="submit" size="lg" className="w-full" disabled={busy}>
         {busy ? <Loader2 className="animate-spin" aria-label="Sending" /> : "Continue"}
       </Button>
@@ -366,17 +367,6 @@ function AccountStep({
         <Image src="/icons/google.svg" alt="" width={18} height={18} />
         Continue with Google
       </Button>
-      <p className="text-center text-caption text-muted-foreground">
-        By continuing you agree to our{" "}
-        <Link href="/terms-of-service" target="_blank" className="underline">
-          Terms
-        </Link>{" "}
-        and{" "}
-        <Link href="/privacy" target="_blank" className="underline">
-          Privacy Policy
-        </Link>
-        .
-      </p>
     </form>
   );
 }

@@ -16,20 +16,19 @@ import {
   sendCampaignTestFlow,
 } from "./campaigns.flow";
 import type { CampaignSender } from "./domain/campaign-words";
-import {
-  AUDIENCE_ALL,
-  checkImportListName,
-  listLabel,
-  marketingStatus,
-  staffConsentSource,
-} from "./domain/lists";
+import { AUDIENCE_ALL, checkImportListName, listLabel, staffConsentSource } from "./domain/lists";
+import { hasUnsubscribed } from "./domain/mailable";
 import type { UnsubscribeCheckResult } from "./domain/resend-check";
+import { contactsCsv, contactsFileName } from "./lib/contact-export";
 import { cleanEmail } from "./lib/contact-import";
+import { checkImportAddress, type ImportMode } from "./lib/import-file";
 import { MARKETING_FROM, marketingIsProduction } from "./marketing.config";
 import type {
+  AddPersonOutcome,
   Campaign,
   CampaignAudience,
   CampaignListItem,
+  ContactsExport,
   ContactSummary,
   ImportOutcome,
   ImportPreview,
@@ -37,12 +36,14 @@ import type {
   SyncNowResult,
 } from "./marketing.types";
 import {
+  addPersonSchema,
   campaignDraftSchema,
+  contactExportSchema,
   contactListSchema,
   idSchema,
   importBatchSchema,
+  importCheckSchema,
   mailingAddressSchema,
-  previewEmailsSchema,
   sendCampaignSchema,
   syncNowSchema,
   testSendSchema,
@@ -54,8 +55,8 @@ import { checkUnsubscribesWithResendFlow, syncResendSliceFlow } from "./resend-s
 import * as marketingUseCases from "./use-cases";
 
 /**
- * Marketing (marketing:send, admins): the list, read from and written to
- * `customer` (rule 14.2), imports, campaigns and sending. The Resend webhook
+ * Marketing (marketing:send): the mailing list, read from and written to
+ * `customer` (rule 14.2), adding people, its download, campaigns and sending. The Resend webhook
  * has its own door (resend-webhook.data.ts) and the hourly sync is a job.
  */
 
@@ -77,13 +78,10 @@ async function summaryOf(): Promise<ContactSummary> {
   return {
     total: s.total,
     subscribed: s.subscribed,
-    unsubscribed: s.total - s.subscribed,
+    unsubscribed: s.unsubscribed,
     pending: s.pending,
-    lists: s.lists.map((l) => ({
-      source: l.source,
-      label: listLabel(l.source),
-      subscribed: l.subscribed,
-    })),
+    lists: s.lists.map((l) => ({ ...l, label: listLabel(l.source) })),
+    allLists: s.allLists.map((l) => ({ ...l, label: listLabel(l.source) })),
   };
 }
 
@@ -117,7 +115,7 @@ export async function getContactSummary(): Promise<ContactSummary> {
   return summaryOf();
 }
 
-/** The contacts list: customers on the marketing list, with when and how they agreed. */
+/** The Mailing list: who gets marketing email and who asked to stop, as the page filters it. */
 export async function listMarketingContacts(
   raw: unknown
 ): Promise<{ contacts: MarketingContactRow[]; totalCount: number }> {
@@ -138,62 +136,112 @@ export async function listMarketingContacts(
       email: r.email,
       name: r.name,
       source: r.source,
-      status: marketingStatus(r) === "SUBSCRIBED" ? "SUBSCRIBED" : "UNSUBSCRIBED",
+      status: r.status,
       consentAt: r.marketingConsentAt,
       consentHow: r.marketingConsentSource,
       unsubscribedAt: r.marketingUnsubscribedAt,
-      synced: r.resendSyncedAt !== null,
       createdAt: r.createdAt,
     })),
   };
 }
 
-/** The import preview: of these addresses, who KOS already knows and what they said. */
-export async function previewImport(rawEmails: unknown): Promise<ImportPreview> {
-  await assertMarketing();
-  const emails = [
-    ...new Set(
-      parse(previewEmailsSchema, rawEmails)
-        .map((e) => cleanEmail(e))
-        .flatMap((check) => (check.ok ? [check.email] : []))
-    ),
-  ];
-  const preview: ImportPreview = { subscribed: 0, unsubscribed: 0, known: 0 };
-  for (const row of await contactReads.marketingStateByEmail(db, emails)) {
-    const status = marketingStatus(row);
-    if (status === "SUBSCRIBED") preview.subscribed += 1;
-    else if (status === "UNSUBSCRIBED") preview.unsubscribed += 1;
-    else preview.known += 1;
+/* ── Add people ─────────────────────────────────────────────────────── */
+
+/** The addresses a file can use, tidied and each once: checked here again, not trusted. */
+function usable<T extends { email: string }>(rows: T[], mode: ImportMode): T[] {
+  const byEmail = new Map<string, T>();
+  for (const row of rows) {
+    const check = checkImportAddress(row.email, mode);
+    if (check.ok && !byEmail.has(check.email)) {
+      byEmail.set(check.email, { ...row, email: check.email });
+    }
   }
-  return preview;
+  return [...byEmail.values()];
 }
 
 /**
- * One batch of an imported list (the sheet sends a file in batches). The
- * list name, and how and when they agreed, are required: every contact keeps
- * them as its consent record. Addresses are cleaned here again, not trusted.
+ * Before a file is saved: how many of its people nothing would happen to.
+ * Adding, the ones already in KOS and the ones the rule leaves out;
+ * unsubscribing, the ones already unsubscribed.
  */
+export async function previewImport(raw: unknown): Promise<ImportPreview> {
+  await assertMarketing();
+  const input = parse(importCheckSchema, raw);
+  const emails = usable(
+    input.emails.map((email) => ({ email })),
+    input.mode
+  ).map((p) => p.email);
+  const known = await contactReads.marketingStateByEmail(db, emails);
+  if (input.mode === "OPT_OUT") {
+    return { unchanged: known.filter(hasUnsubscribed).length, leftOut: 0 };
+  }
+  const leftOut = await contactReads.leftOutByEmail(db, emails);
+  return { unchanged: known.length, leftOut: leftOut.size };
+}
+
+/** One batch of a file of people, to add or to unsubscribe (importContacts). The page sends them one by one. */
 export async function importContacts(raw: unknown): Promise<ImportOutcome> {
   const user = await assertMarketing();
   const input = parse(importBatchSchema, raw);
   const list = checkImportListName(input.list);
   if (!list.ok) throw new UserFacingError(list.message);
-  let invalid = 0;
-  const contacts = input.contacts.flatMap((c) => {
-    const check = cleanEmail(c.email);
-    if (!check.ok) {
-      invalid += 1;
-      return [];
-    }
-    const part = (v: string | null | undefined) => (v?.trim() ? v.trim().slice(0, 80) : null);
-    return [{ email: check.email, firstName: part(c.firstName), lastName: part(c.lastName) }];
-  });
-  const outcome = await runUseCase(
+  const part = (v: string | null | undefined) => v?.trim().slice(0, 80) || null;
+  const people = usable(input.people, input.mode).map((p) => ({
+    email: p.email,
+    firstName: part(p.firstName),
+    lastName: part(p.lastName),
+  }));
+  if (people.length === 0) return { changed: 0, unchanged: 0, leftOut: 0 };
+  return runUseCase(
     marketingUseCases.importContacts,
-    { list: list.name, how: input.how, when: input.when, contacts },
+    { mode: input.mode, list: list.name, people },
     staffActor(user)
   );
-  return { ...outcome, skipped: outcome.skipped + invalid };
+}
+
+/** Add people > One person: puts one address on the list, or says where they already stand. */
+export async function addPersonToList(raw: unknown): Promise<AddPersonOutcome> {
+  const user = await assertMarketing();
+  const input = parse(addPersonSchema, raw);
+  const check = checkImportAddress(input.email, "ADD");
+  if (!check.ok) {
+    const message =
+      check.reason === "bookingSite"
+        ? "That's a booking site's address, not their own. Ask them for theirs."
+        : check.reason === "throwaway"
+          ? "That address can't be used: it's a throwaway or spam address."
+          : "Enter a valid email address.";
+    throw new InvalidFields({ email: [message] }, message);
+  }
+  return runUseCase(
+    marketingUseCases.addToMailingList,
+    { email: check.email, name: input.name },
+    staffActor(user)
+  );
+}
+
+/* ── Download and unsubscribe ───────────────────────────────────────── */
+
+/**
+ * Mailing list > Download this list: everyone the screen's filter shows (its
+ * search, list and view) as a CSV, logged on whoever took it with how many
+ * and which filter (exportMailingList). Checks access itself: the route that
+ * serves the file is only a door.
+ */
+export async function exportMarketingContacts(raw: unknown): Promise<ContactsExport> {
+  const user = await assertMarketing();
+  const f = parse(contactExportSchema, raw ?? {});
+  const rows = await runUseCase(
+    marketingUseCases.exportMailingList,
+    {
+      text: f.search || undefined,
+      source: f.list || undefined,
+      filter: f.filter ?? undefined,
+      testAddressesOnly: testAddressesOnly(),
+    },
+    staffActor(user)
+  );
+  return { fileName: contactsFileName(new Date()), csv: contactsCsv(rows), rows: rows.length };
 }
 
 /** Staff unsubscribe someone who asked them to: recorded as theirs, and pushed to Resend by the next sync. */
@@ -229,8 +277,9 @@ export async function syncContactsNow(raw: unknown): Promise<SyncNowResult> {
     console.error("[marketing] Sync to Resend:", (result.notes ?? []).join(" | "));
   }
   const remaining = await contactReads.pendingCount(db, testAddressesOnly());
+  const { pushed = 0, takenOff = 0, unsubscribedInResend = 0, deleted = 0 } = result.counts;
   return {
-    pushed: (result.counts.pushed ?? 0) + (result.counts.unsubscribedInResend ?? 0),
+    pushed: pushed + takenOff + unsubscribedInResend + deleted,
     remaining,
     read: result.counts.waiting ?? 0,
     failedIds,
@@ -295,8 +344,8 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
   audiences: CampaignAudience[];
   /** Every change still on its way to Resend. */
   pending: number;
-  /** The unsubscribes among them: sending waits for these. */
-  pendingUnsubscribes: number;
+  /** The ones among them that take someone off its lists: sending waits for these. */
+  pendingRemovals: number;
   mailingAddress: string | null;
   from: string;
   /** Who sent or scheduled it, from the history log; null for a draft or an older send. */
@@ -307,12 +356,12 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
   await assertMarketing();
   const id = idSchema.safeParse(rawId);
   if (!id.success) return null;
-  const [campaign, summary, sizes, policy, pendingUnsubscribes] = await Promise.all([
+  const [campaign, summary, sizes, policy, pendingRemovals] = await Promise.all([
     getCampaign(db, id.data),
     summaryOf(),
     contactReads.audienceSizes(db, testAddressesOnly()),
     getPolicy(db),
-    contactReads.pendingCount(db, testAddressesOnly(), { unsubscribesOnly: true }),
+    contactReads.pendingCount(db, testAddressesOnly(), { removalsOnly: true }),
   ]);
   if (!campaign) return null;
   const sizeOf = new Map(sizes.lists.map((l) => [l.source, l.subscribed]));
@@ -332,7 +381,7 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
     campaign,
     audiences,
     pending: summary.pending,
-    pendingUnsubscribes,
+    pendingRemovals,
     mailingAddress: policy.mailingAddress,
     from: MARKETING_FROM,
     sentBy,

@@ -50,7 +50,9 @@ function sameContact(c: CustomerOption, email: string, phone: string): "email" |
  * may pick, it says so, with Use that person. A broker who types anyone
  * else's is refused when it saves ("Already a KOS guest"), and that shows
  * here. A lead's guest can't change here. The team's composer says whose
- * client someone on file is (their new trips go to that broker).
+ * client someone on file is (their new trips go to that broker), and who is
+ * only on the mailing list: they come last, and their first trip makes them a
+ * guest.
  */
 export function ComposerCustomer({
   customer,
@@ -176,7 +178,7 @@ export function ComposerCustomer({
             <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-[13px] ring-1 ring-inset ring-warning/40">
               <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />
               <span className="min-w-0 flex-[1_1_16rem]">
-                This {match.by} is already on a person:{" "}
+                This {match.by} is already on {match.c.listOnly ? "the mailing list" : "a person"}:{" "}
                 <b className="font-semibold">{match.c.name}</b>
                 {showBroker && match.c.broker ? `, a client of ${match.c.broker.name}` : null}.
               </span>
@@ -235,6 +237,11 @@ export function ComposerCustomer({
                     {showBroker && c.broker ? (
                       <span className="truncate text-[13px] text-muted-foreground">
                         Client of {c.broker.name}
+                      </span>
+                    ) : null}
+                    {c.listOnly ? (
+                      <span className="truncate text-[13px] text-muted-foreground">
+                        Mailing list
                       </span>
                     ) : null}
                   </button>

@@ -2,10 +2,10 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { signInSchema } from "@/features/auth/auth.validation";
+import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { continueWithGoogle, signInWithEmail } from "../client/email-auth";
 import { googleErrorMessage } from "../client/google-error";
@@ -82,6 +82,9 @@ export function SignInPanel({
         />
       )}
 
+      {/* Between the main button and the other ways in, most of which can make an account too. */}
+      <EmailOffersLine line="agree" className="mt-4" />
+
       <div className="my-5 flex items-center gap-3">
         <div className="h-px flex-1 bg-slate-200" />
         <span className="text-xs uppercase tracking-wide text-slate-400">or</span>
@@ -125,18 +128,6 @@ export function SignInPanel({
           ) : null}
         </div>
       </div>
-
-      <p className="mt-6 text-center text-xs leading-5 text-slate-500">
-        By continuing you agree to our{" "}
-        <Link href="/terms-of-service" className="font-medium text-primary hover:underline">
-          Terms of Service
-        </Link>{" "}
-        and{" "}
-        <Link href="/privacy" className="font-medium text-primary hover:underline">
-          Privacy Policy
-        </Link>
-        .
-      </p>
     </div>
   );
 }

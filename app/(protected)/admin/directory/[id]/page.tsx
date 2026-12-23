@@ -232,7 +232,8 @@ export default async function PersonPage({
   const person = result.page;
   const now = new Date();
   const promote = query.promote === "captain" || query.promote === "crew" ? query.promote : null;
-  const isGuest = person.roles.includes("guest") && person.customer !== null;
+  // Someone only on the mailing list becomes a guest with their first trip.
+  const isGuest = (person.roles.includes("guest") || person.listOnly) && person.customer !== null;
   // A guest's next step is a trip: the gold button, full width on a phone (for a role that
   // starts trips: the composer's door is trip:create).
   const newTrip = isGuest && !person.deactivated && mayOpenPage(user, ADMIN_PAGE_ACCESS.newTrip);
@@ -275,6 +276,8 @@ export default async function PersonPage({
                 <PersonRoleChips roles={person.roles} deactivated={person.deactivated}>
                   {/* As on the list: only a broker record nobody signs in with. */}
                   {person.kind === "broker" ? <Badge>No login</Badge> : null}
+                  {/* Not a guest yet: the Directory's list leaves them out. */}
+                  {person.listOnly ? <Badge>Mailing list</Badge> : null}
                 </PersonRoleChips>
               }
               meta={
@@ -373,7 +376,13 @@ export default async function PersonPage({
               canEdit={person.can.editCommission}
             />
           ) : null}
-          {person.customer ? <PersonConsent customer={person.customer} now={now} /> : null}
+          {person.customer ? (
+            <PersonConsent
+              customer={person.customer}
+              canUnsubscribe={person.can.unsubscribe}
+              now={now}
+            />
+          ) : null}
           {person.captain && person.account ? (
             <CaptainDetails userId={person.account.id} captain={person.captain} now={now} />
           ) : null}

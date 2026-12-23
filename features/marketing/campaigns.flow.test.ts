@@ -222,6 +222,17 @@ describe("sendCampaignTestFlow", () => {
       "delivered@resend.dev",
     ]);
   });
+
+  it("doesn't take a production build on a laptop for the live site", async () => {
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "team@example.com");
+    vi.stubEnv("ALLOW_REAL_EMAIL", "1");
+    await expect(test("someone@example.com")).rejects.toBeInstanceOf(UserFacingError);
+    expect(m.sendTestEmail).not.toHaveBeenCalled();
+    await test("delivered@resend.dev");
+    expect(m.sendTestEmail).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("cancelScheduledCampaignFlow", () => {

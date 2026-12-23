@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import Link from "next/link";
 
 import { submitBoatQuestionAction } from "@/features/inquiries/public-inquiry.actions";
+import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import {
@@ -129,6 +130,7 @@ export function BoatQuestionForm({ boatId, boatName }: { boatId: string; boatNam
           </Link>
         </span>
       </label>
+      <EmailOffersLine line="also" />
 
       {(fieldErrors.termsAgreed?.[0] ?? error) ? (
         <p role="alert" className="text-sm text-destructive">

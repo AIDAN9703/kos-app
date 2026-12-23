@@ -35,7 +35,7 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
   "clear-old-sessions": "Clear old sessions",
   "trip-figures-audit": "Trip figures: check",
   "calendar-sync": "Import boat calendars",
-  "marketing-sync": "Send consent changes to Resend",
+  "marketing-sync": "Update the mailing list in Resend",
   "owner-payouts": "Release owner pay",
 };
 

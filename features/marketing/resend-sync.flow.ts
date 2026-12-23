@@ -1,14 +1,26 @@
 import { db } from "@/database/client";
+import { findCustomerByEmail } from "@/features/customers/queries/customers.reads";
+import { forgetInResendFlow } from "@/features/customers/use-cases/forget-in-resend.flow";
 import type { JobResult } from "@/features/jobs/job.types";
 import { requireActorCan, systemActor, type StaffActor } from "@/shared/lib/auth/actor";
 import { runUseCase } from "@/shared/lib/use-case";
 import { followScheduledCampaignsFlow } from "./campaigns.flow";
-import { marketingStatus, maskEmail } from "./domain/lists";
+import { maskEmail } from "./domain/lists";
 import { unsubscribedInScope, type UnsubscribeCheckResult } from "./domain/resend-check";
 import { marketingIsProduction, TEST_ADDRESS_DOMAIN } from "./marketing.config";
-import { pendingForResend, syncedSubscribersByEmail } from "./queries/contacts.reads";
-import { listEveryoneContacts, pushContact, ResendCallError } from "./resend-marketing.service";
-import { recordResendSync } from "./use-cases";
+import {
+  pendingForResend,
+  syncedSubscribersByEmail,
+  type PendingContact,
+} from "./queries/contacts.reads";
+import {
+  listEveryoneContacts,
+  pushContact,
+  ResendCallError,
+  takeOffLists,
+  unsubscribeContact,
+} from "./resend-marketing.service";
+import { recordOffLists, recordResendSync } from "./use-cases";
 
 const ACTOR = systemActor("resend-sync");
 
@@ -33,12 +45,16 @@ export const SYNC_FAILED = "Something went wrong on our side. Try again in a min
 /**
  * The hourly marketing-sync job. First, scheduled campaigns whose time has
  * passed follow what Resend says (followCampaigns; its counts are prefixed
- * "campaigns"). Then it pushes customer consent changes to Resend
- * (`resend_synced_at IS NULL`), up to `limit` of them, unsubscribes first,
- * then the oldest change, one transaction each. Nothing is added automatically: only customers on the
- * marketing list (consent given, or an unsubscribe) are pushed, and an
- * unsubscribed one only to a contact Resend already has. Outside production
- * only …@resend.dev addresses go.
+ * "campaigns"). Then it brings Resend up to date with customers
+ * (resendAction), up to `limit` of them, one transaction each, the ones
+ * coming off first, then the oldest change:
+ * - everyone who gets marketing email (domain/mailable.ts), a new guest
+ *   included, goes on Resend's lists;
+ * - everyone who unsubscribed is unsubscribed there, on a contact Resend
+ *   already has, even once their address was cleared here;
+ * - someone Resend has whom the rule now leaves out (a new captain, a
+ *   broker's client) comes off its lists, and is never marked unsubscribed.
+ * Off the live site only …@resend.dev addresses go.
  *
  * Resend has the last word on unsubscribes KOS didn't see: a subscribed
  * customer Resend shows unsubscribed is unsubscribed here too
@@ -86,6 +102,63 @@ async function followCampaigns(now: Date): Promise<JobResult> {
   }
 }
 
+/** What a push came to: Resend's contact for them, and its word on an unsubscribe KOS didn't see. */
+type Pushed = { resendContactId: string | null; unsubscribedInResend: boolean };
+
+/** Resend kept a deleted guest's contact: someone has to remove it there by hand. The sync carries on. */
+class LeftInResendError extends Error {}
+
+/** Tells Resend about one waiting customer, and records it. What came of it, as the job counts it. */
+async function syncOne(
+  row: PendingContact
+): Promise<"pushed" | "takenOff" | "unsubscribedInResend" | "changedMeanwhile" | "deleted"> {
+  const { id: customerId, email, resendContactId } = row;
+  if (row.action === "TAKE_OUT") {
+    await takeOffLists({ resendContactId, email });
+    await runUseCase(recordOffLists, { customerId, resendContactId }, ACTOR);
+    return "takenOff";
+  }
+  const reconsented = row.action === "SUBSCRIBE" && row.reconsented;
+  const outcome: Pushed =
+    // Someone who gets marketing email has an address.
+    row.action === "SUBSCRIBE" && email !== null
+      ? await pushContact({
+          email,
+          name: row.name,
+          source: row.source,
+          resendContactId,
+          reconsented,
+        })
+      : {
+          resendContactId: await unsubscribeContact({ resendContactId, email }),
+          unsubscribedInResend: false,
+        };
+  const { synced, gone } = await runUseCase(
+    recordResendSync,
+    { customerId, readUpdatedAt: row.updatedAt, ...outcome, reconsented },
+    ACTOR
+  );
+  if (gone) {
+    // Deleted while this was on its way: nobody in KOS could unsubscribe the contact it left.
+    // Unless someone has the address now (joinListRecord): then the contact is theirs.
+    const theirs = email !== null && (await findCustomerByEmail(db, email)) !== null;
+    if (outcome.resendContactId && !theirs) {
+      await forgetInResendFlow({ resendContactId: outcome.resendContactId, email }).catch(
+        (error: unknown) => {
+          throw new LeftInResendError(messageOf(error));
+        }
+      );
+    }
+    return "deleted";
+  }
+  if (!synced) return "changedMeanwhile";
+  return outcome.unsubscribedInResend ? "unsubscribedInResend" : "pushed";
+}
+
+/** A customer in the job's notes and the server log: their address, masked, or Resend's id without one. */
+const nameInLog = (row: PendingContact) =>
+  row.email ? maskEmail(row.email) : `contact ${row.resendContactId}`;
+
 /**
  * One slice of the sync ("Sync to Resend" calls it until nothing is left).
  * `skipIds` are the contacts Resend refused earlier in the same round, so
@@ -111,8 +184,10 @@ export async function syncResendSliceFlow(o: {
   const counts = {
     waiting: rows.length,
     pushed: 0,
+    takenOff: 0,
     unsubscribedInResend: 0,
     changedMeanwhile: 0,
+    deleted: 0,
     failed: 0,
     left: 0,
   };
@@ -129,40 +204,25 @@ export async function syncResendSliceFlow(o: {
       notes.push("Stopped for time; the next sync carries on.");
       break;
     }
-    const subscribed = marketingStatus(row) === "SUBSCRIBED";
     try {
-      const outcome = await pushContact({
-        email: row.email,
-        name: row.name,
-        source: row.source,
-        subscribed,
-        resendContactId: row.resendContactId,
-        reconsented: subscribed && row.reconsented,
-      });
-      const { synced } = await runUseCase(
-        recordResendSync,
-        {
-          customerId: row.id,
-          readUpdatedAt: row.updatedAt,
-          resendContactId: outcome.resendContactId,
-          unsubscribedInResend: outcome.unsubscribedInResend,
-        },
-        ACTOR
-      );
-      if (!synced) counts.changedMeanwhile += 1;
-      else if (outcome.unsubscribedInResend) counts.unsubscribedInResend += 1;
-      else counts.pushed += 1;
+      counts[await syncOne(row)] += 1;
     } catch (error) {
+      if (error instanceof LeftInResendError) {
+        console.error("[marketing] Sync to Resend:", error.message);
+        counts.failed += 1;
+        notes.push(error.message);
+        continue;
+      }
       if (error instanceof ResendCallError && !error.retryable) {
         counts.failed += 1;
         failedIds.push(row.id);
-        notes.push(`${maskEmail(row.email)}: ${error.message}`);
-        page.refused ??= maskEmail(row.email);
+        notes.push(`${nameInLog(row)}: ${error.message}`);
+        page.refused ??= row.email && maskEmail(row.email);
         continue;
       }
       counts.failed += 1;
       counts.left = rows.length - i - 1;
-      notes.push(`Stopped at ${maskEmail(row.email)}: ${messageOf(error)}`);
+      notes.push(`Stopped at ${nameInLog(row)}: ${messageOf(error)}`);
       page.stopped = error instanceof ResendCallError ? EMAIL_SERVICE_BUSY : SYNC_FAILED;
       break;
     }
@@ -186,7 +246,7 @@ const CHECK_TIME_BUDGET_MS = 20_000;
  * "Check with Resend", once, for unsubscribes KOS missed (a webhook that
  * never arrived): reads the contacts in Resend's Everyone segment a page at
  * a time, from `after`, and records each one Resend shows unsubscribed whom
- * KOS still has subscribed, through the sync's own path (recordResendSync:
+ * KOS doesn't have as unsubscribed, through the sync's own path (recordResendSync:
  * the unsubscribe is recorded, as Resend's, and the customer counts as
  * synced, so no campaign waits for it). A customer with a change still
  * waiting for Resend is left to the sync, which reads Resend first.

@@ -24,6 +24,8 @@ import {
   type OwnerDeclineReason,
   type TripStage,
 } from "@/shared/domain/values";
+import { listOnlySql } from "@/features/customers/queries/list-only.reads";
+import { mailableSql } from "@/features/marketing/queries/mailable-sql";
 import { firstStartSql, likePattern, ownerDateTakenAtSql } from "@/features/trips/queries/trip-sql";
 import type {
   PeopleFilter,
@@ -53,6 +55,10 @@ import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
  * - Everyone is people only: the owner records (the businesses KOS pays) are
  *   the Owners pill's rows, and nobody else's. A login that is only in an
  *   owner (the owner portal) is a person like any other, with the Owner chip.
+ * - Someone who is only an address on the mailing list (listOnlySql) is on no
+ *   pill and in no count: Marketing > Mailing list has them, and they show
+ *   here by themselves once they sign up, ask or book. They are dropped
+ *   before their row's facts are worked out, so a long list costs little.
  */
 
 interface PeopleListFilters {
@@ -101,8 +107,12 @@ const FILTER_SQL: Record<PeopleFilter, SQL> = {
   deactivated: sql`deactivated`,
 };
 
-/** The union, with each row's facts. Selects from nothing outside it. */
-const PEOPLE_UNION = sql`
+/**
+ * The union, with each row's facts. Selects from nothing outside it.
+ * `emailOk`: work out who gets marketing email (mailableSql). That asks about
+ * every row's login, so only the filter that needs it pays for it.
+ */
+const peopleUnion = (o: { emailOk: boolean }): SQL => sql`
   WITH u AS (
     SELECT u.id, u.name, u.first_name, u.last_name, u.email, u.phone_number, u.profile_image,
       coalesce(u.banned, false) AS banned,
@@ -143,14 +153,14 @@ const PEOPLE_UNION = sql`
       (EXISTS (SELECT 1 FROM trip t WHERE t.customer_id = c.id AND NOT t.hidden_until_paid)
         OR EXISTS (SELECT 1 FROM inquiry i WHERE i.customer_id = c.id)) AS dealings,
       false AS is_house,
-      (c.marketing_consent_at IS NOT NULL
-        AND (c.marketing_unsubscribed_at IS NULL OR c.marketing_unsubscribed_at < c.marketing_consent_at)) AS email_ok,
+      ${o.emailOk ? mailableSql({ alias: "c" }) : sql`false`} AS email_ok,
       (c.sms_consent_at IS NOT NULL AND c.sms_opted_out_at IS NULL) AS texts_ok,
       greatest(c.updated_at, u.active_at,
         (SELECT max(t.updated_at) FROM trip t WHERE t.customer_id = c.id AND NOT t.hidden_until_paid),
         (SELECT max(i.updated_at) FROM inquiry i WHERE i.customer_id = c.id)) AS active_at
     FROM customer c
     LEFT JOIN u ON u.id = c.user_id
+    WHERE NOT ${listOnlySql("c")}
     UNION ALL
     SELECT 'login', u.id, NULL, u.id, u.broker_id,
       coalesce(nullif(btrim(u.name), ''), nullif(btrim(concat_ws(' ', u.first_name, u.last_name)), ''), ''),
@@ -233,13 +243,14 @@ export async function listPeople(
     ...f.only.map((key) => FILTER_SQL[key]),
   ].filter((c): c is SQL => c !== null);
   const where = conditions.length > 0 ? sql`WHERE ${sql.join(conditions, sql` AND `)}` : sql``;
+  const union = peopleUnion({ emailOk: f.only.includes("emailOk") });
   const order =
     f.pill === "owner"
       ? sql`ORDER BY is_house DESC, active_at DESC NULLS LAST, lower(name), id`
       : sql`ORDER BY active_at DESC NULLS LAST, lower(name), id`;
 
   const { rows } = await q.execute<PeopleRow>(sql`
-    ${PEOPLE_UNION}
+    ${union}
     SELECT listed.*, (count(*) OVER ())::int AS total
     FROM listed
     ${where}
@@ -250,7 +261,7 @@ export async function listPeople(
   // Past the last page: no rows to read the count from.
   if (rows.length === 0 && offset > 0) {
     const counted = await q.execute<{ n: number }>(sql`
-      ${PEOPLE_UNION}
+      ${union}
       SELECT count(*)::int AS n FROM listed ${where}`);
     total = counted.rows[0]?.n ?? 0;
   }

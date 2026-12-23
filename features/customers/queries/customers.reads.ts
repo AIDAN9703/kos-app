@@ -2,11 +2,13 @@ import { and, desc, eq, ilike, inArray, or, sql, type AnyColumn, type SQL } from
 import type { Queryable } from "@/database/client";
 import { brokers, customers, users } from "@/database/schema";
 import { isBrokerSql } from "@/features/commissions/queries/brokers.reads";
+import { hasUnsubscribedSql } from "@/features/marketing/queries/mailable-sql";
 import { onOwnerTeamSql } from "@/features/users/queries/login-history.reads";
 import { normalizeEmail, phoneDigits } from "@/shared/domain/contact";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { ClientBrokerOption, CustomerOption, CustomerRow } from "../customer.types";
 import type { GuestHistory } from "../domain/guest-delete";
+import { listOnlySql } from "./list-only.reads";
 
 /**
  * Customer reads. A customer is found by email (lowercased, never a relay
@@ -150,9 +152,9 @@ function clientOf(q: Queryable, userId: string): SQL {
 
 /**
  * What keeps a guest record from being deleted (guest-delete.ts): its trips
- * and leads (hidden ones too), the emails and texts written to them, the
- * mailing list's columns, its login's place on an owner's team, and whose
- * client they are. Null when there's no such record.
+ * and leads (hidden ones too), the emails and texts written to them, an
+ * unsubscribe or a STOP, a yes to texts, its login's place on an owner's
+ * team, and whose client they are. Null when there's no such record.
  */
 export async function guestHistory(q: Queryable, customerId: string): Promise<GuestHistory | null> {
   if (!isUuid(customerId)) return null;
@@ -163,10 +165,8 @@ export async function guestHistory(q: Queryable, customerId: string): Promise<Gu
         OR EXISTS (SELECT 1 FROM inquiry i WHERE i.customer_id = ${customers.id})
       )`,
       messages: sql<boolean>`EXISTS (SELECT 1 FROM message m WHERE m.customer_id = ${customers.id})`,
-      listed: sql<boolean>`num_nonnulls(
-        ${customers.marketingConsentAt}, ${customers.marketingUnsubscribedAt},
-        ${customers.smsConsentAt}, ${customers.smsOptedOutAt}, ${customers.resendContactId}
-      ) > 0`,
+      optedOut: sql<boolean>`(${hasUnsubscribedSql()} OR ${customers.smsOptedOutAt} IS NOT NULL)`,
+      agreedToTexts: sql<boolean>`${customers.smsConsentAt} IS NOT NULL`,
       ownerTeam: onOwnerTeamSql(customers.userId),
       clientOf: brokers.name,
     })
@@ -311,9 +311,11 @@ export async function getWorkingBroker(
 
 /**
  * For pickers (the trip composer): matches the email, the phone digits or
- * the name. `clientsOf` (a broker's user id) keeps it to their own clients;
- * for the team (null), each one carries their broker (getClientBroker), whom
- * their new trips go to.
+ * the name, the last changed first. `clientsOf` (a broker's user id) keeps it
+ * to their own clients; for the team (null), each one carries their broker
+ * (getClientBroker), whom their new trips go to, and whether they are only an
+ * address on the mailing list (listOnlySql). Those come after every guest, so
+ * an imported list never pushes a guest off the ten shown.
  */
 export async function searchCustomers(
   q: Queryable,
@@ -323,6 +325,8 @@ export async function searchCustomers(
   const match = textFilter(text);
   if (!match) return [];
   const where = clientsOf === null ? match : and(match, clientOf(q, clientsOf));
+  // Named, so the order reads the column rather than working it out again.
+  const listOnly = listOnlySql().as("list_only");
   const rows = await q
     .select({
       id: customers.id,
@@ -334,12 +338,14 @@ export async function searchCustomers(
         AND ${customers.smsConsentAt} IS NOT NULL
         AND ${customers.smsOptedOutAt} IS NULL
       )`,
+      listOnly,
     })
     .from(customers)
     .where(where)
-    .orderBy(desc(customers.updatedAt))
+    .orderBy(listOnly, desc(customers.updatedAt))
     .limit(10);
-  if (clientsOf !== null) return rows;
+  // A broker's own clients are just that, however KOS first heard of them.
+  if (clientsOf !== null) return rows.map(({ listOnly: _, ...client }) => client);
   const brokersOf = await getClientBrokers(
     q,
     rows.map((r) => r.id)

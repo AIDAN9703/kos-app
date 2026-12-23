@@ -4,8 +4,14 @@ import { revalidatePath } from "next/cache";
 import * as data from "@/features/marketing/marketing.data";
 import type { UnsubscribeCheckResult } from "@/features/marketing/domain/resend-check";
 import { people } from "@/features/marketing/components/screen-words";
-import type { CampaignDraftInput } from "@/features/marketing/marketing.validation";
 import type {
+  AddPersonInput,
+  CampaignDraftInput,
+  ImportBatchInput,
+  ImportCheckInput,
+} from "@/features/marketing/marketing.validation";
+import type {
+  AddPersonOutcome,
   ImportOutcome,
   ImportPreview,
   SyncNowResult,
@@ -13,7 +19,7 @@ import type {
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 
-/** Marketing actions (admins). Thin wrappers over marketing.data.ts. */
+/** Marketing actions. Thin wrappers over marketing.data.ts, which checks marketing:send. */
 
 /** Campaigns (its numbers and editors) and the Mailing list show the list. */
 function revalidateMarketing() {
@@ -21,27 +27,42 @@ function revalidateMarketing() {
   revalidatePath("/admin/marketing/mailing-list");
 }
 
-export async function previewImport(emails: string[]): Promise<ActionResponse<ImportPreview>> {
+/** Before a file is saved: how many of these addresses nothing would happen to. */
+export async function previewImport(
+  input: ImportCheckInput
+): Promise<ActionResponse<ImportPreview>> {
   try {
-    return { success: true, data: await data.previewImport(emails) };
+    return { success: true, data: await data.previewImport(input) };
   } catch (error) {
-    return actionError(error, "Couldn't check the list");
+    return actionError(error, "Couldn't check who's already in KOS.");
   }
 }
 
-/** One batch of an import: the sheet sends a file in batches. */
-export async function importContacts(input: {
-  list: string;
-  how: string;
-  when: string;
-  contacts: { email: string; firstName: string | null; lastName: string | null }[];
-}): Promise<ActionResponse<ImportOutcome>> {
+/**
+ * One batch of a file: the sheet sends them one after another. It doesn't
+ * refresh the pages, which would redraw the list 20 times for one file: the
+ * sheet does it once, at the end.
+ */
+export async function importContacts(
+  input: ImportBatchInput
+): Promise<ActionResponse<ImportOutcome>> {
   try {
-    const result = await data.importContacts(input);
-    revalidateMarketing();
+    return { success: true, data: await data.importContacts(input) };
+  } catch (error) {
+    return actionError(error, "Something went wrong.");
+  }
+}
+
+/** Add people > One person. */
+export async function addPersonToList(
+  input: AddPersonInput
+): Promise<ActionResponse<AddPersonOutcome>> {
+  try {
+    const result = await data.addPersonToList(input);
+    if (result.result === "ADDED") revalidateMarketing();
     return { success: true, data: result };
   } catch (error) {
-    return actionError(error, "Import failed");
+    return actionError(error, "Couldn't add them. Try again.");
   }
 }
 

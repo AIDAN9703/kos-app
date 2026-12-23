@@ -58,11 +58,11 @@ async function campaignOr404(id: string): Promise<Campaign> {
 
 /**
  * Send now, or schedule (rule 14.2: Resend adds the unsubscribe link and skips
- * anyone unsubscribed). Refused while an unsubscribe is still on its way to
- * Resend, so nobody who unsubscribed gets it. The draft is claimed first, so
- * two clicks never make two broadcasts; if Resend refuses, it's a draft again.
- * If Resend doesn't answer, the broadcast may be going out: the claim stays,
- * so the next click can't send it twice.
+ * anyone unsubscribed). Refused while anyone still has to come off Resend's
+ * lists: an unsubscribe on its way there, or someone the rule leaves out now.
+ * The draft is claimed first, so two clicks never make two broadcasts; if
+ * Resend refuses, it's a draft again. If Resend doesn't answer, the broadcast
+ * may be going out: the claim stays, so the next click can't send it twice.
  */
 export async function sendCampaignFlow(
   input: { campaignId: string; scheduledAt: Date | null },
@@ -73,7 +73,7 @@ export async function sendCampaignFlow(
   const [campaign, policy, pending] = await Promise.all([
     campaignOr404(input.campaignId),
     getPolicy(db),
-    pendingCount(db, !marketingIsProduction(), { unsubscribesOnly: true }),
+    pendingCount(db, !marketingIsProduction(), { removalsOnly: true }),
   ]);
   if (campaign.status !== "DRAFT")
     throw new ConflictError("This campaign has already been sent or scheduled.");
@@ -137,8 +137,9 @@ export async function sendCampaignFlow(
 /**
  * A test copy to one inbox, with the sender's own first name filled in.
  * Nothing is recorded. Messaging's rule for team email applies (section 7):
- * outside production a test goes only to the team alert inbox or a
- * …@resend.dev address, so a preview never mails anyone else.
+ * off the live site a test goes only to the team alert inbox or a
+ * …@resend.dev address, so neither a preview nor a build on a laptop mails
+ * anyone else.
  */
 export async function sendCampaignTestFlow(
   input: { campaignId: string; to: string; firstName: string },
@@ -147,7 +148,10 @@ export async function sendCampaignTestFlow(
   requireActorCan(actor, { marketing: ["send"] });
   const [campaign, policy] = await Promise.all([campaignOr404(input.campaignId), getPolicy(db)]);
   if (!campaign.subject.trim()) throw new UserFacingError("Add a subject line first.");
-  const delivery = resolveDelivery(input.to, "EMAIL", "team", messagingEnv());
+  // Marketing's own "live site" (marketingIsProduction): messaging's takes a production build on
+  // a laptop for it.
+  const env = { ...messagingEnv(), production: marketingIsProduction() };
+  const delivery = resolveDelivery(input.to, "EMAIL", "team", env);
   if (!delivery.deliverTo || delivery.redirected) {
     throw new UserFacingError(
       "Outside production, a test can go only to the team alert inbox or an @resend.dev address."

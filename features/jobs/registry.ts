@@ -88,7 +88,11 @@ export const JOBS: Record<JobName, JobStep[]> = {
   ],
   /** Hourly: the iCal import, then flagImportClashes (both inside the flow). */
   "calendar-sync": [flowStep("calendar-sync", syncAllExternalCalendarsFlow)],
-  /** Hourly: consent changes to Resend. Nothing is added automatically. */
+  /**
+   * Hourly: Resend's lists catch up with the mailing list (rule 14.2). Everyone new or
+   * changed whom the rule allows goes on, unsubscribes are passed on, and people the
+   * rule now leaves out come off.
+   */
   "marketing-sync": [flowStep("marketing-sync", () => syncCustomersToResendFlow())],
   /**
    * Daily: owners' held pay goes out on its payout date (payoutDue, PORTALS 8.6).

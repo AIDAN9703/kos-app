@@ -28,7 +28,7 @@ const VIEWS: { value: PeoplePill | null; label: string }[] = [
 
 /** What each filter keeps, under its name in the Filters popover. */
 const FILTER_HINTS: Record<PeopleFilter, string> = {
-  emailOk: "Agreed to marketing email",
+  emailOk: "Gets offers and news by email. People only on the mailing list aren't shown here.",
   textsOk: "Agreed to texts and never replied STOP",
   hasLogin: "Can sign in to the website or a portal",
   deactivated: "Can't sign in any more",

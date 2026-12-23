@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CAMPAIGN_NAME_MAX } from "./domain/campaign-words";
-import { MAX_CONSENT_HOW, MAX_CONSENT_WHEN } from "./domain/lists";
 import { safeUrl } from "./lib/campaign-email";
+import { IMPORT_MODES } from "./lib/import-file";
 
 /** The marketing doors' input. */
 
@@ -16,32 +16,58 @@ export const contactListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(25),
 });
 
-const contactSchema = z.object({
-  email: z.string().max(320),
-  firstName: z.string().max(200).nullish(),
-  lastName: z.string().max(200).nullish(),
+/** The list as the screen filters it, for its download. */
+export const contactExportSchema = contactListSchema.pick({
+  search: true,
+  list: true,
+  filter: true,
 });
 
-/** One import file is sent in batches of up to this many contacts. */
-const IMPORT_BATCH_MAX = 250;
+/** People one request adds or unsubscribes: a file goes in batches. */
+export const IMPORT_BATCH_MAX = 250;
+/** Addresses one request checks before anything is saved. */
+export const IMPORT_CHECK_MAX = 5_000;
+
+const importModeSchema = z.enum(IMPORT_MODES);
 
 export const importBatchSchema = z.object({
+  mode: importModeSchema,
   list: z.string().max(200),
-  how: z
-    .string()
-    .trim()
-    .min(3, "Say how these people agreed to marketing email.")
-    .max(MAX_CONSENT_HOW, `Keep how they agreed under ${MAX_CONSENT_HOW} characters.`),
-  when: z
-    .string()
-    .trim()
-    .min(2, "Say when these people agreed to marketing email.")
-    .max(MAX_CONSENT_WHEN, `Keep when they agreed under ${MAX_CONSENT_WHEN} characters.`),
-  contacts: z
-    .array(contactSchema)
+  people: z
+    .array(
+      z.object({
+        email: z.string().max(320),
+        firstName: z.string().max(200).nullish(),
+        lastName: z.string().max(200).nullish(),
+      })
+    )
     .min(1)
-    .max(IMPORT_BATCH_MAX, `Send up to ${IMPORT_BATCH_MAX} contacts at a time.`),
+    .max(IMPORT_BATCH_MAX, `Send up to ${IMPORT_BATCH_MAX} people at a time.`),
 });
+export type ImportBatchInput = z.input<typeof importBatchSchema>;
+
+export const importCheckSchema = z.object({
+  mode: importModeSchema,
+  emails: z
+    .array(z.string().max(320))
+    .max(IMPORT_CHECK_MAX, `Check up to ${IMPORT_CHECK_MAX} addresses at a time.`),
+});
+export type ImportCheckInput = z.input<typeof importCheckSchema>;
+
+export const addPersonSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Enter their email address.")
+    .max(320, "That email address is too long."),
+  name: z
+    .string()
+    .trim()
+    .max(120, "Keep the name under 120 characters.")
+    .nullish()
+    .transform((v) => v || null),
+});
+export type AddPersonInput = z.input<typeof addPersonSchema>;
 
 /** Contacts one "Sync to Resend" round skips because Resend refused them. */
 export const SYNC_SKIP_MAX = 2000;
@@ -59,8 +85,6 @@ export const unsubscribeCheckSchema = z.object({
     .nullish()
     .transform((v) => v || null),
 });
-
-export const previewEmailsSchema = z.array(z.string().max(320)).max(20000);
 
 export const mailingAddressSchema = z.string().max(600);
 

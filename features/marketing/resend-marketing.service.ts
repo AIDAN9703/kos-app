@@ -2,7 +2,7 @@ import "server-only";
 
 import type { ErrorResponse } from "resend";
 import { getResend } from "@/shared/lib/services/resend.client";
-import { AUDIENCE_ALL, resendNameParts, segmentName } from "./domain/lists";
+import { AUDIENCE_ALL, isOurSegment, resendNameParts, segmentName } from "./domain/lists";
 import { MARKETING_FROM, MARKETING_REPLY_TO, marketingIsProduction } from "./marketing.config";
 
 /**
@@ -131,9 +131,8 @@ async function retireContact(id: string): Promise<void> {
 interface PushContact {
   email: string;
   name: string;
-  /** customer.source: the list's segment a new contact joins, with everyone. */
+  /** customer.source: the list whose segment they're in, with everyone. */
   source: string;
-  subscribed: boolean;
   resendContactId: string | null;
   /**
    * Subscribed again after an unsubscribe KOS recorded (consent newer than
@@ -150,36 +149,22 @@ export interface PushOutcome {
 }
 
 /**
- * Brings Resend's copy of one customer up to date (rule 14.2).
- * - Subscribed: Resend is read first. A contact Resend has unsubscribed (a
- *   click in a dashboard send, a missed webhook), or one deleted there, is
- *   never subscribed again from here, unless KOS recorded that unsubscribe
- *   and the person agreed again since (`reconsented`). Otherwise the outcome
- *   says so and the flow records the unsubscribe. A contact Resend lets us
- *   subscribe is updated, or created in Everyone and its list.
+ * Brings Resend's copy of someone who gets marketing email up to date (rule
+ * 14.2).
+ * - Resend is read first. A contact Resend has unsubscribed (a click in a
+ *   dashboard send, a missed webhook), or one deleted there, is never
+ *   subscribed again from here, unless KOS recorded that unsubscribe and the
+ *   person agreed again since (`reconsented`). Otherwise the outcome says so
+ *   and the flow records the unsubscribe. A contact Resend lets us subscribe
+ *   is updated, or created, and is in Everyone and its list either way.
  * - The customer's email changed since the contact was made: Resend can't
  *   change a contact's address, so the old contact is deleted and the new
  *   address is found or created as above. An unsubscribe on the old contact
  *   still counts, unless they agreed again since.
- * - Not subscribed: Resend is told, if it has the contact. Nobody is added to
- *   Resend just to say no, and an address Resend refuses to hold (malformed)
- *   is done too: nobody there can be mailed.
  */
 export async function pushContact(c: PushContact): Promise<PushOutcome> {
   const names = resendNameParts(c.name, c.email);
   const contacts = getResend().contacts;
-
-  if (!c.subscribed) {
-    await pace();
-    const select = c.resendContactId ? { id: c.resendContactId } : { email: c.email };
-    const { data, error } = await contacts.update({ ...select, unsubscribed: true });
-    if (data) return { resendContactId: data.id, unsubscribedInResend: false };
-    if (isNotFound(error)) return { resendContactId: null, unsubscribedInResend: false };
-    if (!c.resendContactId && isRefusedAddress(error)) {
-      return { resendContactId: null, unsubscribedInResend: false };
-    }
-    fail("unsubscribing a contact", error);
-  }
 
   let existing = await findContact(
     c.resendContactId ? { id: c.resendContactId } : { email: c.email }
@@ -238,17 +223,90 @@ async function resubscribeExisting(
     lastName: names.lastName,
   });
   if (!data) fail("updating a contact", error);
-  if (!c.resendContactId) {
-    // Added in Resend's dashboard or by another environment: put it on our segments too.
-    for (const audience of [AUDIENCE_ALL, c.source]) {
-      const segmentId = await segmentFor(audience);
-      await pace();
-      const added = await contacts.segments.add({ contactId: existing.id, segmentId });
-      if (added.error && !isAlreadyThere(added.error))
-        fail("adding a contact to a list", added.error);
-    }
+  // Resend having them doesn't put them on our lists: they may come from its dashboard, or have
+  // been taken off before. Adding someone who is there already changes nothing.
+  for (const audience of [AUDIENCE_ALL, c.source]) {
+    const segmentId = await segmentFor(audience);
+    await pace();
+    const added = await contacts.segments.add({ contactId: existing.id, segmentId });
+    if (added.error && !isAlreadyThere(added.error))
+      fail("adding a contact to a list", added.error);
   }
   return { resendContactId: existing.id, unsubscribedInResend: false };
+}
+
+/** Someone who isn't to get campaigns: the contact KOS keeps for them, and the address they have now. */
+interface LeavingContact {
+  resendContactId: string | null;
+  email: string | null;
+}
+
+/**
+ * Tells Resend someone unsubscribed, on every contact it has for them: the
+ * one KOS keeps, and the one with their address now. The two differ once
+ * their email was changed or cleared, and either could still get a campaign.
+ * Returns the contact KOS should keep, or null when Resend has none. Nobody
+ * is added to Resend just to say no, and an address Resend refuses to hold
+ * (malformed) is done too: nobody there can be mailed.
+ */
+export async function unsubscribeContact(c: LeavingContact): Promise<string | null> {
+  const contacts = getResend().contacts;
+  let kept: string | null = null;
+  if (c.resendContactId) {
+    await pace();
+    const { data, error } = await contacts.update({ id: c.resendContactId, unsubscribed: true });
+    if (!data && !isNotFound(error)) fail("unsubscribing a contact", error);
+    kept = data?.id ?? null;
+  }
+  if (c.email) {
+    await pace();
+    const { data, error } = await contacts.update({ email: c.email, unsubscribed: true });
+    if (!data && !isNotFound(error) && !isRefusedAddress(error)) {
+      fail("unsubscribing a contact", error);
+    }
+    kept = data?.id ?? kept;
+  }
+  return kept;
+}
+
+/**
+ * Takes someone the rule leaves out off this deployment's lists: a campaign
+ * goes to everyone in a segment. Their contact stays, and isn't marked
+ * unsubscribed, because they didn't ask; if the rule lets them back in, a
+ * push puts them on the lists again. Both of their contacts, as in
+ * unsubscribeContact. Segments that aren't ours are left alone.
+ */
+export async function takeOffLists(c: LeavingContact): Promise<void> {
+  const production = marketingIsProduction();
+  const { segments } = getResend().contacts;
+  const theirs = [
+    ...(c.resendContactId ? [{ contactId: c.resendContactId }] : []),
+    ...(c.email ? [{ email: c.email }] : []),
+  ];
+  for (const select of theirs) {
+    const ours: string[] = [];
+    let after: string | undefined;
+    do {
+      await pace();
+      const { data, error } = await segments.list({
+        ...select,
+        limit: 100,
+        ...(after && { after }),
+      });
+      if (!data) {
+        // No such contact (or an address Resend can't hold): on no list.
+        if (isNotFound(error) || ("email" in select && isRefusedAddress(error))) break;
+        fail("reading a contact's lists", error);
+      }
+      ours.push(...data.data.filter((s) => isOurSegment(s.name, production)).map((s) => s.id));
+      after = data.has_more ? data.data.at(-1)?.id : undefined;
+    } while (after);
+    for (const segmentId of ours) {
+      await pace();
+      const { error } = await segments.remove({ ...select, segmentId });
+      if (error && !isNotFound(error)) fail("taking a contact off a list", error);
+    }
+  }
 }
 
 /**
