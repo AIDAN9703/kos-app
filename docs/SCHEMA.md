@@ -373,10 +373,11 @@ export const offers = marketingSchema.table("offer", {
 
 /** Who may use an offer that's open to PICKED. */
 export const offerGuests = marketingSchema.table("offer_guest", {
+  id: pk(),
   offerId: uuid("offer_id").notNull().references(() => offers.id, { onDelete: "cascade" }),
   customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
 }, (t) => [
-  primaryKey({ name: "offer_guest_pk", columns: [t.offerId, t.customerId] }),
+  unique("offer_guest_unique").on(t.offerId, t.customerId),
   index("offer_guest_customer_idx").on(t.customerId),
 ]);
 

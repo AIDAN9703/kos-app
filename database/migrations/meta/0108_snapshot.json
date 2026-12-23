@@ -1,5 +1,5 @@
 {
-  "id": "00a00f0c-293b-4b6e-8002-9fbbc6508ac6",
+  "id": "ea4db613-8025-41a4-b1d1-d2be044f8ae2",
   "prevId": "ccfaaf0c-259c-456b-98ef-01daebeefac1",
   "version": "7",
   "dialect": "postgresql",
@@ -2597,6 +2597,13 @@
       "name": "offer_guest",
       "schema": "marketing",
       "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
         "offer_id": {
           "name": "offer_id",
           "type": "uuid",
@@ -2656,16 +2663,17 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "offer_guest_pk": {
-          "name": "offer_guest_pk",
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "offer_guest_unique": {
+          "name": "offer_guest_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "offer_id",
             "customer_id"
           ]
         }
       },
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

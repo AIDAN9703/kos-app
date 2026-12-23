@@ -6,9 +6,10 @@
 CREATE SCHEMA "marketing";
 --> statement-breakpoint
 CREATE TABLE "marketing"."offer_guest" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"offer_id" uuid NOT NULL,
 	"customer_id" uuid NOT NULL,
-	CONSTRAINT "offer_guest_pk" PRIMARY KEY("offer_id","customer_id")
+	CONSTRAINT "offer_guest_unique" UNIQUE("offer_id","customer_id")
 );
 --> statement-breakpoint
 CREATE TABLE "marketing"."offer" (

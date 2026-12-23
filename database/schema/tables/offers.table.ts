@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, text, unique, uuid } from "drizzle-orm/pg-core";
 import { OFFER_OPEN_TO } from "@/shared/domain/values";
 import { cents, createdAt, oneOf, pk, ts, updatedAt } from "../columns";
 import { marketingSchema } from "../marketing.schema";
@@ -42,9 +42,10 @@ export const offers = marketingSchema.table("offer", {
 
 /** Who may use an offer that's open to PICKED. */
 export const offerGuests = marketingSchema.table("offer_guest", {
+  id: pk(),
   offerId: uuid("offer_id").notNull().references(() => offers.id, { onDelete: "cascade" }),
   customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
 }, (t) => [
-  primaryKey({ name: "offer_guest_pk", columns: [t.offerId, t.customerId] }),
+  unique("offer_guest_unique").on(t.offerId, t.customerId),
   index("offer_guest_customer_idx").on(t.customerId),
 ]);
