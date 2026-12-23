@@ -14,9 +14,11 @@ import {
 import {
   campaignProblem,
   emptyAudienceProblem,
+  NOTHING_TO_PRESS,
   pendingProblem,
   scheduleProblem,
 } from "./campaign-rules";
+import { STARTERS } from "./starters";
 
 describe("listLabel and segmentName", () => {
   it("names lists on screen in the app's words", () => {
@@ -126,7 +128,15 @@ describe("names", () => {
 });
 
 describe("campaign rules", () => {
-  const ready = { subject: "Hi", heading: "", body: "Text", buttonLabel: null, buttonUrl: null };
+  const ready = {
+    subject: "Hi",
+    previewText: "",
+    heading: "",
+    body: "Text",
+    buttonLabel: null,
+    buttonUrl: null,
+    offerId: "offer-1",
+  };
 
   it("needs a mailing address, a subject, words and a whole button", () => {
     expect(campaignProblem(ready, "1 Dock St")).toBeNull();
@@ -135,6 +145,42 @@ describe("campaign rules", () => {
     expect(campaignProblem({ ...ready, body: "" }, "1 Dock St")).toMatch(/Write/);
     expect(campaignProblem({ ...ready, buttonLabel: "Book" }, "1 Dock St")).toMatch(/link/);
     expect(campaignProblem({ ...ready, buttonUrl: "https://k.com" }, "1 Dock St")).toMatch(/label/);
+  });
+
+  it("needs something to press: an offer, a button, or a link, address or number in the words", () => {
+    const words = { ...ready, offerId: null };
+    const holiday = { ...words, ...STARTERS.HOLIDAY };
+    expect(campaignProblem(words, "1 Dock St")).toBe(NOTHING_TO_PRESS);
+    expect(campaignProblem(holiday, "1 Dock St")).toBe(NOTHING_TO_PRESS);
+    expect(campaignProblem({ ...holiday, offerId: "offer-1" }, "1 Dock St")).toBeNull();
+    const button = { buttonLabel: "Book", buttonUrl: "https://www.kosyachts.com" };
+    expect(campaignProblem({ ...words, ...button }, "1 Dock St")).toBeNull();
+    for (const body of [
+      "[Pick a boat](https://www.kosyachts.com)",
+      "See www.kosyachts.com",
+      "Write to robin@example.com",
+      "Call (305) 555-0100",
+      "Text 305-555-0100",
+    ]) {
+      expect(campaignProblem({ ...words, body }, "1 Dock St")).toBeNull();
+    }
+  });
+
+  it("waits while a starter's gap is left, wherever it is", () => {
+    const gap = "Fill in the gap: [add the boat's name].";
+    for (const field of ["subject", "previewText", "heading", "body", "buttonLabel"] as const) {
+      const words = { ...ready, [field]: "See [add the boat's name] now", buttonUrl: null };
+      expect(campaignProblem(words, "1 Dock St")).toBe(gap);
+    }
+    // A link's text isn't a gap.
+    const link = "[Add a guest](https://www.kosyachts.com)";
+    expect(campaignProblem({ ...ready, body: link }, "1 Dock St")).toBeNull();
+  });
+
+  it("starts the boat email with gaps, and the holiday one ready to read", () => {
+    const words = (s: "HOLIDAY" | "NEW_BOAT") => ({ ...ready, ...STARTERS[s] });
+    expect(campaignProblem(words("HOLIDAY"), "1 Dock St")).toBeNull();
+    expect(campaignProblem(words("NEW_BOAT"), "1 Dock St")).toMatch(/^Fill in the gap/);
   });
 
   it("schedules between 5 minutes and 30 days out", () => {

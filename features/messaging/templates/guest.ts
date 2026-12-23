@@ -23,8 +23,9 @@ import {
   shortDate,
   tripRows,
 } from "./format";
-import type { TemplateData } from "./index";
+import type { RenderedEmail, TemplateData } from "./index";
 import { guestReply } from "./reply";
+import { guestWelcome } from "./welcome";
 
 /**
  * The guest templates: an email draft (laid out by ./layout.ts) and a text
@@ -34,8 +35,9 @@ import { guestReply } from "./reply";
  * left and when it's due (8.6).
  */
 
-export interface Built {
-  email: EmailDraft;
+/** An email draft in the house layout; the welcome email, laid out as a campaign, comes whole. */
+export interface Built<E extends EmailDraft | RenderedEmail = EmailDraft> {
+  email: E;
   sms: string;
 }
 
@@ -680,6 +682,8 @@ export const guestTemplates = {
 
   "guest.reply": guestReply,
 
+  "guest.welcome": guestWelcome,
+
   "guest.new_message": (d: TemplateData["guest.new_message"]): Built => ({
     email: guestEmail(
       d.name,
@@ -700,5 +704,5 @@ export const guestTemplates = {
 } satisfies {
   [K in keyof TemplateData as K extends `guest.${string}` ? K : never]: (
     d: TemplateData[K]
-  ) => Built;
+  ) => Built<EmailDraft | RenderedEmail>;
 };

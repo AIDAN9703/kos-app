@@ -1,10 +1,14 @@
 /** Shapes the marketing pages show (from marketing.data.ts). Client-safe. */
 
 import type { marketingCampaigns } from "@/database/schema";
+import type { OfferStatus } from "@/features/offers/offer.types";
+import type { LocalDate } from "@/shared/domain/local-time";
+import type { OfferOpenTo } from "@/shared/domain/values";
+import type { Cents } from "@/shared/money/types";
 import type { WhyNotMailed } from "./domain/mailable";
 import type { ListStatus } from "./queries/contacts.reads";
 
-type CampaignStatus = (typeof marketingCampaigns.$inferSelect)["status"];
+export type CampaignStatus = (typeof marketingCampaigns.$inferSelect)["status"];
 
 /** One customer on the mailing list (rule 14.2): gets marketing email, or asked to stop. */
 export interface MarketingContactRow {
@@ -47,15 +51,49 @@ export interface ContactSummary {
   allLists: MailingListCount[];
 }
 
+/** The offer on a campaign or the welcome email, as the marketing screens show it. */
+export interface CampaignOffer {
+  id: string;
+  code: string;
+  name: string;
+  /** "10% off the charter" */
+  gives: string;
+  openTo: OfferOpenTo;
+  /** For offerSendProblem: a scheduled email may go before the code works. */
+  startsAt: Date;
+  endsAt: Date | null;
+  status: OfferStatus;
+}
+
+/** What Resend says happened, in people. */
+export interface CampaignResults {
+  delivered: number;
+  opened: number;
+  clicked: number;
+  bounced: number;
+  complained: number;
+  unsubscribed: number;
+  /** When Resend last said so. */
+  at: Date;
+}
+
 export interface CampaignListItem {
   id: string;
   name: string;
   subject: string;
   audience: string;
   status: CampaignStatus;
+  imageUrl: string | null;
+  offerCode: string | null;
+  /** The day the team plans to send a draft, on the calendar only. */
+  plannedFor: LocalDate | null;
   scheduledAt: Date | null;
   sentAt: Date | null;
   recipientCount: number | null;
+  /** Null for a draft, and for one Resend never answered for. */
+  resendBroadcastId: string | null;
+  /** Null until Resend has counted some. */
+  results: CampaignResults | null;
   updatedAt: Date;
 }
 
@@ -63,10 +101,20 @@ export interface Campaign extends CampaignListItem {
   previewText: string;
   heading: string;
   body: string;
-  imageUrl: string | null;
   buttonLabel: string | null;
   buttonUrl: string | null;
-  resendBroadcastId: string | null;
+  offerId: string | null;
+  offer: CampaignOffer | null;
+}
+
+/** Trips booked with the code of a campaign that went out, however the guest came by it. */
+export interface CampaignBookings {
+  /** Reserved, Confirmed or Completed. */
+  trips: number;
+  /** Null without trip:view-economics. */
+  bookedCents: Cents | null;
+  /** The campaigns that went out with this code: over 1, these trips count for all of them. */
+  campaigns: number;
 }
 
 /** What the team edits on a draft. */
@@ -81,12 +129,83 @@ export type CampaignFields = Pick<
   | "buttonLabel"
   | "buttonUrl"
   | "audience"
+  | "offerId"
 >;
 
 export interface CampaignAudience {
   value: string;
   label: string;
   size: number;
+}
+
+/** What a calendar day holds. `at` is null for a draft's planned day. */
+export interface CalendarCampaign {
+  id: string;
+  label: string;
+  status: CampaignStatus;
+  day: LocalDate;
+  at: Date | null;
+}
+
+/** An offer's days: from its first to its "Book by", or with no end. */
+export interface CalendarOffer {
+  id: string;
+  code: string;
+  from: LocalDate;
+  to: LocalDate | null;
+  /** On now or coming up; not one that ended or is used up. */
+  live: boolean;
+}
+
+/** One month, on the team's clock. */
+export interface MarketingCalendar {
+  /** "2026-12" */
+  month: string;
+  campaigns: CalendarCampaign[];
+  offers: CalendarOffer[];
+  /** Drafts with no planned day, whatever the month. */
+  unplanned: { id: string; label: string }[];
+}
+
+/** Something on the Overview the team has to look at. Beside `sync` goes the Sync now button. */
+export interface MarketingProblem {
+  kind: "address" | "spam" | "sync";
+  message: string;
+  campaignId?: string;
+  /** With `sync`: how many changes wait. */
+  waiting?: number;
+}
+
+/** Marketing's front page. "30" is the last 30 days. */
+export interface MarketingOverview {
+  /** Customers who get marketing email. */
+  people: number;
+  joined30: number;
+  /** Over the campaigns sent in the 30 days that have results; null when none has. */
+  delivered30: number | null;
+  /** Null while nobody counts clicks (clicksCounted). */
+  clicked30: number | null;
+  campaigns30: number;
+  bookedWithCodes30: number;
+  /** Null without trip:view-economics. */
+  bookedCents30: Cents | null;
+  /** The next campaign to go out, or the one going out now. */
+  next: CampaignListItem | null;
+  /** Up to 5, the last sent first. */
+  recent: CampaignListItem[];
+  /** The first steps. `offer`: there's one to email. `sent`: a campaign went out, or is scheduled to. */
+  setup: { offer: boolean; sent: boolean };
+  problems: MarketingProblem[];
+}
+
+export interface WelcomeEmail {
+  /** When it was switched on; null while it's off. */
+  onAt: Date | null;
+  offer: CampaignOffer | null;
+  sent: number;
+  /** Null with no offer. */
+  booked: number | null;
+  offerProblem: string | null;
 }
 
 /** Of a file's people, before anything is saved. */

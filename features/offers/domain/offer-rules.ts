@@ -14,6 +14,7 @@ import { serviceFeeCents } from "@/shared/money/lines";
 import { suggestedNetFromPrice } from "@/shared/money/rates";
 import type { Bps, Cents } from "@/shared/money/types";
 import type {
+  OfferEmails,
   OfferFacts,
   OfferGuestFacts,
   OfferProblem,
@@ -40,6 +41,9 @@ export const OFFER_CODE = /^[A-Z0-9]{4,20}$/;
 export function cleanOfferCode(typed: string): string {
   return typed.replace(/\s+/g, "").toUpperCase();
 }
+
+/** The link that puts the code on a guest's booking (app/offer/[code]). */
+export const offerPath = (code: string): string => `/offer/${code}`;
 
 // ----------------------------------------------------------------------------
 // Its days, on the team's calendar
@@ -114,6 +118,18 @@ export function offerLineLabel(terms: Deal & Pick<OfferTerms, "code">): string {
   return `${terms.code}: ${dealWords(terms)} the charter`;
 }
 
+/** What a deal asks for: " of $2,000 or more, on a first booking". */
+function conditions(o: Pick<OfferRow, "minCharterCents" | "openTo">): string {
+  const minimum = o.minCharterCents === null ? "" : ` of ${dollars(o.minCharterCents)} or more`;
+  return `${minimum}${o.openTo === "FIRST_BOOKING" ? ", on a first booking" : ""}`;
+}
+
+/** What it gives, in an email: "10% off the charter", "$200 off a charter of $2,000 or more". */
+export function offerGives(o: Deal & Pick<OfferRow, "minCharterCents" | "openTo">): string {
+  const charter = o.minCharterCents === null ? "the charter" : "a charter";
+  return `${dealWords(o)} ${charter}${conditions(o)}`;
+}
+
 /**
  * The slim line on the website: "HOLIDAY: 10% off your charter. Book by Jan 4.",
  * "SAIL200: $200 off your charter of $2,000 or more, on a first booking."
@@ -125,10 +141,8 @@ export function offerSiteWords(
   >,
   now: Date
 ): string {
-  const minimum = o.minCharterCents === null ? "" : ` of ${dollars(o.minCharterCents)} or more`;
-  const first = o.openTo === "FIRST_BOOKING" ? ", on a first booking" : "";
   const bookBy = o.endsAt === null ? "" : ` Book by ${offerDayWords(o.endsAt, now)}.`;
-  return `${o.code}: ${dealWords(o)} your charter${minimum}${first}.${bookBy}`;
+  return `${o.code}: ${dealWords(o)} your charter${conditions(o)}.${bookBy}`;
 }
 
 // ----------------------------------------------------------------------------
@@ -297,7 +311,7 @@ export function overLimitNote(u: {
 // The offer itself
 // ----------------------------------------------------------------------------
 
-/** What can't change once any trip, in any stage, has the offer. */
+/** What can't change once any trip, in any stage, has the offer, or people were emailed it. */
 export const LOCKED_TERMS = [
   "code",
   "percentBps",
@@ -313,6 +327,11 @@ export function changedLockedTerms(
   next: LockedTerms
 ): (typeof LOCKED_TERMS)[number][] {
   return LOCKED_TERMS.filter((key) => was[key] !== next[key]);
+}
+
+/** People have the code in an email, or are about to. */
+export function wasEmailed(e: OfferEmails): boolean {
+  return e.welcomeOn || e.welcomeSent || e.campaigns.some((c) => c.status !== "DRAFT");
 }
 
 /** Where an offer stands. Turned off wins, then ended, then used up. */

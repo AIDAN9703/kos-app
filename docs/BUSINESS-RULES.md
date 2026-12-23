@@ -2,8 +2,8 @@
 
 _Status: **For Luke's sign-off** (updated 2026-12-23). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and has been live since
-2026-12-22; discount codes (4.4) and marketing email for everyone who gives their email
-(14.2) are built and not live yet. Where a rule is still open, the app uses the default
+2026-12-22; discount codes (4.4), marketing email for everyone who gives their email
+(14.2) and the welcome email (14.6) are built and not live yet. Where a rule is still open, the app uses the default
 shown, and section 16 lists every one for Luke to confirm or change._
 
 **How to read it**
@@ -194,6 +194,17 @@ Every trip's price is a list of lines:
   smallest charter and who it's for are fixed, and it can't be deleted. Its name, days,
   limit, picked guests, place on the website and on or off can change; a trip that has the
   code keeps its price.
+  - **An offer people were emailed is as fixed** as one on a trip: once a campaign with it
+    is scheduled or sent, once anyone got the welcome email with its code (even if that
+    email is off now, or has another offer), or while the welcome email is on with it.
+  - While a scheduled campaign is still to go out with a code, the code can't be turned
+    off, start after that day, or get another last day: the email already has the old one
+    in it. Cancel the campaign first. A schedule Resend never confirmed can't be
+    cancelled, so it doesn't hold the code.
+  - Once an email has gone out, the last day can change, and the form says that people's
+    emails keep the old one. The campaign's own page shows the day it was sent with.
+  - An offer in any campaign, a draft included, or in the welcome email, now or once sent,
+    can't be deleted.
 
 ## 5. How a trip starts
 There are three ways, and all three make the same kind of record: a **trip**.
@@ -457,7 +468,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | The owner's yes, assign a captain or crew, confirm a trip | | ✓ | | | ✓ | ✓ |
 | A discount, or a price under the rate card | | | | | ✓ | ✓ |
 | Put an existing code on a trip, or take it off (4.7) | | ✓ | | | ✓ | ✓ |
-| Discount codes: make one, change it, turn it on or off, pick its guests, delete one no trip has | | | | | ✓ | ✓ |
+| Discount codes: make one, change it, turn it on or off, pick its guests, delete one no trip or email has (4.10) | | | | | ✓ | ✓ |
 | See the offers and how many trips used and booked with each (what they earned KOS needs KOS's margin; Marketing never see it, the guests or the trips) | | | | ✓ | ✓ | ✓ |
 | Change a booked trip, mark it lost or a no-show, reopen it, "pay later", cancel it | | ✓ (not "pay later", nor cancel a paid trip) | | | ✓ | ✓ |
 | Change a trip's deposit and due date (8.1) | | ✓ (not under the usual deposit, nor make the balance due after the trip's first day, by the schedule or by moving the trip, whoever set the date) | | | ✓ | ✓ |
@@ -652,7 +663,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
     2026-12-22, Offers 2026-12-23), not Settings'. The pill shows to roles that open any of them (admins,
     super admins and Marketing) and opens the first one they open.
   - Admins, super admins, Operations and Finance start on the Dashboard; Marketing start
-    on Marketing > Campaigns, and have no gear (no settings section is theirs).
+    on Marketing > Overview, and have no gear (no settings section is theirs).
   - The bell shows to roles that read trips (Marketing have none), Messages to roles that
     read every trip.
   - Search finds only the kinds of record the role may read: Finance find no boats,
@@ -672,7 +683,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - Operations see the day's work with no amounts: the upcoming trips (their money chips
     say Paid, Balance due, Balance overdue or Not calculated yet), a count of trips by
     month, and where bookings come from by count. No amount reaches their page.
-  - Marketing go straight to Marketing > Campaigns.
+  - Marketing go straight to Marketing > Overview.
   - **Hide money** lets someone who sees the money take it off the Dashboard before
     sharing their screen; they then see exactly what Operations see. It is a display
     preference held by that browser, not a permission: it never lets anyone see more, and
@@ -741,6 +752,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Trip details: where, when, what to bring, and that gratuity isn't included | 48 hours before | New (the FAQ promises it) |
 | Thank you, and a review request | The day after | New |
 | Cancellation; refund | When it happens | New |
+| Welcome, with an offer's code if the team picked one (14.6) | An hour after they sign up, while it's on | Built 2026-12-23 |
 
 - **14.1** Texts go only to guests who agreed to texts, and replying STOP stops them ⚖️.
   - Staff can't send a quote or a balance link by text to a guest who hasn't agreed, or
@@ -764,7 +776,10 @@ There are three ways, and all three make the same kind of record: a **trip**.
     - people who work with KOS: staff, captains, crew, owners and brokers, unless they
       switched News and offers on themselves in their profile
   - **What counts as unsubscribing:**
-    - the link in the email
+    - the Unsubscribe link in the email. The welcome email's opens a KOS page with one
+      button and no sign-in (opening it changes nothing, since mail filters open links),
+      and the Unsubscribe button that Gmail and other mail apps show works too. If their
+      guest record was deleted since, the link counts for whoever has that address now
     - turning News and offers off in their profile
     - being unsubscribed or deleted in Resend
     - marking an email from KOS as spam
@@ -792,6 +807,34 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - calendar clashes
   - payout problems
   - every change to a staff or broker login's access: to the super admins only (13.14)
+- **14.6** The welcome email is one marketing email to each new account, and the team turns
+  it on or off (2026-12-23). It's off until someone turns it on.
+  - **Who gets it:** someone who made their own account after it was turned on and
+    confirmed their email, unless 14.2 leaves them out or they already have a trip, one
+    still at checkout included. An account staff made for someone doesn't get it.
+  - **When:** an hour after they sign up, so nobody gets it in the middle of booking, and
+    never more than 3 days after. Once per person, ever.
+  - **The offer** is optional: one open to everyone, or for a first booking. On a day its
+    code wouldn't work, the email goes without it.
+  - It needs the company's mailing address, as a campaign does ⚖️. Turning it off and on
+    again starts from that moment: nobody who signed up in between gets it.
+  - Marketing sees how many people got it and how many of them booked with its offer, and
+    who turned it on or off is on record. Picking another offer never turns it on or off.
+- **14.7** Campaigns (2026-12-23).
+  - **A code in the email.** A campaign can carry one offer, open to everyone or for a first
+    booking. The email shows the code, what it gives and the last day to book. It can't go
+    out on a day the code wouldn't work: over, turned off, used up or not started.
+  - **What goes out is what was reviewed.** If someone changed the campaign since the
+    person pressing Send opened it, nothing goes, and they're asked to reload the page.
+  - **Something to press.** An email needs an offer, a button, or a link, an email address
+    or a phone number in its words before it can go.
+  - **A planned day** is a note on the calendar. It sends nothing.
+  - **Results** are what the email service counted, in people. Opens are a rough guide,
+    since some mail apps open every email by themselves. Up to 4% bounced and 0.08% marked
+    as spam is healthy; for spam, fewer than 3 reports is never "too many".
+  - **Booked with a code** counts the Reserved, Confirmed and Completed trips with it,
+    however the guest came by it, so two campaigns with one code show the same trips.
+    Marketing see the count, never the money.
 
 ## 15. Reports
 - **15.1** Reports are per region, in that region's local time.

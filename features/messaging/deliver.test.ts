@@ -190,19 +190,21 @@ describe("consent", () => {
     );
   });
 
-  it("needs marketing consent and no unsubscribe since (rule 14.2)", () => {
-    expect(consentSkipReason("marketing", facts())).toBe("no_marketing_consent");
+  it("sends marketing email to everyone who hasn't unsubscribed (rule 14.2)", () => {
+    expect(consentSkipReason("marketing", null)).toBe("no_customer");
+    // Nobody needs a yes on record.
+    expect(consentSkipReason("marketing", facts())).toBe(null);
     expect(consentSkipReason("marketing", facts({ marketingConsentAt: at }))).toBe(null);
+    expect(consentSkipReason("marketing", facts({ marketingUnsubscribedAt: later }))).toBe(
+      "marketing_unsubscribed"
+    );
     expect(
       consentSkipReason(
         "marketing",
         facts({ marketingConsentAt: at, marketingUnsubscribedAt: later })
       )
     ).toBe("marketing_unsubscribed");
-    expect(consentSkipReason("marketing", facts({ marketingUnsubscribedAt: later }))).toBe(
-      "marketing_unsubscribed"
-    );
-    // Consent given again after unsubscribing counts.
+    // A yes of their own since then counts.
     expect(
       consentSkipReason(
         "marketing",

@@ -1,4 +1,5 @@
 import { logEvent } from "@/features/history/log";
+import { campaignLabel, goesOutWithCode } from "@/features/marketing/domain/campaign-words";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { teamToday } from "@/shared/domain/local-time";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
@@ -11,12 +12,14 @@ import {
   dealWords,
   offerEndsAt,
   offerStartsAt,
+  wasEmailed,
 } from "../domain/offer-rules";
-import type { OfferFields, OfferRow } from "../offer.types";
+import type { OfferEmails, OfferFields, OfferRow } from "../offer.types";
 import {
   countOfferUses,
   guestsToPick,
   listOfferGuests,
+  offerEmails,
   offerIsOnATrip,
 } from "../queries/offers.reads";
 import * as offerWrites from "../queries/offers.writes";
@@ -124,6 +127,24 @@ async function assertPickable(ctx: Ctx, customerIds: readonly string[]): Promise
   }
 }
 
+/** Longer than Resend takes to answer a schedule: one with no broadcast by then never got one. */
+const RESEND_ANSWERS_MS = 10 * 60_000;
+
+/**
+ * The scheduled campaigns with the code that haven't gone out yet, each with why the offer can't
+ * stop before it does. One whose time has passed is on its way: its code can end, as any other's.
+ * Nor does one Resend never confirmed hold the offer: nobody can cancel it (UNCONFIRMED_SCHEDULE).
+ */
+function stillToGo(ctx: Ctx, emails: OfferEmails): { at: Date; message: string }[] {
+  const answered = (c: OfferEmails["campaigns"][number]) =>
+    c.resendBroadcastId !== null || ctx.now.getTime() - c.updatedAt.getTime() < RESEND_ANSWERS_MS;
+  return emails.campaigns.flatMap((c) =>
+    c.status === "SCHEDULED" && c.scheduledAt !== null && c.scheduledAt > ctx.now && answered(c)
+      ? { at: c.scheduledAt, message: goesOutWithCode(c, c.scheduledAt) }
+      : []
+  );
+}
+
 /** A new offer, on from its first day. Returns its id. */
 export const createOffer: UseCase<OfferFields, { offerId: string }> = async (ctx, fields) => {
   const madeBy = maker(ctx);
@@ -149,9 +170,12 @@ export const createOffer: UseCase<OfferFields, { offerId: string }> = async (ctx
 
 /**
  * Changes an offer. Once any trip has it, in any stage, its LOCKED_TERMS can't change: that trip's
- * price is worked out from them again on every reprice. Its name, days, limit, guests and place on
- * the website always can. The limit can't go under the uses it already has; one that is already
- * under them (a trip was reopened) can stay. A save that changes nothing writes nothing.
+ * price is worked out from them again on every reprice. Nor can they once people were emailed it,
+ * or a campaign with it is scheduled. Its name, days, limit, guests and place on the website
+ * always can, as long as the code still works when a scheduled campaign goes out with it, and
+ * except its "Book by" until then: that day is already in the email. The limit can't go under the
+ * uses it already has; one that is already under them (a trip was reopened) can stay. A save that
+ * changes nothing writes nothing.
  */
 export const changeOffer: UseCase<{ offerId: string; fields: OfferFields }, void> = async (
   ctx,
@@ -161,13 +185,28 @@ export const changeOffer: UseCase<{ offerId: string; fields: OfferFields }, void
   const was = await offerWrites.lockOffer(ctx.tx, offerId);
   const next = columnsOf(fields);
 
+  const emails = await offerEmails(ctx.tx, offerId);
+  const toGo = stillToGo(ctx, emails);
   const locked = changedLockedTerms(was, next);
-  if (locked.length > 0 && (await offerIsOnATrip(ctx.tx, offerId))) {
-    const message = `${was.code} is on a trip, so what it gives can't change. Turn it off and make a new one instead.`;
-    throw new InvalidFields(Object.fromEntries(locked.map((key) => [key, [message]])), message);
+  if (locked.length > 0) {
+    const instead = "so what it gives can't change. Turn it off and make a new one instead.";
+    const message = (await offerIsOnATrip(ctx.tx, offerId))
+      ? `${was.code} is on a trip, ${instead}`
+      : (toGo[0]?.message ??
+        (wasEmailed(emails) ? `${was.code} has been emailed to people, ${instead}` : null));
+    if (message) {
+      throw new InvalidFields(Object.fromEntries(locked.map((key) => [key, [message]])), message);
+    }
   }
   const wasBookBy = was.endsAt === null ? null : bookByDay(was.endsAt);
-  if (fields.bookBy !== wasBookBy) assertBookByAhead(ctx, fields);
+  if (fields.bookBy !== wasBookBy) {
+    if (toGo[0]) throw invalid("bookBy", toGo[0].message);
+    assertBookByAhead(ctx, fields);
+  }
+  const startsAfter = toGo.find((c) => next.startsAt > c.at);
+  if (startsAfter && !same(was.startsAt, next.startsAt)) {
+    throw invalid("startsOn", startsAfter.message);
+  }
   if (next.maxUses !== null && next.maxUses !== was.maxUses) {
     const { used } = await countOfferUses(ctx.tx, offerId);
     if (next.maxUses < used) {
@@ -176,6 +215,7 @@ export const changeOffer: UseCase<{ offerId: string; fields: OfferFields }, void
         `${was.code} is already used on ${plural(used, "trip")}, so the limit can't be lower than that.`
       );
     }
+    if (next.maxUses === used && toGo[0]) throw invalid("maxUses", toGo[0].message);
   }
 
   const picked = new Set((await listOfferGuests(ctx.tx, offerId)).map((g) => g.customerId));
@@ -210,13 +250,18 @@ export const changeOffer: UseCase<{ offerId: string; fields: OfferFields }, void
 
 /**
  * Turns an offer off, or on again. Off stops new trips using it at once; the ones that have it
- * keep their price. On again puts it back as it was, so one past its day is still over.
+ * keep their price. Refused while a scheduled campaign is still to go out with it. On again puts
+ * it back as it was, so one past its day is still over.
  */
 export const turnOffer: UseCase<{ offerId: string; on: boolean }, void> = async (ctx, input) => {
   const turnedBy = maker(ctx);
   const was = await offerWrites.lockOffer(ctx.tx, input.offerId);
   const wasOn = was.turnedOffAt === null;
   if (wasOn === input.on) return;
+  if (!input.on) {
+    const [next] = stillToGo(ctx, await offerEmails(ctx.tx, was.id));
+    if (next) throw new ConflictError(next.message);
+  }
   await offerWrites.updateOffer(ctx.tx, was.id, {
     turnedOffAt: input.on ? null : ctx.now,
     updatedAt: ctx.now,
@@ -231,13 +276,34 @@ export const turnOffer: UseCase<{ offerId: string; on: boolean }, void> = async 
   });
 };
 
-/** Deletes an offer that is on no trip. One that is, even on a lost one, is turned off instead. */
+/**
+ * Deletes an offer that is on no trip and in no marketing email. One that is on a trip, even a lost
+ * one, or in a campaign, even a draft, is turned off instead.
+ */
 export const deleteOffer: UseCase<{ offerId: string }, void> = async (ctx, input) => {
   const deletedBy = maker(ctx);
   const was = await offerWrites.lockOffer(ctx.tx, input.offerId);
   if (await offerIsOnATrip(ctx.tx, was.id)) {
     throw new ConflictError(
       `${was.code} is on a trip, so it can't be deleted. Turn it off instead.`
+    );
+  }
+  const emails = await offerEmails(ctx.tx, was.id);
+  const [next] = stillToGo(ctx, emails);
+  if (next) throw new ConflictError(next.message);
+  if (emails.campaigns.length > 0) {
+    throw new ConflictError(
+      `${was.code} is in the campaign “${campaignLabel(emails.campaigns[0])}”, so it can't be deleted. Turn it off instead.`
+    );
+  }
+  if (emails.welcomeSent) {
+    throw new ConflictError(
+      `${was.code} has been emailed to people, so it can't be deleted. Turn it off instead.`
+    );
+  }
+  if (emails.welcome) {
+    throw new ConflictError(
+      `${was.code} is in the welcome email, so it can't be deleted. Take it out of there first.`
     );
   }
   await offerWrites.deleteOffer(ctx.tx, was.id);

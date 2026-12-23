@@ -138,7 +138,4 @@ export const LINK_WORDS: Record<OfferOpenTo, string> = {
     "Send the link to the guests you picked. They sign in, and the code is filled in when they book.",
 };
 
-/** The link that puts the code on a guest's booking (app/offer/[code]). */
-export const offerPath = (code: string): string => `/offer/${code}`;
-
 export const OFFERS_PATH = "/admin/marketing/offers";

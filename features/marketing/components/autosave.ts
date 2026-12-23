@@ -93,14 +93,14 @@ export function unsavedWords(state: AutosaveState): string {
 
 /**
  * The last save was refused because the campaign is no longer a draft:
- * someone sent or scheduled it meanwhile. Duplicate then copies what was
+ * someone sent or scheduled it meanwhile. Make a copy then copies what was
  * saved, without the changes made here since (COPY_WITHOUT_LAST_CHANGES).
  */
 export function sentMeanwhile(state: AutosaveState): boolean {
   return state.phase === "refused" && state.error === NOT_A_DRAFT;
 }
 
-/** The copy's toast line when Duplicate copied what was saved, not what's on screen. */
+/** The copy's toast line when Make a copy copied what was saved, not what's on screen. */
 export const COPY_WITHOUT_LAST_CHANGES =
   "It was sent or scheduled meanwhile, so the copy has what was saved, without your last changes here.";
 

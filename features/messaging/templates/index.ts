@@ -1,3 +1,5 @@
+import type { CampaignEmailOffer } from "@/features/marketing/lib/campaign-email";
+import type { UnsubscribeLinks } from "@/features/marketing/unsubscribe-link";
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { CancelReason, PaymentMethod, PayoutMethod } from "@/shared/domain/values";
@@ -6,7 +8,7 @@ import type { Receipt } from "@/shared/money";
 import type { TeamAlert } from "../alerts";
 import { accountTemplates } from "./account";
 import { captainTemplates, type CaptainTripSheet } from "./captain";
-import { draftToText, type EmailAttachment } from "./draft";
+import { draftToText, type EmailAttachment, type EmailDraft } from "./draft";
 import { gsmSafe } from "./format";
 import { guestTemplates, type Built } from "./guest";
 import { ownerTemplates, type OwnerCharterNote, type OwnerPayoutDetailsChanged } from "./owner";
@@ -35,6 +37,7 @@ export type TemplateName =
   | "guest.account_invite"
   | "guest.reply"
   | "guest.new_message"
+  | "guest.welcome"
   | "auth.sign_in_code"
   | "auth.reset_password"
   | "owner.paid"
@@ -232,6 +235,15 @@ export interface TemplateData {
    * `url` opens the trip's messages, through sign-in when they aren't signed in.
    */
   "guest.new_message": { name: string | null; tripRef: string; url: string };
+  /** Marketing (rule 14.6), an hour after someone signs up. Email only, from the welcome-email job. */
+  "guest.welcome": {
+    /** "Robin", or "there". */
+    firstName: string;
+    /** Null with none picked, or when it doesn't work today. */
+    offer: CampaignEmailOffer | null;
+    mailingAddress: string;
+    unsubscribe: UnsubscribeLinks;
+  };
   "team.alert": TeamAlert;
 }
 
@@ -256,9 +268,16 @@ export interface RenderedEmail {
   text: string;
   /** Only when the template sends a file (a calendar invite). */
   attachments?: EmailAttachment[];
+  /**
+   * Only marketing email has it: where a mail app's own Unsubscribe button posts. One with it goes
+   * out from Marketing's address (send.ts).
+   */
+  oneClickUnsubscribe?: string;
 }
 
-const TEMPLATES: { [K in TemplateName]: (data: TemplateData[K]) => Built } = {
+type AnyBuilt = Built<EmailDraft | RenderedEmail>;
+
+const TEMPLATES: { [K in TemplateName]: (data: TemplateData[K]) => AnyBuilt } = {
   ...guestTemplates,
   ...accountTemplates,
   ...captainTemplates,
@@ -270,8 +289,8 @@ export function isTemplateName(name: string): name is TemplateName {
   return Object.hasOwn(TEMPLATES, name);
 }
 
-function build<T extends TemplateName>(name: T, data: TemplateData[T]): Built {
-  const template = TEMPLATES[name] as (data: TemplateData[T]) => Built;
+function build<T extends TemplateName>(name: T, data: TemplateData[T]): AnyBuilt {
+  const template = TEMPLATES[name] as (data: TemplateData[T]) => AnyBuilt;
   if (!template) throw new RangeError(`Unknown message template: ${name}`);
   return template(data);
 }
@@ -279,6 +298,7 @@ function build<T extends TemplateName>(name: T, data: TemplateData[T]): Built {
 /** Pure: the email for this template and payload. */
 export function renderEmail<T extends TemplateName>(name: T, data: TemplateData[T]): RenderedEmail {
   const { email } = build(name, data);
+  if ("html" in email) return email;
   return {
     subject: email.subject,
     previewText: email.previewText,

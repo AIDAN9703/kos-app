@@ -1,9 +1,9 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Queryable } from "@/database/client";
 import { customers, tripFigures, tripLines, trips } from "@/database/schema";
 import { BOOKED_STAGES } from "@/shared/domain/values";
-import { sumCents, tripTotalCents } from "@/shared/money";
+import { sumCents, tripTotalCents, type Cents } from "@/shared/money";
 import type { OfferMoney, OfferTripRow } from "../offer.types";
 
 /**
@@ -32,6 +32,25 @@ export async function offerMoney(q: Queryable, offerId: string): Promise<OfferMo
     bookedCents: row.bookedCents,
     kosKeepsCents: row.kosKeepsCents,
   };
+}
+
+/** The trips booked with any code since then, and what they come to. */
+export async function bookedWithCodes(
+  q: Queryable,
+  since: Date
+): Promise<{ trips: number; bookedCents: Cents }> {
+  const [row] = await q
+    .select({ trips: count(), bookedCents: sumOf(tripFigures.grossCents) })
+    .from(trips)
+    .leftJoin(tripFigures, eq(tripFigures.tripId, trips.id))
+    .where(
+      and(
+        isNotNull(trips.offerId),
+        inArray(trips.stage, [...BOOKED_STAGES]),
+        gte(trips.bookedAt, since)
+      )
+    );
+  return row;
 }
 
 /**

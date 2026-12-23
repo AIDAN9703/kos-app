@@ -26,7 +26,27 @@ const m = vi.hoisted(() => {
     runUseCase: vi.fn(),
     audienceSize: vi.fn(),
     scheduledCampaignsDue: vi.fn(),
+    email: vi.fn(),
     campaign: {} as Record<string, unknown>,
+    /** The campaign as it's read: a draft, with `campaign` over it. */
+    read: (id: string): Record<string, unknown> => ({
+      id,
+      name: "Fall",
+      subject: "Fall on the water",
+      previewText: "",
+      heading: "Fall",
+      body: "Hi",
+      imageUrl: null,
+      buttonLabel: null,
+      buttonUrl: null,
+      audience: "ALL",
+      status: "DRAFT",
+      resendBroadcastId: null,
+      scheduledAt: null,
+      offerId: null,
+      offer: null,
+      ...m.campaign,
+    }),
   };
 });
 
@@ -36,22 +56,7 @@ vi.mock("@/features/app-settings/queries/policy.reads", () => ({
 }));
 vi.mock("@/shared/lib/use-case", () => ({ runUseCase: m.runUseCase }));
 vi.mock("./queries/campaigns.reads", () => ({
-  getCampaign: async (_q: unknown, id: string) => ({
-    id,
-    name: "Fall",
-    subject: "Fall on the water",
-    previewText: "",
-    heading: "Fall",
-    body: "Hi",
-    imageUrl: null,
-    buttonLabel: null,
-    buttonUrl: null,
-    audience: "ALL",
-    status: "DRAFT",
-    resendBroadcastId: null,
-    scheduledAt: null,
-    ...m.campaign,
-  }),
+  getCampaign: async (_q: unknown, id: string) => m.read(id),
   scheduledCampaignsDue: m.scheduledCampaignsDue,
 }));
 vi.mock("./queries/contacts.reads", () => ({
@@ -65,7 +70,7 @@ vi.mock("./domain/campaign-rules", () => ({
   scheduleProblem: () => null,
 }));
 vi.mock("./lib/campaign-email", () => ({
-  renderCampaignEmail: () => ({ html: "<p>Hi</p>", text: "Hi" }),
+  renderCampaignEmail: m.email,
 }));
 vi.mock("./resend-marketing.service", () => ({
   BroadcastOutcomeUnknownError: m.BroadcastOutcomeUnknownError,
@@ -89,15 +94,26 @@ import {
   sendCampaignFlow,
   sendCampaignTestFlow,
 } from "./campaigns.flow";
+import { CHANGED_SINCE, reviewOf } from "./domain/campaign-review";
+import type { Campaign } from "./marketing.types";
 
 const admin: StaffActor = { kind: "STAFF", userId: "admin-1", roles: ["admin"] };
 const CAMPAIGN = "00000000-0000-4000-8000-000000000001";
+/** Sends the campaign as it's saved, or from a page that showed it with `seen` over it. */
+const send = (seen: Partial<Campaign> = {}) => {
+  const read = { ...(m.read(CAMPAIGN) as unknown as Campaign), ...seen };
+  const reviewed = reviewOf(read, new Date());
+  return sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null, reviewed }, admin);
+};
 const ran = () => m.runUseCase.mock.calls.map(([useCase]) => useCase);
 
 beforeEach(() => {
   vi.clearAllMocks();
   m.campaign = {};
-  m.runUseCase.mockResolvedValue(undefined);
+  m.email.mockReturnValue({ html: "<p>Hi</p>", text: "Hi" });
+  m.runUseCase.mockImplementation(async (useCase: string, input: { campaignId: string }) =>
+    useCase === "claimCampaignSend" ? m.read(input.campaignId) : undefined
+  );
   m.audienceSize.mockResolvedValue(12);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -109,7 +125,7 @@ afterEach(() => {
 describe("sendCampaignFlow", () => {
   it("claims the draft, then records the broadcast", async () => {
     m.createBroadcast.mockResolvedValue("b_1");
-    expect(await sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null }, admin)).toEqual({
+    expect(await send()).toEqual({
       recipients: 12,
       scheduled: false,
     });
@@ -121,19 +137,33 @@ describe("sendCampaignFlow", () => {
     );
   });
 
+  it("refuses a campaign that isn't what the sender saw, before anything is counted", async () => {
+    const holiday = { code: "HOLIDAY", gives: "10% off the charter", endsAt: null };
+    m.campaign = { offerId: "offer-1", offer: holiday };
+    for (const seen of [
+      { audience: "import:Boat show" },
+      { subject: "Older words" },
+      { offerId: null, offer: null },
+      // The same offer, when it gave something else.
+      { offer: { ...holiday, gives: "20% off the charter" } as Campaign["offer"] },
+    ]) {
+      const refused = await send(seen).catch((e: unknown) => e);
+      expect(refused).toBeInstanceOf(ConflictError);
+      expect((refused as Error).message).toBe(CHANGED_SINCE);
+    }
+    expect(m.audienceSize).not.toHaveBeenCalled();
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
   it("puts the campaign back to a draft when Resend refused it", async () => {
     m.createBroadcast.mockRejectedValue(new m.ResendCallError(422, "Invalid from"));
-    await expect(
-      sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null }, admin)
-    ).rejects.toBeInstanceOf(m.ResendCallError);
+    await expect(send()).rejects.toThrow("The email service didn't take it.");
     expect(ran()).toEqual(["claimCampaignSend", "releaseCampaignSend"]);
   });
 
   it("keeps the claim when Resend didn't answer, and still logs who pressed Send", async () => {
     m.createBroadcast.mockRejectedValue(new m.BroadcastOutcomeUnknownError(null, "No response"));
-    const error = await sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null }, admin).catch(
-      (e: unknown) => e
-    );
+    const error = await send().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(UserFacingError);
     expect((error as Error).message).toMatch(/Check Broadcasts in Resend/);
     expect(ran()).toEqual(["claimCampaignSend", "recordCampaignBroadcast"]);
@@ -147,17 +177,15 @@ describe("sendCampaignFlow", () => {
   it("says Resend didn't answer even if logging it fails", async () => {
     m.createBroadcast.mockRejectedValue(new m.BroadcastOutcomeUnknownError(null, "No response"));
     m.runUseCase
-      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(m.read(CAMPAIGN))
       .mockRejectedValueOnce(new Error("database is down"));
-    await expect(
-      sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null }, admin)
-    ).rejects.toThrow(/Check Broadcasts in Resend/);
+    await expect(send()).rejects.toThrow(/Check Broadcasts in Resend/);
   });
 
   it("counts everyone subscribed in production", async () => {
     vi.stubEnv("VERCEL_ENV", "production");
     m.createBroadcast.mockResolvedValue("b_1");
-    await sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null }, admin);
+    await send();
     expect(m.audienceSize).toHaveBeenCalledWith({ name: "db" }, "ALL", false);
   });
 
@@ -165,7 +193,7 @@ describe("sendCampaignFlow", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     m.audienceSize.mockResolvedValue(2);
     m.createBroadcast.mockResolvedValue("b_1");
-    expect(await sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null }, admin)).toEqual({
+    expect(await send()).toEqual({
       recipients: 2,
       scheduled: false,
     });
@@ -181,23 +209,47 @@ describe("sendCampaignFlow", () => {
   it("refuses a list nobody would get, saying why off the live site", async () => {
     m.audienceSize.mockResolvedValue(0);
     vi.stubEnv("VERCEL_ENV", "preview");
-    await expect(
-      sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null }, admin)
-    ).rejects.toThrow("No test addresses");
+    await expect(send()).rejects.toThrow("No test addresses");
     vi.stubEnv("VERCEL_ENV", "production");
-    await expect(
-      sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null }, admin)
-    ).rejects.toThrow("Nobody");
+    await expect(send()).rejects.toThrow("Nobody");
     expect(m.runUseCase).not.toHaveBeenCalled();
   });
 
   it("names an unnamed campaign in Resend by its subject", async () => {
     m.campaign = { name: "" };
     m.createBroadcast.mockResolvedValue("b_1");
-    await sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt: null }, admin);
+    await send();
     expect(m.createBroadcast).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Fall on the water" })
     );
+  });
+});
+
+describe("a campaign with an offer", () => {
+  const offer = {
+    code: "HOLIDAY",
+    gives: "10% off the charter",
+    endsAt: new Date("2027-01-05T04:59:59.999Z"),
+  };
+
+  it("sends what the claim returned, the code and its last day in it", async () => {
+    m.campaign = { subject: "Old words" };
+    m.runUseCase.mockResolvedValueOnce({ ...m.read(CAMPAIGN), subject: "New words", offer });
+    m.createBroadcast.mockResolvedValue("b_1");
+    await send();
+    expect(m.email.mock.lastCall?.[0]).toMatchObject({
+      offer: { code: "HOLIDAY", gives: "10% off the charter", bookBy: "Mon, Jan 4" },
+    });
+    expect(m.createBroadcast).toHaveBeenCalledWith(
+      expect.objectContaining({ subject: "New words" })
+    );
+  });
+
+  it("asks Resend for nothing when the claim refuses the code", async () => {
+    m.runUseCase.mockRejectedValueOnce(new UserFacingError("HOLIDAY is turned off."));
+    await expect(send()).rejects.toThrow("HOLIDAY is turned off.");
+    expect(m.createBroadcast).not.toHaveBeenCalled();
+    expect(ran()).toEqual(["claimCampaignSend"]);
   });
 });
 

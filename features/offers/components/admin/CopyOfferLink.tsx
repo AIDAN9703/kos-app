@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, type ButtonProps } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { offerPath } from "./offer-words";
+import { offerPath } from "../../domain/offer-rules";
 
 /**
  * Copies the offer's link: whoever opens it gets the code filled in when they book. The button

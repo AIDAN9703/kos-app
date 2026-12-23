@@ -51,16 +51,16 @@ describe("landingFor", () => {
     expect(landingFor(toSessionUser({ ...row, role: "customer" }, false)).href).toBe("/profile");
   });
 
-  it("lands each staff role on its own first page: the Dashboard, or Marketing > Campaigns for Marketing", () => {
+  it("lands each staff role on its own first page: the Dashboard, or Marketing > Overview for Marketing", () => {
     const row = { id: "u1", email: "someone@example.com", name: "Someone", emailVerified: true };
     const landing = (role: string) => landingFor(toSessionUser({ ...row, role }, false));
     for (const role of ["admin", "admin,superadmin", "superadmin", "ops", "finance"]) {
       expect(landing(role), role).toEqual({ href: "/admin", label: "Admin" });
     }
-    expect(landing("marketing")).toEqual({ href: "/admin/marketing/campaigns", label: "Admin" });
-    // A callback still wins; without one, Marketing goes to Campaigns.
+    expect(landing("marketing")).toEqual({ href: "/admin/marketing", label: "Admin" });
+    // A callback still wins; without one, Marketing goes to its Overview.
     const marketing = toSessionUser({ ...row, role: "marketing" }, false);
-    expect(afterSignInPath(marketing, null)).toBe("/admin/marketing/campaigns");
+    expect(afterSignInPath(marketing, null)).toBe("/admin/marketing");
     expect(afterSignInPath(marketing, "/admin/marketing/blog")).toBe("/admin/marketing/blog");
   });
 
@@ -69,7 +69,7 @@ describe("landingFor", () => {
     expect(staffHomeHref(["superadmin"])).toBe("/admin");
     expect(staffHomeHref(["ops"])).toBe("/admin");
     expect(staffHomeHref(["finance"])).toBe("/admin");
-    expect(staffHomeHref(["marketing"])).toBe("/admin/marketing/campaigns");
+    expect(staffHomeHref(["marketing"])).toBe("/admin/marketing");
     // Outside the staff portal there's no admin page of theirs: the admin's own door answers.
     expect(staffHomeHref(["broker"])).toBe("/admin");
   });

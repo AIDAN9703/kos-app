@@ -4,8 +4,8 @@ import type { CampaignFields } from "@/features/marketing/marketing.types";
 import { toast } from "@/shared/lib/hooks/use-toast";
 import { Autosave, SAVED, saveAnswerOf, type AutosaveState } from "./autosave";
 
-/** The draft as the save action takes it: an empty image, button or link is "". */
-function draftInput(f: CampaignFields) {
+/** The draft as the actions take it: an empty image, button or link is "". */
+export function draftInput(f: CampaignFields) {
   return {
     ...f,
     imageUrl: f.imageUrl ?? "",

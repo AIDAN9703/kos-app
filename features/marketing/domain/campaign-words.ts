@@ -17,10 +17,23 @@ const COPY_SUFFIX = " (copy)";
 /**
  * Why a save was refused when the campaign is no longer a draft: someone
  * sent or scheduled it meanwhile (another tab, another person). The editor
- * knows it by these words: nothing in the form can fix it, and Duplicate
+ * knows it by these words: nothing in the form can fix it, and Make a copy
  * copies what was saved.
  */
 export const NOT_A_DRAFT = "This campaign has already been sent or scheduled.";
+
+/** Resend gave no answer to a send: it may be going out, so the campaign stays sent or scheduled. */
+export const NO_ANSWER =
+  "Resend didn't answer, so this campaign may already be going out. Check Broadcasts in Resend; if it isn't there, send it again as a new campaign.";
+
+/** The connection dropped, or something broke on the way: nobody was told how the send ended. */
+export const SEND_UNKNOWN =
+  "Something went wrong before we heard back. Reload this page and look before you send it again.";
+
+/** Whether a send that failed with these words may have gone out all the same. */
+export function mayHaveGoneOut(words: string): boolean {
+  return [NOT_A_DRAFT, NO_ANSWER, SEND_UNKNOWN].includes(words);
+}
 
 /** A campaign as people read it: its name, else its subject, else "Untitled campaign". */
 export function campaignLabel(c: { name: string; subject: string }): string {
@@ -71,10 +84,16 @@ export function sendSummary(c: {
  * refusal if someone tries to cancel it.
  */
 export const UNCONFIRMED_SCHEDULE =
-  "We couldn't confirm this was scheduled. Before you send a copy (Duplicate), look for it under Broadcasts in Resend, the email service.";
+  "We couldn't confirm this was scheduled. Before you copy it and send again, look for it under Broadcasts in Resend, the email service.";
 
 export function unscheduleSummary(label: string): string {
   return `Cancelled the schedule of “${label}”`;
+}
+
+/** Why an offer can't be stopped: a scheduled campaign would go out with a code that doesn't work. */
+export function goesOutWithCode(c: { name: string; subject: string }, at: Date): string {
+  const day = formatInTimeZone(at, TEAM_TIMEZONE, "EEE, MMM d");
+  return `“${campaignLabel(c)}” goes out ${day} with this code. Cancel it first.`;
 }
 
 export function deleteSummary(label: string): string {

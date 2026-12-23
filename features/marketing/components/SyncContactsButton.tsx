@@ -10,14 +10,20 @@ import { SYNC_SKIP_MAX } from "@/features/marketing/marketing.validation";
 import { contacts, refusedWords } from "./screen-words";
 
 /**
- * "Sync now" in a campaign's Send dialog: brings the email service (Resend)
+ * "Sync now", beside whatever says the list is behind: brings the email service (Resend)
  * up to date now, instead of at the hourly sync. People still waiting to go
  * on its list would miss the campaign, and ones who still have to come off it
  * hold the send. Each call does a slice; this keeps calling until nothing
  * remains, or only contacts the service refused (each slice skips the ones
- * refused before it).
+ * refused before it). Inside an orange Notice it's the `ink` button.
  */
-export function SyncContactsButton({ pending }: { pending: number }) {
+export function SyncContactsButton({
+  pending,
+  variant = "glass",
+}: {
+  pending: number;
+  variant?: "glass" | "ink";
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -67,7 +73,12 @@ export function SyncContactsButton({ pending }: { pending: number }) {
   }
 
   return (
-    <Button variant="glass" size="pill-sm" disabled={remaining !== null} onClick={() => void run()}>
+    <Button
+      variant={variant}
+      size="pill-sm"
+      disabled={remaining !== null}
+      onClick={() => void run()}
+    >
       <RefreshCw className={remaining !== null ? "animate-spin" : undefined} />
       {remaining !== null ? `Syncing… ${remaining.toLocaleString()} left` : "Sync now"}
     </Button>

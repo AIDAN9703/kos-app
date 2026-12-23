@@ -1,3 +1,4 @@
+import { hasUnsubscribed } from "@/features/marketing/domain/mailable";
 import type { MessageChannel } from "@/shared/domain/values";
 import type { OutgoingMessage } from "./send";
 
@@ -71,8 +72,8 @@ export interface ConsentFacts {
 }
 
 /**
- * The consent a message needs. "sms_and_marketing": a marketing text, which
- * needs both.
+ * The consent a message needs. "marketing": a marketing email, which only an
+ * unsubscribe holds back. "sms_and_marketing": a marketing text, which needs both.
  */
 export type RequiredConsent = "sms" | "marketing" | "sms_and_marketing";
 
@@ -95,8 +96,9 @@ export function requiredConsent(
  * Why a message may not go, or null when it may:
  * - a text needs SMS consent and no STOP (rule 14.1). A STOP always wins:
  *   the carrier blocks the number until the guest texts START.
- * - marketing needs consent and no unsubscribe since it was given (14.2)
- * - a marketing text needs both
+ * - marketing email is on for everyone until they unsubscribe (14.2). Who else is
+ *   left out (a broker's client, staff) is for whoever picks the people: mailableSql.
+ * - a marketing text needs the text agreement and a yes to marketing on record
  * With no customer to check, it doesn't go.
  */
 export function consentSkipReason(
@@ -110,8 +112,6 @@ export function consentSkipReason(
     if (!facts.smsConsentAt) return "no_sms_consent";
     if (required === "sms") return null;
   }
-  const consent = facts.marketingConsentAt;
-  const unsubscribed = facts.marketingUnsubscribedAt;
-  if (unsubscribed && (!consent || unsubscribed >= consent)) return "marketing_unsubscribed";
-  return consent ? null : "no_marketing_consent";
+  if (hasUnsubscribed(facts)) return "marketing_unsubscribed";
+  return required === "marketing" || facts.marketingConsentAt ? null : "no_marketing_consent";
 }

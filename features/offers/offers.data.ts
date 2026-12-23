@@ -78,7 +78,7 @@ export async function turnOffer(raw: unknown): Promise<void> {
   await runUseCase(offerUseCases.turnOffer, input, staffActor(user));
 }
 
-/** Deletes an offer that is on no trip. */
+/** Deletes an offer that is on no trip and in no marketing email. */
 export async function deleteOffer(raw: unknown): Promise<void> {
   const user = await assertCan({ trip: ["discount"] });
   const input = parseOrThrow(offerIdSchema, raw);

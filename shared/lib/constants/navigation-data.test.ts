@@ -129,7 +129,7 @@ describe("the admin shell follows the viewer's permissions", () => {
   const DAILY_PILLS = ALL_PILLS.filter((pill) => pill !== "Marketing");
   // The rail's order, one list.
   const ALL_TABS = ["Business rules", "Workspace members", "Add-ons", "Regions", "Automations"];
-  const ALL_MARKETING = ["Campaigns", "Offers", "Mailing list", "Blog"];
+  const ALL_MARKETING = ["Overview", "Calendar", "Campaigns", "Offers", "Mailing list", "Blog"];
   const ALL_NEW = ["New trip or lead", "New boat", "New owner", "New person"];
 
   it("gives admins and super admins every pill, section and + item, as today", () => {
@@ -144,7 +144,7 @@ describe("the admin shell follows the viewer's permissions", () => {
       expect(labels(marketingSectionsFor(may)), name).toEqual(ALL_MARKETING);
       expect(labels(quickActionsFor(may)), name).toEqual(ALL_NEW);
       expect(settingsHomeFor(may), name).toBe("/admin/settings");
-      expect(marketingHomeFor(may), name).toBe("/admin/marketing/campaigns");
+      expect(marketingHomeFor(may), name).toBe("/admin/marketing");
       expect(adminHomeFor(may), name).toEqual({ href: "/admin", label: "Dashboard" });
       expect(mayAny(may, ADMIN_BELL_ACCESS), name).toBe(true);
       expect(mayAny(may, ADMIN_MESSAGES_ACCESS), name).toBe(true);
@@ -187,16 +187,16 @@ describe("the admin shell follows the viewer's permissions", () => {
     expect(mayAny(may, ADMIN_MESSAGES_ACCESS)).toBe(true);
   });
 
-  it("gives Marketing the Marketing pill alone, on Campaigns: no gear, no bell and no Messages", () => {
+  it("gives Marketing the Marketing pill alone, on its Overview: no gear, no bell and no Messages", () => {
     const may = mayFor("marketing");
     expect(adminNavFor(may)).toEqual([
-      expect.objectContaining({ label: "Marketing", href: "/admin/marketing/campaigns" }),
+      expect.objectContaining({ label: "Marketing", href: "/admin/marketing" }),
     ]);
     expect(labels(marketingSectionsFor(may))).toEqual(ALL_MARKETING);
     expect(settingsTabsFor(may)).toEqual([]);
     expect(settingsHomeFor(may)).toBeNull();
     expect(quickActionsFor(may)).toEqual([]);
-    expect(adminHomeFor(may)).toEqual({ href: "/admin/marketing/campaigns", label: "Marketing" });
+    expect(adminHomeFor(may)).toEqual({ href: "/admin/marketing", label: "Marketing" });
     expect(mayAny(may, ADMIN_BELL_ACCESS)).toBe(false);
     expect(mayAny(may, ADMIN_MESSAGES_ACCESS)).toBe(false);
   });
@@ -223,8 +223,10 @@ describe("the admin shell follows the viewer's permissions", () => {
       Boats: ADMIN_PAGE_ACCESS.boats,
       Directory: ADMIN_PAGE_ACCESS.people,
       Money: ADMIN_PAGE_ACCESS.money,
-      // Any one of its sections.
+      // Any one of its sections: Overview, Calendar and Campaigns ask the same.
       Marketing: [
+        ...ADMIN_PAGE_ACCESS.campaigns,
+        ...ADMIN_PAGE_ACCESS.campaigns,
         ...ADMIN_PAGE_ACCESS.campaigns,
         ...ADMIN_PAGE_ACCESS.offers,
         ...ADMIN_PAGE_ACCESS.mailingList,
@@ -240,8 +242,17 @@ describe("the admin shell follows the viewer's permissions", () => {
       Regions: ADMIN_PAGE_ACCESS.settings,
       Automations: ADMIN_PAGE_ACCESS.settings,
     };
-    for (const item of [...ADMIN_NAV_ITEMS, ...ADMIN_SETTINGS_TABS, ...ADMIN_MARKETING_SECTIONS]) {
+    for (const item of [...ADMIN_NAV_ITEMS, ...ADMIN_SETTINGS_TABS]) {
       expect(item.access, item.label).toEqual(pageOf[item.label]);
+    }
+    // Marketing's Calendar shares its name with the day's calendar, not its access.
+    const marketingPages: typeof pageOf = {
+      ...pageOf,
+      Overview: pageOf.Campaigns,
+      Calendar: pageOf.Campaigns,
+    };
+    for (const section of ADMIN_MARKETING_SECTIONS) {
+      expect(section.access, section.label).toEqual(marketingPages[section.label]);
     }
     expect(ADMIN_MESSAGES_ACCESS).toEqual(ADMIN_PAGE_ACCESS.messages);
   });
@@ -293,16 +304,20 @@ describe("the Directory and the Mailing list", () => {
 describe("the Marketing pill", () => {
   const pill = ADMIN_NAV_ITEMS.find((item) => item.label === "Marketing")!;
 
-  it("is the last pill, after Money, and opens Campaigns, Offers, Mailing list and Blog", () => {
+  it("is the last pill, after Money, and opens Overview, Calendar, Campaigns, Offers, Mailing list and Blog", () => {
     expect(ADMIN_NAV_ITEMS.at(-1)).toBe(pill);
     expect(ADMIN_NAV_ITEMS.at(-2)?.label).toBe("Money");
     expect(labels(ADMIN_MARKETING_SECTIONS)).toEqual([
+      "Overview",
+      "Calendar",
       "Campaigns",
       "Offers",
       "Mailing list",
       "Blog",
     ]);
     expect(ADMIN_MARKETING_SECTIONS.map((s) => s.href)).toEqual([
+      "/admin/marketing",
+      "/admin/marketing/calendar",
       "/admin/marketing/campaigns",
       "/admin/marketing/offers",
       "/admin/marketing/mailing-list",
@@ -376,6 +391,8 @@ describe("the section rails", () => {
         "Automations",
       ]);
       expect(railOf(ADMIN_MARKETING_AREA, ...VIEWERS[name]), name).toEqual([
+        "Overview",
+        "Calendar",
         "Campaigns",
         "Offers",
         "Mailing list",
@@ -402,6 +419,8 @@ describe("the section rails", () => {
     expect(railOf(ADMIN_MARKETING_AREA, "finance")).toEqual([]);
     expect(railOf(ADMIN_SETTINGS_AREA, "marketing")).toEqual([]);
     expect(railOf(ADMIN_MARKETING_AREA, "marketing")).toEqual([
+      "Overview",
+      "Calendar",
       "Campaigns",
       "Offers",
       "Mailing list",
@@ -442,6 +461,8 @@ describe("activeSectionHref", () => {
     expect(settingsActive("/admin/settings/add-ons")).toBe("/admin/settings/add-ons");
     expect(settingsActive("/admin/settings/regions")).toBe("/admin/settings/regions");
     expect(settingsActive("/admin/settings/automations")).toBe("/admin/settings/automations");
+    expect(marketingActive("/admin/marketing")).toBe("/admin/marketing");
+    expect(marketingActive("/admin/marketing/calendar")).toBe("/admin/marketing/calendar");
     expect(marketingActive("/admin/marketing/campaigns")).toBe("/admin/marketing/campaigns");
     expect(marketingActive("/admin/marketing/campaigns/123")).toBe("/admin/marketing/campaigns");
     expect(marketingActive("/admin/marketing/mailing-list")).toBe("/admin/marketing/mailing-list");
@@ -452,8 +473,8 @@ describe("activeSectionHref", () => {
 
   it("doesn't light a section for a path that only starts with its name, or is outside the area", () => {
     expect(settingsActive("/admin/settings/membership")).toBe("/admin/settings");
-    expect(marketingActive("/admin/marketing/blogroll")).toBeNull();
-    expect(marketingActive("/admin/marketing")).toBeNull();
+    expect(marketingActive("/admin/marketing/blogroll")).toBe("/admin/marketing");
+    expect(marketingActive("/admin/marketingly")).toBeNull();
     expect(settingsActive("/admin/marketing/blog")).toBeNull();
   });
 });

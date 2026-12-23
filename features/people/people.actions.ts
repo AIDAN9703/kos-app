@@ -36,14 +36,13 @@ export async function addGuestAction(
   }
 }
 
-/** The person page's Marketing email row: Unsubscribe. The Mailing list and a campaign's audience count them too. */
+/** The person page's Marketing email row: Unsubscribe. All of Marketing counts them too. */
 export async function unsubscribePersonAction(customerId: string): Promise<ActionResponse<null>> {
   try {
     await peopleDoor.unsubscribePerson({ customerId });
     revalidatePath("/admin/directory");
     revalidatePath(`/admin/directory/${customerId}`);
-    revalidatePath("/admin/marketing/mailing-list");
-    revalidatePath("/admin/marketing/campaigns", "layout");
+    revalidatePath("/admin/marketing", "layout");
     return { success: true, data: null, message: "Unsubscribed." };
   } catch (error) {
     return actionError(error, "Couldn't unsubscribe them.");

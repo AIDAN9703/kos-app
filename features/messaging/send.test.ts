@@ -42,7 +42,7 @@ vi.mock("@/features/customers/use-cases", () => ({
 }));
 
 const { retryFailedMessagesFlow, sendMessage, sendNow } = await import("./send");
-const { sampleSheet } = await import("./templates/samples");
+const { sampleSheet, SAMPLES } = await import("./templates/samples");
 
 const trip: TripEmailData = {
   tripId: "trip-1",
@@ -287,6 +287,45 @@ describe("sendMessage", () => {
     expect(finished()).toMatchObject({ status: "SKIPPED", skippedReason: "no_customer" });
   });
 
+  it("sends the welcome email as marketing: its own address, and one press to unsubscribe", async () => {
+    const answer = {
+      smsConsentAt: null,
+      smsOptedOutAt: null,
+      marketingConsentAt: null,
+      marketingUnsubscribedAt: null,
+    };
+    const welcome = {
+      dedupeKey: "welcome:cust-1",
+      channel: "EMAIL" as const,
+      template: "guest.welcome" as const,
+      data: SAMPLES["guest.welcome"],
+      to: { address: "robin@example.com", name: "Robin" },
+      audience: "guest" as const,
+      links: { customerId: "cust-1" },
+      requireConsent: "marketing" as const,
+    };
+    mocks.getRecipientConsent.mockResolvedValue(answer);
+    expect(await sendMessage(welcome)).toBe("sent");
+    expect(mocks.deliverEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "robin@example.com",
+        from: "KOS Yachts <marketing@kosyachts.com>",
+        replyTo: "contact@kosyachts.com",
+        headers: {
+          "List-Unsubscribe": "<https://kos.test/api/unsubscribe/token>",
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
+      })
+    );
+
+    // They unsubscribed between the list being read and the send.
+    mocks.deliverEmail.mockClear();
+    mocks.getRecipientConsent.mockResolvedValue({ ...answer, marketingUnsubscribedAt: new Date() });
+    expect(await sendMessage(welcome)).toBe("skipped");
+    expect(finished()).toMatchObject({ skippedReason: "marketing_unsubscribed" });
+    expect(mocks.deliverEmail).not.toHaveBeenCalled();
+  });
+
   it("hands a template's file to the transport, and a captain's mail goes to the test inbox off production", async () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     const captainEmail = {
@@ -391,6 +430,7 @@ describe("retryFailedMessagesFlow", () => {
       "guest.balance_due",
       "guest.trip_details",
       "guest.thank_you",
+      "guest.welcome",
     ];
     expect(mocks.listRetryableMessages).toHaveBeenCalledWith(
       { name: "db" },

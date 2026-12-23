@@ -23,7 +23,7 @@ const TABLES = `
   CREATE TABLE owner_account_member (owner_account_id text, user_id text, role text);
   CREATE TABLE trip (customer_id text, hidden_until_paid integer);
   CREATE TABLE inquiry (customer_id text);
-  CREATE TABLE message (customer_id text);
+  CREATE TABLE message (customer_id text, template text);
 `;
 
 const available = memoryDb("CREATE TABLE t (x text)") !== null;
@@ -127,5 +127,15 @@ describe.skipIf(!available)("guestHistory", () => {
       agreedToTexts: Boolean(history?.agreedToTexts),
     }).toEqual(expected);
     expect(Boolean(history?.tripsOrLeads)).toBe(false);
+  });
+
+  it("counts the emails written to them, but not the welcome email: marketing keeps nobody", async () => {
+    const db = open();
+    const id = "00000000-0000-4000-8000-000000000001";
+    robin(db, id, 1);
+    db.insert("message", { customer_id: id, template: "guest.welcome" });
+    expect(Boolean((await guestHistory(db.q, id))?.messages)).toBe(false);
+    db.insert("message", { customer_id: id, template: "guest.reply" });
+    expect(Boolean((await guestHistory(db.q, id))?.messages)).toBe(true);
   });
 });

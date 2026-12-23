@@ -1,109 +1,127 @@
 "use client";
 
 import { useMemo } from "react";
+import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
+import { Mail } from "lucide-react";
 import type { CampaignListItem } from "@/features/marketing/marketing.types";
-import { listLabel } from "@/features/marketing/domain/lists";
-import { UNTITLED_CAMPAIGN } from "@/features/marketing/domain/campaign-words";
+import { campaignLabel } from "@/features/marketing/domain/campaign-words";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { Badge } from "@/shared/components/ui/badge";
 import { CampaignStatusBadge } from "./campaign-status";
-import { campaignRowDate, teamDay } from "./screen-words";
+import { CAMPAIGNS_PATH, resultsWords, whenWords, whoGetsIt } from "./suite/suite-words";
 
 const columnHelper = createColumnHelper<CampaignListItem>();
 
-/** Columns a phone leaves out, so the name, status and date fit. */
+/** Columns a phone leaves out: there, a campaign's day and results are under its name. */
 const PHONE_HIDDEN = {
   headerClassName: "hidden md:table-cell",
   cellClassName: "hidden md:table-cell",
 };
 
+/** The email's picture, or an envelope for one without. */
+function Picture({ url }: { url: string | null }) {
+  return (
+    <span className="grid h-10 w-15 shrink-0 place-items-center overflow-hidden rounded-lg bg-glass-inset max-sm:hidden">
+      {url ? (
+        <Image
+          src={url}
+          alt=""
+          width={60}
+          height={40}
+          // Next.js resizes pictures from our own image host only: any other shows as it is.
+          unoptimized={!url.startsWith("https://ik.imagekit.io/")}
+          className="size-full object-cover"
+        />
+      ) : (
+        <Mail aria-hidden className="size-4 text-muted-foreground" />
+      )}
+    </span>
+  );
+}
+
 /**
- * Every campaign, newest first. A row opens it. Subject and Recipients show
- * once a campaign has one (drafts have neither), not as a column of dashes.
- * A campaign with no name reads "Untitled campaign", muted, as a placeholder.
+ * Every campaign, the last changed first: its picture, name and code, who gets it, when, and
+ * what came of it, once any has results. The name is the link, for the keyboard; a press
+ * anywhere on the row opens it too.
  */
-export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] }) {
+export function CampaignsTable({ campaigns, now }: { campaigns: CampaignListItem[]; now: Date }) {
   const router = useRouter();
   const columnVisibility = useMemo(
-    () => ({
-      subject: campaigns.some((c) => c.subject),
-      recipientCount: campaigns.some((c) => c.recipientCount != null),
-    }),
+    () => ({ results: campaigns.some((c) => c.results) }),
     [campaigns]
   );
   const columns = useMemo(
     () => [
       columnHelper.accessor("name", {
         header: "Campaign",
-        cell: (info) => (
-          <span
-            className={cn(
-              "block max-w-[18rem] truncate text-sm font-medium",
-              info.getValue().trim() ? "text-foreground" : "text-muted-foreground"
-            )}
-          >
-            {info.getValue().trim() || UNTITLED_CAMPAIGN}
-          </span>
-        ),
-      }),
-      columnHelper.accessor("subject", {
-        header: "Subject",
-        meta: PHONE_HIDDEN,
-        cell: (info) => (
-          <span className="block max-w-[22rem] truncate text-sm text-muted-foreground">
-            {info.getValue() || "—"}
-          </span>
-        ),
-      }),
-      columnHelper.accessor("audience", {
-        header: "Audience",
-        meta: PHONE_HIDDEN,
-        cell: (info) => (
-          <span className="whitespace-nowrap text-sm text-muted-foreground">
-            {listLabel(info.getValue())}
-          </span>
+        cell: ({ row: { original: c } }) => (
+          <div className="flex items-center gap-3">
+            <Picture url={c.imageUrl} />
+            <div className="flex max-w-[11.5rem] min-w-0 flex-col items-start gap-1 sm:max-w-[18rem] xl:max-w-[26rem]">
+              <Link
+                href={`${CAMPAIGNS_PATH}/${c.id}`}
+                // The row's own press would open it a second time.
+                onClick={(e) => e.stopPropagation()}
+                className="line-clamp-2 max-w-full rounded-sm text-body font-semibold wrap-anywhere whitespace-normal outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {campaignLabel(c)}
+              </Link>
+              <span className="text-meta md:hidden">{whenWords(c, now)}</span>
+              {c.results ? (
+                <span className="text-meta font-semibold whitespace-normal md:hidden">
+                  {resultsWords(c.results)}
+                </span>
+              ) : null}
+              {c.offerCode ? <Badge tone="offer">{c.offerCode}</Badge> : null}
+            </div>
+          </div>
         ),
       }),
       columnHelper.accessor("status", {
         header: "Status",
+        // The last column on a phone, so it takes the table's end padding there.
+        meta: { headerClassName: "pr-5 md:pr-2", cellClassName: "pr-5 md:pr-2" },
         cell: (info) => <CampaignStatusBadge status={info.getValue()} />,
       }),
       columnHelper.display({
-        id: "date",
-        header: "Date",
-        // The last column on a phone (Recipients is hidden), so it takes the table's end padding there.
-        meta: { headerClassName: "pr-5 md:pr-2", cellClassName: "pr-5 md:pr-2" },
-        cell: ({ row }) => {
-          const date = campaignRowDate(row.original);
-          return (
-            <span className="whitespace-nowrap text-sm text-muted-foreground">
-              {date ? teamDay(date) : "—"}
-            </span>
-          );
-        },
-      }),
-      columnHelper.accessor("recipientCount", {
-        header: "Recipients",
+        id: "who",
+        header: "Who gets it",
         meta: PHONE_HIDDEN,
-        cell: (info) => (
-          <span className="text-sm tabular-nums text-muted-foreground">
-            {info.getValue()?.toLocaleString() ?? "—"}
+        cell: ({ row }) => (
+          <span className="block max-w-[16rem] truncate text-meta">{whoGetsIt(row.original)}</span>
+        ),
+      }),
+      columnHelper.display({
+        id: "when",
+        header: "When",
+        meta: PHONE_HIDDEN,
+        cell: ({ row }) => (
+          <span className="text-meta whitespace-nowrap">{whenWords(row.original, now)}</span>
+        ),
+      }),
+      columnHelper.accessor("results", {
+        header: "Results",
+        meta: PHONE_HIDDEN,
+        cell: ({ row: { original: c } }) => (
+          <span className="text-meta font-semibold whitespace-nowrap">
+            {c.results ? resultsWords(c.results) : c.status === "SENT" ? "No results yet" : null}
           </span>
         ),
       }),
     ],
-    []
+    [now]
   );
   return (
     <AdminDataTable
       data={campaigns}
       columns={columns}
       columnVisibility={columnVisibility}
-      onRowClick={(c) => router.push(`/admin/marketing/campaigns/${c.id}`)}
+      onRowClick={(c) => router.push(`${CAMPAIGNS_PATH}/${c.id}`)}
       emptyTitle="No campaigns yet"
-      emptyDescription="Start one with New campaign. It saves as a draft until you send it."
+      emptyDescription="Write an email once, and everyone on your mailing list gets it."
     />
   );
 }

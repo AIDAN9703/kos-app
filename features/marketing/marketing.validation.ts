@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CAMPAIGN_NAME_MAX } from "./domain/campaign-words";
+import { CAMPAIGN_STARTERS } from "./domain/starters";
 import { safeUrl } from "./lib/campaign-email";
 import { IMPORT_MODES } from "./lib/import-file";
 
@@ -113,9 +114,23 @@ export const campaignDraftSchema = z.object({
     .transform((v) => v || null),
   buttonUrl: optionalUrl,
   audience: z.string().trim().min(1).max(120),
+  offerId: idSchema.nullable(),
 });
 
 export type CampaignDraftInput = z.input<typeof campaignDraftSchema>;
+
+/** A real day on the calendar: "2027-02-30" isn't one. */
+export const daySchema = z.iso.date("Pick a day.");
+
+export const createCampaignSchema = z.object({
+  starter: z.enum(CAMPAIGN_STARTERS),
+  offerId: idSchema.nullable().default(null),
+  plannedFor: daySchema.nullable().default(null),
+});
+export type CreateCampaignInput = z.input<typeof createCampaignSchema>;
+
+export const planCampaignSchema = z.object({ campaignId: idSchema, day: daySchema.nullable() });
+export type PlanCampaignInput = z.input<typeof planCampaignSchema>;
 
 export const sendCampaignSchema = z.object({
   campaignId: idSchema,
@@ -124,7 +139,19 @@ export const sendCampaignSchema = z.object({
     .datetime({ offset: true, message: "Pick a valid time." })
     .nullish()
     .transform((v) => (v ? new Date(v) : null)),
+  /** What the sender saw (ReviewedCampaign), read as a save reads it. */
+  reviewed: z.object({
+    fields: campaignDraftSchema,
+    offer: z
+      .object({
+        code: z.string().max(200),
+        gives: z.string().max(200),
+        bookBy: z.string().max(200).nullable(),
+      })
+      .nullable(),
+  }),
 });
+export type ReviewedCampaignInput = z.input<typeof sendCampaignSchema>["reviewed"];
 
 export const testSendSchema = z.object({
   campaignId: idSchema,

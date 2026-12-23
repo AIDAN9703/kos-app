@@ -142,7 +142,7 @@ features/<area>/
 |---|---|
 | customers | `customer` |
 | inquiries | `inquiry`, `inbound_email.inquiry_id` |
-| offers | `marketing.offer`, `marketing.offer_guest`, only through `features/offers/queries/offers.writes.ts`. `trip.offer_id` is the trips' (`updateTrip`, called by `claimOffer` and `removeOffer`), and so is `trip_line.offer_id` (`replacePricedLines`). |
+| offers | `marketing.offer`, `marketing.offer_guest`, only through `features/offers/queries/offers.writes.ts`. `trip.offer_id` is the trips' (`updateTrip`, called by `claimOffer` and `removeOffer`), and so is `trip_line.offer_id` (`replacePricedLines`). `marketing_campaign.offer_id` is marketing's (`campaigns.writes.ts`). |
 | trips | `trip`, `trip_boat`, `trip_boat_crew`, `trip_line` (all kinds except `REFUND_CREDIT`), `trip_cost`, `legacy_quote_link` (only 0087 writes it; the app reads it) |
 | payments | `payment`, `refund`, `dispute`, `trip_line` of kind `REFUND_CREDIT`, `stripe_event` |
 | availability | `busy_time`, `boat_external_calendar`, `boat_external_calendar_event` |
@@ -940,7 +940,8 @@ off their upcoming trips, sets the profile `INACTIVE` and removes the role, so n
   someone who said yes again put back on Resend's list by the sync
   (`marketing.resubscribed`, so the same yes never lifts a later unsubscribe), and a
   guest's record joined with the list's record of them (`customer.list_record_joined`).
-  The two on a staff member never hold an address.
+  The two on a staff member never hold an address. The welcome email turned on or off, or
+  its offer changed (`marketing.welcome_changed`), is on the staff member too, with the code.
 - **Deletes** (`person.deleted`, since 2026-11-06). Deleting a guest record, a login or
   a broker record with no login writes one event on whoever did it (`subject_user_id`
   is the admin; `data` holds the kind, the ids and the name, never an email or phone).
@@ -982,9 +983,10 @@ and never throws.
    - The row stores the template `data`, so a retry re-renders it.
 2. **Check consent.**
    - A text needs `customer.sms_consent_at` and no `sms_opted_out_at` (rule 14.1).
-   - A marketing message sent through here still needs a yes on record and no unsubscribe
-     (`consentSkipReason`). None is sent today: campaigns are Resend broadcasts, which
-     follow rule 14.2 (11.14). It changes with the welcome email (BACKLOG section 7).
+   - A marketing email sent through here is held back only by an unsubscribe
+     (`consentSkipReason`, rule 14.2, since 2026-12-23). Who else is left out is for whoever
+     picks the people, with `mailableSql` (11.14). `guest.welcome` is the only one: campaigns
+     are Resend broadcasts.
    - Since 2026-12-22 (`requiredConsent`, `deliver.ts`), a text to a guest or an owner
      always needs the text agreement and no STOP, whatever `requireConsent` says; a
      marketing text needs marketing consent as well (`sms_and_marketing`), never
@@ -992,7 +994,9 @@ and never throws.
    - Otherwise the row becomes `SKIPPED` with the reason.
 3. **Render.** `renderEmail` and `renderSms` are pure.
 4. **Deliver.**
-   - Email goes through `email-transport.ts` (Resend, `idempotencyKey` = message id).
+   - Email goes through `email-transport.ts` (Resend, `idempotencyKey` = message id). A
+     template that gives `oneClickUnsubscribe` goes as marketing mail: the campaigns' sender
+     and reply address, and the `List-Unsubscribe` and `List-Unsubscribe-Post` headers.
    - Texts go through `twilio.service.sendSms`, which adds "Reply STOP to opt out".
 5. **Mark** `SENT` (with the provider id), `SKIPPED` or `FAILED` (with the error).
 
@@ -1078,7 +1082,7 @@ the one who made the change is told too.
 
 | Audience | Keys |
 |---|---|
-| Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite`, `guest.reply`, `guest.request_declined`, `guest.trip_rescheduled`, `guest.new_message` (7.1) |
+| Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite`, `guest.reply`, `guest.request_declined`, `guest.trip_rescheduled`, `guest.new_message` (7.1), `guest.welcome` (marketing, drawn by the campaigns' `renderCampaignEmail`) |
 | Auth | `auth.sign_in_code` (purpose: sign in, confirm email, approve or make an email change), `auth.reset_password` (kind: setup, choose-password or reset, chosen when it's sent; section 9, Signing in) |
 | Owner | `owner.paid`, `owner.invite`, `owner.insurance_expiring`, `owner.monthly_statement`, `owner.confirm_request`, `owner.confirm_reminder`, `owner.new_booking`, `owner.trip_cancelled`, `owner.answer_recorded`, `owner.date_released`, `owner.payout_details_changed` |
 | Captain | `captain.trip_assigned`, `captain.trip_tomorrow`, `captain.trip_cancelled` |
@@ -1105,6 +1109,7 @@ What the templates must say:
 | Reminder / due | `balance_reminder:<tripId>:<dueDate>`, `balance_due:<tripId>:<dueDate>` |
 | Trip details | `trip_details:<tripBoatId>:<startsAt ISO>` (a reschedule sends again) |
 | Thank you | `thank_you:<tripId>` |
+| Welcome (rule 14.6) | `welcome:<customerId>` |
 | Cancelled | `trip_cancelled:<tripId>` |
 | Refund | `refund_issued:<refundId>` |
 | Account invite | `account_invite:<customerId>` |
@@ -1329,10 +1334,10 @@ doors would be the same `getThread`, `getInbox` and `sendMessage` on the guest's
 
 | `job` (vercel.json) | Schedule | Steps, in order |
 |---|---|---|
-| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`trip-figures`: every trip whose `trip_figures` row is behind (stamped, missing, or from older rules) is worked out again, 100 per transaction. Not ok while a trip can't be worked out; `left` counts what is still behind (section 2)</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`owner-asks`: every open ask to an owner on a trip that hasn't started: the text held through quiet hours, the reminder from halfway through the window, and "no answer" with a team alert at the deadline (PORTALS 7.7)</li><li>`owner-declines`: an owner's no that nobody has acted on within 4 working hours goes to every admin, once per no (PORTALS 7.7.6)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li></ol> |
+| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`trip-figures`: every trip whose `trip_figures` row is behind (stamped, missing, or from older rules) is worked out again, 100 per transaction. Not ok while a trip can't be worked out; `left` counts what is still behind (section 2)</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`owner-asks`: every open ask to an owner on a trip that hasn't started: the text held through quiet hours, the reminder from halfway through the window, and "no answer" with a team alert at the deadline (PORTALS 7.7)</li><li>`owner-declines`: an owner's no that nobody has acted on within 4 working hours goes to every admin, once per no (PORTALS 7.7.6)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`welcome-email` (rule 14.6): while it's on and the mailing address is filled in, `peopleToWelcome`'s accounts, 1 hour to 3 days old, up to 50 a run, each asked about again right before its send. A failed one is tried again here with fresh words, not by `retry-messages`</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li></ol> |
 | `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on day 1 of the month, last month's trips, owner pay and payouts per owner (11.6). Not the house account.</li><li>`captain-tomorrow`: the captain of each captained boat on a booked trip that starts tomorrow, local, gets the trip sheet, once per boat, captain and start</li><li>`close-stale-leads`: `NEW` and `REPLIED` leads with nothing on them for 21 days, or whose fixed date has passed, are closed as `NO_ANSWER`</li><li>`clear-old-sessions`: sessions that expired more than 30 days ago are deleted, at most 1,000 a run</li><li>`trip-figures-audit`: every trip's stored figures compared with its facts under its lock, 200 per transaction. A trip that wasn't stamped but had no row or one that differed is drift: it is repaired, named with its columns, and the step fails (section 2). Last, after `stripe-reconcile` has filled late Stripe fees</li></ol> |
 | `calendar-sync` | `0 * * * *` | iCal import, then `flagImportClashes` |
-| `marketing-sync` | `30 * * * *` | Since 2026-12-22, first `followScheduledCampaignsFlow`: up to 50 `SCHEDULED` campaigns with a broadcast whose time has passed, each asked of Resend (`broadcasts.get`, `scheduledOutcome`): `sent` → `SENT` at Resend's `sent_at`; `canceled` or no broadcast → `DRAFT` with the broadcast cleared; `draft` → `DRAFT` only an hour or more after its time (`DRAFT_GRACE_MS`: Resend may call a schedule it hasn't started "draft" too, and the job runs the moment a :30 schedule falls due); `queued`, `scheduled`, a `draft` within the hour, or anything new waits. A rate limit or outage stops that check, one refusal is noted and the rest go on, and its failure never stops the contact sync; its counts are prefixed `campaigns` (`campaignsChecked`, `campaignsSent`, `campaignsBackToDraft`, `campaignsWaiting`, `campaignsFailed`). Then bring Resend up to date with who gets marketing email (`resendAction`, 11.14), up to 1,000 customers a run, the ones coming off first: since 2026-12-23 everyone who gets it goes on the lists, new guests included; unsubscribes are passed on; whoever the rule now leaves out comes off, never marked unsubscribed. Counts: `pushed`, `takenOff`, `unsubscribedInResend`, `changedMeanwhile`, `deleted`, `failed`, `left`. |
+| `marketing-sync` | `30 * * * *` | Since 2026-12-22, first `followScheduledCampaignsFlow`: up to 50 `SCHEDULED` campaigns with a broadcast whose time has passed, each asked of Resend (`broadcasts.get`, `scheduledOutcome`): `sent` → `SENT` at Resend's `sent_at`; `canceled` or no broadcast → `DRAFT` with the broadcast cleared; `draft` → `DRAFT` only an hour or more after its time (`DRAFT_GRACE_MS`: Resend may call a schedule it hasn't started "draft" too, and the job runs the moment a :30 schedule falls due); `queued`, `scheduled`, a `draft` within the hour, or anything new waits. A rate limit or outage stops that check, one refusal is noted and the rest go on, and its failure never stops the contact sync; its counts are prefixed `campaigns` (`campaignsChecked`, `campaignsSent`, `campaignsBackToDraft`, `campaignsWaiting`, `campaignsFailed`). Then bring Resend up to date with who gets marketing email (`resendAction`, 11.14), up to 1,000 customers a run, the ones coming off first: since 2026-12-23 everyone who gets it goes on the lists, new guests included; unsubscribes are passed on; whoever the rule now leaves out comes off, never marked unsubscribed. Counts: `pushed`, `takenOff`, `unsubscribedInResend`, `changedMeanwhile`, `deleted`, `failed`, `left`. Then a second step, `campaign-results` (2026-12-23): Resend's counts for every campaign sent in the last 30 days (`refreshRecentResultsFlow`, 11.14), up to 100 a call. Counts: `campaigns`, `updated`, `failed`. |
 | `owner-payouts` | `0 15 * * *` | `runDailyPayoutsFlow` (route `maxDuration = 300`) |
 
 Every-15-minute crons need Vercel Pro. The project already runs hourly crons, which
@@ -2431,8 +2436,9 @@ Brokers never see economics or owner pay. Views drop those fields without
   in Signing in, above.
 - **One auth secret.** `authSecret()` (`shared/lib/auth/auth-secret.ts`) is
   `BETTER_AUTH_SECRET || AUTH_SECRET`; an empty value counts as unset, as in Better Auth.
-  Better Auth, the texted-code proofs and the owner answer links (`owner-link.ts`, which
-  reads `OWNER_LINK_SECRET` first) all read it, each HMAC labelled. `NEXTAUTH_SECRET` is
+  Better Auth, the texted-code proofs, the unsubscribe links (`unsubscribe-link.ts`) and the
+  owner answer links (`owner-link.ts`, which reads `OWNER_LINK_SECRET` first) all read it,
+  each HMAC labelled. `NEXTAUTH_SECRET` is
   no longer read. The trial sets `AUTH_SECRET`; check which name production sets in
   Vercel.
 - **Emails about the account.**
@@ -3556,14 +3562,14 @@ export type TemplateName = "guest.inquiry_received" | "guest.request_received" |
   | "auth.sign_in_code" | "auth.reset_password" | "owner.paid" | "owner.invite" | "owner.insurance_expiring" | "owner.monthly_statement"
   | "owner.confirm_request" | "owner.confirm_reminder" | "owner.new_booking" | "owner.trip_cancelled" | "owner.answer_recorded"
   | "owner.date_released" | "owner.payout_details_changed" | "guest.request_declined" | "guest.trip_rescheduled"
-  | "captain.trip_assigned" | "captain.trip_tomorrow" | "captain.trip_cancelled" | "team.alert";
+  | "captain.trip_assigned" | "captain.trip_tomorrow" | "captain.trip_cancelled" | "team.alert" | "guest.welcome";
 export interface TemplateData {          // one payload per name; W2-0 writes them all. Examples:
   "guest.payment_receipt": { trip: TripEmailData; receipt: Receipt };
   "guest.trip_link": { trip: TripEmailData; holdExpiresAt: string | null /* ISO time */; tripUrl: string };
   "team.alert": TeamAlert;
   /* … */
 }
-export interface RenderedEmail { subject: string; previewText: string; html: string; text: string }
+export interface RenderedEmail { subject: string; previewText: string; html: string; text: string; oneClickUnsubscribe?: string /* marketing: the link mail apps post to */ }
 export function renderEmail<T extends TemplateName>(name: T, data: TemplateData[T]): RenderedEmail;
 export function renderSms<T extends TemplateName>(name: T, data: TemplateData[T]): string;
 // send.ts
@@ -3588,7 +3594,8 @@ export function resolveDelivery(address: string, channel: MessageChannel, audien
   allowRealEmail: boolean; allowRealSms: boolean; adminAlertEmail: string | null }): { deliverTo: string | null; redirected: boolean; skippedReason: string | null };
 export type RequiredConsent = "sms" | "marketing" | "sms_and_marketing";   // 2026-12-22
 export function requiredConsent(m: Pick<OutgoingMessage, "channel" | "audience" | "requireConsent">): RequiredConsent | null;
-  // a text to a guest or owner: "sms", or "sms_and_marketing" when it asks for "marketing"; anything else: what it asks
+  // a text to a guest or owner: "sms", or "sms_and_marketing" when it asks for "marketing"; anything else: what it asks.
+  // "marketing" (an email) is held back only by an unsubscribe since 2026-12-23
 export function consentSkipReason(required: RequiredConsent | null, facts: ConsentFacts | null): string | null;
 // recipients.ts
 export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }, o?: { brokers?: boolean; except?: string | null; needs?: PermissionRequest }): Promise<string[]>;
@@ -3769,7 +3776,7 @@ export function monthlyStatements(now: Date): Promise<JobResult>;
 // features/marketing/resend-sync.flow.ts (W3-10)
 export function syncCustomersToResendFlow(now?: Date): Promise<JobResult>;
   // since 2026-12-22 followScheduledCampaignsFlow first (its counts prefixed "campaigns"; its failure never stops
-  // the rest), then the people (resendAction, "The mailing list" below). Sync now in a campaign's Send dialog calls
+  // the rest), then the people (resendAction, "The mailing list" below). Sync now (`SyncContactsButton`) calls
   // syncResendSliceFlow alone: it returns { result, failedIds, page }, where result.notes keep Resend's own messages
   // for the job and `page` is that button's plain words ({ refused: the first refused address, masked; stopped:
   // EMAIL_SERVICE_BUSY, SYNC_FAILED or SYNC_RUNNING }). syncContactsNow sends the notes to the server log and only
@@ -3793,12 +3800,21 @@ export function cancelScheduledCampaignFlow(input: { campaignId: string }, actor
   // → ConflictError, the campaign left as it is; so is, off the live site, one the live site scheduled ("not_ours").
   // No clock check of its own. A SCHEDULED campaign with no broadcast
   // (Resend didn't answer the Schedule) → ConflictError UNCONFIRMED_SCHEDULE; the page offers no Cancel for it.
+// features/marketing/campaign-results.flow.ts (2026-12-23)
+export function refreshRecentResultsFlow(now: Date): Promise<JobResult>;   // the campaign-results step above (section 8)
+export function refreshCampaignResultsFlow(input: { campaignId: string; now: Date }, actor: StaffActor): Promise<{ changed: boolean }>;
+  // opening a sent campaign: asks again when what's kept is over 15 minutes old (Resend's own cache). One sent over 30
+  // days ago is asked about only while it has no counts, so an email Resend has forgotten never reads as zeros.
 // features/marketing/resend-marketing.service.ts (2026-12-22)
 export function getBroadcastState(id: string): Promise<{ status: string; sentAt: Date | null } | null>;   // null: no such broadcast
 export function cancelBroadcast(id: string): Promise<"cancelled" | "sent" | "queued" | "not_ours">;
   // off the live site it deletes only a broadcast that goes to one of our "[test]" segments (2026-12-23)
 export function listEveryoneContacts(after: string | null): Promise<{ contacts: { id: string; email: string; unsubscribed: boolean }[]; next: string | null }>;
   // the SDK types a broadcast's status as draft | sent | queued only; it is read as text to cover scheduled and canceled
+export function getBroadcastResults(broadcastIds: readonly string[], since: Date): Promise<Map<string, Omit<CampaignResults, "at">>>;
+  // 2026-12-23. GET /emails/metrics through the client's own `get` (the installed SDK has no method for it), a row a
+  // broadcast, in people. `since` is the earliest send: without it Resend covers 6 days. An answer that doesn't fit the
+  // schema is an error and changes nothing; a broadcast missing from it keeps the counts it had
 // 2026-12-23, one per resendAction ("The mailing list" below)
 export function pushContact(c: { email: string; name: string; source: string; resendContactId: string | null; reconsented: boolean }): Promise<PushOutcome>;
   // on Everyone and their own list's segment, new or already in Resend. Resend's unsubscribe wins (unsubscribedInResend)
@@ -3866,7 +3882,7 @@ KOS their email. One rule says who is left out, and why.
 **Campaigns (2026-12-22).** `marketing.data.ts` adds `duplicateCampaign(id)` (any status →
 a new draft by the caller, "<name> (copy)" cut to 120 characters, `copyName`; an unnamed
 campaign's copy stays unnamed) and `checkUnsubscribesWithResend({ after })`; both
-`marketing:send`. `createCampaign()` saves an empty name, and `campaignLabel` (name,
+`marketing:send`. A blank draft has an empty name, and `campaignLabel` (name,
 else subject, else "Untitled campaign") names the broadcast in Resend and the history
 lines. `getCampaignEditor` adds `sentBy` (`campaignSender`, the latest `campaign.sent` or
 `campaign.scheduled` event; null for a draft) and sizes its audiences with
@@ -3875,6 +3891,41 @@ lines. `getCampaignEditor` adds `sentBy` (`campaignSender`, the latest `campaign
 recipient count match who gets it. The wording and the Resend status rule are
 `features/marketing/domain/campaign-words.ts`; the check's result type and scope filter
 `domain/resend-check.ts`.
+
+**Campaigns with a code, a calendar and results (2026-12-23, rules 4.10 and 14.7).** All
+`marketing:send`:
+- **Reads:** `getMarketingOverview()` (the last 30 days, what's next, what's wrong),
+  `getMarketingCalendar(month)` (2020 to 2099; else this month), `getCampaignOffers()` (`canGoInEmail`: on or coming up,
+  and not only for picked guests) and `getCampaignsPage()`. `getCampaignEditor` adds
+  `bookings`: the trips booked with a sent campaign's code. Money is null without
+  `trip:view-economics`. A sent or scheduled campaign's offer comes with the last day its
+  email has (`offerAsEmailed`, from the `offer.changed` events), not today's.
+- **Actions:** `createCampaign({ starter, offerId?, plannedFor? })` (`domain/starters.ts`;
+  a "[add the boat's name]" left in the words blocks the send, `campaignGap`),
+  `planCampaign({ campaignId, day })`, drafts only, and `refreshCampaignResults(id)`.
+- **The code in the email.** `renderCampaignEmail` draws the offer (`offerForEmail`) for the
+  preview, the test, the broadcast and the welcome email alike. With no button typed, the
+  button is "Book with HOLIDAY", to `/offer/HOLIDAY`.
+- **A send and a change to its offer can't cross.** `claimCampaignSend` claims the draft,
+  locks the offer's row, then asks `offerSendProblem` on what it reads after that; a problem
+  undoes the claim. `sendCampaignFlow` sends what the claim returned. The send carries what
+  the page showed (`ReviewedCampaign`: the fields and the offer), and the flow and the claim
+  both refuse when the row differs (`isAsReviewed`, `CHANGED_SINCE`). `changeOffer`,
+  `turnOffer` and `deleteOffer` hold the same row and look at the offer's campaigns
+  (`offerEmails`), so whichever comes second sees the first. Lock order: campaign, offer.
+- **When a send's answer is lost** (`mayHaveGoneOut`: Resend or our server didn't answer, or
+  it was already sent), the dialog doesn't say that nothing went out, and the page is read again.
+- **How results read** is `domain/campaign-results.ts`: 20 or more delivered with nobody
+  opening or clicking means Resend isn't counting them (`clicksCounted`), never 0%. The
+  Overview asks it of the 30 days' totals. An answer with nobody delivered or bounced isn't
+  stored (`campaign-results.flow.ts`), so no page takes it for a result.
+- **The campaign page** draws `DraftCampaign` or `SentCampaign` by the stored status. What
+  stops a draft is `components/send-blockers.ts` (pure): the send flow's own rules, each with
+  its step and its fix, which give the steps their ticks, the orange block its rows and the
+  bar its gold button. The day it goes is saved with `planCampaign`; its time lives only on
+  the page until it's scheduled (`campaign-when.ts`). `campaign-outcome.ts` is the sent
+  page's sentence and bars. `EmailPreview` and `OfferPicker` are shared with the welcome
+  email's page (`WelcomeScreen`).
 
 ### 11.15 Doors (W2-0 stubs them, the wave 3 owner fills them)
 
@@ -3895,6 +3946,8 @@ Each door has a matching `*.actions.ts`.
 | `features/offers/offers.data.ts`, `features/offers/my-offer.data.ts` (2026-12-23) | Marketing > Offers, and a guest's own code (11.20) |
 | `features/marketing/marketing.data.ts` (Mailing list, 2026-12-23) | `listMarketingContacts(raw)`, `getContactSummary()`, `previewImport(raw)`, `importContacts(raw)`, `addPersonToList(raw)`, `exportMarketingContacts(raw)` (behind `/admin/marketing/mailing-list/export`), `unsubscribeContact(id)`, `syncContactsNow(raw)`, `checkUnsubscribesWithResend(raw)`; every one `marketing:send`. On a person's page: `unsubscribePerson(raw)` in `features/people/people.data.ts` |
 | `features/marketing/news-signup.data.ts` (2026-12-23) | `joinNews(raw)`: the news page's form, no session, 5 sends a connection per 10 minutes. It returns nothing, so the answer never says whether KOS knows an address |
+| `features/marketing/welcome.data.ts` (2026-12-23) | `getWelcomeEmail()` (on since when, the offer and why its code isn't going out, how many got it and booked, the mailing address) and `saveWelcomeEmail({ on?, offerId? })`, which changes only what it's given; both `marketing:send`. Turning it on sets `welcome_email_on_at` to now, and is refused without a mailing address or with an offer that can't go in an email |
+| `features/marketing/unsubscribe.data.ts` (2026-12-23) | `unsubscribeLinkWorks(token)`, `unsubscribeByLink(token)`: `/unsubscribe/[token]` and the one-click `POST /api/unsubscribe/[token]`, no session or cookie. The token is the customer's id and an HMAC of it (`domain/unsubscribe-token.ts`, `authSecret()`). `recordConsent` as `SYSTEM`, source "unsubscribe link"; when that record was deleted, for whoever has the address the welcome email went to (`nowAtWelcomedAddress`); again changes nothing, and it never says whose link it is |
 | `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option, shownCents, agreed)` (`shownCents`: the amount on the button), `startInstantBook(raw)`, `requestToBook(raw)` (both need `termsAgreed: true`; the door adds the request's IP and user agent; one with a code runs under `withCodeTry`), `quoteBoatPrice(raw)` (what it says about `offerCode` is in `offer`, never in `problems`), `requoteBooking(raw, error)` (the price now, after a booking refused for its price or its code), `verifyLegacyCheckout(sessionId)` |
 | `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (rate-limited, no account) |
 | `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
@@ -4214,11 +4267,11 @@ export function offerLineLabel(terms): string; export function offerSiteWords(of
 export function tripTakesCodes(t: { customerBrokerId: string | null; assignedToBroker: boolean; source: BookingSource }): boolean;
 export function offerChangeRefusal(t: { stage: TripStage; paid: boolean }): RuleViolation | null;          // OFFER_STAGE, OFFER_PAID (rule 4.7)
 export function offerMinimumWarning(terms: OfferTerms, charterCents: Cents): RuleViolation | null;         // OFFER_MINIMUM, a warning
-export function overLimitNote(u): string | null; export const LOCKED_TERMS;     // fixed while a trip has it (rule 4.10)
+export function overLimitNote(u): string | null; export const LOCKED_TERMS;     // fixed while a trip has it, or once it was emailed (wasEmailed; rule 4.10)
 export function offerStatus(offer, used: number, now: Date): OfferStatus;       // LIVE, COMING_UP, ENDED, USED_UP, TURNED_OFF
 export function offerExample(deal, serviceFeeBps: Bps): OfferExample;           // Make an offer's worked example; shows KOS's margin
-// queries/offers.reads.ts: checkOffer (asks without taking a use), getSpentCode (rule 4.9: the guest used the trip's code up elsewhere), offerFacts, countOfferUses, siteOfferFor, getTripOfferTerms, getTripOfferUse, listOffers…
-// queries/offer-results.reads.ts: offerMoney, listOfferTrips. Apart because it reads trip_figures: nothing that books, prices or claims imports it
+// queries/offers.reads.ts: checkOffer (asks without taking a use), getSpentCode (rule 4.9: the guest used the trip's code up elsewhere), offerFacts, countOfferUses, siteOfferFor, getTripOfferTerms, getTripOfferUse, offerEmails (the campaigns and the welcome email with the code, and whether a welcome email with it ever went out), listOffers…
+// queries/offer-results.reads.ts: offerMoney, bookedWithCodes (any code, since a day), listOfferTrips. Apart because it reads trip_figures: nothing that books, prices or claims imports it
 // queries/offers.writes.ts: the only writer of the two tables; lockOffer and lockOfferByCode are FOR NO KEY UPDATE (section 2).
 //   moveOfferPicks(q, from, to): every offer one record is picked for, the other is too (two records of one person)
 // use-cases

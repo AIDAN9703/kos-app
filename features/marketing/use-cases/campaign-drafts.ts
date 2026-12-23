@@ -1,9 +1,13 @@
 import { logEvent } from "@/features/history/log";
+import { getOfferSummary } from "@/features/offers/queries/offers.reads";
 import { EVENT_TYPES, type EventType } from "@/shared/domain/event-types";
+import { teamToday, type LocalDate } from "@/shared/domain/local-time";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
-import { AccessDenied, ConflictError } from "@/shared/lib/errors";
+import { AccessDenied, ConflictError, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
+import { canGoInEmail, CANT_GO_IN_EMAIL } from "../domain/campaign-offer";
 import { NOT_A_DRAFT, campaignLabel, copyName, deleteSummary } from "../domain/campaign-words";
+import { STARTERS, type CampaignStarter } from "../domain/starters";
 import type { CampaignFields } from "../marketing.types";
 import { getCampaign } from "../queries/campaigns.reads";
 import * as campaignWrites from "../queries/campaigns.writes";
@@ -16,7 +20,7 @@ export function requireMarketing(ctx: Ctx): void {
 
 /** The campaign, or AccessDenied (404). */
 export async function campaignOr404(ctx: Ctx, campaignId: string) {
-  const campaign = await getCampaign(ctx.tx, campaignId);
+  const campaign = await getCampaign(ctx.tx, campaignId, ctx.now);
   if (!campaign) throw new AccessDenied("Campaign not found.", 404);
   return campaign;
 }
@@ -45,24 +49,64 @@ export async function logCampaignEvent(
   });
 }
 
-/** A new, empty draft. An empty name is saved as it is: the screens show "Untitled campaign". */
-export const createCampaign: UseCase<{ name: string }, { campaignId: string }> = async (
-  ctx,
-  input
-) => {
+/**
+ * An offer picked for a draft can go in an email today. It isn't locked: the send asks again with
+ * the offer's row held (claimCampaignSend), and the foreign key keeps a deleted one out.
+ */
+async function assertOfferFits(ctx: Ctx, offerId: string | null): Promise<void> {
+  if (offerId === null) return;
+  const offer = await getOfferSummary(ctx.tx, offerId, ctx.now);
+  if (!offer || !canGoInEmail(offer)) {
+    throw new InvalidFields({ offerId: [CANT_GO_IN_EMAIL] }, CANT_GO_IN_EMAIL);
+  }
+}
+
+function assertDayAhead(ctx: Ctx, day: LocalDate | null): void {
+  if (day !== null && day < teamToday(ctx.now)) {
+    throw new InvalidFields({ day: ["That day has passed."] }, "That day has passed.");
+  }
+}
+
+/**
+ * A new draft with a starter's words, the offer and the planned day it was started with. A blank
+ * one's empty name is saved as it is: the screens show "Untitled campaign".
+ */
+export const createCampaign: UseCase<
+  { starter: CampaignStarter; offerId: string | null; plannedFor: LocalDate | null },
+  { campaignId: string }
+> = async (ctx, input) => {
   requireMarketing(ctx);
+  await assertOfferFits(ctx, input.offerId);
+  assertDayAhead(ctx, input.plannedFor);
+  const { name, ...words } = STARTERS[input.starter];
   const campaignId = await campaignWrites.insertCampaign(ctx.tx, {
-    name: input.name.trim(),
+    name,
     createdBy: actorFields(ctx.actor).actorUserId,
     now: ctx.now,
+    content: { ...words, offerId: input.offerId },
+    plannedFor: input.plannedFor,
   });
   return { campaignId };
 };
 
+/** Plans a draft for a day on the calendar, or for none. It sends nothing. */
+export const planCampaign: UseCase<{ campaignId: string; day: LocalDate | null }, void> = async (
+  ctx,
+  input
+) => {
+  requireMarketing(ctx);
+  assertDayAhead(ctx, input.day);
+  await campaignOr404(ctx, input.campaignId);
+  if (!(await campaignWrites.planDraft(ctx.tx, input.campaignId, input.day, ctx.now))) {
+    throw new ConflictError(NOT_A_DRAFT);
+  }
+};
+
 /**
  * A copy of any campaign (a draft, a schedule, one already sent) as a new
- * draft by whoever copied it: the same subject, words, button, list and
- * image, named "<name> (copy)", with no schedule and no broadcast.
+ * draft by whoever copied it: the same subject, words, button, list, image
+ * and offer, named "<name> (copy)", with no schedule, no planned day and no
+ * broadcast.
  */
 export const duplicateCampaign: UseCase<{ campaignId: string }, { campaignId: string }> = async (
   ctx,
@@ -83,6 +127,7 @@ export const duplicateCampaign: UseCase<{ campaignId: string }, { campaignId: st
       buttonLabel: from.buttonLabel,
       buttonUrl: from.buttonUrl,
       audience: from.audience,
+      offerId: from.offerId,
     },
   });
   return { campaignId };
@@ -93,7 +138,9 @@ export const saveCampaignDraft: UseCase<
   void
 > = async (ctx, input) => {
   requireMarketing(ctx);
-  await campaignOr404(ctx, input.campaignId);
+  const { offerId } = await campaignOr404(ctx, input.campaignId);
+  // One picked earlier may have ended since: it stays, and the send says so.
+  if (input.fields.offerId !== offerId) await assertOfferFits(ctx, input.fields.offerId);
   if (!(await campaignWrites.updateDraft(ctx.tx, input.campaignId, input.fields, ctx.now))) {
     throw new ConflictError(NOT_A_DRAFT);
   }

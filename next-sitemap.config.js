@@ -20,6 +20,8 @@ module.exports = {
     '/list-your-boat/*',
     // Owner portal invite links
     '/owner-invite/*',
+    // Unsubscribe links (noindex)
+    '/unsubscribe/*',
     
     // Only redirects (noindex)
     '/after-sign-in',

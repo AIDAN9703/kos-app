@@ -25,6 +25,7 @@ const page: OfferPage = {
   booked: 9,
   canEdit: true,
   locked: true,
+  emailed: false,
   createdAt: new Date("2026-12-20T17:00:00Z"),
   createdByName: "Robin",
   money: null,

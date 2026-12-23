@@ -55,6 +55,8 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     "Regions (typed)",
     "Automations (typed)",
     "Business rules (typed)",
+    "Overview (typed)",
+    "Calendar (typed)",
     "Campaigns (typed)",
     "Offers (typed)",
     "Mailing list (typed)",
@@ -63,6 +65,8 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
   ];
   const MARKETING_PAGES = [
     "Marketing",
+    "Overview (typed)",
+    "Calendar (typed)",
     "Campaigns (typed)",
     "Offers (typed)",
     "Mailing list (typed)",
@@ -122,8 +126,8 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
   it("sends the Marketing row where the pill goes for the viewer: their first section", () => {
     const marketingRow = (may: MayDo) =>
       adminCommandPagesFor(may).find((r) => r.label === "Marketing")?.href;
-    expect(marketingRow(mayFor("marketing"))).toBe("/admin/marketing/campaigns");
-    expect(marketingRow(mayFor("admin"))).toBe("/admin/marketing/campaigns");
+    expect(marketingRow(mayFor("marketing"))).toBe("/admin/marketing");
+    expect(marketingRow(mayFor("admin"))).toBe("/admin/marketing");
     // A role that edits posts but doesn't send campaigns would land on Blog.
     const blogOnly: MayDo = (request) =>
       Object.keys(request).length === 1 && ("portal" in request || "blog" in request);

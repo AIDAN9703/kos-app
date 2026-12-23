@@ -14,7 +14,8 @@ const CONSENT_CHANGE_EVENT = "cookie-consent-change";
 /**
  * No banner, no analytics: staff and owner areas, and pages whose URL carries
  * a secret token (the owner's answer link /o/<token>, owner invites, password
- * resets, trip proposals, and the payment-success page's checkout session id).
+ * resets, unsubscribe links, trip proposals, and the payment-success page's
+ * checkout session id).
  */
 const NO_ANALYTICS_AREAS = [
   "/admin",
@@ -23,6 +24,7 @@ const NO_ANALYTICS_AREAS = [
   "/owner-invite",
   "/o",
   "/reset-password",
+  "/unsubscribe",
   "/bookings/proposal",
   "/bookings/draft",
   "/bookings/payment-success",

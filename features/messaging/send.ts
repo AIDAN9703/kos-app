@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "@/database/client";
 import { recordSmsKeyword } from "@/features/customers/use-cases";
 import type { JobResult } from "@/features/jobs/job.types";
+import { MARKETING_FROM, MARKETING_REPLY_TO } from "@/features/marketing/marketing.config";
 import { RULES } from "@/shared/domain/policy";
 import type { MessageChannel } from "@/shared/domain/values";
 import { systemActor } from "@/shared/lib/auth/actor";
@@ -68,6 +69,19 @@ function isStoredMessage(data: unknown): data is StoredMessage {
     d.payload !== null
   );
 }
+
+/**
+ * How a marketing email goes out: from Marketing's address, as campaigns do, and with the headers
+ * that put an Unsubscribe button in the person's mail app (RFC 8058: one press, no page to open).
+ */
+const marketingMail = (oneClick: string) => ({
+  from: MARKETING_FROM,
+  replyTo: MARKETING_REPLY_TO,
+  headers: {
+    "List-Unsubscribe": `<${oneClick}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  },
+});
 
 const errorText = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).slice(0, 1000);
@@ -146,6 +160,7 @@ async function attempt(m: OutgoingMessage, stored: StoredMessage): Promise<SendR
         html: email.html,
         text: email.text,
         ...(email.attachments ? { attachments: email.attachments } : {}),
+        ...(email.oneClickUnsubscribe ? marketingMail(email.oneClickUnsubscribe) : {}),
         idempotencyKey: claim.id,
       });
       providerMessageId = sent.id;
@@ -233,15 +248,17 @@ const RETRY_BATCH = 100;
 
 /**
  * Templates a time-based job sends again on every tick while they're still due
- * (balance-reminders, trip-details, thank-you), from the trip as it is then. The
- * retry job leaves their failures to that job: its stored copy can be stale, such
- * as a balance reminder after the guest paid, or trip details after a cancellation.
+ * (balance-reminders, trip-details, thank-you, welcome-email), from the trip or the
+ * person as they are then. The retry job leaves their failures to that job: its stored
+ * copy can be stale, such as a balance reminder after the guest paid, trip details
+ * after a cancellation, or a welcome with a code that has since ended.
  */
 const JOB_DRIVEN_TEMPLATES: readonly TemplateName[] = [
   "guest.balance_reminder",
   "guest.balance_due",
   "guest.trip_details",
   "guest.thank_you",
+  "guest.welcome",
 ];
 
 /**

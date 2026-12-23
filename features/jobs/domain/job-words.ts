@@ -25,6 +25,7 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
   "trip-details": "Trip details emails",
   "balance-reminders": "Balance reminders",
   "thank-you": "Thank-you emails",
+  "welcome-email": "Welcome emails",
   "chat-nudges": "New-message emails",
   "retry-messages": "Retry failed messages",
   "insurance-reminders": "Insurance reminders",
@@ -70,7 +71,9 @@ export function stepLabel(step: string): string {
  * `everyMinutes`, starting `offsetMinutes` into the cycle ("0 13 * * *" is
  * every 1440 minutes, 780 in). job-words.test.ts checks it against vercel.json.
  */
-export const JOB_CADENCE: Readonly<Record<string, { everyMinutes: number; offsetMinutes: number }>> = {
+export const JOB_CADENCE: Readonly<
+  Record<string, { everyMinutes: number; offsetMinutes: number }>
+> = {
   tick: { everyMinutes: 15, offsetMinutes: 0 },
   daily: { everyMinutes: 1440, offsetMinutes: 13 * 60 },
   "calendar-sync": { everyMinutes: 60, offsetMinutes: 0 },

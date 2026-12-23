@@ -1,7 +1,16 @@
+import { lockOffer } from "@/features/offers/queries/offers.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { ConflictError } from "@/shared/lib/errors";
+import { ConflictError, UserFacingError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { campaignLabel, sendSummary, unscheduleSummary } from "../domain/campaign-words";
+import { offerSendProblem } from "../domain/campaign-offer";
+import { CHANGED_SINCE, isAsReviewed, type ReviewedCampaign } from "../domain/campaign-review";
+import {
+  campaignLabel,
+  NOT_A_DRAFT,
+  sendSummary,
+  unscheduleSummary,
+} from "../domain/campaign-words";
+import type { Campaign, CampaignResults } from "../marketing.types";
 import { getCampaign } from "../queries/campaigns.reads";
 import * as campaignWrites from "../queries/campaigns.writes";
 import { campaignOr404, logCampaignEvent, requireMarketing } from "./campaign-drafts";
@@ -12,9 +21,22 @@ import { campaignOr404, logCampaignEvent, requireMarketing } from "./campaign-dr
  * Resend refused), so two clicks never send twice.
  */
 
+/**
+ * Claims the draft and returns it as it will go out: nobody can edit it after this. Its offer's
+ * row is locked before the offer is read, as every change to an offer locks it, so either the
+ * change came first and is seen here, or it finds this campaign and is refused (changeOffer). A
+ * campaign that isn't what the sender `reviewed`, or an offer that won't work when the email goes,
+ * undoes the claim. Lock order: campaign, offer.
+ */
 export const claimCampaignSend: UseCase<
-  { campaignId: string; recipientCount: number; scheduledAt: Date | null },
-  void
+  {
+    campaignId: string;
+    /** What they saw, and what the send was checked and counted on. */
+    reviewed: ReviewedCampaign;
+    recipientCount: number;
+    scheduledAt: Date | null;
+  },
+  Campaign
 > = async (ctx, input) => {
   requireMarketing(ctx);
   await campaignOr404(ctx, input.campaignId);
@@ -23,7 +45,16 @@ export const claimCampaignSend: UseCase<
     scheduledAt: input.scheduledAt,
     now: ctx.now,
   });
-  if (!claimed) throw new ConflictError("This campaign has already been sent or scheduled.");
+  if (!claimed) throw new ConflictError(NOT_A_DRAFT);
+  let campaign = await campaignOr404(ctx, input.campaignId);
+  if (campaign.offerId !== null) {
+    await lockOffer(ctx.tx, campaign.offerId);
+    campaign = await campaignOr404(ctx, input.campaignId);
+  }
+  const problem = campaign.offer && offerSendProblem(campaign.offer, input.scheduledAt ?? ctx.now);
+  if (problem) throw new UserFacingError(problem);
+  if (!isAsReviewed(campaign, input.reviewed, ctx.now)) throw new ConflictError(CHANGED_SINCE);
+  return campaign;
 };
 
 /**
@@ -113,4 +144,16 @@ export const recordScheduledOutcome: UseCase<
         )
       : await campaignWrites.unschedule(ctx.tx, input.campaignId, input.resendBroadcastId, ctx.now);
   return { changed };
+};
+
+/** What Resend counted for a campaign that went out (campaign-results.flow.ts). Not an edit: nothing is logged. */
+export const recordCampaignResults: UseCase<
+  { campaignId: string; resendBroadcastId: string; counts: Omit<CampaignResults, "at"> },
+  { changed: boolean }
+> = async (ctx, { campaignId, resendBroadcastId, counts }) => {
+  requireMarketing(ctx);
+  const results = { ...counts, at: ctx.now };
+  return {
+    changed: await campaignWrites.saveResults(ctx.tx, campaignId, resendBroadcastId, results),
+  };
 };

@@ -35,11 +35,14 @@ import { offerGroup, OFFERS_PATH, turnedOnWords } from "./offer-words";
  */
 export function OfferActions({
   offer,
+  emailHref,
 }: {
   offer: Pick<
     OfferPage,
     "id" | "code" | "status" | "startsAt" | "endsAt" | "maxUses" | "used" | "locked" | "canEdit"
   >;
+  /** Starts a campaign with it; null when it can't go in an email, or they don't send any. */
+  emailHref: string | null;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -91,6 +94,11 @@ export function OfferActions({
   return (
     <>
       {next}
+      {emailHref ? (
+        <Button asChild variant="glass" size="pill">
+          <Link href={emailHref}>Email this offer</Link>
+        </Button>
+      ) : null}
       {canEdit && status !== "TURNED_OFF" && status !== "ENDED" ? (
         <Button type="button" variant="glass" size="pill" onClick={() => ask("off")}>
           Turn it off

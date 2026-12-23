@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
+import { newCampaignPath } from "@/features/marketing/components/suite/suite-words";
+import { canGoInEmail } from "@/features/marketing/domain/campaign-offer";
 import { offerDayWords } from "@/features/offers/domain/offer-rules";
 import { OfferActions } from "@/features/offers/components/admin/OfferActions";
 import { OfferMade } from "@/features/offers/components/admin/OfferMade";
@@ -15,7 +17,7 @@ import {
 import { getOfferPage } from "@/features/offers/offers.data";
 import { GlassColumns, GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { Badge } from "@/shared/components/ui/badge";
-import { requirePage } from "@/shared/lib/utils/auth-utils";
+import { can, requirePage } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Offer · Marketing · Admin" };
 
@@ -31,7 +33,7 @@ export default async function OfferPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requirePage(...ADMIN_PAGE_ACCESS.offers);
+  const { user } = await requirePage(...ADMIN_PAGE_ACCESS.offers);
   const { id } = await params;
   const offer = await getOfferPage(id);
   if (!offer) notFound();
@@ -39,6 +41,7 @@ export default async function OfferPage({
   const now = new Date();
   const chip = STATUS_CHIP[offer.status];
   const works = offerGroup(offer.status) !== "over";
+  const emails = can(user, { marketing: ["send"] }) && canGoInEmail(offer);
   const details = <OfferDetailsPanel offer={offer} now={now} />;
   return (
     <GlassPage>
@@ -53,7 +56,12 @@ export default async function OfferPage({
             ) : null}
           </>
         }
-        actions={<OfferActions offer={offer} />}
+        actions={
+          <OfferActions
+            offer={offer}
+            emailHref={emails ? newCampaignPath({ offer: offer.id }) : null}
+          />
+        }
       />
       {made && works ? (
         <OfferMade

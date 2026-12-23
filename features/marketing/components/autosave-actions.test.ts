@@ -20,6 +20,7 @@ const DRAFT = {
   buttonLabel: "",
   buttonUrl: "",
   audience: "ALL",
+  offerId: null,
 };
 
 afterEach(() => {

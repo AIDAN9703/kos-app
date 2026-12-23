@@ -4,7 +4,11 @@ import {
   campaignLabel,
   copyName,
   deleteSummary,
+  mayHaveGoneOut,
+  NO_ANSWER,
+  NOT_A_DRAFT,
   scheduledOutcome,
+  SEND_UNKNOWN,
   sendSummary,
   unscheduleSummary,
 } from "./campaign-words";
@@ -48,6 +52,15 @@ describe("the history lines", () => {
     );
     expect(unscheduleSummary("June")).toBe("Cancelled the schedule of “June”");
     expect(deleteSummary("June")).toBe("Deleted the draft “June”");
+  });
+});
+
+describe("mayHaveGoneOut", () => {
+  it("is every answer that leaves it open, and no plain refusal", () => {
+    for (const words of [NO_ANSWER, NOT_A_DRAFT, SEND_UNKNOWN]) {
+      expect(mayHaveGoneOut(words)).toBe(true);
+    }
+    expect(mayHaveGoneOut("Add a subject line.")).toBe(false);
   });
 });
 

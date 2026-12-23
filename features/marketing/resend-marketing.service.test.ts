@@ -20,6 +20,7 @@ const r = vi.hoisted(() => {
       segments: { add: vi.fn(), list: vi.fn(), remove: vi.fn() },
     },
     broadcasts: { create: vi.fn(), remove: vi.fn(), get: vi.fn() },
+    get: vi.fn(),
     production: true,
     segments: {
       list: vi.fn(async () =>
@@ -32,7 +33,12 @@ const r = vi.hoisted(() => {
 });
 
 vi.mock("@/shared/lib/services/resend.client", () => ({
-  getResend: () => ({ contacts: r.contacts, segments: r.segments, broadcasts: r.broadcasts }),
+  getResend: () => ({
+    contacts: r.contacts,
+    segments: r.segments,
+    broadcasts: r.broadcasts,
+    get: r.get,
+  }),
 }));
 vi.mock("./marketing.config", () => ({
   MARKETING_FROM: "KOS Yachts <marketing@kosyachts.com>",
@@ -44,6 +50,7 @@ import {
   BroadcastOutcomeUnknownError,
   cancelBroadcast,
   createBroadcast,
+  getBroadcastResults,
   getBroadcastState,
   listEveryoneContacts,
   pushContact,
@@ -73,6 +80,7 @@ beforeEach(() => {
   r.broadcasts.create.mockReset();
   r.broadcasts.remove.mockReset();
   r.broadcasts.get.mockReset();
+  r.get.mockReset();
   r.segments.get.mockReset();
   r.production = true;
 });
@@ -505,6 +513,57 @@ describe("getBroadcastState", () => {
     r.broadcasts.get.mockResolvedValueOnce(r.err(500, "Internal", "internal_server_error"));
     const outage = await getBroadcastState("b_1").catch((e: unknown) => e);
     expect((outage as ResendCallError).retryable).toBe(true);
+  });
+});
+
+describe("getBroadcastResults", () => {
+  const since = new Date("2026-12-10T14:00:00.000Z");
+  const row = {
+    broadcast_id: "b_1",
+    broadcast_name: "Holiday offer",
+    delivered: 97,
+    unique_opened: 40,
+    unique_clicked: 12,
+    bounced: 3,
+    complained: 0,
+    unsubscribed: 1,
+  };
+
+  it("asks for all of them at once from the earliest send, and matches the rows by id", async () => {
+    r.get.mockResolvedValue(r.ok({ object: "metrics", totals: {}, data: [row] }));
+    const results = await getBroadcastResults(["b_1", "b_2"], since);
+    expect(results).toEqual(
+      new Map([
+        [
+          "b_1",
+          { delivered: 97, opened: 40, clicked: 12, bounced: 3, complained: 0, unsubscribed: 1 },
+        ],
+      ])
+    );
+    const { pathname, searchParams } = new URL(r.get.mock.calls[0][0], "https://example.com");
+    expect(pathname).toBe("/emails/metrics");
+    expect(Object.fromEntries(searchParams)).toEqual({
+      broadcast_id: "b_1,b_2",
+      dimensions: "broadcast",
+      metrics: "delivered,unique_opened,unique_clicked,bounced,complained,unsubscribed",
+      start_date: "2026-12-10T14:00:00.000Z",
+    });
+  });
+
+  it("takes an answer that doesn't fit for no answer, never for zeros", async () => {
+    for (const answer of [
+      {},
+      { data: [{ ...row, delivered: undefined }] },
+      { data: [{ ...row, bounced: "3" }] },
+      { data: [{ ...row, complained: -1 }] },
+    ]) {
+      r.get.mockResolvedValueOnce(r.ok(answer));
+      await expect(getBroadcastResults(["b_1"], since)).rejects.toThrow(
+        /reading results failed: the answer isn't what KOS expects/
+      );
+    }
+    r.get.mockResolvedValueOnce(r.err(429, "Too many requests", "rate_limit_exceeded"));
+    await expect(getBroadcastResults(["b_1"], since)).rejects.toBeInstanceOf(ResendCallError);
   });
 });
 

@@ -4,7 +4,7 @@ import type { Actor } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
 import { offerEndsAt, offerStartsAt } from "../domain/offer-rules";
-import type { OfferFields, OfferRow } from "../offer.types";
+import type { OfferEmails, OfferFields, OfferRow } from "../offer.types";
 
 /** Making and changing offers, with the database stood in. */
 const m = vi.hoisted(() => ({
@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   offer: null as unknown,
   onATrip: false,
   used: 0,
+  emails: null as unknown,
   picked: [] as string[],
   customers: [] as { customerId: string; name: string; brokersClient: boolean }[],
   insertOffer: vi.fn(),
@@ -30,6 +31,10 @@ vi.mock("../queries/offers.reads", () => ({
   offerIsOnATrip: async () => {
     m.order.push("on a trip");
     return m.onATrip;
+  },
+  offerEmails: async () => {
+    m.order.push("emails");
+    return m.emails;
   },
   listOfferGuests: async () => m.picked.map((customerId) => ({ customerId })),
   guestsToPick: async (_q: unknown, ids: string[]) =>
@@ -82,6 +87,34 @@ const WAS = {
   turnedOffAt: null,
 } as OfferRow;
 
+const NO_EMAILS: OfferEmails = {
+  campaigns: [],
+  welcome: false,
+  welcomeOn: false,
+  welcomeSent: false,
+};
+const inCampaign = (
+  status: "DRAFT" | "SCHEDULED" | "SENT",
+  at: string | null = null,
+  over: Partial<OfferEmails["campaigns"][number]> = {}
+): OfferEmails => ({
+  ...NO_EMAILS,
+  campaigns: [
+    {
+      name: "Holiday offer",
+      subject: "",
+      status,
+      scheduledAt: at === null ? null : new Date(at),
+      resendBroadcastId: status === "DRAFT" ? null : "b_1",
+      updatedAt: new Date("2026-12-22T15:00:00Z"),
+      ...over,
+    },
+  ],
+});
+/** Out at 9 AM on December 28; it is December 23. */
+const TO_GO = inCampaign("SCHEDULED", "2026-12-28T14:00:00Z");
+const GOES_OUT = "“Holiday offer” goes out Mon, Dec 28 with this code. Cancel it first.";
+
 const change = (over: Partial<OfferFields>, actor = admin) =>
   changeOffer(ctx(actor), { offerId: "offer-1", fields: { ...FIELDS, ...over } });
 
@@ -101,6 +134,7 @@ beforeEach(() => {
   m.offer = WAS;
   m.onATrip = false;
   m.used = 0;
+  m.emails = NO_EMAILS;
   m.picked = [];
   m.customers = [
     { customerId: "c-robin", name: "Robin", brokersClient: false },
@@ -167,9 +201,9 @@ describe("createOffer", () => {
 });
 
 describe("changeOffer", () => {
-  it("locks the offer before it looks at its trips", async () => {
+  it("locks the offer before it looks at its trips and emails", async () => {
     await change({ percentBps: 2000 });
-    expect(m.order).toEqual(["lock", "on a trip"]);
+    expect(m.order).toEqual(["lock", "emails", "on a trip"]);
   });
 
   it("refuses to change what it gives once a trip has it, field by field", async () => {
@@ -259,9 +293,9 @@ describe("turnOffer", () => {
 });
 
 describe("deleteOffer", () => {
-  it("deletes one that is on no trip, and says so in the history", async () => {
+  it("deletes one that is on no trip and in no email, and says so in the history", async () => {
     await deleteOffer(ctx(admin), { offerId: "offer-1" });
-    expect(m.order).toEqual(["lock", "on a trip"]);
+    expect(m.order).toEqual(["lock", "on a trip", "emails"]);
     expect(m.deleteOffer).toHaveBeenCalledWith(tx, "offer-1");
     expect(m.logEvent.mock.calls[0][1].summary).toBe("Offer deleted: HOLIDAY, 10% off the charter");
   });
@@ -269,6 +303,93 @@ describe("deleteOffer", () => {
   it("refuses one that is on a trip, even a lost one", async () => {
     m.onATrip = true;
     await expect(deleteOffer(ctx(admin), { offerId: "offer-1" })).rejects.toThrow(ConflictError);
+    expect(m.deleteOffer).not.toHaveBeenCalled();
+  });
+});
+
+describe("an offer people were emailed", () => {
+  it("keeps what it gives once a campaign or a welcome email with it went out, or one is on", async () => {
+    for (const emails of [
+      inCampaign("SENT"),
+      inCampaign("SCHEDULED", "2026-12-23T14:00:00Z"), // on its way out now
+      { ...NO_EMAILS, welcome: true, welcomeOn: true },
+      { ...NO_EMAILS, welcomeSent: true }, // another offer is in it now
+    ]) {
+      m.emails = emails;
+      expect(await fieldsOf(change({ percentBps: 500 }))).toEqual({
+        percentBps: [
+          "HOLIDAY has been emailed to people, so what it gives can't change. Turn it off and make a new one instead.",
+        ],
+      });
+      await change({ name: "Holidays", bookBy: "2026-12-26" });
+    }
+    expect(m.updateOffer).toHaveBeenCalledTimes(4);
+  });
+
+  it("isn't held by a draft, or by a welcome email that is off and never went out", async () => {
+    for (const emails of [inCampaign("DRAFT"), { ...NO_EMAILS, welcome: true }]) {
+      m.emails = emails;
+      await change({ percentBps: 500 });
+    }
+    expect(m.updateOffer).toHaveBeenCalledTimes(2);
+  });
+
+  it("still works when a scheduled campaign goes out", async () => {
+    m.emails = TO_GO;
+    expect(await fieldsOf(change({ percentBps: 500 }))).toEqual({ percentBps: [GOES_OUT] });
+    // Its last day is already in the email, so it can't move at all.
+    for (const bookBy of ["2026-12-27", "2027-01-02", "2027-01-10", null]) {
+      expect(await fieldsOf(change({ bookBy }))).toEqual({ bookBy: [GOES_OUT] });
+    }
+    expect(await fieldsOf(change({ startsOn: "2026-12-29" }))).toEqual({ startsOn: [GOES_OUT] });
+    m.used = 3;
+    expect(await fieldsOf(change({ maxUses: 3 }))).toEqual({ maxUses: [GOES_OUT] });
+    await expect(turnOffer(ctx(admin), { offerId: "offer-1", on: false })).rejects.toThrow(
+      GOES_OUT
+    );
+    await expect(deleteOffer(ctx(admin), { offerId: "offer-1" })).rejects.toThrow(GOES_OUT);
+    expect(m.updateOffer).not.toHaveBeenCalled();
+
+    // One use left when it goes is enough.
+    await change({ name: "Holidays", maxUses: 4 });
+    expect(m.updateOffer).toHaveBeenCalledOnce();
+  });
+
+  it("isn't held by a schedule Resend never confirmed, which nobody can cancel", async () => {
+    const unconfirmed = (updatedAt: string) =>
+      inCampaign("SCHEDULED", "2026-12-28T14:00:00Z", {
+        resendBroadcastId: null,
+        updatedAt: new Date(updatedAt),
+      });
+    const off = () => turnOffer(ctx(admin), { offerId: "offer-1", on: false });
+    // Scheduled a minute ago: Resend is still being asked.
+    m.emails = unconfirmed("2026-12-23T14:59:00Z");
+    await expect(off()).rejects.toThrow(GOES_OUT);
+    m.emails = unconfirmed("2026-12-23T14:00:00Z");
+    await off();
+    expect(m.updateOffer).toHaveBeenCalledOnce();
+    // It may be in people's inboxes all the same, so what it gives stays.
+    expect((await fieldsOf(change({ percentBps: 500 }))).percentBps[0]).toMatch(/has been emailed/);
+  });
+
+  it("can be turned off once they have all gone", async () => {
+    m.emails = inCampaign("SENT");
+    await turnOffer(ctx(admin), { offerId: "offer-1", on: false });
+    expect(m.updateOffer).toHaveBeenCalledOnce();
+  });
+
+  it("can't be deleted once a campaign or a welcome email has it, or had it", async () => {
+    const remove = () => deleteOffer(ctx(admin), { offerId: "offer-1" });
+    m.emails = inCampaign("DRAFT");
+    await expect(remove()).rejects.toThrow(
+      "HOLIDAY is in the campaign “Holiday offer”, so it can't be deleted. Turn it off instead."
+    );
+    m.emails = { ...NO_EMAILS, welcome: true };
+    await expect(remove()).rejects.toThrow(/^HOLIDAY is in the welcome email/);
+    m.emails = { ...NO_EMAILS, welcomeSent: true };
+    await expect(remove()).rejects.toThrow(
+      "HOLIDAY has been emailed to people, so it can't be deleted. Turn it off instead."
+    );
     expect(m.deleteOffer).not.toHaveBeenCalled();
   });
 });

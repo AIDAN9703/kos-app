@@ -5,7 +5,10 @@ import { dealWords } from "../../domain/offer-rules";
 import type { TicketOffer } from "./offer-form-state";
 import { minimumWords, OFFERS_PATH, whoWords } from "./offer-words";
 
-/** What can't change once a trip has the code, as plain text, and the way to a new deal. */
+/**
+ * What can't change once a trip has the code or people were emailed it, as plain text, and the way
+ * to a new deal.
+ */
 export function LockedTerms({ offer, offerId }: { offer: TicketOffer; offerId: string }) {
   const minimum = minimumWords(offer.minCharterCents);
   return (
@@ -22,7 +25,7 @@ export function LockedTerms({ offer, offerId }: { offer: TicketOffer; offerId: s
       </KeyValueList>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-muted p-4">
         <p className="min-w-0 flex-[1_1_18rem] text-meta">
-          A trip already has {offer.code}, so what it gives stays as it is. For a different deal,
+          People already have {offer.code}, so what it gives stays as it is. For a different deal,
           make a new offer and turn this one off.
         </p>
         <Button asChild variant="glass" size="pill">

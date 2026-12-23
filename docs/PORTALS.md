@@ -111,7 +111,7 @@ every use, and the code's words match the screen's.
   nothing) and no Boats. Neither sees Marketing. Marketing see the Marketing pill alone:
   no +, no bell, no Messages and no gear (they have no settings section).
 - **Where each role starts:** the Dashboard for admins, super admins, Operations and
-  Finance; the Marketing pill, on Campaigns (`/admin/marketing/campaigns`), for
+  Finance; the Marketing pill, on its Overview (`/admin/marketing`), for
   Marketing. Signing in, `/admin` itself (the proxy redirects), the logo and "not for
   your role"'s back button go there.
 
@@ -125,7 +125,7 @@ every use, and the code's words match the screen's.
 | **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region, owner, live, needs setup, no nets, insurance due</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
 | **Directory** `/admin/directory` (People at `/admin/people` until 2026-12-21) | <ul><li>**Everyone KOS deals with**, filtered by role chips</li><li>The person page, and the owner face for owner records</li></ul> | <ul><li>**Customers, Users and the hidden Owners page**</li><li>Broker records, which had no page</li><li>Marketing > Contacts was its Mailing list view until 2026-12-21; it is Marketing > Mailing list now</li></ul> |
 | **Money** `/admin/money` | Tabs: **To collect · To pay · Commissions · Financials** (Report until 2026-11-18) | <ul><li>New</li><li>Takes in the Owners page's "Owed now" column, the desk's "Outstanding balances", Zelle payouts recorded one owner page at a time, and the monthly roll-ups</li></ul> |
-| **Marketing** `/admin/marketing` (since 2026-12-22) | A left rail of sections, like Settings (3.3): **Campaigns · Offers · Mailing list · Blog** (Offers since 2026-12-23) | <ul><li>Campaigns and the Blog were Settings sections from wave 1 (2026-10-26); they and the Mailing list moved here on 2026-12-22 (Aidan: "Don't put marketing in settings")</li><li>Old Settings addresses redirect (3.4)</li></ul> |
+| **Marketing** `/admin/marketing` (since 2026-12-22) | A left rail of sections, like Settings (3.3): **Overview · Calendar · Campaigns · Offers · Mailing list · Blog** (Offers, Overview and Calendar since 2026-12-23) | <ul><li>Campaigns and the Blog were Settings sections from wave 1 (2026-10-26); they and the Mailing list moved here on 2026-12-22 (Aidan: "Don't put marketing in settings")</li><li>Old Settings addresses redirect (3.4)</li></ul> |
 
 **Add-ons sit behind the gear;** it's set up once. Marketing is the one pill that isn't a
 daily noun: the team that sends campaigns and posts works there, and Marketing (the
@@ -153,14 +153,39 @@ role) has nothing else.
   - **Automations:** a read-only list of each job's last run. Nobody has to watch it;
     failures go to the bell (10.3).
 - **Marketing → `/admin/marketing`** (since 2026-12-22; they were the gear's Marketing
-  group): the pill opens the viewer's first section, Campaigns, and lights on every page
+  group): the pill opens the viewer's first section, the Overview, and lights on every page
   under `/admin/marketing`.
-  - **Campaigns** (`/admin/marketing/campaigns`): email broadcasts, with the list's
-    numbers ("Open list") and the sender. A campaign (since 2026-12-22) saves as you
-    type, lists every blocker in its Send dialog with the fix beside it, has Duplicate
-    whatever its status, says who sent or scheduled it, and asks before Cancel
-    schedule. Its status is the stored one: the hourly sync moves a schedule to Sent
-    once Resend says it went (APP-STATE 11, Marketing).
+  - **Overview** (`/admin/marketing`, since 2026-12-23): what's wrong, in one orange block
+    with each fix beside it (no mailing address, too many spam reports, the list not
+    reaching Resend); what goes out next, or is going out now; four numbers over 30 days
+    (people KOS can email, delivered, clicked, trips booked with a code, with the dollars only for
+    `trip:view-economics`); the last five campaigns. Until the first campaign goes out,
+    three steps take the place of "Next out": Make an offer, See who gets our emails,
+    Write and send.
+  - **Calendar** (`/admin/marketing/calendar?month=2026-12`, since 2026-12-23): a month, on
+    Miami's clock. Campaigns are chips in their status's color, offers bars over the days
+    their code works (grey once over or used up). A press on a day lists what's on it, with
+    Open, "Change the day" on a draft, and "Start one for this day". Drafts with no day are a row above. A draft's day is
+    only a plan: it sends nothing. On a phone the chips are dots and the day's list is under
+    the month.
+  - **Campaigns** (`/admin/marketing/campaigns`): email broadcasts, each with its picture,
+    code, status, who gets it, when, and its results; under them the welcome email (On or
+    Off, and the way to its page) and the sender. **New campaign**
+    (`/admin/marketing/campaigns/new`, since 2026-12-23) asks "What do you want to send?":
+    Holiday offer, New boat, Start from scratch, the Welcome email, or a copy of one already
+    sent. `?day=` plans it for that day (one that has passed is left out, and the page says
+    so), `?offer=` puts that offer in it. A campaign (since 2026-12-22) saves as you type, can be copied whatever its status, says who sent or scheduled it, and asks
+    before Cancel schedule. Its status is the stored one: the hourly sync moves a schedule
+    to Sent once Resend says it went (APP-STATE 11, Marketing).
+    - **A draft** (`/admin/marketing/campaigns/[id]`, four steps since 2026-12-23): Who gets
+      it, Offer, The email, When it goes, each ticked or saying what's missing, the email
+      beside them with Send a test, and a bar at the bottom whose gold button names the next
+      thing to do, then Review and send.
+    - **Scheduled or sent:** one large sentence with the outcome, the numbers as bars, "Is
+      this email healthy?", the email as it went, and Copy and send again. The dollars
+      booked show only for `trip:view-economics`.
+    - **Welcome email** (`/admin/marketing/welcome`, since 2026-12-23): on or off, the offer
+      in it, how many got it and booked, and the email as people get it.
   - **Offers** (`/admin/marketing/offers`, since 2026-12-23): discount codes, off the
     charter (BUSINESS-RULES 4.4 to 4.10).
     - The list is tickets under **Live**, **Coming up** and **Over**, each with the deal,
@@ -168,11 +193,13 @@ role) has nothing else.
       **Used** is the trips with it that aren't Lost or Cancelled, against the limit;
       **Booked** is Reserved or later.
     - **New offer** (`/admin/marketing/offers/new`) opens Make an offer, with a live ticket
-      and one worked example of what KOS keeps. If KOS would lose money it says so in
+      and one worked example of what KOS keeps. From a draft campaign (`?campaign=`) it goes
+      back to that draft with the new offer in it. If KOS would lose money it says so in
       orange and takes a second press.
-    - One offer (`/admin/marketing/offers/[id]`): Turn it off or on, Copy into a new
-      offer, Delete (only while no trip has it), what it earned, its details with Edit, its
-      picked guests and its trips. Once any trip has the code, the code, the deal, the
+    - One offer (`/admin/marketing/offers/[id]`): Email this offer, Turn it off or on, Copy into a new
+      offer, Delete (only while no trip and no email has it), what it earned, its details with
+      Edit, its picked guests and its trips. Once any trip has the code, or it was emailed, the
+      code, the deal, the
       smallest charter and who it's for are fixed; its name, days, limit, picked guests and
       the website switch can change.
     - It opens for roles that send campaigns or give discounts. Making and changing are
@@ -187,7 +214,7 @@ role) has nothing else.
       person by hand. The file's sheet says what it will do before anything is saved, and
       a box marks it as people who asked not to be emailed.
     - The ⋯ at the toolbar's end has Download this list and Check unsubscribes. Sync is
-      gone from here: the hourly job does it, and a campaign's Send dialog has Sync now.
+      gone from here: the hourly job does it, and a campaign that waits for it has Sync now.
     - Unsubscribe, in a row's ⋯, asks first ("You can't undo this: only they can sign up
       again."). A row opens the person in the Directory only for a role that opens person
       pages; Marketing's rows don't open.
@@ -208,7 +235,7 @@ role) has nothing else.
   each role finds only what it may read and open: trips need every trip, leads every lead,
   guests and people the person page's permissions, owners the owner page's, boats the
   boat page's (Finance find no boats). The pages, + actions and Ask KOS it offers follow
-  the role too (Ask KOS only with the Assistant). Campaigns, Offers, Mailing list and Blog are
+  the role too (Ask KOS only with the Assistant). Marketing's sections are
   found by name (or "marketing"), labelled Marketing. Marketing's bar finds no records:
   it reads "Go to a page" and lists the Marketing pill, its sections when typed.
 - **The bell** is Needs you: every group (Now, Today, This week), with Mine or Everyone
@@ -256,8 +283,8 @@ role) has nothing else.
 | `/admin/add-ons` | → `/admin/settings/add-ons` |
 | `/admin/blog/**` | → `/admin/marketing/blog/**`, with the query string |
 | `/admin/settings/campaigns/**`, `/admin/settings/blog/**` (Settings sections until 2026-12-22) | → `/admin/marketing/campaigns/**`, `/admin/marketing/blog/**`, with the query string. These, `/admin/blog/**` and `/admin/marketing/[id]` go through `features/marketing/domain/old-addresses.ts` |
-| `/admin/marketing` | → the viewer's first Marketing section (Campaigns), with the query string; the Marketing pill (3.3) |
-| `/admin/marketing/[id]` (a campaign, until wave 1) | → `/admin/marketing/campaigns/[id]`, with the query string. The sections' folders (`campaigns`, `offers`, `mailing-list`, `blog`) and `contacts` are static, so Next.js matches them before `[id]` |
+| `/admin/marketing` | Marketing's Overview (3.3) since 2026-12-23. A role that can't open it goes to its first Marketing section, with the query string |
+| `/admin/marketing/[id]` (a campaign, until wave 1) | → `/admin/marketing/campaigns/[id]`, with the query string. The sections' folders (`calendar`, `campaigns`, `offers`, `mailing-list`, `blog`), `welcome` and `contacts` are static, so Next.js matches them before `[id]` |
 | `/admin/marketing/contacts` | → `/admin/marketing/mailing-list` (its `?list=` becomes `?source=`) |
 | `/admin/assistant` | Kept, opened from search; no pill |
 | `/admin/settings` | `/admin/settings` (Business rules, the rail's first section) |
@@ -288,7 +315,7 @@ Marketing), not the Admin label. Each page asks the permission its main door che
 page's lands on `/admin/not-for-your-role`: "Not part of your role", "This page is for
 another role. If you need it for your work, ask a super admin." and
 a button back to their own first page (Back to Dashboard; Back to Marketing, which
-opens on Campaigns, for Marketing). The Assistant also needs the money permissions (it reads KOS's figures).
+opens on its Overview, for Marketing). The Assistant also needs the money permissions (it reads KOS's figures).
 Links and buttons that would only lead there, or to a refusal, aren't shown to that role
 (BUSINESS-RULES 13.11).
 
@@ -1050,7 +1077,7 @@ you lives in the bell (it lists every group, with Mine or Everyone), never on th
 | Super admin, Admin, Finance (every trip + the economics), money on | The period row with Hide money; Upcoming trips beside Right now (Cash position, Owner payouts); then Performance and Broker commissions beside Where bookings come from (Bookings \| GMV) |
 | The same, with Hide money on | Exactly what Operations see, with the switch showing as on |
 | Operations (every trip, no economics) | The period row (no switch); Upcoming trips (chips in words, no amounts) beside Trips (a count chart) and Where bookings come from (counts only) |
-| Marketing | Sent to Marketing > Campaigns (`/admin/marketing/campaigns`) |
+| Marketing | Sent to Marketing > Overview (`/admin/marketing`) |
 | Any other admin login without every trip | Sent to its own first page, or `/403` with none |
 
 Super admins and Finance also get **Company take** in Performance's aside (company view
@@ -2090,7 +2117,8 @@ become cards.
 - **Broker portal:** the same Trips, Calendar and trip page components (section 5).
 - **Settings:** a left rail (3.3), each section a list of rows edited in place.
 - **Marketing** (since 2026-12-22): the same left rail (3.3) with Campaigns, Mailing list
-  and Blog, each the page it was under Settings, and Offers (2026-12-23).
+  and Blog, each the page it was under Settings, and Overview, Calendar and Offers
+  (2026-12-23).
 - **New boat sheet:** name, owner (required, no default), region, category, guests, and
   the first rate's net. It lands on the boat page.
 - **Signing in** (2026-11-06) opens the person's own portal: admins and super admins the
@@ -2136,6 +2164,7 @@ become cards.
 | 26 | Reserved, 48 hours out, not confirmed | Alert (now mostly a missing captain) | Assigned person | Built |
 | 27 | Balance due in 3 days, on the day, overdue | Reminders with the link; overdue → a Needs you row with **Send the balance link** | Guest; assigned person | Built + **New** (button) |
 | 28 | 48 hours before; 1–3 days after | Trip details; thank-you and review | Guest | Built |
+| 28a | An hour after someone makes their own account, while it's switched on (rule 14.6) | Welcome email, with an offer's code if one is picked | New account | Built 2026-12-23 |
 | 29 | Every boat on the trip has ended | Completed | — | Built |
 | 30 | Requested or Quoted, start passed, nothing paid | Lost ("no answer"); a paid one is flagged | Team | Built |
 | 31 | The local day after the trip, once a super admin released it (B37) to an approved bank (B39) | Direct deposit released; `owner.paid`. Until then a Money > To release row and a Needs you row ("Release {owner}'s $2,400.00", **Release**); a bank changed after the Release holds it and the team hears why | Owner; super admins | Built; local date fixed in wave 0 (8.6); Release since Batch 9 |

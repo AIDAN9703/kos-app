@@ -47,8 +47,10 @@ const WHO: { value: OfferOpenTo; label: string; line: string }[] = [
 /** An offer being changed: what it is now, and what has already happened with it. */
 export interface EditedOffer {
   id: string;
-  /** A trip has it: the code, the deal and who it's for are fixed. */
+  /** A trip has it, or people were emailed it: the code, the deal and who it's for are fixed. */
   locked: boolean;
+  /** People were emailed it, its last day too. */
+  emailed: boolean;
   turnedOff: boolean;
   used: number;
   booked: number;
@@ -63,12 +65,15 @@ export interface EditedOffer {
 export function OfferForm({
   start,
   edited,
+  campaignHref = null,
   serviceFeeBps,
   now,
 }: {
   start: OfferDraft;
   /** Left out for a new one. */
   edited?: EditedOffer;
+  /** The draft campaign a new one is made for: it goes back there, and into the email. */
+  campaignHref?: string | null;
   serviceFeeBps: Bps;
   now: Date;
 }) {
@@ -133,7 +138,8 @@ export function OfferForm({
     if (result?.success) {
       const id = edited?.id ?? (result.data as { offerId: string }).offerId;
       if (edited) toast({ title: "Saved" });
-      // The button stays busy until the offer's page is up.
+      // The button stays busy until the next page is up.
+      if (campaignHref) return router.push(`${campaignHref}?offer=${id}`);
       return router.push(`${OFFERS_PATH}/${id}${edited ? "" : "?made=1"}`);
     }
     setSaving(false);
@@ -284,6 +290,12 @@ export function OfferForm({
                   </label>
                 </div>
               </div>
+              {edited?.emailed && draft.bookBy !== start.bookBy ? (
+                <Notice tone="warning" role="status">
+                  People were already emailed {ticket.code}. Their email keeps the last day it was
+                  sent with.
+                </Notice>
+              ) : null}
             </Question>
 
             <Pair>

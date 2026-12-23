@@ -89,6 +89,21 @@ describe("proxy, switch off", () => {
   });
 });
 
+describe("proxy, the unsubscribe link", () => {
+  it("lets anyone through signed out: the page, and a mail app's one click", async () => {
+    vi.stubEnv("MAINTENANCE", "");
+    for (const [path, method] of [
+      ["/unsubscribe/abc", "GET"],
+      ["/unsubscribe/abc", "POST"],
+      ["/api/unsubscribe/abc", "POST"],
+    ]) {
+      const response = await proxy(request(path, { method }));
+      expect(response.headers.get("x-middleware-next"), `${method} ${path}`).toBe("1");
+    }
+    expect(getSession).not.toHaveBeenCalled();
+  });
+});
+
 describe("proxy, the staff portal", () => {
   const row = { id: "u1", email: "someone@example.com", name: "Someone", emailVerified: true };
   /** Better Auth's session as the app's customSession builds it, for a login with these roles. */
@@ -109,7 +124,7 @@ describe("proxy, the staff portal", () => {
     }
   });
 
-  it("sends each staff role at /admin to its own first page: Marketing to Marketing > Campaigns", async () => {
+  it("sends each staff role at /admin to its own first page: Marketing to Marketing > Overview", async () => {
     vi.stubEnv("MAINTENANCE", "");
     for (const role of ["ops", "finance"]) {
       signedInAs(role);
@@ -121,9 +136,7 @@ describe("proxy, the staff portal", () => {
     signedInAs("marketing");
     const home = await proxy(request("/admin", { headers: signedIn }));
     expect(home.status).toBe(307);
-    expect(home.headers.get("location")).toBe(
-      "https://www.kosyachts.com/admin/marketing/campaigns"
-    );
+    expect(home.headers.get("location")).toBe("https://www.kosyachts.com/admin/marketing");
     // Their own pages open as they are; others are each page's own "not part of your role".
     for (const path of [
       "/admin/marketing/campaigns",

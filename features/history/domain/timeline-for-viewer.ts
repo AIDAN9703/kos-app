@@ -174,6 +174,7 @@ const EVENT_NEEDS: Record<EventTypeValue, Needs | null> = {
   [EVENT_TYPES.LIST_PEOPLE_ADDED]: NONE,
   [EVENT_TYPES.MAILING_LIST_EXPORTED]: NONE,
   [EVENT_TYPES.MARKETING_RESUBSCRIBED]: NONE,
+  [EVENT_TYPES.WELCOME_EMAIL_CHANGED]: NONE,
 };
 
 /**
@@ -229,6 +230,7 @@ const MESSAGE_NEEDS: Record<TemplateName, Needs | null> = {
   "guest.account_invite": NONE,
   "guest.reply": NONE,
   "guest.new_message": NONE,
+  "guest.welcome": NONE,
   "guest.request_declined": NONE,
   "guest.trip_rescheduled": NONE,
   "auth.sign_in_code": NONE,

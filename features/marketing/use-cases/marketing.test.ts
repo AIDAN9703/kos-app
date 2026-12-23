@@ -5,6 +5,7 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { systemActor, type Actor } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
+import type { ReviewedCampaign } from "../domain/campaign-review";
 
 /**
  * The marketing use cases against an in-memory customer and campaign table.
@@ -17,6 +18,7 @@ const store = vi.hoisted(() => ({
     id: string;
     status: string;
     resendBroadcastId: string | null;
+    offerId?: string | null;
     name?: string;
     subject?: string;
   }[],
@@ -755,23 +757,27 @@ describe("recordResendUnsubscribes", () => {
 });
 
 describe("campaign sending", () => {
+  // The rows here hold only what the send reads: no words, no list, no offer.
+  const reviewed = { fields: { offerId: null }, offer: null } as unknown as ReviewedCampaign;
+  const claim = { campaignId: "camp-1", reviewed, recipientCount: 10, scheduledAt: null };
+
   it("claims a draft once: a second click is refused", async () => {
-    store.campaigns.push({ id: "camp-1", status: "DRAFT", resendBroadcastId: null });
-    const claim = { campaignId: "camp-1", recipientCount: 10, scheduledAt: null };
+    store.campaigns.push({
+      id: "camp-1",
+      status: "DRAFT",
+      resendBroadcastId: null,
+      offerId: null,
+    });
     await claimCampaignSend(ctx(), claim);
     await expect(claimCampaignSend(ctx(), claim)).rejects.toBeInstanceOf(ConflictError);
   });
 
   it("refuses a campaign that doesn't exist, and a broker", async () => {
-    await expect(
-      claimCampaignSend(ctx(), { campaignId: "nope", recipientCount: 1, scheduledAt: null })
-    ).rejects.toMatchObject({
+    await expect(claimCampaignSend(ctx(), { ...claim, campaignId: "nope" })).rejects.toMatchObject({
       status: 404,
     });
     store.campaigns.push({ id: "camp-1", status: "DRAFT", resendBroadcastId: null });
-    await expect(
-      claimCampaignSend(ctx(broker), { campaignId: "camp-1", recipientCount: 1, scheduledAt: null })
-    ).rejects.toMatchObject({ status: 403 });
+    await expect(claimCampaignSend(ctx(broker), claim)).rejects.toMatchObject({ status: 403 });
   });
 
   it("unschedules only the schedule it was given", async () => {

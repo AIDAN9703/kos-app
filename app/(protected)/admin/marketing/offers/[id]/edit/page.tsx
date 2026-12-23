@@ -10,8 +10,8 @@ import { requirePage } from "@/shared/lib/utils/auth-utils";
 export const metadata: Metadata = { title: "Change an offer · Marketing · Admin" };
 
 /**
- * Changing an offer: the same page that makes one. Once a trip has it, the code, the deal and
- * who it's for are shown and can't be touched; its days, limit, guests, name and place on the
+ * Changing an offer: the same page that makes one. Once a trip has it or people were emailed it,
+ * the code, the deal and who it's for are shown and can't be touched; its days, limit, guests, name and place on the
  * website can.
  */
 export default async function EditOfferPage({ params }: { params: Promise<{ id: string }> }) {
@@ -29,6 +29,7 @@ export default async function EditOfferPage({ params }: { params: Promise<{ id: 
         edited={{
           id: offer.id,
           locked: offer.locked,
+          emailed: offer.emailed,
           turnedOff: offer.status === "TURNED_OFF",
           used: offer.used,
           booked: offer.booked,

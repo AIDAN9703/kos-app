@@ -4,7 +4,7 @@ import { getResend } from "./resend.client";
 
 /**
  * Who transactional mail comes from: RESEND_FROM_EMAIL and RESEND_FROM_NAME.
- * Replies go to that address.
+ * Replies go to that address. Marketing mail brings its own `from` and `replyTo`.
  */
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "bookings@kosyachts.com";
 const FROM_NAME = process.env.RESEND_FROM_NAME || "KOS Yachts";
@@ -25,18 +25,21 @@ export async function deliverEmail(e: {
   subject: string;
   html: string;
   text: string;
+  from?: string;
   replyTo?: string;
+  headers?: Record<string, string>;
   attachments?: readonly { filename: string; contentType: string; content: string }[];
   idempotencyKey: string;
 }): Promise<{ id: string | null }> {
   const { data, error } = await getResend().emails.send(
     {
-      from: `${FROM_NAME} <${FROM_EMAIL}>`,
+      from: e.from ?? `${FROM_NAME} <${FROM_EMAIL}>`,
       to: e.to,
       subject: e.subject,
       html: e.html,
       text: e.text,
       ...(e.replyTo ? { replyTo: e.replyTo } : {}),
+      ...(e.headers ? { headers: e.headers } : {}),
       ...(e.attachments?.length
         ? {
             attachments: e.attachments.map((a) => ({

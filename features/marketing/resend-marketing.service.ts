@@ -1,14 +1,16 @@
 import "server-only";
 
 import type { ErrorResponse } from "resend";
+import { z } from "zod";
 import { getResend } from "@/shared/lib/services/resend.client";
 import { AUDIENCE_ALL, isOurSegment, resendNameParts, segmentName } from "./domain/lists";
 import { TEST_ADDRESS_DOMAIN } from "./domain/mailable";
 import { MARKETING_FROM, MARKETING_REPLY_TO, marketingIsProduction } from "./marketing.config";
+import type { CampaignResults } from "./marketing.types";
 
 /**
  * Resend's side of marketing: contacts, segments (one per list, plus
- * everyone), broadcasts, test sends. Resend sends the broadcasts and runs the
+ * everyone), broadcasts and their results, test sends. Resend sends the broadcasts and runs the
  * unsubscribe link and preference page. No database here: the flows record
  * what these calls return.
  */
@@ -381,6 +383,68 @@ export async function getBroadcastState(
   }
   if (isNotFound(error)) return null;
   fail("reading a campaign", error);
+}
+
+const people = z.number().int().nonnegative();
+/** The part of GET /emails/metrics KOS reads: a row per broadcast, each number in people. */
+const metricsSchema = z.object({
+  data: z.array(
+    z.object({
+      broadcast_id: z.string(),
+      delivered: people,
+      unique_opened: people,
+      unique_clicked: people,
+      bounced: people,
+      complained: people,
+      unsubscribed: people,
+    })
+  ),
+});
+
+/** The broadcasts one call can ask about. */
+export const METRICS_MAX_IDS = 100;
+
+/**
+ * What became of these broadcasts, by id (up to METRICS_MAX_IDS). One Resend says nothing of isn't
+ * in the answer, and an answer that doesn't fit is a ResendCallError: neither may pass for zeros.
+ * `since` is the earliest send: without it Resend counts the last 6 days only. Its answers can be
+ * 15 minutes old. The installed SDK has no method for this call.
+ */
+export async function getBroadcastResults(
+  broadcastIds: readonly string[],
+  since: Date
+): Promise<Map<string, Omit<CampaignResults, "at">>> {
+  await pace();
+  const query = new URLSearchParams({
+    broadcast_id: broadcastIds.join(","),
+    dimensions: "broadcast",
+    metrics: "delivered,unique_opened,unique_clicked,bounced,complained,unsubscribed",
+    start_date: since.toISOString(),
+  });
+  const { data, error } = await getResend().get<unknown>(`/emails/metrics?${query}`);
+  if (!data) fail("reading results", error);
+  const answer = metricsSchema.safeParse(data);
+  if (!answer.success) {
+    const issue = answer.error.issues[0];
+    throw new ResendCallError(
+      "reading results",
+      200,
+      `the answer isn't what KOS expects (${issue.path.join(".")}: ${issue.message})`
+    );
+  }
+  return new Map(
+    answer.data.data.map((r) => [
+      r.broadcast_id,
+      {
+        delivered: r.delivered,
+        opened: r.unique_opened,
+        clicked: r.unique_clicked,
+        bounced: r.bounced,
+        complained: r.complained,
+        unsubscribed: r.unsubscribed,
+      },
+    ])
+  );
 }
 
 /**

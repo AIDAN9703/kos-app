@@ -1,29 +1,43 @@
 import { WHY_THIS_EMAIL } from "@/features/marketing/domain/email-words";
+import { offerPath } from "@/features/offers/domain/offer-rules";
 import { escapeHtml, GOLD, NAVY } from "@/features/messaging/templates/layout";
 
 /**
  * Builds a campaign's email, HTML and plain text, from what the team typed.
- * Pure and browser-safe: the editor's live preview, the test send and the
- * real broadcast all render through here, so they can't drift apart.
+ * Pure and browser-safe: the editor's live preview, the test send, the real
+ * broadcast and the welcome email all render through here, so they can't
+ * drift apart.
  *
  * Body format: blank lines separate paragraphs; **bold**, [text](https://…)
  * links and {{first_name}} are allowed. Everything else is escaped.
  */
 
-interface CampaignContent {
+export interface CampaignEmailContent {
   previewText: string;
   heading: string;
   body: string;
   imageUrl: string | null;
   buttonLabel: string | null;
   buttonUrl: string | null;
+  /** The code shown under the message (offerForEmail). */
+  offer: CampaignEmailOffer | null;
 }
 
-type RenderMode =
+export interface CampaignEmailOffer {
+  code: string;
+  /** "10% off the charter" */
+  gives: string;
+  /** "Mon, Jan 4"; null when the offer has no end. */
+  bookBy: string | null;
+}
+
+export type CampaignEmailMode =
   /** Sent through Resend: per-contact placeholders stay for Resend to fill. */
   | { kind: "broadcast"; mailingAddress: string }
   /** Preview and test sends: placeholders filled in here. */
-  | { kind: "sample"; mailingAddress: string; firstName: string };
+  | { kind: "sample"; mailingAddress: string; firstName: string }
+  /** One person's own email (the welcome email): their name, and KOS's own unsubscribe link. */
+  | { kind: "single"; mailingAddress: string; firstName: string; unsubscribeUrl: string };
 
 const INK = "#334155";
 const MUTED = "#64748b";
@@ -35,17 +49,26 @@ const LOGO_URL = `${ASSET_BASE}/icons/transparent-logo.png`;
 const RESEND_FIRST_NAME = "{{{contact.first_name|there}}}";
 const RESEND_UNSUBSCRIBE = "{{{RESEND_UNSUBSCRIBE_URL}}}";
 
+/** What the team types where the name goes. */
+const FIRST_NAME = /\{\{\s*first_name\s*\}\}/gi;
+
 /** Only web, email and phone links make it into an email. */
 export function safeUrl(url: string | null | undefined): string | null {
   const trimmed = (url ?? "").trim();
   return /^(https?:\/\/|mailto:|tel:)/i.test(trimmed) ? trimmed : null;
 }
 
-function firstName(mode: RenderMode): string {
-  return mode.kind === "broadcast" ? RESEND_FIRST_NAME : escapeHtml(mode.firstName || "there");
+/** The name to greet them by, as plain text. */
+function firstName(mode: CampaignEmailMode): string {
+  return mode.kind === "broadcast" ? RESEND_FIRST_NAME : mode.firstName || "there";
 }
 
-function inlineHtml(text: string, mode: RenderMode): string {
+function unsubscribeLink(mode: CampaignEmailMode): string {
+  if (mode.kind === "broadcast") return RESEND_UNSUBSCRIBE;
+  return mode.kind === "single" ? mode.unsubscribeUrl : "#";
+}
+
+function inlineHtml(text: string, mode: CampaignEmailMode): string {
   return escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label: string, url: string) => {
@@ -54,18 +77,15 @@ function inlineHtml(text: string, mode: RenderMode): string {
         ? `<a href="${escapeHtml(href)}" style="color:${NAVY};font-weight:600;text-decoration:underline;">${label}</a>`
         : match;
     })
-    .replace(/\{\{\s*first_name\s*\}\}/gi, firstName(mode))
+    .replace(FIRST_NAME, () => escapeHtml(firstName(mode)))
     .replace(/\n/g, "<br>");
 }
 
-function inlineText(text: string, mode: RenderMode): string {
+function inlineText(text: string, mode: CampaignEmailMode): string {
   return text
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1 ($2)")
-    .replace(
-      /\{\{\s*first_name\s*\}\}/gi,
-      mode.kind === "broadcast" ? RESEND_FIRST_NAME : mode.firstName || "there"
-    );
+    .replace(FIRST_NAME, () => firstName(mode));
 }
 
 function paragraphs(body: string): string[] {
@@ -76,17 +96,35 @@ function paragraphs(body: string): string[] {
     .filter(Boolean);
 }
 
+/** The button as typed; with an offer and none typed, one that opens the site with the code filled in. */
+function buttonOf(content: CampaignEmailContent): { label: string; url: string } | null {
+  const label = content.buttonLabel?.trim();
+  const url = safeUrl(content.buttonUrl);
+  if (label && url) return { label, url };
+  const code = content.offer?.code;
+  if (!code || label || content.buttonUrl?.trim()) return null;
+  return { label: `Book with ${code}`, url: `${ASSET_BASE}${offerPath(code)}` };
+}
+
+/** The code, large, over what it gives and its last day. Tables and inline styles, for mail apps. */
+function offerHtml(offer: CampaignEmailOffer): string {
+  const line = (text: string, weight: number) =>
+    `<p style="margin:6px 0 0;font-size:16px;line-height:24px;font-weight:${weight};color:${INK};">${escapeHtml(text)}</p>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 22px;"><tr><td align="center" style="padding:22px 20px;border:2px solid ${GOLD};border-radius:12px;background-color:#faf7f0;">
+<p style="margin:0;font-size:30px;line-height:36px;font-weight:800;letter-spacing:3px;color:${NAVY};">${escapeHtml(offer.code)}</p>
+${line(offer.gives, 600)}
+${offer.bookBy ? line(`Book by ${offer.bookBy}`, 400) : ""}
+</td></tr></table>`;
+}
+
 export function renderCampaignEmail(
-  content: CampaignContent,
-  mode: RenderMode
+  content: CampaignEmailContent,
+  mode: CampaignEmailMode
 ): { html: string; text: string } {
-  const unsubscribe = mode.kind === "broadcast" ? RESEND_UNSUBSCRIBE : "#";
+  const unsubscribe = unsubscribeLink(mode);
   const image = safeUrl(content.imageUrl);
-  const buttonUrl = safeUrl(content.buttonUrl);
-  const button =
-    content.buttonLabel?.trim() && buttonUrl
-      ? { label: content.buttonLabel.trim(), url: buttonUrl }
-      : null;
+  const { offer } = content;
+  const button = buttonOf(content);
   const address = mode.mailingAddress.trim();
 
   const bodyHtml = paragraphs(content.body)
@@ -116,6 +154,7 @@ ${image ? `<tr><td><img src="${escapeHtml(image)}" width="600" alt="" style="dis
 <tr><td style="padding:32px 32px 14px;">
 ${content.heading.trim() ? `<h1 style="margin:0 0 18px;font-size:26px;line-height:32px;font-weight:800;color:${NAVY};">${inlineHtml(content.heading.trim(), mode)}</h1>` : ""}
 ${bodyHtml}
+${offer ? offerHtml(offer) : ""}
 ${
   button
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 18px;"><tr><td style="border-radius:999px;background-color:${NAVY};">
@@ -127,7 +166,7 @@ ${
 <tr><td style="padding:22px 32px 30px;border-top:1px solid #e2e8f0;">
 <p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MUTED};">${WHY_THIS_EMAIL}</p>
 ${address ? `<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MUTED};">${escapeHtml(address).replace(/\n/g, "<br>")}</p>` : ""}
-<p style="margin:0;font-size:12px;line-height:18px;"><a href="${unsubscribe}" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></p>
+<p style="margin:0;font-size:12px;line-height:18px;"><a href="${escapeHtml(unsubscribe)}" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></p>
 </td></tr>
 </table>
 </td></tr>
@@ -138,6 +177,9 @@ ${address ? `<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MU
   const text = [
     content.heading.trim() ? inlineText(content.heading.trim(), mode) : null,
     ...paragraphs(content.body).map((p) => inlineText(p, mode)),
+    offer
+      ? `${offer.code}: ${offer.gives}.${offer.bookBy ? ` Book by ${offer.bookBy}.` : ""}`
+      : null,
     button ? `${button.label}: ${button.url}` : null,
     "—",
     WHY_THIS_EMAIL,

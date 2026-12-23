@@ -3,6 +3,7 @@ import { sweepExpiredHolds } from "@/features/availability/use-cases/sweep-expir
 import { syncAllExternalCalendarsFlow } from "@/features/availability/use-cases/sync-all-external-calendars.flow";
 import { alertRepliesDueFlow } from "@/features/inquiries/use-cases/alert-replies-due.flow";
 import { closeStaleLeads } from "@/features/inquiries/use-cases/close-stale-leads";
+import { refreshRecentResultsFlow } from "@/features/marketing/campaign-results.flow";
 import { syncCustomersToResendFlow } from "@/features/marketing/resend-sync.flow";
 import { retryFailedMessagesFlow } from "@/features/messaging/send";
 import {
@@ -27,6 +28,7 @@ import { ownerAskJobs } from "./jobs/owner-asks";
 import { ownerDeclineEscalations } from "./jobs/owner-declines";
 import { thankYouEmails } from "./jobs/thank-you";
 import { tripDetailsEmails } from "./jobs/trip-details";
+import { welcomeEmails } from "./jobs/welcome-email";
 
 /** A step that is a flow taking the run's clock. */
 function flowStep(name: string, run: (now: Date) => Promise<JobResult>): JobStep {
@@ -73,6 +75,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("trip-details", tripDetailsEmails),
     flowStep("balance-reminders", balanceReminders),
     flowStep("thank-you", thankYouEmails),
+    flowStep("welcome-email", welcomeEmails),
     flowStep("chat-nudges", chatNudges),
     flowStep("retry-messages", retryFailedMessagesFlow),
   ],
@@ -91,9 +94,12 @@ export const JOBS: Record<JobName, JobStep[]> = {
   /**
    * Hourly: Resend's lists catch up with the mailing list (rule 14.2). Everyone new or
    * changed whom the rule allows goes on, unsubscribes are passed on, and people the
-   * rule now leaves out come off.
+   * rule now leaves out come off. Then the results of the campaigns that went out lately.
    */
-  "marketing-sync": [flowStep("marketing-sync", () => syncCustomersToResendFlow())],
+  "marketing-sync": [
+    flowStep("marketing-sync", () => syncCustomersToResendFlow()),
+    flowStep("campaign-results", refreshRecentResultsFlow),
+  ],
   /**
    * Daily: owners' held pay goes out on its payout date (payoutDue, PORTALS 8.6).
    * The route's maxDuration is 300.

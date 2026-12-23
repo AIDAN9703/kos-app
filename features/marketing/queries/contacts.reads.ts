@@ -4,6 +4,7 @@ import {
   count,
   desc,
   eq,
+  gte,
   ilike,
   inArray,
   isNotNull,
@@ -242,6 +243,21 @@ export async function contactSummary(
       .map((l) => ({ source: l.source, subscribed: l.subscribed })),
     allLists,
   };
+}
+
+/** Everyone who gets marketing email, and the ones among them KOS has known only since then. */
+export async function peopleOnList(
+  q: Queryable,
+  since: Date
+): Promise<{ people: number; joined: number }> {
+  const [row] = await q
+    .select({
+      people: count(),
+      joined: sql<number>`(count(*) FILTER (WHERE ${gte(c.createdAt, since)}))::int`,
+    })
+    .from(c)
+    .where(SUBSCRIBED);
+  return row;
 }
 
 /**

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { holdsAdminPortal } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
+import { monthGrid } from "./components/suite/calendar-grid";
 
 /**
  * The doors in marketing.data.ts, with the database, the flows and the
@@ -15,18 +16,34 @@ const m = vi.hoisted(() => ({
   sliceFlow: vi.fn(),
   audienceSizes: vi.fn(),
   campaignSender: vi.fn(),
+  offerAsEmailed: vi.fn(),
   listContacts: vi.fn(),
   marketingStateByEmail: vi.fn(),
   campaign: null as Record<string, unknown> | null,
+  refreshFlow: vi.fn(),
+  offers: [] as Record<string, unknown>[],
+  mailingAddress: "1 Harbor Way, Miami FL" as string | null,
+  pending: 0,
+  runs: [] as { job: string; result: unknown }[],
 }));
 
 vi.mock("@/database/client", () => ({ db: { name: "db" } }));
 vi.mock("@/shared/lib/use-case", () => ({ runUseCase: m.runUseCase }));
 vi.mock("@/features/app-settings/queries/policy.reads", () => ({
-  getPolicy: async () => ({ mailingAddress: "1 Harbor Way, Miami FL" }),
+  getPolicy: async () => ({ mailingAddress: m.mailingAddress }),
 }));
 vi.mock("@/features/app-settings/use-cases", () => ({ updatePolicy: {} }));
 vi.mock("@/features/customers/use-cases", () => ({ recordConsent: "recordConsent" }));
+vi.mock("@/features/jobs/queries/job-runs.reads", () => ({ latestJobRuns: async () => m.runs }));
+vi.mock("@/features/offers/queries/offers.reads", () => ({
+  listOffers: async () => m.offers,
+  countOfferUses: async () => ({ used: 9, booked: 6 }),
+}));
+vi.mock("@/features/offers/queries/offer-results.reads", () => ({
+  bookedWithCodes: async () => ({ trips: 4, bookedCents: 900_000 }),
+  offerMoney: async () => ({ bookedCents: 1_200_000 }),
+}));
+vi.mock("./campaign-results.flow", () => ({ refreshCampaignResultsFlow: m.refreshFlow }));
 vi.mock("./campaigns.flow", () => ({
   cancelScheduledCampaignFlow: vi.fn(),
   sendCampaignFlow: vi.fn(),
@@ -40,6 +57,8 @@ vi.mock("./queries/campaigns.reads", () => ({
   getCampaign: async () => m.campaign,
   listCampaigns: async () => [],
   campaignSender: m.campaignSender,
+  offerAsEmailed: m.offerAsEmailed,
+  countSentWithOffer: async () => 2,
 }));
 vi.mock("./queries/contacts.reads", () => ({
   contactSummary: async () => ({
@@ -62,10 +81,12 @@ vi.mock("./queries/contacts.reads", () => ({
   leftOutByEmail: async (_q: unknown, emails: string[]) =>
     new Set(emails.filter((email) => email.startsWith("captain"))),
   audienceSizes: m.audienceSizes,
-  pendingCount: async () => 0,
+  pendingCount: async () => m.pending,
+  peopleOnList: async () => ({ people: 30, joined: 5 }),
 }));
 vi.mock("./use-cases", () => ({
   createCampaign: "createCampaign",
+  planCampaign: "planCampaign",
   duplicateCampaign: "duplicateCampaign",
   importContacts: "importContacts",
   addToMailingList: "addToMailingList",
@@ -112,7 +133,11 @@ const robinActor = { kind: "STAFF", userId: "staff-robin", roles: ["marketing"] 
 beforeEach(() => {
   vi.clearAllMocks();
   m.user = staff(["marketing"]);
-  m.campaign = { id: ID, status: "DRAFT", audience: "ALL" };
+  m.campaign = { id: ID, status: "DRAFT", audience: "ALL", offerId: null };
+  m.offers = [];
+  m.mailingAddress = "1 Harbor Way, Miami FL";
+  m.pending = 0;
+  m.runs = [];
   m.runUseCase.mockResolvedValue({ campaignId: "new-1" });
 });
 
@@ -120,10 +145,126 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("createCampaign", () => {
-  it("starts a draft with an empty name", async () => {
-    expect(await data.createCampaign()).toBe("new-1");
-    expect(m.runUseCase).toHaveBeenCalledWith("createCampaign", { name: "" }, robinActor);
+const HOLIDAY = {
+  id: "offer-1",
+  code: "HOLIDAY",
+  name: "Holiday offer",
+  percentBps: 1000,
+  amountCents: null,
+  minCharterCents: null,
+  openTo: "ANYONE",
+  startsAt: new Date("2026-12-20T05:00:00.000Z"),
+  endsAt: null,
+  status: "LIVE",
+  used: 9,
+  booked: 6,
+};
+
+describe("getMarketingOverview", () => {
+  it("shows the Marketing level counts, never the money", async () => {
+    expect(await data.getMarketingOverview()).toMatchObject({
+      people: 30,
+      joined30: 5,
+      bookedWithCodes30: 4,
+      bookedCents30: null,
+      setup: { offer: false, sent: false },
+      problems: [],
+    });
+    m.user = staff(["admin"]);
+    m.offers = [HOLIDAY];
+    expect(await data.getMarketingOverview()).toMatchObject({
+      bookedCents30: 900_000,
+      setup: { offer: true, sent: false },
+    });
+  });
+
+  it("names a missing address, and a sync that failed with people waiting", async () => {
+    m.mailingAddress = null;
+    m.pending = 3;
+    m.runs = [{ job: "marketing-sync", result: { steps: { "marketing-sync": { ok: false } } } }];
+    const { problems } = await data.getMarketingOverview();
+    expect(problems.map((p) => p.kind)).toEqual(["address", "sync"]);
+    expect(problems[0].message).toMatch(/super admin/);
+    // The results step failing says nothing about the list.
+    m.runs = [{ job: "marketing-sync", result: { steps: { "campaign-results": { ok: false } } } }];
+    expect((await data.getMarketingOverview()).problems).toHaveLength(1);
+  });
+
+  it("is for whoever sends campaigns, as the calendar and the offers to pick are", async () => {
+    m.user = staff(["broker"]);
+    await expect(data.getMarketingOverview()).rejects.toThrow(AccessDenied);
+    await expect(data.getMarketingCalendar("2026-12")).rejects.toThrow(AccessDenied);
+    await expect(data.getCampaignOffers()).rejects.toThrow(AccessDenied);
+    await expect(data.refreshCampaignResults(ID)).rejects.toThrow(AccessDenied);
+    expect(m.refreshFlow).not.toHaveBeenCalled();
+  });
+});
+
+describe("getMarketingCalendar", () => {
+  it("shows this month for an address that isn't one", async () => {
+    vi.useFakeTimers({ now: new Date("2027-01-01T03:00:00Z"), toFake: ["Date"] });
+    expect((await data.getMarketingCalendar("2026-10")).month).toBe("2026-10");
+    // Still December in New York.
+    expect((await data.getMarketingCalendar("2026-13")).month).toBe("2026-12");
+    expect((await data.getMarketingCalendar(undefined)).month).toBe("2026-12");
+    // Real months, but ones the grid can't draw.
+    for (const odd of ["0000-01", "0099-12", "2019-12", "2100-01", "9999-12"]) {
+      expect((await data.getMarketingCalendar(odd)).month).toBe("2026-12");
+    }
+    for (const edge of ["2020-01", "2099-12"]) {
+      const calendar = await data.getMarketingCalendar(edge);
+      expect(calendar.month).toBe(edge);
+      expect(monthGrid(calendar).weeks.length).toBeGreaterThan(3);
+    }
+    vi.useRealTimers();
+  });
+});
+
+describe("getCampaignOffers", () => {
+  it("gives the ones an email can go out with, without their counts", async () => {
+    m.offers = [
+      HOLIDAY,
+      { ...HOLIDAY, id: "offer-2", openTo: "PICKED" },
+      { ...HOLIDAY, id: "offer-3", status: "ENDED" },
+    ];
+    expect(await data.getCampaignOffers()).toEqual([
+      {
+        id: "offer-1",
+        code: "HOLIDAY",
+        name: "Holiday offer",
+        gives: "10% off the charter",
+        openTo: "ANYONE",
+        startsAt: HOLIDAY.startsAt,
+        endsAt: null,
+        status: "LIVE",
+      },
+    ]);
+  });
+});
+
+describe("createCampaign and planCampaign", () => {
+  it("starts a draft from the starter it's given", async () => {
+    expect(await data.createCampaign({ starter: "HOLIDAY", plannedFor: "2026-12-24" })).toBe(
+      "new-1"
+    );
+    expect(m.runUseCase).toHaveBeenCalledWith(
+      "createCampaign",
+      { starter: "HOLIDAY", offerId: null, plannedFor: "2026-12-24" },
+      robinActor
+    );
+  });
+
+  it("takes only a real day", async () => {
+    await expect(
+      data.createCampaign({ starter: "BLANK", plannedFor: "2027-02-30" })
+    ).rejects.toThrow("Pick a day.");
+    await expect(data.planCampaign({ campaignId: ID, day: "soon" })).rejects.toThrow("Pick a day.");
+    await data.planCampaign({ campaignId: ID, day: null });
+    expect(m.runUseCase).toHaveBeenCalledExactlyOnceWith(
+      "planCampaign",
+      { campaignId: ID, day: null },
+      robinActor
+    );
   });
 });
 
@@ -236,6 +377,42 @@ describe("getCampaignEditor", () => {
     m.campaignSender.mockResolvedValue(sender);
     expect((await data.getCampaignEditor(ID))?.sentBy).toEqual(sender);
     expect(m.campaignSender).toHaveBeenCalledWith({ name: "db" }, ID);
+  });
+
+  it("shows a sent campaign's offer as its email did, and a draft's as it is now", async () => {
+    m.audienceSizes.mockResolvedValue({ all: 0, lists: [] });
+    const at = new Date("2026-12-20T15:00:00Z");
+    m.campaignSender.mockResolvedValue({ how: "sent", name: "Robin", at });
+    const offer = { id: "offer-1", endsAt: new Date("2027-01-11T04:59:59.999Z") };
+    const emailed = { ...offer, endsAt: new Date("2027-01-05T04:59:59.999Z") };
+    m.offerAsEmailed.mockResolvedValue(emailed);
+    m.campaign = { id: ID, status: "SENT", audience: "ALL", offer };
+    expect((await data.getCampaignEditor(ID))?.campaign.offer).toEqual(emailed);
+    expect(m.offerAsEmailed).toHaveBeenCalledExactlyOnceWith({ name: "db" }, offer, at);
+    m.campaign = { id: ID, status: "DRAFT", audience: "ALL", offer };
+    expect((await data.getCampaignEditor(ID))?.campaign.offer).toEqual(offer);
+  });
+});
+
+describe("the trips booked with a sent campaign's code", () => {
+  beforeEach(() => m.audienceSizes.mockResolvedValue({ all: 0, lists: [] }));
+
+  it("counts them, with how many campaigns share the code, and the money only for who may see it", async () => {
+    m.campaign = { id: ID, status: "SENT", audience: "ALL", offerId: "offer-1" };
+    expect((await data.getCampaignEditor(ID))?.bookings).toEqual({
+      trips: 6,
+      bookedCents: null,
+      campaigns: 2,
+    });
+    m.user = staff(["admin"]);
+    expect((await data.getCampaignEditor(ID))?.bookings?.bookedCents).toBe(1_200_000);
+  });
+
+  it("says nothing before it's sent, or with no code", async () => {
+    m.campaign = { id: ID, status: "DRAFT", audience: "ALL", offerId: "offer-1" };
+    expect((await data.getCampaignEditor(ID))?.bookings).toBeNull();
+    m.campaign = { id: ID, status: "SENT", audience: "ALL", offerId: null };
+    expect((await data.getCampaignEditor(ID))?.bookings).toBeNull();
   });
 });
 

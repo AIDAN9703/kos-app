@@ -1247,8 +1247,6 @@ live: 0108 goes to `main` and is applied first, then the code (`WORKING-TOGETHER
 - **A code on a trip that later goes to a broker or a booking site.** The trip keeps it and
   staff see a warning. Decide whether it should come off, and whether the broker's
   commission counts it.
-- **Campaigns and offers together:** an offer inside an email, and which bookings each
-  campaign brought. The `marketing` schema has room for the campaign tables.
 
 **Marketing email for everyone, done 2026-12-23** (rule 14.2; APP-STATE 11, Marketing; no
 migration, not live yet):
@@ -1260,6 +1258,20 @@ migration, not live yet):
 - Someone who is only on the mailing list isn't counted as a guest until they sign up, ask
   or book, and is then the same person, not a second one.
 - Unsubscribe on the person page, and News and offers in the profile on by default.
+
+**Campaigns with a code, a calendar and results, done 2026-12-23** (rules 4.10, 14.6 and
+14.7; APP-STATE 11, Marketing; not live yet). An offer in the email, starters, a planned day,
+Resend's counts on the campaign, trips booked with the code, and the welcome email. To put
+it live: 0109 goes to `main` and is applied after 0108, then the code
+(`WORKING-TOGETHER.md`).
+
+**Campaigns, left for later:**
+- **Email only an offer's picked guests.** A campaign goes to everyone or one list, so an
+  offer for picked guests can't go in one; staff send them the link.
+- **Which links were clicked.** KOS keeps how many people clicked, not on what.
+- **Dragging on the calendar.** A draft's day changes with a date field.
+- **Editing the welcome email's words.** The team picks its offer; the words are in the code.
+- **Texts.** Nothing in Marketing goes by text (see the marketing texts line below).
 
 **Before the first campaign:**
 1. **The terms' date is the release day.** `TERMS_VERSION` (`shared/domain/terms.ts`) says
@@ -1281,21 +1293,16 @@ migration, not live yet):
    "KOS · Everyone" list: the number should be close to Subscribed on the Mailing list, and
    nobody should be on it who shouldn't be.
 6. The mailing address is filled in, and the lawyer has seen the rule (APP-STATE 16).
+7. **Turn on open and click tracking** for the sending domain in Resend. Until then a
+   campaign's opens and clicks read "Not counted yet".
 
 **Still to do.** Most need a migration, which goes live in two steps (AGENTS.md).
 - **The same line in the iPhone app.** Its sign-up doesn't say that offers and news come by
   email, and a login made there is on the list like any other. Add the line
   (`OFFERS_LINES.agree`) before the app goes to anyone outside the team.
-- **A welcome email.** The first marketing email sent to one person at a time. The sender's
-  check (`consentSkipReason` in `features/messaging/deliver.ts`) still wants a yes on
-  record for one of those, so it would skip almost everyone. Change it to rule 14.2
-  (`whyNotMailed`) in the same change, for email only: a marketing text keeps both checks.
 - **An index on `message.customer_id`.** The table has none, so looking for one person's
   messages (deleting a guest, joining the mailing list's record of them) reads the whole
   table. Fine while it's small. Needs a migration.
-- **Results in KOS.** Opens and clicks live in Resend today ("See results" on a sent
-  campaign, which needs a Resend login). Resend's API can list a broadcast's recipients
-  and clicked links if we want them on the campaign page.
 - **Failed and Cancelled statuses.** A campaign is Draft, Scheduled or Sent. A cancelled
   schedule goes back to Draft, and a status from Resend KOS doesn't know keeps it
   Scheduled while the hourly job asks again. Their own statuses need a migration.
@@ -1312,7 +1319,7 @@ migration, not live yet):
 - **A contact in several lists.** A customer belongs to the list they first came from.
   Someone who is both a guest and a waiver signer is only in the first list's segment
   (everyone is always in "Everyone").
-- **Templates.** Duplicate copies a campaign; there are no saved templates.
+- **Templates.** Make a copy copies a campaign; there are no saved templates.
 - **The brand look** of the campaign email, to match the site.
 - **Marketing texts with their own consent.** No marketing text is sent. The guard is
   built (one needs the text agreement and marketing consent), but offers by text need
@@ -1324,8 +1331,9 @@ migration, not live yet):
   before the sync has subscribed it again there, the webhook records a fresh
   unsubscribe. It errs toward not emailing them; the event doesn't say when the
   unsubscribe itself happened.
-- **Small things in the screens.** A sent campaign's form is greyed only lightly, so it
-  looks almost editable. The editor retries a save only when the action answers its
+- **Small things in the screens.** A draft keeps the day it's planned for but not the time,
+  so the time is picked again when it's opened later (keeping it needs a migration). The
+  draft retries a save only when the action answers its
   generic "Couldn't save the draft" (a unit test holds the two together); a retryable
   flag from the action would be cleaner.
 - **Clean up the "[dev]" segments in Resend.** An early sync from local dev, before the

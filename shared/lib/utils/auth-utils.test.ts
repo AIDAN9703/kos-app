@@ -206,9 +206,7 @@ describe("someone at a door that isn't theirs", () => {
   it("sends staff whose role sees no trips (Marketing) to their own first page, and lets the rest in", async () => {
     state.store = rendering("/brokers");
     state.session = sessionFor(["marketing"]);
-    await expect(utils.requireBrokerPortal()).rejects.toThrow(
-      /^REDIRECT \/admin\/marketing\/campaigns$/
-    );
+    await expect(utils.requireBrokerPortal()).rejects.toThrow(/^REDIRECT \/admin\/marketing$/);
     for (const roles of [["admin"], ["admin", "superadmin"], ["ops"], ["finance"]] as Role[][]) {
       state.session = sessionFor(roles);
       await expect(utils.requireBrokerPortal(), roles.join()).resolves.toBeTruthy();

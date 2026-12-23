@@ -145,6 +145,8 @@ export const EVENT_TYPES = {
   MAILING_LIST_EXPORTED: "marketing.list_exported",
   /** The sync put someone who said yes again back on Resend's list: that yes is used up. */
   MARKETING_RESUBSCRIBED: "marketing.resubscribed",
+  /** The welcome email was turned on or off, or its offer changed (before/after, the code in data). */
+  WELCOME_EMAIL_CHANGED: "marketing.welcome_changed",
 } as const;
 
 /**

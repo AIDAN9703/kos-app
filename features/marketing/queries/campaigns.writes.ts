@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { marketingCampaigns } from "@/database/schema";
-import type { CampaignFields } from "../marketing.types";
+import type { LocalDate } from "@/shared/domain/local-time";
+import type { CampaignFields, CampaignResults } from "../marketing.types";
 
 /**
  * Campaign writes. Only marketing writes `marketing_campaign`. Each change
@@ -9,14 +10,15 @@ import type { CampaignFields } from "../marketing.types";
  * edited, deleted or sent twice: the caller gets false.
  */
 
-/** A new draft: blank, or with `content` (a copy of another campaign). */
+/** A new draft: blank, or with `content` (a starter's, or a copy of another campaign's). */
 export async function insertCampaign(
   tx: Tx,
   row: {
     name: string;
     createdBy: string | null;
     now: Date;
-    content?: Omit<CampaignFields, "name">;
+    content?: Partial<Omit<CampaignFields, "name">>;
+    plannedFor?: LocalDate | null;
   }
 ): Promise<string> {
   const [created] = await tx
@@ -24,6 +26,7 @@ export async function insertCampaign(
     .values({
       ...row.content,
       name: row.name,
+      plannedFor: row.plannedFor,
       createdBy: row.createdBy,
       createdAt: row.now,
       updatedAt: row.now,
@@ -42,6 +45,21 @@ export async function updateDraft(
   const rows = await tx
     .update(marketingCampaigns)
     .set({ ...fields, updatedAt: now })
+    .where(and(eq(marketingCampaigns.id, id), eq(marketingCampaigns.status, "DRAFT")))
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
+}
+
+/** The day a draft is planned for, or none. False when it isn't a draft (any more). */
+export async function planDraft(
+  tx: Tx,
+  id: string,
+  plannedFor: LocalDate | null,
+  now: Date
+): Promise<boolean> {
+  const rows = await tx
+    .update(marketingCampaigns)
+    .set({ plannedFor, updatedAt: now })
     .where(and(eq(marketingCampaigns.id, id), eq(marketingCampaigns.status, "DRAFT")))
     .returning({ id: marketingCampaigns.id });
   return rows.length > 0;
@@ -132,6 +150,38 @@ export async function unschedule(
       and(
         eq(marketingCampaigns.id, id),
         eq(marketingCampaigns.status, "SCHEDULED"),
+        eq(marketingCampaigns.resendBroadcastId, broadcastId)
+      )
+    )
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
+}
+
+/**
+ * What Resend says a campaign's broadcast has done, all of it at once. It isn't an edit, so
+ * updated_at stays. False when that broadcast isn't its any more.
+ */
+export async function saveResults(
+  tx: Tx,
+  id: string,
+  broadcastId: string,
+  r: CampaignResults
+): Promise<boolean> {
+  const rows = await tx
+    .update(marketingCampaigns)
+    .set({
+      deliveredCount: r.delivered,
+      openedCount: r.opened,
+      clickedCount: r.clicked,
+      bouncedCount: r.bounced,
+      complainedCount: r.complained,
+      unsubscribedCount: r.unsubscribed,
+      resultsAt: r.at,
+    })
+    .where(
+      and(
+        eq(marketingCampaigns.id, id),
+        eq(marketingCampaigns.status, "SENT"),
         eq(marketingCampaigns.resendBroadcastId, broadcastId)
       )
     )

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { db } from "@/database/client";
 import { events, marketingCampaigns } from "@/database/schema";
 import { insertCustomer } from "@/features/customers/queries/customers.writes";
+import { reviewOf } from "@/features/marketing/domain/campaign-review";
 import {
   campaignSender,
   getCampaign,
@@ -49,7 +50,11 @@ async function marketer() {
 }
 
 async function draft(actor: Awaited<ReturnType<typeof marketer>>["actor"], name = "") {
-  const { campaignId } = await runUseCase(createCampaign, { name }, actor);
+  const { campaignId } = await runUseCase(
+    createCampaign,
+    { starter: "BLANK", offerId: null, plannedFor: null },
+    actor
+  );
   await runUseCase(
     saveCampaignDraft,
     {
@@ -64,12 +69,16 @@ async function draft(actor: Awaited<ReturnType<typeof marketer>>["actor"], name 
         buttonLabel: "See boats",
         buttonUrl: "https://example.com/boats",
         audience: "ALL",
+        offerId: null,
       },
     },
     actor
   );
   return campaignId;
 }
+
+/** What a page that reads it now would show. */
+const reviewNow = async (id: string) => reviewOf((await getCampaign(db, id))!, new Date());
 
 const campaignEvents = (campaignId: string) =>
   db
@@ -98,13 +107,14 @@ describe("drafts and copies", () => {
           buttonLabel: "See boats",
           buttonUrl: "https://example.com/boats",
           audience: "ALL",
+          offerId: null,
         },
       },
       actor
     );
     await runUseCase(
       claimCampaignSend,
-      { campaignId: id, recipientCount: 3, scheduledAt: null },
+      { campaignId: id, reviewed: await reviewNow(id), recipientCount: 3, scheduledAt: null },
       actor
     );
     await runUseCase(
@@ -161,7 +171,7 @@ describe("the campaign history", () => {
 
     await runUseCase(
       claimCampaignSend,
-      { campaignId: id, recipientCount: 2, scheduledAt: at },
+      { campaignId: id, reviewed: await reviewNow(id), recipientCount: 2, scheduledAt: at },
       robin.actor
     );
     await runUseCase(
@@ -211,7 +221,7 @@ describe("the hourly job's follow-up", () => {
     ] as const) {
       await runUseCase(
         claimCampaignSend,
-        { campaignId: id, recipientCount: 1, scheduledAt: when },
+        { campaignId: id, reviewed: await reviewNow(id), recipientCount: 1, scheduledAt: when },
         actor
       );
       await runUseCase(

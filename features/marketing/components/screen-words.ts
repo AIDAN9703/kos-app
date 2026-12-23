@@ -51,36 +51,20 @@ export function contacts(n: number): string {
 
 type CampaignTimes = Pick<CampaignListItem, "status" | "scheduledAt" | "sentAt" | "updatedAt">;
 
-/** The day a campaign's row shows: when it went, when it goes, or when a draft was last changed. */
-export function campaignRowDate(c: CampaignTimes): Date | null {
-  if (c.status === "SENT") return c.sentAt ?? c.scheduledAt;
-  if (c.status === "SCHEDULED") return c.scheduledAt;
-  return c.updatedAt;
-}
-
 /**
- * A sent or scheduled campaign's line: "Sent Wed, Oct 28, 9:00 AM ET to
- * 4,790 people · Everyone". The status is the stored one: the hourly job
- * moves a schedule to Sent once Resend says it went.
+ * Under a sent or scheduled campaign's name: "Sent Wed, Oct 28, 9:00 AM ET to Everyone, by Robin".
+ * The status is the stored one: the hourly job moves a schedule to Sent once Resend says it went.
  */
-export function outcomeLine(
+export function wentLine(
   c: CampaignTimes,
-  recipients: number,
   listName: string,
-  now: Date = new Date()
+  sentBy: CampaignSender | null,
+  now: Date
 ): string {
-  const to = ` to ${people(recipients)} · ${listName}`;
-  if (c.status === "SCHEDULED" && c.scheduledAt) {
-    return `Scheduled for ${teamTime(c.scheduledAt, now)}${to}`;
-  }
-  return `Sent ${teamTime(c.sentAt ?? c.scheduledAt ?? c.updatedAt, now)}${to}`;
-}
-
-/** "Sent by Robin" or "Scheduled by Robin", from the history log; null when nobody is known. */
-export function senderLine(sentBy: CampaignSender | null): string | null {
-  const name = sentBy?.name?.trim();
-  if (!sentBy || !name) return null;
-  return `${sentBy.how === "sent" ? "Sent" : "Scheduled"} by ${name}`;
+  const at = c.status === "SCHEDULED" ? c.scheduledAt : (c.sentAt ?? c.scheduledAt ?? c.updatedAt);
+  const how = c.status === "SCHEDULED" ? "Scheduled for" : "Sent";
+  const by = sentBy?.name?.trim();
+  return `${how} ${at ? `${teamTime(at, now)} ` : ""}to ${listName}${by ? `, by ${by}` : ""}`;
 }
 
 /** A schedule the email service confirmed: it has a broadcast, which can be cancelled. */
@@ -89,18 +73,27 @@ export function scheduleConfirmed(c: Pick<Campaign, "status" | "resendBroadcastI
 }
 
 /**
- * The line under a schedule, when there is one: that the email service never
- * confirmed it (UNCONFIRMED_SCHEDULE: nothing will ever move it), or that its
- * time has passed before the hourly check has seen it go.
+ * What to check before it's sent again: the email service (Resend) never answered, so nobody
+ * knows whether it's scheduled, or went out. Nothing will ever move it, and it gets no results.
  */
-export function scheduleNote(
-  c: Pick<Campaign, "status" | "scheduledAt" | "resendBroadcastId">,
-  now: Date = new Date()
-): string | null {
-  if (c.status !== "SCHEDULED") return null;
-  if (!scheduleConfirmed(c)) return UNCONFIRMED_SCHEDULE;
-  if (!c.scheduledAt || c.scheduledAt.getTime() > now.getTime()) return null;
-  return "Its time has passed. It shows as sent once the hourly check sees it go out.";
+export function unansweredNote(c: Pick<Campaign, "status" | "resendBroadcastId">): string | null {
+  if (c.status === "DRAFT" || c.resendBroadcastId !== null) return null;
+  return c.status === "SCHEDULED"
+    ? UNCONFIRMED_SCHEDULE
+    : "The email service never answered, so we don't know who got this. Before you copy it and send again, look for it under Broadcasts in Resend, the email service.";
+}
+
+/** What came of the welcome email: "84 people got it. 5 of them booked with HOLIDAY." */
+export function welcomeLine(w: {
+  sent: number;
+  booked: number | null;
+  offer: { code: string } | null;
+}): string {
+  if (w.sent === 0) return "Nobody has had it yet.";
+  const got = `${people(w.sent)} got it.`;
+  if (w.offer === null || w.booked === null) return got;
+  const booked = w.booked === 0 ? "None" : w.booked.toLocaleString("en-US");
+  return `${got} ${booked} of them booked with ${w.offer.code}${w.booked === 0 ? " yet" : ""}.`;
 }
 
 /** "Checked 4,790, 3 newly unsubscribed": the Mailing list's Check unsubscribes, done. */

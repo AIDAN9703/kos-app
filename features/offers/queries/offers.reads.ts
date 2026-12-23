@@ -17,8 +17,19 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { customers, offerGuests, offers, payments, trips, users } from "@/database/schema";
+import {
+  appSettings,
+  customers,
+  marketingCampaigns,
+  messages,
+  offerGuests,
+  offers,
+  payments,
+  trips,
+  users,
+} from "@/database/schema";
 import { getCustomer } from "@/features/customers/queries/customers.reads";
+import type { TemplateName } from "@/features/messaging/templates";
 import { brokerAssignees } from "@/features/pipeline/queries/assignee.reads";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { formatTripRef } from "@/shared/domain/trip-ref";
@@ -34,10 +45,12 @@ import {
   offerStatus,
   termsOf,
   tripTakesCodes,
+  wasEmailed,
 } from "../domain/offer-rules";
 import type {
   CheckOfferInput,
   OfferCheck,
+  OfferEmails,
   OfferFacts,
   OfferGuest,
   OfferGuestFacts,
@@ -123,6 +136,50 @@ export async function offerIsOnATrip(q: Queryable, offerId: string): Promise<boo
     .where(eq(trips.offerId, offerId))
     .limit(1);
   return rows.length > 0;
+}
+
+const WELCOME: TemplateName = "guest.welcome";
+
+/**
+ * The emails with this offer's code. A send locks the offer's row (claimCampaignSend), so whoever
+ * holds it sees every campaign that has claimed it. A welcome email that went out is known by the
+ * code in it (its message row keeps what it said): the setting only says what's in it now.
+ */
+export async function offerEmails(q: Queryable, offerId: string): Promise<OfferEmails> {
+  const campaigns = await q
+    .select({
+      name: marketingCampaigns.name,
+      subject: marketingCampaigns.subject,
+      status: marketingCampaigns.status,
+      scheduledAt: marketingCampaigns.scheduledAt,
+      resendBroadcastId: marketingCampaigns.resendBroadcastId,
+      updatedAt: marketingCampaigns.updatedAt,
+    })
+    .from(marketingCampaigns)
+    .where(eq(marketingCampaigns.offerId, offerId))
+    .orderBy(asc(marketingCampaigns.scheduledAt), asc(marketingCampaigns.createdAt));
+  const [welcome] = await q
+    .select({ onAt: appSettings.welcomeEmailOnAt })
+    .from(appSettings)
+    .where(eq(appSettings.welcomeOfferId, offerId));
+  const sent = await q
+    .select({ id: messages.id })
+    .from(messages)
+    .innerJoin(offers, sql`${offers.code} = ${messages.data} -> 'payload' -> 'offer' ->> 'code'`)
+    .where(
+      and(
+        eq(offers.id, offerId),
+        eq(messages.template, WELCOME),
+        inArray(messages.status, ["SENDING", "SENT"])
+      )
+    )
+    .limit(1);
+  return {
+    campaigns,
+    welcome: welcome !== undefined,
+    welcomeOn: Boolean(welcome?.onAt),
+    welcomeSent: sent.length > 0,
+  };
 }
 
 /**
@@ -393,7 +450,11 @@ export async function getTripOfferUse(q: Queryable, tripId: string): Promise<Off
 export type OfferSummary = Omit<OfferPage, "canEdit" | "money" | "trips" | "picked">;
 
 /** Offers with their counts, the newest first. */
-async function selectOffers(q: Queryable, now: Date, where?: SQL): Promise<OfferSummary[]> {
+async function selectOffers(
+  q: Queryable,
+  now: Date,
+  where?: SQL
+): Promise<Omit<OfferSummary, "emailed">[]> {
   const uses = q
     .select({
       offerId: trips.offerId,
@@ -462,7 +523,9 @@ export async function getOfferSummary(
 ): Promise<OfferSummary | null> {
   if (!isUuid(id)) return null;
   const [offer] = await selectOffers(q, now, eq(offers.id, id));
-  return offer ?? null;
+  if (!offer) return null;
+  const emailed = wasEmailed(await offerEmails(q, id));
+  return { ...offer, emailed, locked: offer.locked || emailed };
 }
 
 /** The guests an offer is for, by name. */

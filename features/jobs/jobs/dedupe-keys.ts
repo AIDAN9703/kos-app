@@ -18,6 +18,8 @@ export const dedupeKeys = {
   balanceDue: (tripId: string, dueDate: LocalDate) => `balance_due:${tripId}:${dueDate}`,
   overdue: (tripId: string, dueDate: LocalDate) => `team:overdue:${tripId}:${dueDate}`,
   thankYou: (tripId: string) => `thank_you:${tripId}`,
+  /** Once ever per person (rule 14.6). */
+  welcome: (customerId: string) => `welcome:${customerId}`,
   /** Per trip boat and captain; a reschedule changes the start, so the reminder goes again. */
   captainTomorrow: (tripBoatId: string, captainUserId: string, startsAt: Date) =>
     `captain_tomorrow:${tripBoatId}:${captainUserId}:${startsAt.toISOString()}`,

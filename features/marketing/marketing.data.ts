@@ -5,19 +5,29 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { updatePolicy } from "@/features/app-settings/use-cases";
 import { recordConsent } from "@/features/customers/use-cases";
+import { latestJobRuns } from "@/features/jobs/queries/job-runs.reads";
+import { bookedWithCodes, offerMoney } from "@/features/offers/queries/offer-results.reads";
+import { countOfferUses, listOffers } from "@/features/offers/queries/offers.reads";
+import { failedStepNames } from "@/features/reports/domain/needs-you";
 import { greetingName } from "@/shared/domain/contact";
+import { isMonth, monthOf, teamToday } from "@/shared/domain/local-time";
 import { staffActor } from "@/shared/lib/auth/actor";
+import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { InvalidFields, UserFacingError, invalidFieldsFrom } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
+import { refreshCampaignResultsFlow } from "./campaign-results.flow";
 import {
   cancelScheduledCampaignFlow,
   sendCampaignFlow,
   sendCampaignTestFlow,
 } from "./campaigns.flow";
+import { calendarOf } from "./domain/calendar";
+import { canGoInEmail, toCampaignOffer } from "./domain/campaign-offer";
 import type { CampaignSender } from "./domain/campaign-words";
 import { AUDIENCE_ALL, checkImportListName, listLabel, staffConsentSource } from "./domain/lists";
 import { hasUnsubscribed } from "./domain/mailable";
+import { addressProblem, campaignsOverview, syncProblem } from "./domain/overview";
 import type { UnsubscribeCheckResult } from "./domain/resend-check";
 import { contactsCsv, contactsFileName } from "./lib/contact-export";
 import { cleanEmail } from "./lib/contact-import";
@@ -27,12 +37,16 @@ import type {
   AddPersonOutcome,
   Campaign,
   CampaignAudience,
+  CampaignBookings,
   CampaignListItem,
+  CampaignOffer,
   ContactsExport,
   ContactSummary,
   ImportOutcome,
   ImportPreview,
+  MarketingCalendar,
   MarketingContactRow,
+  MarketingOverview,
   SyncNowResult,
 } from "./marketing.types";
 import {
@@ -40,16 +54,24 @@ import {
   campaignDraftSchema,
   contactExportSchema,
   contactListSchema,
+  createCampaignSchema,
   idSchema,
   importBatchSchema,
   importCheckSchema,
   mailingAddressSchema,
+  planCampaignSchema,
   sendCampaignSchema,
   syncNowSchema,
   testSendSchema,
   unsubscribeCheckSchema,
 } from "./marketing.validation";
-import { campaignSender, getCampaign, listCampaigns } from "./queries/campaigns.reads";
+import {
+  campaignSender,
+  offerAsEmailed,
+  countSentWithOffer,
+  getCampaign,
+  listCampaigns,
+} from "./queries/campaigns.reads";
 import * as contactReads from "./queries/contacts.reads";
 import { checkUnsubscribesWithResendFlow, syncResendSliceFlow } from "./resend-sync.flow";
 import * as marketingUseCases from "./use-cases";
@@ -85,10 +107,67 @@ async function summaryOf(): Promise<ContactSummary> {
   };
 }
 
-/* ── Overview & contacts ────────────────────────────────────────────── */
+/* ── Overview, calendar and contacts ────────────────────────────────── */
 
-export async function getMarketingOverview(): Promise<{
-  summary: ContactSummary;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Marketing's front page: the last 30 days in numbers, what goes out next, and what's wrong. The
+ * money booked needs trip:view-economics, as on an offer's page.
+ */
+export async function getMarketingOverview(): Promise<MarketingOverview> {
+  const me = await assertMarketing();
+  const now = new Date();
+  const since = new Date(now.getTime() - 30 * DAY_MS);
+  const [list, campaigns, booked, offers, policy, waiting, runs] = await Promise.all([
+    contactReads.peopleOnList(db, since),
+    listCampaigns(db),
+    bookedWithCodes(db, since),
+    listOffers(db, now),
+    getPolicy(db),
+    contactReads.pendingCount(db, testAddressesOnly()),
+    latestJobRuns(db),
+  ]);
+  const { sent, spam, ...rest } = campaignsOverview(campaigns, { since, now });
+  const lastSync = runs.find((r) => r.job === "marketing-sync");
+  return {
+    people: list.people,
+    joined30: list.joined,
+    ...rest,
+    bookedWithCodes30: booked.trips,
+    bookedCents30: can(me, { trip: ["view-economics"] }) ? booked.bookedCents : null,
+    setup: { offer: offers.some(canGoInEmail), sent },
+    problems: [
+      ...addressProblem(policy.mailingAddress, can(me, { settings: ["edit"] })),
+      ...spam,
+      ...syncProblem(waiting, failedStepNames(lastSync?.result).includes("marketing-sync")),
+    ],
+  };
+}
+
+/** Further than this and the address was typed by hand: its weeks can't even be worked out. */
+const CALENDAR_MONTHS = { first: "2020-01", last: "2099-12" };
+
+/** One month of the calendar, "2026-12": the month now for anything else. */
+export async function getMarketingCalendar(rawMonth: unknown): Promise<MarketingCalendar> {
+  await assertMarketing();
+  const now = new Date();
+  const { first, last } = CALENDAR_MONTHS;
+  const asked = isMonth(rawMonth) && rawMonth >= first && rawMonth <= last ? rawMonth : null;
+  const month = asked ?? monthOf(teamToday(now));
+  const [campaigns, offers] = await Promise.all([listCampaigns(db), listOffers(db, now)]);
+  return calendarOf(month, campaigns, offers);
+}
+
+/** The offers an email can go out with: on now or coming up, and not only for picked guests. */
+export async function getCampaignOffers(): Promise<CampaignOffer[]> {
+  await assertMarketing();
+  const offers = await listOffers(db, new Date());
+  return offers.filter(canGoInEmail).map(toCampaignOffer);
+}
+
+/** The Campaigns page: every campaign, and who they come from. */
+export async function getCampaignsPage(): Promise<{
   campaigns: CampaignListItem[];
   mailingAddress: string | null;
   /** The mailing address is a setting: a super admin's to change (settings:edit). */
@@ -96,13 +175,8 @@ export async function getMarketingOverview(): Promise<{
   from: string;
 }> {
   const me = await assertMarketing();
-  const [summary, campaigns, policy] = await Promise.all([
-    summaryOf(),
-    listCampaigns(db),
-    getPolicy(db),
-  ]);
+  const [campaigns, policy] = await Promise.all([listCampaigns(db), getPolicy(db)]);
   return {
-    summary,
     campaigns,
     mailingAddress: policy.mailingAddress,
     canEditAddress: can(me, { settings: ["edit"] }),
@@ -312,15 +386,44 @@ export async function updateMailingAddress(raw: unknown): Promise<void> {
 
 /* ── Campaigns ──────────────────────────────────────────────────────── */
 
-/** A new, empty draft (its name too: the screens show "Untitled campaign"). Returns its id. */
-export async function createCampaign(): Promise<string> {
+/** A new draft from a starter, with the offer and the planned day given, if any. Returns its id. */
+export async function createCampaign(raw: unknown): Promise<string> {
   const user = await assertMarketing();
+  const input = parse(createCampaignSchema, raw);
   const { campaignId } = await runUseCase(
     marketingUseCases.createCampaign,
-    { name: "" },
+    input,
     staffActor(user)
   );
   return campaignId;
+}
+
+/** Plans a draft for a day on the calendar, or for none: { campaignId, day }. */
+export async function planCampaign(raw: unknown): Promise<void> {
+  const user = await assertMarketing();
+  await runUseCase(
+    marketingUseCases.planCampaign,
+    parse(planCampaignSchema, raw),
+    staffActor(user)
+  );
+}
+
+/** Opening a campaign that went out: its results again, when they're over 15 minutes old. */
+export async function refreshCampaignResults(rawId: unknown): Promise<{ changed: boolean }> {
+  const user = await assertMarketing();
+  const campaignId = parse(idSchema, rawId);
+  return refreshCampaignResultsFlow({ campaignId, now: new Date() }, staffActor(user));
+}
+
+/** What a campaign that went out with an offer brought in, by the code. The money needs trip:view-economics. */
+async function bookingsOf(me: SessionUser, c: Campaign): Promise<CampaignBookings | null> {
+  if (c.status !== "SENT" || c.offerId === null) return null;
+  const [uses, money, campaigns] = await Promise.all([
+    countOfferUses(db, c.offerId),
+    can(me, { trip: ["view-economics"] }) ? offerMoney(db, c.offerId) : null,
+    countSentWithOffer(db, c.offerId),
+  ]);
+  return { trips: uses.booked, bookedCents: money?.bookedCents ?? null, campaigns };
 }
 
 /** A copy of any campaign as a new draft, "<name> (copy)", by the caller. Returns the copy's id. */
@@ -350,10 +453,12 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
   from: string;
   /** Who sent or scheduled it, from the history log; null for a draft or an older send. */
   sentBy: CampaignSender | null;
+  /** Trips booked with its code; null until it's sent, or with no offer. */
+  bookings: CampaignBookings | null;
   /** Off the live site: only test addresses (…@resend.dev) get campaigns, so the editor says so. */
   testAddressesOnly: boolean;
 } | null> {
-  await assertMarketing();
+  const me = await assertMarketing();
   const id = idSchema.safeParse(rawId);
   if (!id.success) return null;
   const [campaign, summary, sizes, policy, pendingRemovals] = await Promise.all([
@@ -376,15 +481,21 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
   if (!audiences.some((a) => a.value === campaign.audience)) {
     audiences.push({ value: campaign.audience, label: listLabel(campaign.audience), size: 0 });
   }
-  const sentBy = campaign.status === "DRAFT" ? null : await campaignSender(db, campaign.id);
+  const [sentBy, bookings] = await Promise.all([
+    campaign.status === "DRAFT" ? null : campaignSender(db, campaign.id),
+    bookingsOf(me, campaign),
+  ]);
+  // One that went out, or is scheduled, shows its offer as its email does.
+  const offer = sentBy && campaign.offer && (await offerAsEmailed(db, campaign.offer, sentBy.at));
   return {
-    campaign,
+    campaign: offer ? { ...campaign, offer } : campaign,
     audiences,
     pending: summary.pending,
     pendingRemovals,
     mailingAddress: policy.mailingAddress,
     from: MARKETING_FROM,
     sentBy,
+    bookings,
     testAddressesOnly: testAddressesOnly(),
   };
 }
@@ -420,13 +531,18 @@ export async function sendCampaignTest(rawId: unknown, rawTo: unknown): Promise<
   );
 }
 
-/** Send now (no time) or schedule. */
+/** Send now (no time) or schedule, if it's still what the sender saw (`rawReviewed`). */
 export async function sendCampaign(
   rawId: unknown,
-  rawScheduledAt: unknown
+  rawScheduledAt: unknown,
+  rawReviewed: unknown
 ): Promise<{ recipients: number; scheduled: boolean }> {
   const user = await assertMarketing();
-  const input = parse(sendCampaignSchema, { campaignId: rawId, scheduledAt: rawScheduledAt });
+  const input = parse(sendCampaignSchema, {
+    campaignId: rawId,
+    scheduledAt: rawScheduledAt,
+    reviewed: rawReviewed,
+  });
   return sendCampaignFlow(input, staffActor(user));
 }
 

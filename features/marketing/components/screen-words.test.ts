@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SKIP_REASONS, type SkipReason } from "@/features/marketing/lib/import-file";
 import {
-  campaignRowDate,
   checkResultLine,
   checkingLabel,
   checkStoppedLine,
@@ -14,24 +13,24 @@ import {
   listOptionLabel,
   newContactsLine,
   notAddedLine,
-  outcomeLine,
   people,
   refusedWords,
   rowsReadLine,
   scheduleConfirmed,
-  scheduleNote,
-  senderLine,
   sinceLine,
   skippedCount,
   teamDay,
   teamTime,
   toCheckLine,
+  unansweredNote,
+  welcomeLine,
+  wentLine,
 } from "./screen-words";
 
 // Noon on Tue, Dec 22, 2026 in New York.
 const NOW = new Date("2026-12-22T17:00:00Z");
 
-const campaign = (o: Partial<Parameters<typeof outcomeLine>[0]> = {}) => ({
+const campaign = (o: Partial<Parameters<typeof wentLine>[0]> = {}) => ({
   status: "SENT" as const,
   scheduledAt: null,
   sentAt: new Date("2026-10-28T13:00:00Z"),
@@ -63,92 +62,71 @@ describe("people", () => {
   });
 });
 
-describe("campaignRowDate", () => {
-  it("is when a sent campaign went, falling back to its schedule", () => {
-    const sentAt = new Date("2026-10-28T13:00:00Z");
-    const scheduledAt = new Date("2026-10-27T13:00:00Z");
-    expect(campaignRowDate(campaign({ sentAt, scheduledAt }))).toBe(sentAt);
-    expect(campaignRowDate(campaign({ sentAt: null, scheduledAt }))).toBe(scheduledAt);
-  });
+describe("wentLine", () => {
+  const robin = { how: "sent" as const, name: "Robin", at: NOW };
 
-  it("is when a schedule goes, and when a draft last changed", () => {
-    const scheduledAt = new Date("2026-12-24T13:00:00Z");
-    expect(campaignRowDate(campaign({ status: "SCHEDULED", scheduledAt, sentAt: null }))).toBe(
-      scheduledAt
-    );
-    const draft = campaign({ status: "DRAFT", sentAt: null });
-    expect(campaignRowDate(draft)).toBe(draft.updatedAt);
-  });
-});
-
-describe("outcomeLine", () => {
-  it("says when it went, to how many and which list", () => {
-    expect(outcomeLine(campaign(), 4790, "Everyone", NOW)).toBe(
-      "Sent Wed, Oct 28, 9:00 AM ET to 4,790 people · Everyone"
+  it("says when it went, to which list and who sent it", () => {
+    expect(wentLine(campaign(), "Everyone", robin, NOW)).toBe(
+      "Sent Wed, Oct 28, 9:00 AM ET to Everyone, by Robin"
     );
   });
 
   it("says when a schedule goes, from the stored status, even once the time has passed", () => {
     const scheduledAt = new Date("2026-12-21T14:00:00Z");
-    expect(
-      outcomeLine(campaign({ status: "SCHEDULED", scheduledAt, sentAt: null }), 1, "Leads", NOW)
-    ).toBe("Scheduled for Mon, Dec 21, 9:00 AM ET to 1 person · Leads");
+    const c = campaign({ status: "SCHEDULED", scheduledAt, sentAt: null });
+    expect(wentLine(c, "Leads", null, NOW)).toBe("Scheduled for Mon, Dec 21, 9:00 AM ET to Leads");
   });
 
   it("falls back to the schedule, then the last change, for a send with no time", () => {
     const scheduledAt = new Date("2026-10-28T13:00:00Z");
-    expect(outcomeLine(campaign({ sentAt: null, scheduledAt }), 2, "Everyone", NOW)).toContain(
+    expect(wentLine(campaign({ sentAt: null, scheduledAt }), "Everyone", null, NOW)).toContain(
       "Sent Wed, Oct 28, 9:00 AM ET"
     );
-    expect(outcomeLine(campaign({ sentAt: null }), 2, "Everyone", NOW)).toContain(
+    expect(wentLine(campaign({ sentAt: null }), "Everyone", null, NOW)).toContain(
       "Sent Tue, Oct 27"
     );
   });
-});
 
-describe("senderLine", () => {
-  const at = new Date("2026-10-28T13:00:00Z");
-
-  it("says who sent or scheduled it", () => {
-    expect(senderLine({ how: "sent", name: "Robin", at })).toBe("Sent by Robin");
-    expect(senderLine({ how: "scheduled", name: "Dana Reyes", at })).toBe(
-      "Scheduled by Dana Reyes"
-    );
-  });
-
-  it("says nothing when nobody is known", () => {
-    expect(senderLine(null)).toBeNull();
-    expect(senderLine({ how: "sent", name: null, at })).toBeNull();
-    expect(senderLine({ how: "sent", name: "  ", at })).toBeNull();
-  });
-});
-
-describe("scheduleNote", () => {
-  const past = new Date("2026-12-22T16:00:00Z");
-  const future = new Date("2026-12-22T18:00:00Z");
-  const confirmed = { resendBroadcastId: "b_1" };
-
-  it("speaks for a confirmed schedule only once its time has passed", () => {
-    expect(scheduleNote({ status: "SCHEDULED", scheduledAt: past, ...confirmed }, NOW)).toMatch(
-      /time has passed/
-    );
-    expect(
-      scheduleNote({ status: "SCHEDULED", scheduledAt: future, ...confirmed }, NOW)
-    ).toBeNull();
-    expect(scheduleNote({ status: "SENT", scheduledAt: past, ...confirmed }, NOW)).toBeNull();
-    expect(scheduleNote({ status: "SCHEDULED", scheduledAt: null, ...confirmed }, NOW)).toBeNull();
-  });
-
-  it("says when the email service never confirmed the schedule, whatever the time", () => {
-    // Nothing ever moves it, so it never promises it will show as sent.
-    for (const scheduledAt of [past, future]) {
-      const note = scheduleNote({ status: "SCHEDULED", scheduledAt, resendBroadcastId: null }, NOW);
-      expect(note).toMatch(/^We couldn't confirm this was scheduled\./);
-      expect(note).toMatch(/Duplicate/);
+  it("names nobody when nobody is known", () => {
+    for (const name of [null, "  "]) {
+      expect(wentLine(campaign(), "Everyone", { ...robin, name }, NOW)).not.toContain("by");
     }
+  });
+});
+
+describe("a campaign the email service never answered for", () => {
+  it("says to look there before it's sent again, scheduled or sent", () => {
+    for (const status of ["SCHEDULED", "SENT"] as const) {
+      expect(unansweredNote({ status, resendBroadcastId: null })).toMatch(
+        /Before you copy it and send again, look for it under Broadcasts/
+      );
+      expect(unansweredNote({ status, resendBroadcastId: "b_1" })).toBeNull();
+    }
+    expect(unansweredNote({ status: "DRAFT", resendBroadcastId: null })).toBeNull();
+  });
+
+  it("has no schedule to cancel", () => {
     expect(scheduleConfirmed({ status: "SCHEDULED", resendBroadcastId: null })).toBe(false);
     expect(scheduleConfirmed({ status: "SCHEDULED", resendBroadcastId: "b_1" })).toBe(true);
     expect(scheduleConfirmed({ status: "SENT", resendBroadcastId: "b_1" })).toBe(false);
+  });
+});
+
+describe("welcomeLine", () => {
+  const offer = { code: "HOLIDAY" };
+
+  it("says how many got it and how many of them booked with its code", () => {
+    expect(welcomeLine({ sent: 84, booked: 5, offer })).toBe(
+      "84 people got it. 5 of them booked with HOLIDAY."
+    );
+    expect(welcomeLine({ sent: 1, booked: 0, offer })).toBe(
+      "1 person got it. None of them booked with HOLIDAY yet."
+    );
+  });
+
+  it("counts no bookings without an offer, and nothing before the first one", () => {
+    expect(welcomeLine({ sent: 1204, booked: null, offer: null })).toBe("1,204 people got it.");
+    expect(welcomeLine({ sent: 0, booked: 0, offer })).toBe("Nobody has had it yet.");
   });
 });
 

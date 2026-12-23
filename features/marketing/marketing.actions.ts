@@ -2,13 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import * as data from "@/features/marketing/marketing.data";
+import { SEND_UNKNOWN } from "@/features/marketing/domain/campaign-words";
 import type { UnsubscribeCheckResult } from "@/features/marketing/domain/resend-check";
 import { people } from "@/features/marketing/components/screen-words";
 import type {
   AddPersonInput,
   CampaignDraftInput,
+  CreateCampaignInput,
   ImportBatchInput,
   ImportCheckInput,
+  PlanCampaignInput,
+  ReviewedCampaignInput,
 } from "@/features/marketing/marketing.validation";
 import type {
   AddPersonOutcome,
@@ -21,10 +25,9 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 
 /** Marketing actions. Thin wrappers over marketing.data.ts, which checks marketing:send. */
 
-/** Campaigns (its numbers and editors) and the Mailing list show the list. */
+/** Every marketing page shows the list or the campaigns: the Overview, the calendar, an offer. */
 function revalidateMarketing() {
-  revalidatePath("/admin/marketing/campaigns", "layout");
-  revalidatePath("/admin/marketing/mailing-list");
+  revalidatePath("/admin/marketing", "layout");
 }
 
 /** Before a file is saved: how many of these addresses nothing would happen to. */
@@ -113,13 +116,40 @@ export async function updateMailingAddress(address: string): Promise<ActionRespo
   }
 }
 
-export async function createCampaign(): Promise<ActionResponse<{ id: string }>> {
+/** Starts a draft: { starter, offerId?, plannedFor? }. Returns its id. */
+export async function createCampaign(
+  input: CreateCampaignInput
+): Promise<ActionResponse<{ id: string }>> {
   try {
-    const id = await data.createCampaign();
+    const id = await data.createCampaign(input);
     revalidateMarketing();
     return { success: true, data: { id } };
   } catch (error) {
     return actionError(error, "Couldn't start a campaign");
+  }
+}
+
+/** The day a draft is planned for on the calendar, or none (`day: null`). */
+export async function planCampaign(input: PlanCampaignInput): Promise<ActionResponse<null>> {
+  try {
+    await data.planCampaign(input);
+    revalidateMarketing();
+    return { success: true, data: null, message: input.day ? "Planned" : "Taken off its day" };
+  } catch (error) {
+    return actionError(error, "Couldn't change the day");
+  }
+}
+
+/** Asks Resend again for a sent campaign's results; `changed` says there's something new to show. */
+export async function refreshCampaignResults(
+  campaignId: string
+): Promise<ActionResponse<{ changed: boolean }>> {
+  try {
+    const result = await data.refreshCampaignResults(campaignId);
+    if (result.changed) revalidateMarketing();
+    return { success: true, data: result };
+  } catch (error) {
+    return actionError(error, "Couldn't get the latest results");
   }
 }
 
@@ -168,10 +198,11 @@ export async function sendCampaignTest(id: string, to: string): Promise<ActionRe
 
 export async function sendCampaign(
   id: string,
-  scheduledAt: string | null
+  scheduledAt: string | null,
+  reviewed: ReviewedCampaignInput
 ): Promise<ActionResponse<null>> {
   try {
-    const result = await data.sendCampaign(id, scheduledAt);
+    const result = await data.sendCampaign(id, scheduledAt, reviewed);
     revalidateMarketing();
     return {
       success: true,
@@ -181,7 +212,9 @@ export async function sendCampaign(
         : `Sent to ${people(result.recipients)}`,
     };
   } catch (error) {
-    return actionError(error, "Couldn't send the campaign");
+    // It may have gone out all the same (Resend didn't answer): the page then shows it as sent.
+    revalidateMarketing();
+    return actionError(error, SEND_UNKNOWN);
   }
 }
 

@@ -17,8 +17,9 @@ export type BeforeCopy = () => Promise<
 >;
 
 /**
- * Duplicate, on every campaign's page (a soft glass button): copies it,
- * whatever its status, into a new draft named "<name> (copy)" and opens it.
+ * "Make a copy", on every campaign's page: copies it, whatever its status,
+ * into a new draft named "<name> (copy)" and opens it. On one that's been
+ * sent it's the gold next step, "Copy and send again" (`again`).
  * A draft saves its latest words first (`beforeCopy`), so the copy has them;
  * when that save doesn't land, `beforeCopy` says why itself (a refused link
  * to fix, or try again in a moment) and nothing is copied. One sent or
@@ -26,9 +27,11 @@ export type BeforeCopy = () => Promise<
  */
 export function DuplicateCampaignButton({
   campaignId,
+  again = false,
   beforeCopy,
 }: {
   campaignId: string;
+  again?: boolean;
   beforeCopy?: BeforeCopy;
 }) {
   const router = useRouter();
@@ -58,9 +61,14 @@ export function DuplicateCampaignButton({
   }
 
   return (
-    <Button variant="glass" size="pill" disabled={busy} onClick={() => void run()}>
+    <Button
+      variant={again ? "default" : "glass"}
+      size="pill"
+      disabled={busy}
+      onClick={() => void run()}
+    >
       <Copy />
-      {busy ? "Copying…" : "Duplicate"}
+      {busy ? "Copying…" : again ? "Copy and send again" : "Make a copy"}
     </Button>
   );
 }

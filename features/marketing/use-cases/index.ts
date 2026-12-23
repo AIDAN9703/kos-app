@@ -2,12 +2,14 @@
 export {
   createCampaign,
   duplicateCampaign,
+  planCampaign,
   saveCampaignDraft,
   deleteCampaignDraft,
 } from "./campaign-drafts";
 export {
   claimCampaignSend,
   recordCampaignBroadcast,
+  recordCampaignResults,
   recordScheduledOutcome,
   releaseCampaignSend,
   unscheduleCampaign,

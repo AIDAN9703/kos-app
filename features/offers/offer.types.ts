@@ -1,4 +1,4 @@
-import type { offers } from "@/database/schema";
+import type { marketingCampaigns, offers } from "@/database/schema";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { BookingSource, OfferOpenTo, TripStage } from "@/shared/domain/values";
 import type { Bps, Cents } from "@/shared/money/types";
@@ -218,13 +218,32 @@ export interface OfferGuest {
  */
 export interface OfferPage extends OfferListItem {
   canEdit: boolean;
-  /** A trip in any stage has it, so its LOCKED_TERMS can't change and it can't be deleted. */
+  /**
+   * A trip in any stage has it, or people were emailed it (wasEmailed): its LOCKED_TERMS can't
+   * change and it can't be deleted.
+   */
   locked: boolean;
+  /** People were emailed its code, or are about to be (wasEmailed). */
+  emailed: boolean;
   createdAt: Date;
   createdByName: string | null;
   money: OfferMoney | null;
   trips: OfferTripRow[] | null;
   picked: OfferGuest[] | null;
+}
+
+/** The marketing emails that show an offer's code. */
+export interface OfferEmails {
+  campaigns: Pick<
+    typeof marketingCampaigns.$inferSelect,
+    "name" | "subject" | "status" | "scheduledAt" | "resendBroadcastId" | "updatedAt"
+  >[];
+  /** The welcome email has it. */
+  welcome: boolean;
+  /** And the welcome email is on. */
+  welcomeOn: boolean;
+  /** Someone got its code in a welcome email, whatever is in it now. */
+  welcomeSent: boolean;
 }
 
 /** What the form sends. Days are on the team's calendar (offerStartsAt, offerEndsAt). */

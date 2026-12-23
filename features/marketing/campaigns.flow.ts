@@ -12,8 +12,16 @@ import {
   pendingProblem,
   scheduleProblem,
 } from "./domain/campaign-rules";
-import { campaignLabel, scheduledOutcome, UNCONFIRMED_SCHEDULE } from "./domain/campaign-words";
-import { renderCampaignEmail } from "./lib/campaign-email";
+import { offerForEmail } from "./domain/campaign-offer";
+import { CHANGED_SINCE, isAsReviewed, type ReviewedCampaign } from "./domain/campaign-review";
+import {
+  campaignLabel,
+  NO_ANSWER,
+  NOT_A_DRAFT,
+  scheduledOutcome,
+  UNCONFIRMED_SCHEDULE,
+} from "./domain/campaign-words";
+import { renderCampaignEmail, type CampaignEmailContent } from "./lib/campaign-email";
 import { marketingIsProduction } from "./marketing.config";
 import type { Campaign } from "./marketing.types";
 import { getCampaign, scheduledCampaignsDue } from "./queries/campaigns.reads";
@@ -39,7 +47,7 @@ import {
  * checks marketing:send itself too, since it runs outside a use case.
  */
 
-function contentOf(c: Campaign) {
+function contentOf(c: Campaign, now: Date): CampaignEmailContent {
   return {
     previewText: c.previewText,
     heading: c.heading,
@@ -47,6 +55,7 @@ function contentOf(c: Campaign) {
     imageUrl: c.imageUrl,
     buttonLabel: c.buttonLabel,
     buttonUrl: c.buttonUrl,
+    offer: c.offer && offerForEmail(c.offer, now),
   };
 }
 
@@ -63,9 +72,13 @@ async function campaignOr404(id: string): Promise<Campaign> {
  * The draft is claimed first, so two clicks never make two broadcasts; if
  * Resend refuses, it's a draft again. If Resend doesn't answer, the broadcast
  * may be going out: the claim stays, so the next click can't send it twice.
+ * The claim also holds the offer's row and asks whether its code works when
+ * the email goes; what it returns is what goes out. Both the checks here and
+ * the claim need the saved campaign to be the one the sender saw (`reviewed`),
+ * so what was checked and counted is what goes.
  */
 export async function sendCampaignFlow(
-  input: { campaignId: string; scheduledAt: Date | null },
+  input: { campaignId: string; scheduledAt: Date | null; reviewed: ReviewedCampaign },
   actor: StaffActor
 ): Promise<{ recipients: number; scheduled: boolean }> {
   requireActorCan(actor, { marketing: ["send"] });
@@ -75,8 +88,8 @@ export async function sendCampaignFlow(
     getPolicy(db),
     pendingCount(db, !marketingIsProduction(), { removalsOnly: true }),
   ]);
-  if (campaign.status !== "DRAFT")
-    throw new ConflictError("This campaign has already been sent or scheduled.");
+  if (campaign.status !== "DRAFT") throw new ConflictError(NOT_A_DRAFT);
+  if (!isAsReviewed(campaign, input.reviewed, now)) throw new ConflictError(CHANGED_SINCE);
   const problem =
     campaignProblem(campaign, policy.mailingAddress) ??
     pendingProblem(pending) ??
@@ -87,24 +100,28 @@ export async function sendCampaignFlow(
   const recipients = await audienceSize(db, campaign.audience, testAddressesOnly);
   if (recipients === 0) throw new UserFacingError(emptyAudienceProblem(testAddressesOnly));
 
-  const email = renderCampaignEmail(contentOf(campaign), {
-    kind: "broadcast",
-    mailingAddress: policy.mailingAddress ?? "",
-  });
-  await runUseCase(
+  const claimed = await runUseCase(
     claimCampaignSend,
-    { campaignId: campaign.id, recipientCount: recipients, scheduledAt: input.scheduledAt },
+    {
+      campaignId: campaign.id,
+      reviewed: input.reviewed,
+      recipientCount: recipients,
+      scheduledAt: input.scheduledAt,
+    },
     actor,
     { now }
   );
   let broadcastId: string;
   try {
     broadcastId = await createBroadcast({
-      name: campaignLabel(campaign),
-      subject: campaign.subject,
-      previewText: campaign.previewText,
-      ...email,
-      audience: campaign.audience,
+      name: campaignLabel(claimed),
+      subject: claimed.subject,
+      previewText: claimed.previewText,
+      ...renderCampaignEmail(contentOf(claimed, now), {
+        kind: "broadcast",
+        mailingAddress: policy.mailingAddress ?? "",
+      }),
+      audience: claimed.audience,
       scheduledAt: input.scheduledAt,
     });
   } catch (error) {
@@ -116,15 +133,11 @@ export async function sendCampaignFlow(
         { campaignId: campaign.id, resendBroadcastId: null },
         actor
       ).catch((log: unknown) => console.error("[marketing] Couldn't log the send:", log));
-      throw new UserFacingError(
-        "Resend didn't answer, so this campaign may already be going out. Check Broadcasts in Resend; if it isn't there, send it again as a new campaign."
-      );
+      throw new UserFacingError(NO_ANSWER);
     }
-    await runUseCase(releaseCampaignSend, { campaignId: campaign.id }, actor).catch(
-      (release: unknown) =>
-        console.error("[marketing] Couldn't put the campaign back to a draft:", release)
-    );
-    throw error;
+    console.error(`[marketing] Campaign ${campaign.id}: Resend refused it:`, error);
+    await runUseCase(releaseCampaignSend, { campaignId: campaign.id }, actor);
+    throw new UserFacingError("The email service didn't take it. Try again in a few minutes.");
   }
   await runUseCase(
     recordCampaignBroadcast,
@@ -157,7 +170,7 @@ export async function sendCampaignTestFlow(
       "Outside production, a test can go only to the team alert inbox or an @resend.dev address."
     );
   }
-  const email = renderCampaignEmail(contentOf(campaign), {
+  const email = renderCampaignEmail(contentOf(campaign, new Date()), {
     kind: "sample",
     mailingAddress: policy.mailingAddress ?? "",
     firstName: input.firstName,

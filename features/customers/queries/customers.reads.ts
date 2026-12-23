@@ -164,7 +164,9 @@ export async function guestHistory(q: Queryable, customerId: string): Promise<Gu
         EXISTS (SELECT 1 FROM trip t WHERE t.customer_id = ${customers.id})
         OR EXISTS (SELECT 1 FROM inquiry i WHERE i.customer_id = ${customers.id})
       )`,
-      messages: sql<boolean>`EXISTS (SELECT 1 FROM message m WHERE m.customer_id = ${customers.id})`,
+      // The welcome email aside: getting marketing email keeps nobody (guest-delete.ts).
+      messages: sql<boolean>`EXISTS (SELECT 1 FROM message m
+        WHERE m.customer_id = ${customers.id} AND m.template <> 'guest.welcome')`,
       optedOut: sql<boolean>`(${hasUnsubscribedSql()} OR ${customers.smsOptedOutAt} IS NOT NULL)`,
       agreedToTexts: sql<boolean>`${customers.smsConsentAt} IS NOT NULL`,
       ownerTeam: onOwnerTeamSql(customers.userId),

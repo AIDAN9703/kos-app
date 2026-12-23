@@ -41,7 +41,8 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   - Orange (`--stop`) is what stops you: a `Notice` with tone `warning`. Coral removes something.
   - Its block in `globals.css` must stay after the admin's: they have the same weight, so the later one wins. `app/marketing-look.test.ts` checks that, that every pair keeps its contrast, and that no other portal changes.
   - Something that needs a new color there is a token with a fallback, so the part looks the same everywhere else.
-  - An area in it can have its own `error.tsx` (Offers does): the admin's sits above the Marketing layout, so a page that failed would lose the look.
+  - It has its own `error.tsx`, inside its layout: the admin's sits above it, so a page that failed would lose the look.
+  - Its calendar (`CampaignCalendar`) shows status in the tags' colors and an offer as a pink bar with its code, grey while the code doesn't work. The picked day is a cream circle, today a cream ring. On a phone chips are dots and bars thin lines, with the picked day's list under the month.
 
 ## Pages
 
@@ -114,7 +115,8 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   gets one left rail. Each section's page renders `SectionFrame`
   (`shared/admin/components/section-frame/`) with its area
   (`ADMIN_SETTINGS_AREA` or `ADMIN_MARKETING_AREA`, navigation-data.ts;
-  Marketing's are Campaigns, Offers, Mailing list and Blog)
+  Marketing's are Overview, Calendar, Campaigns, Offers, Mailing list and
+  Blog)
   inside its one `GlassPage` (`fill` on both for a list section), with its
   own `requirePage`. The frame draws the rail from lg (a sticky column of
   words under the area's name, one list with no group headings, the
@@ -301,7 +303,9 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   (`shared/components/ScrollFade.tsx`).
 - **The one or two answers that make the page are large tiles** (`BigChoices`,
   `features/offers/components/admin/form-parts.tsx`: 5%, 10%, another percent, an
-  amount); every other short choice stays `SegmentedPills`. In Marketing anything ticked
+  amount). **A choice whose answers need a line of their own is a row each** (`Choices`,
+  `features/marketing/components/choices.tsx`: the offer in an email, when a campaign goes).
+  Every other short choice stays `SegmentedPills`. In Marketing anything ticked
   or picked is cream: a tile, a pill, a checkbox, a switch, a day.
 - No icons inside select triggers or inputs except a leading `$` for money
   and the calendar icon the date pickers draw themselves.
@@ -351,7 +355,7 @@ instead of repeating classes:
   Commissions payroll, Trips' Next) each row may have one gold
   button, that row's next step. In Marketing it's one per screen.
 - **A form that fills a page keeps its button in a bar at the bottom** (Make an
-  offer): one gold `size="next"` (h-12), the full width on a phone. The button is
+  offer, a campaign's draft): one gold `size="next"` (h-12), the full width on a phone. The button is
   never greyed out for something missing: it says the next thing to do ("Type a
   code") and goes there. Over it, one line about what the choice costs or does. If it
   costs KOS money, the whole bar becomes the orange block and takes a second press. A

@@ -35,6 +35,16 @@ describe("deliverEmail", () => {
     expect(options).toEqual({ idempotencyKey: "msg-1" });
   });
 
+  it("sends marketing email from its own address, with its Unsubscribe headers", async () => {
+    const own = {
+      from: "KOS Yachts <marketing@kosyachts.com>",
+      replyTo: "contact@kosyachts.com",
+      headers: { "List-Unsubscribe": "<https://kos.test/api/unsubscribe/token>" },
+    };
+    await deliverEmail({ ...email, ...own });
+    expect(send.mock.calls[0]![0]).toMatchObject(own);
+  });
+
   it("sends an attachment's text base64, with its name and type", async () => {
     const ics = "BEGIN:VCALENDAR\r\nSUMMARY:KOS-1047 · Wavelength\r\nEND:VCALENDAR\r\n";
     await deliverEmail({

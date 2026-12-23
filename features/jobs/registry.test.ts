@@ -17,6 +17,7 @@ const m = vi.hoisted(() => {
     reconcileStripeFlow: flow("reconcile"),
     syncAllExternalCalendarsFlow: flow("calendars"),
     syncCustomersToResendFlow: flow("resend"),
+    refreshRecentResultsFlow: flow("campaignResults"),
     runDailyPayoutsFlow: vi.fn(),
     notConfirmedAlerts: flow("notConfirmed"),
     ownerAskJobs: flow("ownerAsks"),
@@ -26,6 +27,7 @@ const m = vi.hoisted(() => {
     tripDetailsEmails: flow("tripDetails"),
     balanceReminders: flow("balance"),
     thankYouEmails: flow("thankYou"),
+    welcomeEmails: flow("welcome"),
     chatNudges: flow("chatNudges"),
     insuranceReminders: flow("insurance"),
     monthlyStatements: flow("statements"),
@@ -50,6 +52,9 @@ vi.mock("@/features/inquiries/use-cases/close-stale-leads", () => ({
 }));
 vi.mock("@/features/auth/use-cases/clear-old-sessions", () => ({
   clearOldSessions: m.clearOldSessions,
+}));
+vi.mock("@/features/marketing/campaign-results.flow", () => ({
+  refreshRecentResultsFlow: m.refreshRecentResultsFlow,
 }));
 vi.mock("@/features/marketing/resend-sync.flow", () => ({
   syncCustomersToResendFlow: m.syncCustomersToResendFlow,
@@ -86,6 +91,7 @@ vi.mock("./jobs/owner-asks", () => ({ ownerAskJobs: m.ownerAskJobs }));
 vi.mock("./jobs/owner-declines", () => ({ ownerDeclineEscalations: m.ownerDeclineEscalations }));
 vi.mock("./jobs/thank-you", () => ({ thankYouEmails: m.thankYouEmails }));
 vi.mock("./jobs/trip-details", () => ({ tripDetailsEmails: m.tripDetailsEmails }));
+vi.mock("./jobs/welcome-email", () => ({ welcomeEmails: m.welcomeEmails }));
 
 import { JOBS } from "./registry";
 
@@ -109,6 +115,7 @@ describe("JOBS", () => {
       "trip-details",
       "balance-reminders",
       "thank-you",
+      "welcome-email",
       "chat-nudges",
       "retry-messages",
     ]);
@@ -122,7 +129,7 @@ describe("JOBS", () => {
       "trip-figures-audit",
     ]);
     expect(names("calendar-sync")).toEqual(["calendar-sync"]);
-    expect(names("marketing-sync")).toEqual(["marketing-sync"]);
+    expect(names("marketing-sync")).toEqual(["marketing-sync", "campaign-results"]);
     expect(names("owner-payouts")).toEqual(["owner-payouts"]);
   });
 
@@ -209,6 +216,7 @@ describe("JOBS", () => {
       m.tripDetailsEmails,
       m.balanceReminders,
       m.thankYouEmails,
+      m.welcomeEmails,
       m.chatNudges,
       m.retryFailedMessagesFlow,
       m.insuranceReminders,
@@ -221,9 +229,11 @@ describe("JOBS", () => {
     }
   });
 
-  it("calls the marketing sync flow with its own default batch", async () => {
+  it("calls the marketing sync flow with its own default batch, then the results", async () => {
     await JOBS["marketing-sync"][0].run(NOW);
     expect(m.syncCustomersToResendFlow).toHaveBeenCalledWith();
+    await JOBS["marketing-sync"][1].run(NOW);
+    expect(m.refreshRecentResultsFlow).toHaveBeenCalledWith(NOW);
   });
 
   it("turns the payout run into counts, not ok when a payout failed", async () => {

@@ -74,7 +74,7 @@ export function OfferDetailsPanel({ offer, now }: { offer: OfferPage; now: Date 
       </KeyValueList>
       {offer.canEdit && offer.locked ? (
         <Notice tone="note">
-          A trip already has {offer.code}, so the code, what it takes off and who it&apos;s for
+          People already have {offer.code}, so the code, what it takes off and who it&apos;s for
           can&apos;t change. The rest can.
         </Notice>
       ) : null}

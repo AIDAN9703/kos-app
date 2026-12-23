@@ -7,6 +7,7 @@ import {
   check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { offers } from "./offers.table";
 import { users } from "./users.table";
 
 /**
@@ -43,6 +44,10 @@ export const appSettings = pgTable(
     ownerAnswerHours: integer("owner_answer_hours").default(24).notNull(),
     /** The company's postal address, printed in every marketing email (US law requires one). */
     mailingAddress: text("mailing_address"),
+    /** When the welcome email was switched on; null while it's off. Only people who sign up after it get one. */
+    welcomeEmailOnAt: timestamp("welcome_email_on_at", { mode: "date", withTimezone: true }),
+    /** The code the welcome email shows, if any. */
+    welcomeOfferId: uuid("welcome_offer_id").references(() => offers.id, { onDelete: "restrict" }),
     updatedBy: uuid("updated_by").references(() => users.id, {
       onDelete: "set null",
     }),

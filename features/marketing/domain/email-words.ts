@@ -1,11 +1,11 @@
 /**
  * What people are told about marketing email (rule 14.2), written once: the
  * line where they give KOS Yachts their email, the news form, the privacy and
- * terms pages, and the foot of every campaign. Marketing email is on for
- * everyone who gives their email (whyNotMailed in mailable.ts), so these have
- * to say so wherever one is asked for, and say how to stop. Change them with
- * the rule. They never speak for texts, which have their own agreement (rule
- * 14.1). Pure, and safe in the browser.
+ * terms pages, the foot of every marketing email, and the unsubscribe page.
+ * Marketing email is on for everyone who gives their email (whyNotMailed in
+ * mailable.ts), so these have to say so wherever one is asked for, and say how
+ * to stop. Change them with the rule. They never speak for texts, which have
+ * their own agreement (rule 14.1). Pure, and safe in the browser.
  */
 
 /**
@@ -27,7 +27,7 @@ export type OffersLine = keyof typeof OFFERS_LINES;
 export const OFFERS_POLICY =
   "When you give us your email to sign up, book, ask us a question or join our list, you also agree to get offers and news from KOS Yachts by email. To stop, use the Unsubscribe link in any of them, or turn off News and offers in your profile settings. We'll still email you about your own trips.";
 
-/** The foot of every campaign, over its Unsubscribe link. */
+/** The foot of every marketing email, over its Unsubscribe link. */
 export const WHY_THIS_EMAIL =
   "You're getting this because you signed up, booked, asked us a question or joined our list.";
 
@@ -40,3 +40,7 @@ export const ON_THE_LIST = "Thanks. You're on the list.";
 
 /** The news form's hidden field. People never see it; a bot fills it in. */
 export const NEWS_HIDDEN_FIELD = "website";
+
+/** The unsubscribe page, when the button didn't get through. */
+export const UNSUBSCRIBE_FAILED =
+  "That didn't go through, so you're still subscribed. Please try again.";

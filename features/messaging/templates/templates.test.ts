@@ -43,6 +43,9 @@ const isTeamMail = (s: { name: TemplateName; data: unknown }) =>
   (s.name === "owner.insurance_expiring" &&
     (s.data as TemplateData["owner.insurance_expiring"]).audience === "team");
 
+/** Laid out as a campaign, with why they got it and an Unsubscribe link at its foot. */
+const isMarketingMail = (s: { name: TemplateName }) => s.name === "guest.welcome";
+
 const title = (s: { name: string; label: string }) => `${s.name} (${s.label})`;
 
 describe("every template", () => {
@@ -108,6 +111,7 @@ describe("every template", () => {
         expect(email.html, title(s)).toContain(
           "https://www.kosyachts.com/icons/transparent-logo.png"
         );
+        if (isMarketingMail(s)) continue;
         expect(email.text, title(s)).toContain(
           "Questions? Reply to this email, write to contact@kosyachts.com, or call or text (305) 521-8877."
         );
@@ -131,6 +135,44 @@ describe("every template", () => {
         expect(out, title(s)).not.toMatch(/processing fee|card fee|convenience fee|surcharge/i);
       }
     }
+  });
+});
+
+describe("the welcome email (rule 14.6)", () => {
+  it("shows the code, and what every marketing email has to: why, the address, Unsubscribe", () => {
+    const { email } = run({ name: "guest.welcome", data: SAMPLES["guest.welcome"] });
+    expect(email.subject).toBe("Welcome to KOS Yachts");
+    for (const body of [email.html, email.text]) {
+      for (const part of [
+        "Hi Robin",
+        "HOLIDAY",
+        "10% off the charter",
+        "Book by Mon, Jan 4",
+        "https://www.kosyachts.com/offer/HOLIDAY",
+        "You're getting this because you signed up",
+        "1 Test Dock",
+        "https://kos.test/unsubscribe/token",
+      ]) {
+        expect(body.replaceAll("&#39;", "'")).toContain(part);
+      }
+      // Resend fills placeholders in only for a campaign.
+      expect(body).not.toMatch(/\{\{/);
+    }
+    expect(email.oneClickUnsubscribe).toBe("https://kos.test/api/unsubscribe/token");
+  });
+
+  it("goes without a code, and opens the boats instead", () => {
+    const plain = VARIANTS.find((v) => v.name === "guest.welcome")!;
+    const { text } = run(plain).email;
+    expect(text).toContain("Hi there,");
+    expect(text).toContain("See the boats: https://www.kosyachts.com/boats/search");
+    expect(text).not.toContain("HOLIDAY");
+    expect(text).not.toContain("Book by");
+  });
+
+  it("is the only email with a mail app's Unsubscribe button", () => {
+    const names = ALL_SAMPLES.filter((s) => run(s).email.oneClickUnsubscribe).map((s) => s.name);
+    expect(new Set(names)).toEqual(new Set(["guest.welcome"]));
   });
 });
 

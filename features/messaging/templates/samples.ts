@@ -219,6 +219,15 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     tripRef: "KOS-1042",
     url: "https://kos.test/profile/messages/trip-1",
   },
+  "guest.welcome": {
+    firstName: "Robin",
+    offer: { code: "HOLIDAY", gives: "10% off the charter", bookBy: "Mon, Jan 4" },
+    mailingAddress: "1 Test Dock\nMiami, FL 33101",
+    unsubscribe: {
+      page: "https://kos.test/unsubscribe/token",
+      oneClick: "https://kos.test/api/unsubscribe/token",
+    },
+  },
   "auth.sign_in_code": { code: "482913", expiresInMinutes: 10, purpose: "sign-in" },
   "auth.reset_password": {
     kind: "reset",
@@ -334,6 +343,11 @@ export const VARIANTS: TemplateSample[] = [
     replyWithinHours: 24,
   }),
   sample("guest.request_received", "a party, no owner to wait on", { trip: PARTY_TRIP }),
+  sample("guest.welcome", "no name, and no offer", {
+    ...SAMPLES["guest.welcome"],
+    firstName: "there",
+    offer: null,
+  }),
   sample(
     "owner.confirm_request",
     "a manager's copy, asked again on a change after the guest paid",

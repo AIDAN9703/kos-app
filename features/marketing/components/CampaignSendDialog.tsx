@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRef, useState, type ReactNode } from "react";
+import type { CampaignOffer } from "@/features/marketing/marketing.types";
+import { daysWords } from "@/features/offers/components/admin/offer-words";
+import { KeyValueList, KeyValueRow } from "@/shared/components/blocks/key-value";
+import { Notice } from "@/shared/components/blocks/notice";
+import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
-import { DateTimePicker } from "@/shared/components/ui/date-time-picker";
-import { Textarea } from "@/shared/components/ui/textarea";
-import { Field } from "@/shared/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -14,240 +15,179 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
-import { SegmentedPills } from "@/shared/admin/filters";
-import { useToast } from "@/shared/lib/hooks/use-toast";
-import { scheduleProblem } from "@/features/marketing/domain/campaign-rules";
-import { updateMailingAddress } from "@/features/marketing/marketing.actions";
+import { newContactsLine, people, teamTime } from "./screen-words";
+import type { SendBlocker } from "./send-blockers";
 import { SyncContactsButton } from "./SyncContactsButton";
-import type { CampaignFieldId, SendBlocker } from "./send-blockers";
-import { newContactsLine, people } from "./screen-words";
 
-/** The editor's input with this id, brought into view with the cursor in it. */
-export function focusField(id: CampaignFieldId) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.scrollIntoView({ block: "center", behavior: "smooth" });
-  el.focus({ preventScroll: true });
+/** Why a send was refused. `mayHaveGone`: nobody can say it didn't go out. */
+export interface SendRefusal {
+  words: string;
+  mayHaveGone: boolean;
 }
 
-/** The missing mailing address, typed in right there by someone who may change settings. */
-function AddressFix({ onSaved }: { onSaved: (address: string) => void }) {
-  const router = useRouter();
-  const { toast } = useToast();
-  const [address, setAddress] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  async function save() {
-    const value = address.trim();
-    setSaving(true);
-    const result = await updateMailingAddress(value).catch(() => null);
-    setSaving(false);
-    if (result?.success) {
-      toast({ title: result.message ?? "Address saved" });
-      onSaved(value);
-      router.refresh();
-    } else {
-      toast({
-        title: "Address not saved",
-        description: result?.error ?? "Couldn't reach the server. Try again.",
-        variant: "destructive",
-      });
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <Field
-        label="Mailing address"
-        htmlFor="send-mailing-address"
-        hint="Printed in the footer of every campaign."
-      >
-        <Textarea
-          id="send-mailing-address"
-          rows={3}
-          value={address}
-          maxLength={600}
-          disabled={saving}
-          aria-describedby="send-mailing-address-message"
-          placeholder="Street, City, State ZIP"
-          onChange={(e) => setAddress(e.target.value)}
-        />
-      </Field>
-      <Button
-        variant="glass"
-        size="pill-sm"
-        className="self-start"
-        disabled={saving || !address.trim()}
-        onClick={() => void save()}
-      >
-        {saving ? "Saving…" : "Save address"}
-      </Button>
-    </div>
-  );
-}
+const long = (words: string): ReactNode => <span className="wrap-anywhere">{words}</span>;
 
 /**
- * The Send dialog: who it goes to, now or at a time, or what still stops
- * it. Every blocker is fixed where it shows: a field to write jumps there
- * (the dialog closes and the cursor lands in it), people still to come off get
- * Sync now, and a missing mailing address is typed in by whoever may change
- * settings (anyone else is told a super admin adds it). `onSend` saves the
- * draft first and says whether it went.
+ * Review and send: everything about to happen, on one card, and the one button that does it. It
+ * opens only once nothing stops the campaign. When something does meanwhile (the offer was turned
+ * off, its time came too close) it says that instead, and Fix it goes there. A send that fails
+ * says why here, and "It didn't go out." only when that's sure. `onSend` saves the draft first; it
+ * returns what went wrong, or null.
  */
 export function CampaignSendDialog({
   open,
   onOpenChange,
-  title,
-  audienceLabel,
+  audience,
   recipients,
+  subject,
+  offer,
+  goesAt,
+  from,
+  now,
   blockers,
+  newContacts,
   pending,
-  pendingRemovals,
-  onAddressSaved,
+  onFix,
   onSend,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The subject, or the campaign's name. */
-  title: string;
-  audienceLabel: string;
+  /** The list's name. */
+  audience: string;
   recipients: number;
+  subject: string;
+  offer: CampaignOffer | null;
+  /** Null: right away. */
+  goesAt: Date | null;
+  from: string;
+  now: Date;
   blockers: SendBlocker[];
-  /** Every contact change still to sync, and the ones among them that take someone off. */
+  /** People on the list whom the email service doesn't have yet: they'd miss it. */
+  newContacts: number;
+  /** Every change it doesn't have yet. */
   pending: number;
-  pendingRemovals: number;
-  onAddressSaved: (address: string) => void;
-  onSend: (scheduledAt: string | null) => Promise<boolean>;
+  /** Once closed: takes them to what stops it. */
+  onFix: () => void;
+  onSend: () => Promise<SendRefusal | null>;
 }) {
-  const [when, setWhen] = useState<"now" | "later">("now");
-  const [scheduleAt, setScheduleAt] = useState("");
   const [sending, setSending] = useState(false);
-  const jumpTo = useRef<CampaignFieldId | null>(null);
+  const [refusal, setRefusal] = useState<SendRefusal | null>(null);
+  const fixing = useRef(false);
+  const stopped = blockers.length > 0;
 
-  const timeProblem =
-    when === "later" && scheduleAt ? scheduleProblem(new Date(scheduleAt), new Date()) : null;
-  const newContacts = pending - pendingRemovals;
-
-  function jump(field: CampaignFieldId) {
-    jumpTo.current = field;
-    onOpenChange(false);
+  function change(next: boolean) {
+    if (sending) return;
+    setRefusal(null);
+    onOpenChange(next);
   }
 
   async function send() {
     setSending(true);
-    // The picker's value is already an instant (ISO).
-    const sent = await onSend(when === "later" && scheduleAt ? scheduleAt : null);
+    setRefusal(null);
+    const problem = await onSend();
     setSending(false);
-    if (sent) onOpenChange(false);
+    if (problem === null) onOpenChange(false);
+    else setRefusal(problem);
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !sending && onOpenChange(o)}>
+    <Dialog open={open} onOpenChange={change}>
       <DialogContent
         className="sm:max-w-md"
         onCloseAutoFocus={(e) => {
-          const field = jumpTo.current;
-          if (!field) return;
-          jumpTo.current = null;
+          if (!fixing.current) return;
+          fixing.current = false;
           e.preventDefault();
-          focusField(field);
+          onFix();
         }}
       >
         <DialogHeader>
-          <DialogTitle>Send “{title}”</DialogTitle>
+          <DialogTitle>{goesAt ? "Schedule it?" : "Send it now?"}</DialogTitle>
           <DialogDescription>
-            To {audienceLabel} · {people(recipients)}. People who unsubscribed are skipped.
+            {goesAt
+              ? "You can cancel it until it goes out."
+              : "Once it starts going out, it can't be called back."}
           </DialogDescription>
         </DialogHeader>
 
-        {blockers.length > 0 ? (
-          <ul className="flex flex-col divide-y divide-warning/25 rounded-xl bg-warning-soft px-4 text-sm text-warning ring-1 ring-inset ring-warning/40">
-            {blockers.map((b) => (
-              <li
-                key={b.message}
-                className={
-                  b.kind === "address" && b.canFix
-                    ? "flex flex-col gap-3 py-3"
-                    : "flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
-                }
-              >
-                <span className="min-w-0">{b.message}</span>
-                {b.kind === "address" ? (
-                  b.canFix ? (
-                    <AddressFix onSaved={onAddressSaved} />
-                  ) : null
-                ) : b.kind === "sync" ? (
-                  <span className="self-start sm:self-auto">
-                    <SyncContactsButton pending={pending} />
-                  </span>
-                ) : b.field ? (
-                  <Button
-                    variant="glass"
-                    size="pill-sm"
-                    className="self-start sm:self-auto"
-                    onClick={() => b.field && jump(b.field)}
-                  >
-                    {b.fix}
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="flex flex-col gap-4">
-            {newContacts > 0 && (
-              <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-                <p>{newContactsLine(newContacts)}</p>
-                <span className="self-start">
-                  <SyncContactsButton pending={pending} />
+        {stopped ? (
+          <Notice tone="warning" role="alert">
+            <ul className="flex flex-col gap-1.5 font-semibold">
+              {blockers.map((b) => (
+                <li key={b.message}>{long(b.message)}</li>
+              ))}
+            </ul>
+          </Notice>
+        ) : refusal ? (
+          <Notice
+            tone="warning"
+            role="alert"
+            title={
+              !refusal.mayHaveGone
+                ? "It didn't go out."
+                : goesAt
+                  ? "It may be scheduled already."
+                  : "It may be going out already."
+            }
+          >
+            {long(refusal.words)}
+          </Notice>
+        ) : null}
+
+        <KeyValueList>
+          <KeyValueRow label="To" value={long(`${audience}, ${people(recipients)}`)} />
+          <KeyValueRow label="Subject" value={long(subject.trim() || "None yet")} />
+          <KeyValueRow
+            label="Offer"
+            value={
+              offer ? (
+                <span className="flex flex-col items-end gap-1">
+                  <Badge tone="offer">{offer.code}</Badge>
+                  <span>{offer.gives}</span>
+                  <span className="text-meta font-normal">{daysWords(offer, now)}</span>
                 </span>
-              </div>
-            )}
-            <SegmentedPills
-              label="When"
-              value={when}
-              onChange={setWhen}
-              className="self-start"
-              options={[
-                { value: "now", label: "Send now" },
-                { value: "later", label: "Schedule" },
-              ]}
-            />
-            {when === "later" && (
-              <Field label="Send at" htmlFor="send-at" error={timeProblem}>
-                {/* No timeZone: the team's clock (Eastern), named in the field. */}
-                <DateTimePicker id="send-at" value={scheduleAt} onChange={setScheduleAt} />
-              </Field>
-            )}
-          </div>
-        )}
+              ) : (
+                "No offer"
+              )
+            }
+          />
+          <KeyValueRow label="Goes out" value={goesAt ? teamTime(goesAt, now) : "Right away"} />
+          <KeyValueRow label="From" value={long(from)} />
+        </KeyValueList>
+
+        {!stopped && newContacts > 0 ? (
+          <Notice tone="note" className="flex flex-col items-start gap-2.5">
+            {newContactsLine(newContacts)}
+            <SyncContactsButton pending={pending} />
+          </Notice>
+        ) : null}
 
         <DialogFooter>
-          <Button
-            variant="glass"
-            size="pill"
-            onClick={() => onOpenChange(false)}
-            disabled={sending}
-          >
-            Cancel
+          <Button variant="glass" size="pill" onClick={() => change(false)} disabled={sending}>
+            Keep editing
           </Button>
-          <Button
-            size="pill"
-            disabled={
-              sending ||
-              blockers.length > 0 ||
-              (when === "later" && (!scheduleAt || timeProblem !== null))
-            }
-            onClick={() => void send()}
-          >
-            {sending
-              ? when === "later"
-                ? "Scheduling…"
-                : "Sending…"
-              : when === "later"
-                ? "Schedule"
-                : `Send to ${people(recipients)}`}
-          </Button>
+          {stopped ? (
+            <Button
+              size="pill"
+              disabled={sending}
+              onClick={() => {
+                fixing.current = true;
+                change(false);
+              }}
+            >
+              Fix it
+            </Button>
+          ) : (
+            <Button size="pill" disabled={sending} onClick={() => void send()}>
+              {goesAt
+                ? sending
+                  ? "Scheduling…"
+                  : "Schedule it"
+                : sending
+                  ? "Sending…"
+                  : `Send to ${people(recipients)}`}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

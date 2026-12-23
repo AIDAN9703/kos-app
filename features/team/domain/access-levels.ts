@@ -210,6 +210,7 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
   marketing: {
     // The Marketing pill's sections, by their names there (a line may add what the section holds).
     can: [
+      // Overview and Calendar show the campaigns, by the same permission.
       { words: "Campaigns", check: [page("campaigns")] },
       { words: "Offers (to see, not to make)", check: [page("offers")] },
       // Its section's name, and what it holds: people's names and emails, many of them guests'.

@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tx } from "@/database/client";
 import { systemActor, type Actor } from "@/shared/lib/auth/actor";
-import { AccessDenied, ConflictError } from "@/shared/lib/errors";
+import { AccessDenied, ConflictError, UserFacingError } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
-import type { Campaign } from "../marketing.types";
+import { CHANGED_SINCE, reviewOf } from "../domain/campaign-review";
+import type { Campaign, CampaignFields, CampaignOffer } from "../marketing.types";
 
 /** The campaign use cases against an in-memory campaign table and history log. */
 const store = vi.hoisted(() => ({
   campaigns: [] as Record<string, unknown>[],
   inserted: [] as Record<string, unknown>[],
   events: [] as Record<string, unknown>[],
+  /** getOfferSummary's answer, and what ran against the offer and the claim, in order. */
+  offer: null as Record<string, unknown> | null,
+  calls: [] as string[],
 }));
 
 vi.mock("@/features/history/log", () => ({
@@ -28,7 +32,26 @@ vi.mock("../queries/campaigns.reads", () => ({
   },
 }));
 
+vi.mock("@/features/offers/queries/offers.reads", () => ({
+  getOfferSummary: async () => store.offer,
+}));
+vi.mock("@/features/offers/queries/offers.writes", () => ({
+  lockOffer: async (_tx: unknown, id: string) => void store.calls.push(`lock ${id}`),
+}));
+
 vi.mock("../queries/campaigns.writes", () => ({
+  updateDraft: async (_tx: unknown, id: string, fields: Record<string, unknown>) => {
+    const c = find(id);
+    if (!c || c.status !== "DRAFT") return false;
+    Object.assign(c, fields);
+    return true;
+  },
+  planDraft: async (_tx: unknown, id: string, plannedFor: string | null) => {
+    const c = find(id);
+    if (!c || c.status !== "DRAFT") return false;
+    c.plannedFor = plannedFor;
+    return true;
+  },
   insertCampaign: async (_tx: unknown, row: Record<string, unknown>) => {
     store.inserted.push(row);
     return `new-${store.inserted.length}`;
@@ -39,7 +62,10 @@ vi.mock("../queries/campaigns.writes", () => ({
     store.campaigns = store.campaigns.filter((x) => x !== c);
     return true;
   },
-  claimSend: async () => true,
+  claimSend: async () => {
+    store.calls.push("claim");
+    return true;
+  },
   releaseClaim: async () => true,
   setBroadcastId: async (_tx: unknown, id: string, broadcastId: string) => {
     const c = find(id);
@@ -65,11 +91,14 @@ vi.mock("../queries/campaigns.writes", () => ({
 }));
 
 const {
+  claimCampaignSend,
   createCampaign,
   duplicateCampaign,
   deleteCampaignDraft,
+  planCampaign,
   recordCampaignBroadcast,
   recordScheduledOutcome,
+  saveCampaignDraft,
   unscheduleCampaign,
 } = await import("./index");
 
@@ -92,6 +121,11 @@ function seed(c: Partial<Campaign>): Campaign {
     buttonLabel: "See boats",
     buttonUrl: "https://example.com/boats",
     audience: "import:Boat show",
+    offerId: null,
+    offer: null,
+    offerCode: null,
+    plannedFor: null,
+    results: null,
     status: "DRAFT",
     resendBroadcastId: null,
     scheduledAt: null,
@@ -108,12 +142,142 @@ beforeEach(() => {
   store.campaigns = [];
   store.inserted = [];
   store.events = [];
+  store.offer = null;
+  store.calls = [];
 });
 
+const holiday: CampaignOffer = {
+  id: "offer-1",
+  code: "HOLIDAY",
+  name: "Holiday offer",
+  gives: "10% off the charter",
+  openTo: "ANYONE",
+  startsAt: new Date("2026-12-20T05:00:00.000Z"),
+  endsAt: new Date("2027-01-05T04:59:59.999Z"), // the end of January 4
+  status: "LIVE",
+};
+
 describe("createCampaign", () => {
-  it("saves an empty name as it is, not 'Untitled campaign'", async () => {
-    await createCampaign(ctx(), { name: "  " });
-    expect(store.inserted).toEqual([{ name: "", createdBy: "staff-robin", now }]);
+  it("starts from scratch empty, its name too, not 'Untitled campaign'", async () => {
+    await createCampaign(ctx(), { starter: "BLANK", offerId: null, plannedFor: null });
+    expect(store.inserted).toEqual([
+      {
+        name: "",
+        createdBy: "staff-robin",
+        now,
+        content: { offerId: null },
+        plannedFor: null,
+      },
+    ]);
+  });
+
+  it("starts from a starter's words, with the offer and the day it was given", async () => {
+    store.offer = { ...holiday };
+    await createCampaign(ctx(), {
+      starter: "HOLIDAY",
+      offerId: holiday.id,
+      plannedFor: "2026-12-22", // today
+    });
+    expect(store.inserted[0]).toMatchObject({
+      name: "Holiday offer",
+      content: { heading: "Happy holidays from KOS Yachts", offerId: holiday.id },
+      plannedFor: "2026-12-22",
+    });
+  });
+
+  it("refuses an offer that can't go in an email, and a day that has passed", async () => {
+    const start = (plannedFor: string | null = null) =>
+      createCampaign(ctx(), { starter: "HOLIDAY", offerId: holiday.id, plannedFor });
+    for (const offer of [
+      null, // deleted meanwhile
+      { ...holiday, status: "TURNED_OFF" },
+      { ...holiday, openTo: "PICKED" },
+    ]) {
+      store.offer = offer;
+      await expect(start()).rejects.toMatchObject({
+        fieldErrors: { offerId: [expect.any(String)] },
+      });
+    }
+    store.offer = { ...holiday };
+    await expect(start("2026-12-21")).rejects.toThrow("That day has passed.");
+    expect(store.inserted).toEqual([]);
+  });
+});
+
+describe("planCampaign", () => {
+  it("plans a draft for a day, or for none", async () => {
+    seed({});
+    await planCampaign(ctx(), { campaignId: "camp-1", day: "2026-12-24" });
+    expect(find("camp-1")?.plannedFor).toBe("2026-12-24");
+    await planCampaign(ctx(), { campaignId: "camp-1", day: null });
+    expect(find("camp-1")?.plannedFor).toBeNull();
+  });
+
+  it("refuses a day that has passed, and one that isn't a draft", async () => {
+    seed({ status: "SCHEDULED" });
+    const plan = (day: string) => planCampaign(ctx(), { campaignId: "camp-1", day });
+    await expect(plan("2026-12-21")).rejects.toThrow("That day has passed.");
+    await expect(plan("2026-12-24")).rejects.toBeInstanceOf(ConflictError);
+  });
+});
+
+describe("the offer on a draft", () => {
+  const save = (c: Campaign, fields: Partial<CampaignFields>) =>
+    saveCampaignDraft(ctx(), { campaignId: c.id, fields: { ...c, ...fields } });
+
+  it("is checked when it's picked, not on every save after", async () => {
+    const draft = seed({});
+    store.offer = { ...holiday };
+    await save(draft, { offerId: holiday.id });
+    expect(find("camp-1")?.offerId).toBe(holiday.id);
+    // It ends while the draft waits: the words still save, and the send says so.
+    store.offer = { ...holiday, status: "ENDED" };
+    await save(draft, { offerId: holiday.id, heading: "New words" });
+    expect(find("camp-1")?.heading).toBe("New words");
+    await expect(save(draft, { offerId: "offer-2" })).rejects.toThrow(/can't go in an email now/);
+  });
+});
+
+describe("claimCampaignSend", () => {
+  /** From a page that showed it as it's saved, with `seen` over it. */
+  const claim = (scheduledAt: Date | null = null, seen: Partial<Campaign> = {}) => {
+    const reviewed = reviewOf({ ...(find("camp-1") as unknown as Campaign), ...seen }, now);
+    return claimCampaignSend(ctx(), {
+      campaignId: "camp-1",
+      reviewed,
+      recipientCount: 5,
+      scheduledAt,
+    });
+  };
+
+  it("holds the offer's row after the campaign's, and returns what goes out", async () => {
+    seed({ offerId: holiday.id, offer: holiday });
+    expect(await claim()).toMatchObject({ id: "camp-1", offer: { code: "HOLIDAY" } });
+    expect(store.calls).toEqual(["claim", `lock ${holiday.id}`]);
+  });
+
+  it("refuses a code that won't work when the email goes", async () => {
+    seed({ offerId: holiday.id, offer: holiday });
+    const afterItEnds = new Date("2027-01-05T14:00:00.000Z");
+    await expect(claim(afterItEnds)).rejects.toBeInstanceOf(UserFacingError);
+    await expect(claim(afterItEnds)).rejects.toThrow(/^HOLIDAY ends on Jan 4/);
+  });
+
+  it("refuses one saved since the sender looked: its list, its words or its offer", async () => {
+    seed({ offerId: holiday.id, offer: holiday });
+    for (const seen of [
+      { audience: "ALL" },
+      { body: "Other words" },
+      { offer: { ...holiday, endsAt: null } },
+    ]) {
+      await expect(claim(null, seen)).rejects.toThrow(CHANGED_SINCE);
+    }
+  });
+
+  it("asks nothing of the offers for a campaign without one", async () => {
+    seed({});
+    expect(await claim()).toMatchObject({ id: "camp-1", offer: null });
+    expect(store.calls).toEqual(["claim"]);
   });
 });
 
@@ -124,6 +288,8 @@ describe("duplicateCampaign", () => {
       resendBroadcastId: "b_1",
       sentAt: new Date("2026-12-10T14:00:00Z"),
       recipientCount: 120,
+      offerId: "offer-1",
+      plannedFor: "2026-12-10",
     });
     expect(await duplicateCampaign(ctx(), { campaignId: "camp-1" })).toEqual({
       campaignId: "new-1",
@@ -142,6 +308,7 @@ describe("duplicateCampaign", () => {
           buttonLabel: "See boats",
           buttonUrl: "https://example.com/boats",
           audience: "import:Boat show",
+          offerId: "offer-1",
         },
       },
     ]);
