@@ -129,7 +129,7 @@ describe("the admin shell follows the viewer's permissions", () => {
   const DAILY_PILLS = ALL_PILLS.filter((pill) => pill !== "Marketing");
   // The rail's order, one list.
   const ALL_TABS = ["Business rules", "Workspace members", "Add-ons", "Regions", "Automations"];
-  const ALL_MARKETING = ["Campaigns", "Mailing list", "Blog"];
+  const ALL_MARKETING = ["Campaigns", "Offers", "Mailing list", "Blog"];
   const ALL_NEW = ["New trip or lead", "New boat", "New owner", "New person"];
 
   it("gives admins and super admins every pill, section and + item, as today", () => {
@@ -226,6 +226,7 @@ describe("the admin shell follows the viewer's permissions", () => {
       // Any one of its sections.
       Marketing: [
         ...ADMIN_PAGE_ACCESS.campaigns,
+        ...ADMIN_PAGE_ACCESS.offers,
         ...ADMIN_PAGE_ACCESS.mailingList,
         ...ADMIN_PAGE_ACCESS.blog,
       ],
@@ -233,6 +234,7 @@ describe("the admin shell follows the viewer's permissions", () => {
       "Workspace members": ADMIN_PAGE_ACCESS.team,
       "Add-ons": ADMIN_PAGE_ACCESS.addOns,
       Campaigns: ADMIN_PAGE_ACCESS.campaigns,
+      Offers: ADMIN_PAGE_ACCESS.offers,
       "Mailing list": ADMIN_PAGE_ACCESS.mailingList,
       Blog: ADMIN_PAGE_ACCESS.blog,
       Regions: ADMIN_PAGE_ACCESS.settings,
@@ -277,7 +279,7 @@ describe("the Directory and the Mailing list", () => {
     );
   });
 
-  it("puts the Mailing list in Marketing, after Campaigns, for those who send them", () => {
+  it("puts the Mailing list in Marketing, for those who send Campaigns", () => {
     const section = ADMIN_MARKETING_SECTIONS.find((tab) => tab.label === "Mailing list");
     expect(section?.href).toBe("/admin/marketing/mailing-list");
     expect(section?.access).toEqual(ADMIN_PAGE_ACCESS.campaigns);
@@ -291,12 +293,18 @@ describe("the Directory and the Mailing list", () => {
 describe("the Marketing pill", () => {
   const pill = ADMIN_NAV_ITEMS.find((item) => item.label === "Marketing")!;
 
-  it("is the last pill, after Money, and opens Campaigns, Mailing list and Blog", () => {
+  it("is the last pill, after Money, and opens Campaigns, Offers, Mailing list and Blog", () => {
     expect(ADMIN_NAV_ITEMS.at(-1)).toBe(pill);
     expect(ADMIN_NAV_ITEMS.at(-2)?.label).toBe("Money");
-    expect(labels(ADMIN_MARKETING_SECTIONS)).toEqual(["Campaigns", "Mailing list", "Blog"]);
+    expect(labels(ADMIN_MARKETING_SECTIONS)).toEqual([
+      "Campaigns",
+      "Offers",
+      "Mailing list",
+      "Blog",
+    ]);
     expect(ADMIN_MARKETING_SECTIONS.map((s) => s.href)).toEqual([
       "/admin/marketing/campaigns",
+      "/admin/marketing/offers",
       "/admin/marketing/mailing-list",
       "/admin/marketing/blog",
     ]);
@@ -369,6 +377,7 @@ describe("the section rails", () => {
       ]);
       expect(railOf(ADMIN_MARKETING_AREA, ...VIEWERS[name]), name).toEqual([
         "Campaigns",
+        "Offers",
         "Mailing list",
         "Blog",
       ]);
@@ -394,6 +403,7 @@ describe("the section rails", () => {
     expect(railOf(ADMIN_SETTINGS_AREA, "marketing")).toEqual([]);
     expect(railOf(ADMIN_MARKETING_AREA, "marketing")).toEqual([
       "Campaigns",
+      "Offers",
       "Mailing list",
       "Blog",
     ]);

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { getPublicBoat } from "@/features/boats/boat.data";
+import { OfferLine } from "@/features/offers/components/public/OfferLine";
+import { getMyOffer } from "@/features/offers/my-offer.data";
 import { getBoatBookingOptions, quoteBoatPrice } from "@/features/payments/checkout.data";
 import { BookingNavbar } from "@/features/trips/components/book/BookingNavbar";
 import { BookTripClient } from "@/features/trips/components/book/BookTripClient";
@@ -11,7 +13,7 @@ import { getSession } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Book your charter" };
 
-type Query = Record<"start" | "end" | "guests", string | string[] | undefined>;
+type Query = Record<"start" | "end" | "guests" | "code", string | string[] | undefined>;
 
 /** A time from the link, or null when it isn't one. */
 function dateOf(value: Query[keyof Query]): Date | null {
@@ -26,6 +28,10 @@ function dateOf(value: Query[keyof Query]): Date | null {
  * needs no account, rule 2.2). A visitor who isn't signed in sees the page all
  * the same: its last step takes their name and email and signs them up there
  * (proxy.ts lets this one page through).
+ *
+ * A visitor's code fills itself in: the one in the link (?code=, kept through
+ * Google's sign-in), else the one the slim line at the top is about (the code
+ * from an /offer link, or an offer shown on the website).
  */
 export default async function BookingDetailsPage({
   params,
@@ -47,13 +53,29 @@ export default async function BookingDetailsPage({
     Math.max(1, options.capacity)
   );
 
-  // Who's booking (nobody yet, for a visitor), and the price with whether the
-  // time is free and fits the boat's rules.
-  const [session, quote] = await Promise.all([
+  // Who's booking (nobody yet, for a visitor) and their code, then the price
+  // with it, and whether the time is free and fits the boat's rules.
+  const [session, { line, retryCode }] = await Promise.all([
     getSession(),
-    quoteBoatPrice({ boatId: boat.id, startsAt, endsAt, guestCount: guests }).catch(() => null),
+    getMyOffer().catch((error) => {
+      console.error("Couldn't read the visitor's offer", error);
+      return { line: null, retryCode: null };
+    }),
   ]);
+  const typed = typeof query.code === "string" && query.code.trim() ? query.code : null;
+  const quote = await quoteBoatPrice({
+    boatId: boat.id,
+    startsAt,
+    endsAt,
+    guestCount: guests,
+    offerCode: typed ?? line?.code,
+  }).catch(() => null);
   if (!quote) redirect(boatHref);
+
+  // One that only filled itself in, and doesn't work here, isn't an error to show in the box: the
+  // line says what it's for, or that it's over. Unless signing in is all it needs.
+  const needsSignIn = quote.offer?.ok === false && quote.offer.reason === "SIGN_IN";
+  const quiet = quote.offer?.ok === false && typed === null && !needsSignIn;
 
   const title = boat.displayTitle || boat.name;
   // The picked length in the boat page's words, when it's one of the boat's lengths.
@@ -64,6 +86,7 @@ export default async function BookingDetailsPage({
   return (
     <>
       <BookingNavbar />
+      {line && !needsSignIn ? <OfferLine line={line} /> : null}
       <main className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 md:px-8 md:pt-10">
         <BookTripClient
           boat={{
@@ -76,7 +99,8 @@ export default async function BookingDetailsPage({
               isComplimentary: addOn.isComplimentary,
             })),
           }}
-          initialQuote={quote}
+          initialQuote={quiet ? { ...quote, offer: null } : quote}
+          retryCode={retryCode}
           user={
             session
               ? {

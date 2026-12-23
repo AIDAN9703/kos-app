@@ -11,6 +11,7 @@ import {
 import { wrongType } from "@/shared/lib/validation/common";
 import type {
   AddOnSelection,
+  ChangeTripCodeInput,
   CreateTripInput,
   GuestTripInput,
   PriceTripInput,
@@ -64,8 +65,17 @@ const addOnSelectionSchema = z.object({
   unitCents: cents.optional(),
 });
 
+/** A code as typed: blank or null is none. Whether it works is claimOffer's to say. */
+const offerCode = z
+  .string()
+  .trim()
+  .max(40, "That code isn't valid.")
+  .nullish()
+  .transform((v) => (v === undefined ? undefined : v || null));
+
 const priceFields = {
   addOns: z.array(addOnSelectionSchema).max(50).default([]),
+  offerCode,
   discountCents: cents.optional(),
   other: z
     .array(
@@ -120,6 +130,21 @@ const ownerOkSchema = z
   .object({ via: z.enum(STAFF_ANSWER_VIAS), note: note(1000) })
   .nullable()
   .optional();
+
+/** The price editor's code box: the code, and the charter on screen (null while there's none). */
+export const checkTripOfferSchema = z.object({
+  tripId: id,
+  code: required(40, "Type a code."),
+  charterCents: cents.nullable(),
+});
+
+/** The code by itself: null (or blank) takes it off, so leaving it out is refused. */
+export const changeTripCodeSchema = z.object({
+  tripId: id,
+  offerCode: line(40)
+    .nullable()
+    .transform((v) => v || null),
+});
 
 export const createTripSchema = z.object({
   customer: customerRefSchema,
@@ -290,7 +315,10 @@ export const cancelAndRefundSchema = z.object({
   refundCents: cents,
   sentPaymentIds: z.array(id).max(50).default([]),
   /** Each owner's pay, decided in the dialog (admins): no Decide step follows. */
-  ownerPay: z.array(z.object({ tripBoatId: id, ownerPayCents: cents })).max(20).default([]),
+  ownerPay: z
+    .array(z.object({ tripBoatId: id, ownerPayCents: cents }))
+    .max(20)
+    .default([]),
   /** The form's one-time key: a double click sends the same key and refunds once. */
   idempotencyKey: z.string().trim().min(8).max(80),
 });
@@ -313,6 +341,8 @@ export const logTripContactSchema = z.object({
   summary: required(5000, "Say what was discussed."),
 });
 
+const SEE_THE_PRICE = "Refresh the page to see the price, then try again.";
+
 /** A guest's request to book or Instant Book: one boat, and add-ons picked from the boat's list. */
 export const guestTripSchema = z.object({
   boat: tripBoatInputSchema,
@@ -326,6 +356,13 @@ export const guestTripSchema = z.object({
   occasion: note(200),
   guestNotes: note(2000),
   smsConsent: z.boolean().optional(),
+  offerCode,
+  // The total on their screen, so nobody is charged one they weren't shown. Never left out quietly.
+  expectedTotalCents: z
+    .number({ error: SEE_THE_PRICE })
+    .int(SEE_THE_PRICE)
+    .min(0, SEE_THE_PRICE)
+    .max(1_000_000_000_00, SEE_THE_PRICE),
   termsAgreed: z.literal(true, { error: "Agree to the Terms of Service to book." }),
 });
 
@@ -336,6 +373,7 @@ export type _SchemasFit = [
   Assert<Fits<z.output<typeof tripBoatInputSchema>, TripBoatInput>>,
   Assert<Fits<z.output<typeof addOnSelectionSchema>, AddOnSelection>>,
   Assert<Fits<z.output<typeof priceTripSchema>, PriceTripInput>>,
+  Assert<Fits<z.output<typeof changeTripCodeSchema>, ChangeTripCodeInput>>,
   Assert<Fits<z.output<typeof createTripSchema>, CreateTripInput>>,
   // The door adds where the tick came from (terms).
   Assert<Fits<z.output<typeof guestTripSchema>, Omit<GuestTripInput, "terms">>>,

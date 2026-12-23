@@ -1,9 +1,10 @@
 import { releaseTripDates } from "@/features/availability/use-cases/release-trip-dates";
+import { offerCents } from "@/features/offers/domain/offer-rules";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { RuleError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { tripTotalCents } from "@/shared/money";
-import { draftLines } from "../domain/pricing";
+import { charterCentsOf, draftLines } from "../domain/pricing";
 import { getTripBoats } from "../queries/trip-boats.reads";
 import { updateTripBoat } from "../queries/trip-boats.writes";
 import { getLines } from "../queries/trip-lines.reads";
@@ -19,7 +20,7 @@ import {
   requireStaff,
   tripEvent,
 } from "./trip-helpers";
-import { lineSummary, priceInputFromLines, writePricedLines } from "./trip-pricing";
+import { lineSummary, priceInputFromLines, tripOffer, writePricedLines } from "./trip-pricing";
 import { getOwnerAskFact } from "../queries/owner-asks.reads";
 import { tellCaptainOff, tellOwnerOff } from "./owner-answer-steps";
 
@@ -29,8 +30,10 @@ import { tellCaptainOff, tellOwnerOff } from "./owner-answer-steps";
  * Needs trip:draft on a trip not booked yet, or trip:edit (assertMayChangeTrip),
  * on an open trip, and the trip keeps at least one boat (to close it, mark it
  * lost or cancel it). The boat's dates are released and the service fee is
- * rebuilt on what's left; a discount larger than what's left is cut to it,
- * and a discount whose share of what's left grows needs the team (rule 13).
+ * rebuilt on what's left, and so is the code, from its own terms (under its
+ * minimum it still comes off, and the trip page says so); a hand discount
+ * larger than what's left after the code is cut to it, and one whose share of
+ * what's left grows needs an admin (rule 13).
  * Any refund is staff's call (9.1). The owner pay stays as it was, and its
  * payout waits (DROPPED_AWAITING_DECISION) until staff set it again (9.3).
  * If the boat was the last one unconfirmed, the trip is Confirmed.
@@ -77,10 +80,12 @@ export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>
 
   const left = await getLines(ctx.tx, trip.id);
   const remaining = await getTripBoats(ctx.tx, trip.id);
+  const offer = await tripOffer(ctx, trip);
   const redraft = priceInputFromLines(
     left,
     new Map(remaining.map((b) => [b.id, b.boatName])),
-    trip.serviceFeeBps
+    trip.serviceFeeBps,
+    offer
   );
   const base = tripTotalCents(
     left.filter(
@@ -88,11 +93,12 @@ export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>
         l.kind === "CHARTER" || l.kind === "CLEANING" || l.kind === "ADD_ON" || l.kind === "OTHER"
     )
   );
-  const discountCut = redraft.discountCents > base;
+  const afterCode = Math.max(0, base - (offer ? offerCents(offer, charterCentsOf(left)) : 0));
+  const discountCut = redraft.discountCents > afterCode;
   const written = await writePricedLines(
     ctx,
     trip,
-    draftLines({ ...redraft, discountCents: Math.min(redraft.discountCents, Math.max(0, base)) }),
+    draftLines({ ...redraft, discountCents: Math.min(redraft.discountCents, afterCode) }),
     // The discount rule compares with the lines before the drop: a smaller base can't stretch it.
     { was, data: { why: `${name} dropped`, discountCut }, keepCheckouts: true }
   );

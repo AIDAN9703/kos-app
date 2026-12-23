@@ -23,7 +23,17 @@ import { requestToBook } from "@/features/trips/use-cases/request-to-book";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
-import { makeBoat, makeGuest, makeQuotedTrip, makeStaff, tripBoatsOf, tripWindow, unique, TICKED } from "./setup";
+import {
+  makeBoat,
+  makeGuest,
+  makeQuotedTrip,
+  makeStaff,
+  TOTAL_CENTS,
+  tripBoatsOf,
+  tripWindow,
+  unique,
+  TICKED,
+} from "./setup";
 
 const HOUR = 3_600_000;
 const LINK = systemActor("owner-link");
@@ -64,7 +74,12 @@ async function websiteRequest(boatId: string, now: Date) {
   const window = tripWindow(30);
   const made = await runUseCase(
     requestToBook,
-    { boat: { boatId, ...window, guestCount: 6 }, addOns: [], terms: TICKED },
+    {
+      boat: { boatId, ...window, guestCount: 6 },
+      addOns: [],
+      expectedTotalCents: TOTAL_CENTS,
+      terms: TICKED,
+    },
     guest.actor,
     { now }
   );

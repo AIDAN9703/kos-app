@@ -1,8 +1,8 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-12-22). Written from Aidan's answers in
-`BUSINESS-MODEL.md`. The new app is built on these rules and is being tested; it isn't
-live yet. Where a rule is still open, the app uses the default shown, and section 16
+_Status: **For Luke's sign-off** (updated 2026-12-23). Written from Aidan's answers in
+`BUSINESS-MODEL.md`. The new app is built on these rules and has been live since
+2026-12-22; discount codes (4.4) are built and not live yet. Where a rule is still open, the app uses the default shown, and section 16
 lists every one for Luke to confirm or change._
 
 **How to read it**
@@ -135,7 +135,7 @@ Every trip's price is a list of lines:
 | Cleaning | The boat's cleaning fee, if it has one. |
 | Add-ons | Catering, decorations and so on. Each has a guest price and what it costs KOS. Vendors are paid outside the app. Owners get no share. |
 | Service fee | **One fee on every trip, however the guest pays: a flat 3.99%**, on the charter, cleaning and add-ons ❓. |
-| Discount | An admin (Admin or Super admin) can add one. Operations and brokers can't, and price at the rate card or above (brokers since 2026-11-03, Operations since 2026-12-21). Promo codes later. |
+| Discount | An admin (Admin or Super admin) can add one. Operations and brokers can't, and price at the rate card or above (brokers since 2026-11-03, Operations since 2026-12-21). Discount codes: an admin makes them; anyone who may price a trip may use an existing one on it, since a code isn't a hand discount. It comes off the charter only (4.4). |
 | Sales tax | None, until the accountant says otherwise ⚖️. |
 
 - **4.1** The guest sees the **full price**, service fee included, from the first price
@@ -153,6 +153,36 @@ Every trip's price is a list of lines:
 - **4.3** **Gratuity isn't part of the price.** It's up to the guest, usually 10–20%,
   and they give it to the crew directly, usually by Zelle or Venmo after the trip. The
   app doesn't charge it. The trip page and the trip-details email say it isn't included.
+- **4.4** **Discount codes** (2026-12-23). An offer has a code (HOLIDAY) and takes either
+  1% to 50% or a dollar amount off the **charter**: every boat's charter on the trip,
+  never cleaning, add-ons, tax or the service fee. The fee is then worked out on the lower
+  price. A dollar amount always has a smallest charter it works on. KOS pays for it: the
+  owner's pay and every cost stay the same, so it comes out of what KOS keeps.
+- **4.5** **Who can use a code:** anyone, a guest's first booking (they have never booked
+  a trip, a cancelled one included), or guests KOS picks. Always once per guest, and only
+  a booked trip counts (Reserved, Confirmed, Completed), so a checkout they left or a
+  request nobody answered never locks them out. Codes don't work for a broker's client, on
+  a broker's trip (assigned to one, or its source is Broker), or on a trip from
+  Boatsetter, GetMyBoat or Bach.
+- **4.6** **Its days and its limit.** A code starts on a day, and can have a last day to
+  book by and a total limit. The limit counts every trip with the code that isn't Lost or
+  Cancelled, so losing or cancelling a trip gives the use back. Two people can never both
+  take the last one.
+- **4.7** **When a trip's code can change:** only while it's Requested or Quoted, and
+  never after money came in. A trip has one code at most, beside any discount an admin
+  gives. From then on every new price works the code out again (more hours, another boat,
+  another source), even after the offer ended or was turned off. Reopening a lost trip
+  keeps its code; if that goes past the limit, staff see a note, not a refusal.
+- **4.8** **A request with no price yet keeps its code,** and it comes off when staff
+  price the trip. If the charter is then under the code's smallest one, the code still
+  comes off and staff are warned.
+- **4.9** **A guest is never charged a total they weren't shown.** The booking sends the
+  total on screen. If ours differs, or the code stopped working, nothing is booked and the
+  page shows the new price and asks them to press again.
+- **4.10** **Changing an offer.** While any trip has it, its code, what it takes off, its
+  smallest charter and who it's for are fixed, and it can't be deleted. Its name, days,
+  limit, picked guests, place on the website and on or off can change; a trip that has the
+  code keeps its price.
 
 ## 5. How a trip starts
 There are three ways, and all three make the same kind of record: a **trip**.
@@ -415,6 +445,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Record a Zelle, cash or check payment, or take one back entered by mistake | | | ✓ | | ✓ | ✓ |
 | The owner's yes, assign a captain or crew, confirm a trip | | ✓ | | | ✓ | ✓ |
 | A discount, or a price under the rate card | | | | | ✓ | ✓ |
+| Put an existing code on a trip, or take it off (4.7) | | ✓ | | | ✓ | ✓ |
+| Discount codes: make one, change it, turn it on or off, pick its guests, delete one no trip has | | | | | ✓ | ✓ |
+| See the offers and how many trips used and booked with each (what they earned KOS needs KOS's margin; Marketing never see it, the guests or the trips) | | | | ✓ | ✓ | ✓ |
 | Change a booked trip, mark it lost or a no-show, reopen it, "pay later", cancel it | | ✓ (not "pay later", nor cancel a paid trip) | | | ✓ | ✓ |
 | Change a trip's deposit and due date (8.1) | | ✓ (not under the usual deposit, nor make the balance due after the trip's first day, by the schedule or by moving the trip, whoever set the date) | | | ✓ | ✓ |
 | Add guests, captains and crew; change people's names and phones; send a guest's, captain's or crew member's login the password email | | ✓ (not a login on an owner's team) | | | ✓ | ✓ |
@@ -477,7 +510,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
   no service fee, so only an admin logs one, unless the lead came in by it. Since
   2026-12-22 the refusals say so: "Only an admin can give a discount.", "Only an admin
   can log a marketplace trip.", "… can't go under $…: only an admin can price it lower."
-  and "… has no rate for a trip this long: only an admin can price it."
+  and "… has no rate for a trip this long: only an admin can price it." The check that a
+  discount hasn't grown looks at hand discounts only: a code put on, changed or taken off
+  never counts as one.
 - **13.6** **An owner's money stays behind the money permissions** (2026-12-21, so
   Operations and Marketing, which don't hold them, can't reach it). Admins and super
   admins keep what they had.
@@ -582,7 +617,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
     but don't write there, and reading doesn't mark them read for the team. They don't
     open boat pages or Settings > Add-ons, so they see KOS's margin on trips, not a
     boat's rates or the add-on catalog's costs.
-  - **Marketing** have Campaigns, the Mailing list and the Blog, and nothing else. A
+  - **Marketing** have Campaigns, the Mailing list and the Blog, and see the Offers
+    without making or changing them (their counts, never money, guests or trips), and
+    nothing else. A
     Mailing list row doesn't open the person for them (person pages aren't theirs); for
     admins and super admins it does. They unsubscribe someone and import a list, past
     guests and leads included, but that changes only marketing-email consent, never
@@ -598,8 +635,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
   the gear's sections, Marketing's sections, the + menu and search show each person only
   what their role opens (PORTALS 3.1, 3.3); a button that would only be refused isn't
   shown. The checks stay on the server: hiding is never the protection.
-  - Campaigns, the Mailing list and the Blog are the Marketing pill's (since
-    2026-12-22), not Settings'. The pill shows to roles that open any of them (admins,
+  - Campaigns, Offers, the Mailing list and the Blog are the Marketing pill's (since
+    2026-12-22, Offers 2026-12-23), not Settings'. The pill shows to roles that open any of them (admins,
     super admins and Marketing) and opens the first one they open.
   - Admins, super admins, Operations and Finance start on the Dashboard; Marketing start
     on Marketing > Campaigns, and have no gear (no settings section is theirs).
@@ -750,7 +787,7 @@ Nothing here blocks the data model, and each item has a default.
 | 5 | Fuel | Included in the price |
 | 6 | The captain | Included in the charter price, not a separate line |
 | 7 | Owner pay when a trip is cancelled | Their share of whatever KOS keeps |
-| 8 | Discounts | The KOS team only; brokers price at the rate card or above (decided 2026-11-03) |
+| 8 | Discounts | The KOS team only; brokers price at the rate card or above (decided 2026-11-03). Discount codes: 4.4 to 4.10 (2026-12-23) |
 | 9 | Greece | Sold in euros? Are Greek owners paid in euros? |
 | 10 | Big yachts and charter companies with their own crew | Does a KOS captain still go? |
 | 11 | Bookings made on Boatsetter or GetMyBoat | Entered as a KOS trip, paid by the platform |

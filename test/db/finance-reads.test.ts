@@ -666,6 +666,7 @@ describe("hidden trips", () => {
       {
         boat: { boatId: boat.boatId, ...windowAt(addDays(first, 14)), guestCount: 4 },
         addOns: [],
+        expectedTotalCents: TOTAL_CENTS,
         option: "FULL",
         terms: TICKED,
       },

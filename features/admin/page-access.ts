@@ -26,6 +26,8 @@ export type AdminPage =
   | "addOns"
   | "blog"
   | "campaigns"
+  | "offers"
+  | "editOffer"
   | "trips"
   | "newTrip"
   | "lead";
@@ -64,6 +66,12 @@ export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> 
   blog: [{ blog: ["edit"] }],
   // getMarketingOverview, getCampaignEditor.
   campaigns: [{ marketing: ["send"] }],
+  // Marketing > Offers, and one offer. Whoever sends campaigns reads them, without KOS's
+  // money or the guests' trips (the door leaves those out); whoever may give a discount
+  // sees it all.
+  offers: [{ marketing: ["send"] }, { trip: ["discount"] }],
+  // Making an offer and changing one: a code is a discount.
+  editOffer: [{ trip: ["discount"] }],
   // getPipeline, getTripPage.
   trips: [{ trip: ["view"] }],
   // The composer (getComposerData).

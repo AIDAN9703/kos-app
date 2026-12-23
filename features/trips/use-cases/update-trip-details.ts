@@ -3,6 +3,7 @@ import { findBusyConflicts } from "@/features/availability/queries/busy-time.rea
 import { findImportClashes } from "@/features/availability/queries/imported-events.reads";
 import { moveTripBoatBusy } from "@/features/availability/use-cases/move-trip-boat-busy";
 import { busyWindow } from "@/features/availability/domain/busy-window";
+import type { OfferTerms } from "@/features/offers/offer.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { RULES } from "@/shared/domain/policy";
 import { isMarketplace, type BookingSource, type RegionId } from "@/shared/domain/values";
@@ -18,6 +19,7 @@ import { checkBoatWindow } from "../domain/boat-rules";
 import { NO_OWNER_ANSWER } from "../domain/confirmation";
 import { draftLines, MARKETPLACE_REFUSED } from "../domain/pricing";
 import { holdsDates } from "../domain/stages";
+import { codeOnSource } from "../domain/trip-code";
 import { getBoatRuleFacts } from "../queries/trip-boats.reads";
 import { lockTripBoats, updateTripBoat } from "../queries/trip-boats.writes";
 import { getLines } from "../queries/trip-lines.reads";
@@ -45,9 +47,11 @@ import {
 import {
   boatsToRedraft,
   loadPricingBoats,
+  offerWarnings,
   priceBoats,
   priceInputFromLines,
   rateCardFloor,
+  tripOffer,
   writePricedBoats,
   writePricedLines,
 } from "./trip-pricing";
@@ -83,8 +87,10 @@ const text = (v: string | null | undefined) => (v === undefined ? undefined : v?
  * A broker's moved boat is priced from its rate for the new length (repriceMoved).
  * Moving into or out of a marketplace source changes the service fee
  * (marketplace trips carry none), so the lines are redrafted; only the team
- * (trip:discount) moves a trip into one. A paid trip whose dates were taken
- * may reserve once it moves to free ones. Without pay later (Operations, or a
+ * (trip:discount) moves a trip into one. The trip's code stays through all of
+ * it, worked out again on the charter: moving a trip that has one to a source
+ * codes aren't for, or to a length under its minimum, is a warning. A paid
+ * trip whose dates were taken may reserve once it moves to free ones. Without pay later (Operations, or a
  * broker on their own trip), a move that leaves the due-date override after
  * the new first day is refused, and nothing is saved (due-date-guard).
  */
@@ -210,7 +216,14 @@ export const updateTripDetails: UseCase<
       }
     }
   }
-  assertNoHardViolations(v, input.acknowledgeWarnings ?? false);
+  const offer = await tripOffer(ctx, trip);
+  if (offer && input.source !== undefined && input.source !== trip.source) {
+    v.push(...codeOnSource(offer, input.source));
+  }
+  const acknowledged = input.acknowledgeWarnings ?? false;
+  // With a code, the new length's price below may add a warning: they're all asked there at once.
+  const asksLater = offer !== null && rateCardFloor(ctx) && planned.some((p) => p.moved);
+  assertNoHardViolations(v, acknowledged || asksLater);
   const dueGuard = planned.some((p) => p.moved) ? await dueDateGuard(ctx, trip) : null;
 
   let anyMoved = false;
@@ -295,7 +308,8 @@ export const updateTripDetails: UseCase<
       const redraft = priceInputFromLines(
         lines,
         new Map(boats.map((b) => [b.row.id, b.boatName])),
-        tripPatch.serviceFeeBps!
+        tripPatch.serviceFeeBps!,
+        offer
       );
       await writePricedLines(ctx, trip, draftLines(redraft), {
         was: lines,
@@ -307,12 +321,14 @@ export const updateTripDetails: UseCase<
   let backToReserved = false;
   if (anyMoved) {
     if (rateCardFloor(ctx)) {
-      await repriceMoved(
+      const late = await repriceMoved(
         ctx,
         trip,
         planned.filter((p) => p.moved).map((p) => p.boat.id),
-        tripPatch.serviceFeeBps ?? trip.serviceFeeBps
+        tripPatch.serviceFeeBps ?? trip.serviceFeeBps,
+        offer
       );
+      assertNoHardViolations([...v, ...late], acknowledged);
     }
     if (trip.stage === "CONFIRMED") {
       const { money } = await moneyNow(ctx, trip.id);
@@ -340,27 +356,34 @@ export const updateTripDetails: UseCase<
  * its rate for the new length, in the same transaction, so a longer trip
  * never keeps a shorter one's charter. A boat with no rate for the new length
  * can't move: only the team prices it (noPrice). The page opens the price
- * for a boat priced by hand, so the broker can price it higher again.
+ * for a boat priced by hand, so the broker can price it higher again. Returns
+ * the warnings the new price gives the trip's code (offerWarnings).
  */
 async function repriceMoved(
   ctx: Ctx,
   trip: TripRow,
   tripBoatIds: string[],
-  serviceFeeBps: number
-): Promise<void> {
+  serviceFeeBps: number,
+  offer: OfferTerms | null
+): Promise<RuleViolation[]> {
   const current = await getLines(ctx.tx, trip.id);
   const boats = boatsToRedraft(await loadPricingBoats(ctx, trip.id), current);
   const moved = boats.filter((b) => tripBoatIds.includes(b.row.id));
-  if (moved.length === 0) return;
+  if (moved.length === 0) return [];
   const keep = priceInputFromLines(
     current,
     new Map(boats.map((b) => [b.row.id, b.boatName])),
-    serviceFeeBps
+    serviceFeeBps,
+    offer
   );
   const result = priceBoats(
     boats,
     current,
-    { boats: moved.map((b) => ({ tripBoatId: b.row.id, useRate: true })), addOns: keep.addOns },
+    {
+      boats: moved.map((b) => ({ tripBoatId: b.row.id, useRate: true })),
+      addOns: keep.addOns,
+      offer,
+    },
     serviceFeeBps,
     { rateCardFloor: true }
   );
@@ -369,6 +392,7 @@ async function repriceMoved(
     data: { why: "new length, from the rate" },
   });
   await writePricedBoats(ctx, boats, result.boats, "trip moved");
+  return offerWarnings(offer, current, result.lines);
 }
 
 /**

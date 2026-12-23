@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-12-22** for the cutover, which ran that night (sections 1 and 16.8),
+_Last checked: **2026-12-23** for discount codes (sections 1, 3, 4, 5, 10, 11 and 13),
+which are built and not live yet, **2026-12-22** for the cutover, which ran that night (sections 1 and 16.8),
 **2026-12-22** for the marketing area (sections 8, 9, 10 and 11),
 **2026-12-19** for the boat and trip counts (sections 13 and 15),
 **2026-11-18** for Financials, Today's Business panel and the trip
@@ -32,8 +33,10 @@ checked in the code, not assumed. Update the date when you check again._
   scheduled job runs on the new model: customers, inquiries and trips. The old booking
   code is deleted.
 - **It is live.** www.kosyachts.com runs the rebuilt app from `main` on the production
-  database at 0107, since the switch-over night of 2026-12-22 (section 16.8). `main`
-  and `dev` are the same app.
+  database at 0107, since the switch-over night of 2026-12-22 (section 16.8).
+- **Discount codes are built, not live** (2026-12-23, sections 4, 5 and 11). They need
+  migration 0108, which no database has yet: it goes to `main` and is applied before
+  the code that needs it (`WORKING-TOGETHER.md`).
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
@@ -336,7 +339,7 @@ checked in the code, not assumed. Update the date when you check again._
   (rule 7). Trips are numbered: KOS-1042. A trip or an inquiry is assigned to an admin,
   or to the guest's own broker (rule 5.2).
 - **Price lines.** A trip's price is a list of lines: charter, cleaning, add-ons, other,
-  a discount, one service fee line, and refund credits (rule 4).
+  a code, a discount, one service fee line, and refund credits (rule 4).
 - **Payments, refunds and disputes** are their own records. "Paid" is worked out from
   them (rule 8.5). Reports read a kept copy of each trip's figures, worked out again
   after every change to its money (section 5).
@@ -435,7 +438,9 @@ trips (PORTALS 9.2).
 **The composer** (`/admin/trips/new`, the + menu's New trip or lead)
 - It creates a trip, saves a lead, or converts a lead: when and who, Free boats for that
   slot (one or several boats), prices from each boat's rates or typed by hand, add-ons,
-  and a discount (the team's; a broker's composer has none).
+  and a discount and a code (the team's; a broker's composer has neither). A code is
+  checked as it's typed, for this guest and whoever the trip goes to; one that doesn't
+  work stops the save.
 - With no boat picked, its gold button is Save lead. With one, it's Send the quote, and
   Save draft saves it as Requested.
 - Admins see where the money goes, and an amber "KOS keeps is under 8%" when KOS keeps is
@@ -497,6 +502,20 @@ trips (PORTALS 9.2).
   minutes while they're in checkout. Paying makes the trip Reserved; the owner is then
   asked, and it's Confirmed only once the owner's OK is in (since 2026-11-10, section 6).
   A checkout they don't finish leaves nothing behind.
+- **A code on the booking page** (2026-12-23, rules 4.4 to 4.9): "Have a code?" sits
+  under the total. The code from a link, or an offer shown on the website, fills itself
+  in. A code that doesn't work says why and leaves the price as it was; one typed without
+  Apply is checked when they press the button. The booking sends the total on screen: if
+  ours differs, or the code stopped working, nothing is booked, the page shows the new
+  price and they press again. A request with no price yet keeps its code, and the trip's
+  page says so.
+- **The link and the slim line.** `/offer/HOLIDAY` remembers the code on that browser for
+  30 days and opens the boat search. One line ("HOLIDAY: 10% off your charter. Book by
+  Jan 4.") shows on the boat search, a boat page, sign-up and the booking page while the
+  visitor has a code that works, or an offer is shown on the website. A code that's over
+  says so once on the first three, then isn't said again; the booking page only reads the
+  code, so it can say it again. Ten wrong codes in ten minutes and that address has to
+  wait.
 - **Request to book** (every other boat). It makes a Requested trip, and the owner is
   asked at once, even before their pay is set; their yes sends the quote (section 6).
   Staff can send the quote sooner, or decline. A KOS fleet boat's owner isn't asked by
@@ -536,6 +555,13 @@ trips (PORTALS 9.2).
   catalog add-on under its listed price is refused. Since 2026-12-22 the refusals say
   "only an admin" ("Only an admin can give a discount.", "… only an admin can price it
   lower."), not "the KOS team".
+- **Codes** (2026-12-23, rules 4.4 to 4.10). A code is its own line, off the charter only,
+  apart from a discount given by hand. Anyone who may price a trip may put an existing one
+  on it while it's Requested or Quoted and nothing is paid; never on a broker's client or
+  trip, or one from a booking site. Every reprice, swap, added or dropped boat works it out
+  again, even after the offer ends. Staff see a warning, not a refusal, when the charter is
+  under the code's smallest one, when a source codes aren't for is picked, and when
+  reopening a lost trip takes the code past its limit.
 - **Rates.** Each boat has rates by hours, days or weeks. Each rate has the owner's net
   and the guest price. The guest price follows the net plus the boat's margin, rounded up
   to $5, unless staff set it by hand (3.2, 3.4). KOS's own boats have no net.
@@ -1040,7 +1066,7 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 | Move a lead or trip to or from a broker; move a client to another broker, or unlink them | | | ✓ |
 | Record a Zelle, cash or check payment | | ✓ | ✓ |
 | Confirm a boat, assign a captain or crew, mark lost, no-show, reopen | | ✓ | ✓ |
-| A discount, or a price under the rate card | | ✓ | ✓ |
+| A discount, or a price under the rate card; making and changing discount codes (since 2026-12-23) | | ✓ | ✓ |
 | Pay later, owner pay, cancelling a paid trip, corrections | | ✓ | ✓ |
 | Assign to someone else, see costs and margins | | ✓ | ✓ |
 | Owner records, making someone a captain or crew or stopping them, reading the settings | | ✓ | ✓ |
@@ -1060,7 +1086,7 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
   alert address instead. Finance see every trip with all its money, Money's tabs, the
   CSV, the company's own figures and the assistant, read the team chat without writing
   there, and record and correct Zelle, cash and check payments; they change nothing else.
-  Marketing open Campaigns, the Mailing list and the Blog only (the broker portal sends them back there); on the Mailing list they unsubscribe someone and import a list, which since 2026-12-22 reaches past guests and leads too, and changes only marketing-email consent, never texts. None of them refunds, releases owner pay, changes what
+  Marketing open Campaigns, Offers (to see, not to make: never money, guests or trips), the Mailing list and the Blog only (the broker portal sends them back there); on the Mailing list they unsubscribe someone and import a list, which since 2026-12-22 reaches past guests and leads too, and changes only marketing-email consent, never texts. None of them refunds, releases owner pay, changes what
   sets the margin, moves boats between owners, changes who is on an owner's team,
   changes a login's email or roles, deletes a guest or changes settings. No migration:
   the role is a word on the login.
@@ -1218,7 +1244,7 @@ are hidden (Finance's New trip, Operations' Delete boat, New owner's Zelle and c
 Set owner's correction).
 
 **The top bar** (PORTALS 3.1)
-- **Seven labelled pills:** Dashboard (Today until 2026-11-19), Trips, Calendar, Boats, Directory (People until 2026-12-21), Money and Marketing (since 2026-12-22: Campaigns, Mailing list, Blog). Then search,
+- **Seven labelled pills:** Dashboard (Today until 2026-11-19), Trips, Calendar, Boats, Directory (People until 2026-12-21), Money and Marketing (since 2026-12-22: Campaigns, Offers, Mailing list, Blog). Then search,
   +, the bell, Messages (since 2026-11-07), the gear (Settings) and the account. With
   seven, the pills' icons show from 2xl, and a row that doesn't fit scrolls sideways.
 - From `lg` it's one row; the admin's seven pills join it from `xl` (1280px), since
@@ -1273,7 +1299,7 @@ Set owner's correction).
     No-show, Reopen, Pay later and Cancel aren't shown: they're the team's. Its timeline
     has no team alerts and only their own commission's lines; another broker who had
     it reads "another broker".
-  - **New trip or lead** has no Discount, Assigned to (it's theirs) or "I already have
+  - **New trip or lead** has no Discount, Code, Assigned to (it's theirs) or "I already have
     the owner's OK". The guest box finds only their own clients, and a new guest typed
     in becomes their client. Another guest's email or phone is refused at the guest box:
     "Already a KOS guest. Ask the team." Saving alerts the team.
@@ -1521,7 +1547,8 @@ Financials replaced Report on 2026-11-18):
   admin reads them, with "Read-only" in each panel's aside.
 
 **Marketing** (the last pill, `/admin/marketing`, since 2026-12-22; PORTALS 3.3)
-- The same left rail as Settings, with **Campaigns**, **Mailing list** and **Blog**, for
+- The same left rail as Settings, with **Campaigns**, **Offers** (since 2026-12-23),
+  **Mailing list** and **Blog**, for
   admins, super admins and Marketing. The pill opens the viewer's first section
   (Campaigns) and lights on every Marketing page. The old Settings addresses redirect.
 - **Campaigns and Blog:** the old pages, moved (`/admin/marketing/campaigns`,
@@ -1586,6 +1613,25 @@ Financials replaced Report on 2026-11-18):
   - A waiting unsubscribe blocks a send in the same words on the Send dialog and from
     the server: "N unsubscribes are waiting to sync. Sync first, so nobody who
     unsubscribed gets this." Toasts count one person or contact in the singular.
+- **Offers** (`/admin/marketing/offers`, since 2026-12-23): the discount codes, as tickets
+  under Live, Coming up and Over.
+  - **Each ticket** shows the deal, the code, who it's for, its days, "Used" (trips with it
+    that aren't Lost or Cancelled, against the limit) and "Booked" (Reserved or later).
+    What's about to run out is in orange ("3 left", "Last day"). Copy link gives
+    `/offer/CODE`.
+  - **New offer** (admins and super admins): 5%, 10%, another percent or an amount; the
+    code and a name for the team; who can use it; its days, a limit, and whether the
+    website shows it. The bar at the bottom works one example, after card fees: "On a
+    $1,150 charter the guest saves $115 and KOS keeps about $45." When KOS would lose
+    money the bar turns orange and asks for a second press; it never refuses.
+  - **One offer's page** has the ticket, what it earned (booked in total, guests saved, KOS
+    keeps), its details with Edit, its picked guests and its trips. Admins turn it off or
+    on, copy it into a new one, and delete one no trip has. While a trip has it, the code,
+    the deal, the smallest charter and who it's for can't change.
+  - **Marketing** see the tickets, both counts and the details, never the money, the
+    guests or the trips.
+  - Making, changing, turning off or on and deleting are logged on the staff member who
+    did it (`offer.created`, `offer.changed`).
 - **Mailing list** (`/admin/marketing/mailing-list`; its own page since 2026-12-21, it
   was People's Mailing list view): everyone who agreed to marketing email or
   unsubscribed, with its own search, Subscribed / Unsubscribed / Waiting to sync, the
@@ -1698,7 +1744,7 @@ this repo (section 16.1).
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0107 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0107 are applied here, so the old tables are gone; 0108 (the offers) isn't yet. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.
@@ -1825,7 +1871,7 @@ without new code.
 | 5 | Fuel | Included in the price | — |
 | 6 | The captain | Included in the charter, not a line | — |
 | 7 | Owner pay on a cancelled trip | Their share of the money KOS kept, suggested, and staff confirm it | Code |
-| 8 | Discounts | The KOS team only; brokers price at the rate card or above | Code |
+| 8 | Discounts | The KOS team only; brokers price at the rate card or above. Discount codes: rules 4.4 to 4.10 | Code |
 | 9 | Greece | US dollars everywhere | Code |
 | 10 | Big yachts with their own crew | A KOS captain is still required | Code |
 | 11 | Boatsetter and GetMyBoat bookings | A KOS trip with no service fee, paid by the platform | Code |

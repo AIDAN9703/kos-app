@@ -9,6 +9,7 @@ import { BookingCard } from "@/features/boat-page/components/BookingCard";
 import { MobileBookingBar } from "@/features/boat-page/components/MobileBookingBar";
 import { getPublicBoat, getPublicBoatIds } from "@/features/boats/boat.data";
 import { boatPhotos } from "@/features/boats/domain/boat-api";
+import { MyOfferLine } from "@/features/offers/components/public/MyOfferLine";
 import { getBoatBookingOptions } from "@/features/payments/checkout.data";
 import { formatCents } from "@/shared/money";
 
@@ -120,6 +121,7 @@ export default async function BoatPage({ params }: BoatPageProps) {
         }}
       />
 
+      <MyOfferLine />
       <div className="bg-background lg:pb-16">
         <div className="mx-auto flex max-w-[1200px] flex-col md:px-8 md:pt-10">
           {/* The name sits over the photos on desktop, under them on a phone. */}

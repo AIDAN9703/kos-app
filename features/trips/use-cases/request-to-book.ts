@@ -14,8 +14,9 @@ import { emailData, queueGuestMessage, queueTeamAlert } from "./trip-helpers";
  * The boat's rules are hard for a guest, and a time already busy or booked
  * on another calendar is refused ("not available", 5.3), though nothing is
  * held until staff send the quote. It is priced from the boat's rates when it
- * has one for the length; otherwise staff price it. After commit: the guest's
- * guest.request_received and a team alert.
+ * has one for the length, with the guest's code taken off; otherwise staff
+ * price it, and the code waits on the trip (createGuestTrip). After commit:
+ * the guest's guest.request_received and a team alert.
  *
  * Every new request goes to the owner at once (Luke's B33, PORTALS 7.2.1),
  * even before their pay is set ("You'd earn" is left out until it is), and
@@ -58,6 +59,7 @@ export const requestToBook: UseCase<GuestTripInput, { tripId: string; number: nu
       { label: "Boat", value: made.boat.name },
       { label: "When", value: data.boats[0]?.localWhen ?? null },
       { label: "Guests", value: String(input.boat.guestCount) },
+      { label: "Code", value: made.offerCode },
     ],
     note: hearBy
       ? made.priced

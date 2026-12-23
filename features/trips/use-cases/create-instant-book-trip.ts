@@ -26,7 +26,9 @@ const OPTION_LABELS: Record<CheckoutOption, string> = {
  * owner net), and an imported clash refuses. The hold lasts the checkout's
  * life plus the grace (35 minutes; attachCheckoutSession may stretch it). The
  * option must be one the schedule offers today (rule 8.2: the same deposit
- * and due date as any trip).
+ * and due date as any trip). The guest's code and the total they were shown
+ * are checked with it (createGuestTrip): Stripe opens for that total or not at
+ * all. An abandoned checkout's trip is deleted, which gives the code's use back.
  *
  * The payment row records the customer's Stripe customer id when they have
  * one; a first-time guest has none yet (ensureStripeCustomerFlow runs after

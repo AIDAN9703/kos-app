@@ -1,3 +1,4 @@
+import type { Queryable } from "@/database/client";
 import { logEvent } from "@/features/history/log";
 import {
   normalizeEmail,
@@ -50,6 +51,21 @@ export function cleanContact(input: ContactInput): CleanContact {
     socialHandle: blankToNull(input.socialHandle),
     company: blankToNull(input.company),
   };
+}
+
+/**
+ * The customer these cleaned details already are (rule 2.1): the one with the email, else the only
+ * one with the phone's digits, and never one that belongs to a different email. Null: a new guest.
+ */
+export async function matchCustomer(
+  q: Queryable,
+  c: Pick<CleanContact, "email" | "digits">
+): Promise<{ customer: CustomerRow; matchedBy: "EMAIL" | "PHONE" } | null> {
+  const byEmail = c.email ? await customerReads.findCustomerByEmail(q, c.email) : null;
+  if (byEmail) return { customer: byEmail, matchedBy: "EMAIL" };
+  const byPhone = c.digits ? await customerReads.findCustomersByPhone(q, c.digits) : [];
+  if (byPhone.length !== 1 || (c.email !== null && byPhone[0].email !== null)) return null;
+  return { customer: byPhone[0], matchedBy: "PHONE" };
 }
 
 /** The blanks this contact can fill on an existing customer. Nothing set is ever overwritten. */
@@ -119,17 +135,9 @@ export const findOrCreateCustomer: UseCase<
     found = await customerReads.findCustomerByUser(ctx.tx, input.userId);
     if (found) matchedBy = "USER";
   }
-  if (!found && c.email) {
-    found = await customerReads.findCustomerByEmail(ctx.tx, c.email);
-    if (found) matchedBy = "EMAIL";
-  }
-  if (!found && c.digits) {
-    const byPhone = await customerReads.findCustomersByPhone(ctx.tx, c.digits);
-    // Only an unambiguous phone match, and never one that belongs to a different email.
-    if (byPhone.length === 1 && (c.email === null || byPhone[0].email === null)) {
-      found = byPhone[0];
-      matchedBy = "PHONE";
-    }
+  if (!found) {
+    const match = await matchCustomer(ctx.tx, c);
+    if (match) ({ customer: found, matchedBy } = match);
   }
 
   let customer: CustomerRow;

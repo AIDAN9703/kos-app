@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { addOns, boatAddOns, tripLines } from "@/database/schema";
+import { addOns, boatAddOns, tripLines, trips } from "@/database/schema";
 import type { TripLineRow } from "../trip.types";
 import { uniqueIds } from "./trip-sql";
 
@@ -11,6 +11,19 @@ export async function getLines(q: Queryable, tripId: string): Promise<TripLineRo
     .from(tripLines)
     .where(eq(tripLines.tripId, tripId))
     .orderBy(asc(tripLines.sortOrder), asc(tripLines.createdAt), asc(tripLines.id));
+}
+
+/**
+ * The code on the trip (trip.offer_id), or null: what its lines must agree with (assertOfferLine).
+ * Read as the lines are written: a trip row locked earlier is from before a claim.
+ */
+export async function getTripOfferId(q: Queryable, tripId: string): Promise<string | null> {
+  const [row] = await q
+    .select({ offerId: trips.offerId })
+    .from(trips)
+    .where(eq(trips.id, tripId))
+    .limit(1);
+  return row?.offerId ?? null;
 }
 
 /** A catalog add-on as priced for one boat (or the catalog default when the boat doesn't offer it). */

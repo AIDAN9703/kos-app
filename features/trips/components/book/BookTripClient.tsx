@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Loader2 } from "lucide-react";
@@ -23,15 +23,16 @@ import { formatCents } from "@/shared/money/cents";
 import { SERVICE_FEE_NOTE } from "@/shared/money/lines";
 import { AccountDialog } from "./AccountDialog";
 import { AddOnsPicker, type BookingAddOn } from "./AddOnsPicker";
+import {
+  bookingInput,
+  checkedCodeWords,
+  codeToRetry,
+  pickedAddOns,
+  pricedTrip,
+} from "./booking-input";
 import { GoodToKnow } from "./GoodToKnow";
+import { OfferCode, type RefusedCode } from "./OfferCode";
 import { ReservedBadge } from "./ReservedBadge";
-
-/** The add-ons with a quantity, as the server takes them. */
-function picked(quantities: Record<string, number>) {
-  return Object.entries(quantities)
-    .filter(([, quantity]) => quantity > 0)
-    .map(([addOnId, quantity]) => ({ addOnId, quantity }));
-}
 
 /**
  * The booking page. Under its title, on the left, top to bottom: the boat and
@@ -41,19 +42,26 @@ function picked(quantities: Record<string, number>) {
  *
  * An Instant Book boat is booked and paid in full now (rule 8.2); any other
  * boat sends a request, and the owner's yes sends the link to pay. The price
- * is the server's (quoteBoatPrice), asked again when the add-ons change.
+ * is the server's (quoteBoatPrice), asked again when the add-ons or the code
+ * change. The booking carries the total on screen: when the server's isn't the
+ * same, or the code stopped working, nothing is booked, and the page shows the
+ * new price and asks for a second press.
  * Booking needs the terms tick (recorded on the trip). Someone who isn't
  * signed in is asked who they are when they press the button (AccountDialog),
  * and the booking carries on from there, so it never leaves the page.
  */
 export function BookTripClient({
   boat,
+  /** With the visitor's code already in it, when they came with one (the page asks). */
   initialQuote,
+  retryCode,
   user,
   children,
 }: {
   boat: { id: string; href: string; addOns: BookingAddOn[] };
   initialQuote: BoatQuote;
+  /** The code this browser remembers, when it may work once we know who they are (getMyOffer). */
+  retryCode: string | null;
   /** Null until the visitor signs in, on this page. `named`: the account says who they are. */
   user: { email: string; emailVerified: boolean; named: boolean } | null;
   children: React.ReactNode;
@@ -68,58 +76,112 @@ export function BookTripClient({
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The "Your details" dialog is up. */
-  const [asking, setAsking] = useState(false);
+  /** The "Your details" dialog is open: to book, or only so a code can be checked. */
+  const [asking, setAsking] = useState<"book" | "code" | null>(null);
   /** They signed in (or proved their email) in that dialog, before the page's own data caught up. */
   const [signedIn, setSignedIn] = useState(false);
   const [pricing, startPricing] = useTransition();
   /** The newest price asked for: an older answer that lands after it is dropped. */
   const pricingRound = useRef(0);
+  const bookButton = useRef<HTMLButtonElement>(null);
   /** Counts the page's checks of the time: each one starts the badge's countdown over. */
   const [checks, setChecks] = useState(0);
+  /** The code asked with each price: the one that's on, or the one being checked. */
+  const [code, setCode] = useState(initialQuote.offer?.ok ? initialQuote.offer.code : null);
+  /** Why the code in the box doesn't work. Not asked with again until they apply it, or sign in (codeToRetry). */
+  const [refused, setRefused] = useState<RefusedCode | null>(
+    initialQuote.offer?.ok === false ? initialQuote.offer : null
+  );
+  /** The box's text, until it's a code that's on. */
+  const [typedCode, setTypedCode] = useState(refused?.code ?? "");
+  const [checkingCode, setCheckingCode] = useState(false);
 
-  const trip = {
-    boatId: boat.id,
-    startsAt: quote.startsAt,
-    endsAt: quote.endsAt,
-    guestCount: quote.guestCount,
-  };
   const instant = quote.instantBook;
+  const applied = quote.offer?.ok ? quote.offer : null;
+  const needsSignIn = refused?.reason === "SIGN_IN";
+  /** Asked about once they've signed in: the refused code, else the remembered one when none is on. */
+  const askAgain = refused || applied ? codeToRetry(refused) : retryCode;
   const blocked = quote.problems.some((problem) => problem.hard);
+  const waiting = busy || pricing;
+  // The button goes dead while it works and loses the keyboard's place: when it takes another
+  // press, that place is given back.
+  useEffect(() => {
+    if (error && !waiting && document.activeElement === document.body) {
+      bookButton.current?.focus({ preventScroll: true });
+    }
+  }, [error, waiting]);
   // Booking needs a proven email and a name the crew can use.
   const ready = signedIn || (user?.emailVerified === true && user.named);
 
-  /** Asks the server for the price and whether the time is still free. */
-  function reprice(addOns: Record<string, number>, then?: () => void) {
+  /** Puts a price on the page, with what it says about the code it was asked with. */
+  function show(next: BoatQuote) {
+    setQuote(next);
+    setCode(next.offer?.ok ? next.offer.code : null);
+    if (next.offer) {
+      setRefused(next.offer.ok ? null : next.offer);
+      setTypedCode(next.offer.ok ? "" : next.offer.code);
+    }
+  }
+
+  /** Asks the server for the price, with a code or without, and whether the time is still free. */
+  function reprice(
+    addOns: Record<string, number>,
+    withCode: string | null,
+    then?: (next: BoatQuote | null) => void
+  ) {
     const round = ++pricingRound.current;
+    setError(null);
+    setCode(withCode);
     startPricing(async () => {
-      const result = await quoteBoatPriceAction({ ...trip, addOns: picked(addOns) });
-      then?.();
-      if (round !== pricingRound.current) return;
-      if (result.success && result.data) setQuote(result.data);
-      else setError(result.error ?? "We couldn't update the price.");
+      const result = await quoteBoatPriceAction({
+        ...pricedTrip(quote),
+        addOns: pickedAddOns(addOns),
+        offerCode: withCode,
+      }).catch(() => null);
+      if (round !== pricingRound.current) return then?.(null);
+      setCheckingCode(false);
+      const next = (result?.success && result.data) || null;
+      if (next) show(next);
+      else {
+        // The price on screen stands, so the code on it does too.
+        setCode(applied?.code ?? null);
+        setError(result?.error ?? "We couldn't update the price. Please try again.");
+      }
+      then?.(next);
     });
   }
+
+  /** Prices the trip with the code they typed. `pressed`: what to say when they had pressed to book. */
+  function checkCode(typed: string, pressed?: (next: BoatQuote) => void) {
+    setCheckingCode(true);
+    setTypedCode(typed);
+    setRefused(null);
+    reprice(quantities, typed, (next) => {
+      if (next) pressed?.(next);
+    });
+  }
+  const sayChecked = (next: BoatQuote) => setError(checkedCodeWords(next));
 
   /** The button: the terms tick first, then who's booking, then the booking itself. */
   function press() {
     if (!agreed) return setError("Tick the box to agree to the Terms of Service.");
+    // A code typed but never applied is checked first: nobody pays the full price thinking it's on.
+    // One for certain guests asks who they are, as booking would next, and is checked again then.
+    if (typedCode.trim() !== "" && !refused) {
+      return checkCode(typedCode, (next) => {
+        if (next.offer?.ok === false && next.offer.reason === "SIGN_IN") setAsking("book");
+        else sayChecked(next);
+      });
+    }
     setError(null);
-    if (!ready) return setAsking(true);
+    if (!ready) return setAsking("book");
     void book();
   }
 
   async function book() {
     setBusy(true);
     setError(null);
-    const input = {
-      boat: trip,
-      addOns: picked(quantities),
-      occasion: occasion.trim() || null,
-      guestNotes: notes.trim() || null,
-      smsConsent,
-      termsAgreed: agreed,
-    };
+    const input = bookingInput(quote, { quantities, occasion, notes, smsConsent, agreed });
     const result = instant ? await startInstantBookAction(input) : await requestToBookAction(input);
     if (result.success && result.data) {
       // Instant Book goes to Stripe to pay; a request goes to its trip.
@@ -131,7 +193,13 @@ export function BookTripClient({
     // An email that turned out unproven: the dialog asks for the code.
     if (result.needsEmailVerification) {
       setSignedIn(false);
-      return setAsking(true);
+      return setAsking("book");
+    }
+    // The price or the code changed: nothing was booked. The new price goes on the page, and the
+    // words by the button say why, so the code's box doesn't say it again.
+    if (result.quote) {
+      const { offer } = result.quote;
+      show(offer?.ok ? result.quote : { ...result.quote, offer: null });
     }
     setError(result.error ?? "We couldn't send that. Please try again.");
   }
@@ -153,7 +221,7 @@ export function BookTripClient({
         {instant && quote.problems.length === 0 ? (
           <ReservedBadge
             key={checks}
-            onCheck={() => reprice(quantities, () => setChecks((n) => n + 1))}
+            onCheck={() => reprice(quantities, code, () => setChecks((n) => n + 1))}
           />
         ) : null}
       </div>
@@ -184,7 +252,7 @@ export function BookTripClient({
                 onChange={(addOnId, quantity) => {
                   const next = { ...quantities, [addOnId]: quantity };
                   setQuantities(next);
-                  reprice(next);
+                  reprice(next, code);
                 }}
               />
             </Section>
@@ -236,6 +304,22 @@ export function BookTripClient({
               </p>
             )}
 
+            <OfferCode
+              applied={applied}
+              refused={refused}
+              typed={typedCode}
+              checking={checkingCode}
+              disabled={busy}
+              unconfirmed={user !== null && !user.emailVerified}
+              onTyped={(typed) => {
+                setTypedCode(typed);
+                setRefused(null);
+              }}
+              onApply={() => checkCode(typedCode)}
+              onRemove={() => reprice(quantities, null)}
+              onSignIn={() => setAsking("code")}
+            />
+
             <div className="space-y-3">
               <TermsTick id={`${id}-terms`} checked={agreed} onChange={setAgreed} />
               <div className="flex items-start gap-2.5 text-xs leading-5 text-muted-foreground">
@@ -253,9 +337,10 @@ export function BookTripClient({
             </div>
 
             <Button
+              ref={bookButton}
               size="lg"
               className="w-full"
-              disabled={blocked || pricing || busy || (instant && !quote.priced)}
+              disabled={blocked || waiting || (instant && !quote.priced)}
               onClick={press}
             >
               {busy ? (
@@ -277,17 +362,29 @@ export function BookTripClient({
       </div>
 
       <AccountDialog
-        open={asking}
-        onOpenChange={setAsking}
+        open={asking !== null}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
         unverifiedEmail={user && !user.emailVerified ? user.email : null}
         nameOnly={user?.emailVerified === true && !user.named}
         instant={instant}
+        code={applied?.code ?? codeToRetry(refused)}
+        codeOnly={asking === "code"}
         onDone={() => {
-          setAsking(false);
+          setAsking(null);
           setSignedIn(true);
           // The page's own data catches up with the sign-in; the booking doesn't wait for it.
           router.refresh();
-          void book();
+          const booking = asking === "book";
+          if (askAgain === null) return booking ? void book() : undefined;
+          // Now we know who they are, the code may work: its price is shown, for a second press.
+          // A used-up one that still doesn't leaves the price they pressed at, so the booking carries on.
+          checkCode(askAgain, (next) => {
+            if (!booking) return;
+            if (next.offer?.ok === false && !needsSignIn) void book();
+            else sayChecked(next);
+          });
         }}
       />
     </>

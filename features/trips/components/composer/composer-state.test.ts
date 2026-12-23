@@ -28,6 +28,8 @@ import {
 const BOAT = "11111111-1111-4111-8111-111111111111";
 const ADD_ON = "22222222-2222-4222-8222-222222222222";
 const MIAMI = "America/New_York";
+/** Who the trip goes to when nobody is picked: the viewer. */
+const ME = "u1";
 // Sat Nov 7 2026, 10 AM–2 PM in Miami.
 const START = "2026-11-07T15:00:00.000Z";
 const END = "2026-11-07T19:00:00.000Z";
@@ -51,7 +53,14 @@ function data(over: Partial<ComposerVM> = {}): ComposerVM {
   return {
     inquiry: null,
     customer: null,
-    prefill: { boat: null, startsAt: null, endsAt: null, guestCount: null, occasion: null, source: "PHONE" },
+    prefill: {
+      boat: null,
+      startsAt: null,
+      endsAt: null,
+      guestCount: null,
+      occasion: null,
+      source: "PHONE",
+    },
     addOns: [],
     viewer: {
       userId: "u1",
@@ -111,17 +120,39 @@ describe("initialDraft", () => {
         },
       })
     );
-    expect(d.customer).toEqual({ kind: "known", id: "c1", name: "Maria", email: "maria@example.com", phone: null });
-    expect(d.slot).toEqual({ date: "2026-11-07", startMinute: 600, length: 4, guests: "8", regionId: null });
+    expect(d.customer).toEqual({
+      kind: "known",
+      id: "c1",
+      name: "Maria",
+      email: "maria@example.com",
+      phone: null,
+    });
+    expect(d.slot).toEqual({
+      date: "2026-11-07",
+      startMinute: 600,
+      length: 4,
+      guests: "8",
+      regionId: null,
+    });
     expect(d.boats).toHaveLength(1);
-    expect(d.boats[0].boat).toMatchObject({ id: BOAT, name: "Kismet", ownerName: null, approval: null });
+    expect(d.boats[0].boat).toMatchObject({
+      id: BOAT,
+      name: "Kismet",
+      ownerName: null,
+      approval: null,
+    });
     expect(d.source).toBe("DIRECT");
     expect(d.occasion).toBe("Birthday");
   });
 
   it("starts from a lead's day, region and message", () => {
     const d = initialDraft(data({ inquiry: lead }));
-    expect(d.slot).toMatchObject({ date: "2026-11-21", startMinute: 600, length: 4, regionId: "miami" });
+    expect(d.slot).toMatchObject({
+      date: "2026-11-21",
+      startMinute: 600,
+      length: 4,
+      regionId: "miami",
+    });
     expect(d.guestNotes).toBe("A birthday on the sandbar");
     expect(d.boats).toEqual([]);
   });
@@ -147,33 +178,55 @@ describe("withSlotParams", () => {
   });
 
   it("takes ?start= with ?length= and ?guests= from the Calendar", () => {
-    const out = withSlotParams(prefilled, { start: new Date("2026-11-21T19:00:00Z"), length: 6, guests: 12 });
+    const out = withSlotParams(prefilled, {
+      start: new Date("2026-11-21T19:00:00Z"),
+      length: 6,
+      guests: 12,
+    });
     expect(out.prefill.startsAt?.toISOString()).toBe("2026-11-21T19:00:00.000Z");
     expect(out.prefill.endsAt?.toISOString()).toBe("2026-11-22T01:00:00.000Z");
     expect(out.prefill.guestCount).toBe(12);
-    expect(initialDraft(out).slot).toMatchObject({ date: "2026-11-21", startMinute: 840, length: 6, guests: "12" });
+    expect(initialDraft(out).slot).toMatchObject({
+      date: "2026-11-21",
+      startMinute: 840,
+      length: 6,
+      guests: "12",
+    });
   });
 
   it("gives a Day the same clock time tomorrow, and a start alone four hours", () => {
-    const day = withSlotParams(prefilled, { start: new Date("2026-11-21T15:00:00Z"), length: "day", guests: null });
+    const day = withSlotParams(prefilled, {
+      start: new Date("2026-11-21T15:00:00Z"),
+      length: "day",
+      guests: null,
+    });
     expect(initialDraft(day).slot.length).toBe("day");
-    const alone = withSlotParams(prefilled, { start: new Date("2026-11-21T14:00:00Z"), length: null, guests: null });
+    const alone = withSlotParams(prefilled, {
+      start: new Date("2026-11-21T14:00:00Z"),
+      length: null,
+      guests: null,
+    });
     expect(alone.prefill.endsAt?.toISOString()).toBe("2026-11-21T18:00:00.000Z");
   });
 
   it("uses a lead's own length when the page gives none", () => {
-    const fromLead = withSlotParams({ ...prefilled, inquiry: lead }, { start: null, length: null, guests: null });
+    const fromLead = withSlotParams(
+      { ...prefilled, inquiry: lead },
+      { start: null, length: null, guests: null }
+    );
     expect(initialDraft(fromLead).slot.length).toBe(6);
   });
 
   it("leaves the prefill alone with nothing to apply", () => {
-    expect(withSlotParams(data(), { start: null, length: null, guests: null }).prefill).toEqual(data().prefill);
+    expect(withSlotParams(data(), { start: null, length: null, guests: null }).prefill).toEqual(
+      data().prefill
+    );
   });
 });
 
 describe("previewInput", () => {
   it("puts the slot on each boat's clock and prices it from the rate", () => {
-    const input = previewInput(draft(), true);
+    const input = previewInput(draft(), true, ME);
     expect(input.boats).toEqual([
       {
         boatId: BOAT,
@@ -190,34 +243,77 @@ describe("previewInput", () => {
 
   it("takes a typed price, cleaning and owner pay; a blank hand price refuses the rate", () => {
     const typed = previewInput(
-      draft({ boats: [kismetWith({ priceMode: "hand", charter: "1,500", cleaning: "0", ownerPay: "900" })] }),
-      true
+      draft({
+        boats: [
+          kismetWith({ priceMode: "hand", charter: "1,500", cleaning: "0", ownerPay: "900" }),
+        ],
+      }),
+      true,
+      ME
     );
-    expect(typed.boats[0]).toMatchObject({ charterUnitCents: 150_000, useRate: undefined, cleaningCents: 0, ownerPayCents: 90_000 });
-    const blank = previewInput(draft({ boats: [kismetWith({ priceMode: "hand" })] }), true);
+    expect(typed.boats[0]).toMatchObject({
+      charterUnitCents: 150_000,
+      useRate: undefined,
+      cleaningCents: 0,
+      ownerPayCents: 90_000,
+    });
+    const blank = previewInput(draft({ boats: [kismetWith({ priceMode: "hand" })] }), true, ME);
     expect(blank.boats[0]).toMatchObject({ charterUnitCents: undefined, useRate: false });
   });
 
   it("never sends owner pay for someone who can't set it", () => {
-    expect(previewInput(draft({ boats: [kismetWith({ ownerPay: "900" })] }), false).boats[0].ownerPayCents).toBeUndefined();
+    expect(
+      previewInput(draft({ boats: [kismetWith({ ownerPay: "900" })] }), false, ME).boats[0]
+        .ownerPayCents
+    ).toBeUndefined();
   });
 
   it("puts the add-ons on the first boat, with the discount and other lines", () => {
     const d = draft({
       addOns: [{ key: "a", addOnId: ADD_ON, label: "", quantity: "2", unit: "" }],
       discount: "100",
-      other: [{ key: "o", label: "Photographer", amount: "250" }, { key: "x", label: "", amount: "" }],
+      other: [
+        { key: "o", label: "Photographer", amount: "250" },
+        { key: "x", label: "", amount: "" },
+      ],
     });
-    const input = previewInput(d, true);
-    expect(input.addOns).toEqual([{ boatIndex: 0, addOnId: ADD_ON, label: undefined, quantity: 2, unitCents: undefined }]);
+    const input = previewInput(d, true, ME);
+    expect(input.addOns).toEqual([
+      { boatIndex: 0, addOnId: ADD_ON, label: undefined, quantity: 2, unitCents: undefined },
+    ]);
     expect(input.discountCents).toBe(10_000);
     expect(input.other).toEqual([{ label: "Photographer", cents: 25_000 }]);
   });
 
+  it("sends a code with the guest it's for and who the trip goes to, and nothing without one", () => {
+    const known = { kind: "known" as const, id: "c1", name: "Robin", email: "", phone: "" };
+    const typed = previewInput(draft({ code: " holiday ", customer: known }), true, ME);
+    expect(typed).toMatchObject({ offerCode: "holiday", customerId: "c1", staffUserId: ME });
+    const none = previewInput(draft({ code: "  ", customer: known }), true, ME);
+    expect(Object.keys(none)).not.toContain("offerCode");
+    expect(Object.keys(none)).not.toContain("customerId");
+  });
+
+  it("sends a code with the email and phone typed, for a guest who may be on file already", () => {
+    const typed = { kind: "new" as const, name: "Robin", email: " robin@example.com ", phone: "" };
+    const input = previewInput(draft({ code: "HOLIDAY", customer: typed }), true, ME);
+    expect(input).toMatchObject({ contact: { email: "robin@example.com", phone: "" } });
+    expect(Object.keys(input)).not.toContain("customerId");
+    expect(Object.keys(previewInput(draft({ customer: typed }), true, ME))).not.toContain(
+      "contact"
+    );
+  });
+
   it("prices nothing until there's a day and a group", () => {
-    expect(previewInput(draft({ slot: { ...draft().slot, date: "" } }), true).boats).toEqual([]);
-    expect(previewInput(draft({ slot: { ...draft().slot, guests: "" } }), true).boats).toEqual([]);
-    expect(previewInput(draft({ slot: { ...draft().slot, date: "" } }), true).addOns).toEqual([]);
+    expect(previewInput(draft({ slot: { ...draft().slot, date: "" } }), true, ME).boats).toEqual(
+      []
+    );
+    expect(previewInput(draft({ slot: { ...draft().slot, guests: "" } }), true, ME).boats).toEqual(
+      []
+    );
+    expect(previewInput(draft({ slot: { ...draft().slot, date: "" } }), true, ME).addOns).toEqual(
+      []
+    );
   });
 
   it("gives each boat of a party its own guests, else the slot's", () => {
@@ -229,15 +325,32 @@ describe("previewInput", () => {
 
 describe("tripInput", () => {
   it("is createTrip's input without the customer, with the send choice", () => {
-    const t = tripInput(draft({ occasion: "Birthday", boats: [kismetWith({ pickup: "Miami Beach Marina" })] }), {
-      canSetOwnerPay: true,
-      priced: true,
-      send: { email: true, sms: false, holdHours: 48 },
-      acknowledgeWarnings: false,
-    });
-    expect(t.boats).toEqual([{ boatId: BOAT, startsAt: START, endsAt: END, guestCount: 10, pickupLocation: "Miami Beach Marina" }]);
+    const t = tripInput(
+      draft({ occasion: "Birthday", boats: [kismetWith({ pickup: "Miami Beach Marina" })] }),
+      {
+        canSetOwnerPay: true,
+        priced: true,
+        send: { email: true, sms: false, holdHours: 48 },
+        acknowledgeWarnings: false,
+      }
+    );
+    expect(t.boats).toEqual([
+      {
+        boatId: BOAT,
+        startsAt: START,
+        endsAt: END,
+        guestCount: 10,
+        pickupLocation: "Miami Beach Marina",
+      },
+    ]);
     expect(t.price?.boats).toEqual([
-      { boatIndex: 0, charterUnitCents: undefined, useRate: true, cleaningCents: undefined, ownerPayCents: undefined },
+      {
+        boatIndex: 0,
+        charterUnitCents: undefined,
+        useRate: true,
+        cleaningCents: undefined,
+        ownerPayCents: undefined,
+      },
     ]);
     expect(t.send).toEqual({ email: true, sms: false, holdHours: 48 });
     expect(t.occasion).toBe("Birthday");
@@ -252,15 +365,29 @@ describe("tripInput", () => {
       via: "TEXT",
       note: "Rob said yes at 11:05 AM",
     });
-    expect(tripInput(draft(), { ...base, send, ownerOk: { via: "PHONE", note: " " } }).ownerOk).toEqual({
+    expect(
+      tripInput(draft(), { ...base, send, ownerOk: { via: "PHONE", note: " " } }).ownerOk
+    ).toEqual({
       via: "PHONE",
       note: null,
     });
     expect(tripInput(draft(), { ...base, send: null, ownerOk: ok }).ownerOk).toBeNull();
   });
 
+  it("carries the code apart from the discount", () => {
+    const base = { canSetOwnerPay: true, priced: true, send: null, acknowledgeWarnings: false };
+    const both = tripInput(draft({ code: "HOLIDAY", discount: "50" }), base).price;
+    expect(both).toMatchObject({ offerCode: "HOLIDAY", discountCents: 5_000 });
+    expect(tripInput(draft(), base).price?.offerCode).toBeUndefined();
+  });
+
   it("saves an unpriced trip without a price", () => {
-    const t = tripInput(draft(), { canSetOwnerPay: true, priced: false, send: null, acknowledgeWarnings: true });
+    const t = tripInput(draft(), {
+      canSetOwnerPay: true,
+      priced: false,
+      send: null,
+      acknowledgeWarnings: true,
+    });
     expect(t.price).toBeUndefined();
     expect(t.acknowledgeWarnings).toBe(true);
   });
@@ -307,20 +434,35 @@ describe("leads and the guest", () => {
       trip: tripInput(fromLead, save),
     });
     expect(tripInput(fromLead, save).staffUserId).toBeNull();
-    expect(saveTripInput(draft({ staffUserId: "u1" }), null, save)).toMatchObject({ staffUserId: "u1" });
+    expect(saveTripInput(draft({ staffUserId: "u1" }), null, save)).toMatchObject({
+      staffUserId: "u1",
+    });
   });
 
   it("names who Assigned to's default is, as the server will decide it", () => {
     const coast = { userId: "u-broker", name: "Coast Charters", rateBps: 2000 };
-    const client = { kind: "known" as const, id: "c1", name: "M", email: null, phone: null, broker: coast };
+    const client = {
+      kind: "known" as const,
+      id: "c1",
+      name: "M",
+      email: null,
+      phone: null,
+      broker: coast,
+    };
     const kos = { ...client, broker: null };
     // KOS's guest, a new guest (their broker isn't known here), a marketplace source: the viewer.
-    for (const d of [draft({ customer: kos }), draft(), draft({ customer: client, source: "BOATSETTER" })]) {
+    for (const d of [
+      draft({ customer: kos }),
+      draft(),
+      draft({ customer: client, source: "BOATSETTER" }),
+    ]) {
       expect(assignDefaultLabel(data(), d)).toBe("Me");
       expect(defaultAssignee(data(), d)).toEqual({ userId: "u1", name: "Me", broker: false });
     }
     // A broker's client: their broker.
-    expect(assignDefaultLabel(data(), draft({ customer: client }))).toBe("Coast Charters (their broker)");
+    expect(assignDefaultLabel(data(), draft({ customer: client }))).toBe(
+      "Coast Charters (their broker)"
+    );
     expect(defaultAssignee(data(), draft({ customer: client }))).toEqual({
       userId: "u-broker",
       name: "Coast Charters",
@@ -333,42 +475,85 @@ describe("leads and the guest", () => {
     expect(assignDefaultLabel(data({ inquiry: lead }), draft({ customer: kos }))).toBe("Me");
     // A lead's assignee who keeps it: an admin by name, the viewer as Me, the broker as theirs.
     const ann = { userId: "u-ann", name: "Ann" };
-    expect(assignDefaultLabel(data({ inquiry: { ...lead, assignee: ann } }), draft({ customer: client }))).toBe("Ann");
+    expect(
+      assignDefaultLabel(data({ inquiry: { ...lead, assignee: ann } }), draft({ customer: client }))
+    ).toBe("Ann");
     const mine = { userId: data().viewer.userId, name: "Aidan" };
-    expect(assignDefaultLabel(data({ inquiry: { ...lead, assignee: mine } }), draft({ customer: client }))).toBe("Me");
+    expect(
+      assignDefaultLabel(
+        data({ inquiry: { ...lead, assignee: mine } }),
+        draft({ customer: client })
+      )
+    ).toBe("Me");
     const theirs = { userId: coast.userId, name: coast.name };
-    expect(assignDefaultLabel(data({ inquiry: { ...lead, assignee: theirs } }), draft({ customer: client }))).toBe(
-      "Coast Charters (their broker)"
-    );
+    expect(
+      assignDefaultLabel(
+        data({ inquiry: { ...lead, assignee: theirs } }),
+        draft({ customer: client })
+      )
+    ).toBe("Coast Charters (their broker)");
   });
 
   it("estimates the commission only for the broker the trip goes to", () => {
     const coast = { userId: "u-broker", name: "Coast Charters", rateBps: 2000 };
-    const client = { kind: "known" as const, id: "c1", name: "M", email: null, phone: null, broker: coast };
+    const client = {
+      kind: "known" as const,
+      id: "c1",
+      name: "M",
+      email: null,
+      phone: null,
+      broker: coast,
+    };
     expect(tripBroker(data(), draft({ customer: client }))).toEqual(coast);
-    expect(tripBroker(data(), draft({ customer: client, staffUserId: coast.userId }))).toEqual(coast);
+    expect(tripBroker(data(), draft({ customer: client, staffUserId: coast.userId }))).toEqual(
+      coast
+    );
     // A super admin gives it to an admin; a marketplace's is KOS's; KOS's guest has no broker.
     expect(tripBroker(data(), draft({ customer: client, staffUserId: "u-ann" }))).toBeNull();
     expect(tripBroker(data(), draft({ customer: client, source: "GETMYBOAT" }))).toBeNull();
     expect(tripBroker(data(), draft({ customer: { ...client, broker: null } }))).toBeNull();
-    expect(tripBroker(data({ inquiry: { ...lead, assignee: { userId: "u-ann", name: "Ann" } } }), draft({ customer: client }))).toBeNull();
+    expect(
+      tripBroker(
+        data({ inquiry: { ...lead, assignee: { userId: "u-ann", name: "Ann" } } }),
+        draft({ customer: client })
+      )
+    ).toBeNull();
   });
 
   it("sends a known customer by id, a new one by their details, and knows when they're enough", () => {
-    expect(customerInput(draft({ customer: { kind: "known", id: "c1", name: "M", email: null, phone: null } }))).toEqual({
+    expect(
+      customerInput(
+        draft({ customer: { kind: "known", id: "c1", name: "M", email: null, phone: null } })
+      )
+    ).toEqual({
       customerId: "c1",
     });
-    const fresh = draft({ customer: { kind: "new", name: "Maria", email: " ", phone: "+1 305 555 0100" } });
-    expect(customerInput(fresh)).toEqual({ name: "Maria", email: null, phone: "+1 305 555 0100", source: "staff" });
+    const fresh = draft({
+      customer: { kind: "new", name: "Maria", email: " ", phone: "+1 305 555 0100" },
+    });
+    expect(customerInput(fresh)).toEqual({
+      name: "Maria",
+      email: null,
+      phone: "+1 305 555 0100",
+      source: "staff",
+    });
     expect(customerReady(fresh)).toBe(true);
-    expect(customerReady(draft({ customer: { kind: "new", name: "Maria", email: "", phone: "" } }))).toBe(false);
+    expect(
+      customerReady(draft({ customer: { kind: "new", name: "Maria", email: "", phone: "" } }))
+    ).toBe(false);
   });
 
   it("knows when anything besides the charter is priced", () => {
     expect(hasExtras(draft())).toBe(false);
     expect(hasExtras(draft({ discount: "10" }))).toBe(true);
+    expect(hasExtras(draft({ code: "HOLIDAY" }))).toBe(true);
+    expect(hasExtras(draft({ code: " " }))).toBe(false);
     expect(hasExtras(draft({ other: [{ key: "o", label: "x", amount: "" }] }))).toBe(true);
-    expect(hasExtras(draft({ addOns: [{ key: "a", addOnId: ADD_ON, label: "", quantity: "1", unit: "" }] }))).toBe(true);
+    expect(
+      hasExtras(
+        draft({ addOns: [{ key: "a", addOnId: ADD_ON, label: "", quantity: "1", unit: "" }] })
+      )
+    ).toBe(true);
   });
 
   it("saves a lead with no boat, sends a quote with one, and neither for a lead's trip without a boat", () => {
@@ -389,7 +574,9 @@ describe("sendLabel (PORTALS 9.4)", () => {
       "Ask the owners and send"
     );
     expect(sendLabel(null, false)).toBe("Send the quote");
-    expect(ownersToAsk({ boats: [boat(true, "Bayview"), boat(true, "Bayview")] })).toEqual(["Bayview"]);
+    expect(ownersToAsk({ boats: [boat(true, "Bayview"), boat(true, "Bayview")] })).toEqual([
+      "Bayview",
+    ]);
   });
 });
 
@@ -411,28 +598,83 @@ describe("whereItGoes", () => {
       },
     ],
     lines: [
-      { kind: "CHARTER", label: "Charter · Kismet", quantity: 1, unitCents: 276_000, amountCents: 276_000, boatIndex: 0, kosCostCents: null },
-      { kind: "CLEANING", label: "Cleaning · Kismet", quantity: 1, unitCents: 15_000, amountCents: 15_000, boatIndex: 0, kosCostCents: null },
-      { kind: "ADD_ON", label: "Seabob", quantity: 1, unitCents: 30_000, amountCents: 30_000, boatIndex: 0, kosCostCents: 20_000 },
-      { kind: "SERVICE_FEE", label: "Service fee", quantity: 1, unitCents: 12_808, amountCents: 12_808, boatIndex: null, kosCostCents: null },
+      {
+        kind: "CHARTER",
+        label: "Charter · Kismet",
+        quantity: 1,
+        unitCents: 276_000,
+        amountCents: 276_000,
+        boatIndex: 0,
+        kosCostCents: null,
+      },
+      {
+        kind: "CLEANING",
+        label: "Cleaning · Kismet",
+        quantity: 1,
+        unitCents: 15_000,
+        amountCents: 15_000,
+        boatIndex: 0,
+        kosCostCents: null,
+      },
+      {
+        kind: "ADD_ON",
+        label: "Seabob",
+        quantity: 1,
+        unitCents: 30_000,
+        amountCents: 30_000,
+        boatIndex: 0,
+        kosCostCents: 20_000,
+      },
+      {
+        kind: "SERVICE_FEE",
+        label: "Service fee",
+        quantity: 1,
+        unitCents: 12_808,
+        amountCents: 12_808,
+        boatIndex: null,
+        kosCostCents: null,
+      },
     ],
     serviceFeeBps: 399,
     feeCents: 12_808,
     totalCents: 333_808,
     depositBps: 5000,
     depositCents: 166_904,
+    offer: null,
+    offerOpenTo: null,
     warnings: [],
   };
 
   it("matches the worked example: KOS keeps $488.08 (14.6%), and $333.81 to the broker it goes to", () => {
     const w = whereItGoes(draft(), preview, { captainEstimateCents: 25_000, brokerRateBps: null });
-    expect(w.owners).toEqual([{ key: "owner-0", label: "Owner gets", detail: "Bayview Marine LLC", amountCents: 240_000 }]);
-    expect(w.captain).toEqual({ key: "captain", label: "Captain (est.)", detail: null, amountCents: 25_000 });
-    expect(w.costs).toEqual([{ key: "cost-0", label: "Seabob cost", detail: null, amountCents: 20_000 }]);
-    expect(w.economics).toMatchObject({ kosKeepsCents: 48_808, keepsPercent: "14.6%", commissionCents: 0, lowMargin: false });
+    expect(w.owners).toEqual([
+      { key: "owner-0", label: "Owner gets", detail: "Bayview Marine LLC", amountCents: 240_000 },
+    ]);
+    expect(w.captain).toEqual({
+      key: "captain",
+      label: "Captain (est.)",
+      detail: null,
+      amountCents: 25_000,
+    });
+    expect(w.costs).toEqual([
+      { key: "cost-0", label: "Seabob cost", detail: null, amountCents: 20_000 },
+    ]);
+    expect(w.economics).toMatchObject({
+      kosKeepsCents: 48_808,
+      keepsPercent: "14.6%",
+      commissionCents: 0,
+      lowMargin: false,
+    });
     // 10% of the trip price (B42): $3,338.08 × 10%.
-    const brokered = whereItGoes(draft(), preview, { captainEstimateCents: 25_000, brokerRateBps: 1000 });
-    expect(brokered.economics).toMatchObject({ kosKeepsCents: 48_808, commissionCents: 33_381, commissionEstimated: true });
+    const brokered = whereItGoes(draft(), preview, {
+      captainEstimateCents: 25_000,
+      brokerRateBps: 1000,
+    });
+    expect(brokered.economics).toMatchObject({
+      kosKeepsCents: 48_808,
+      commissionCents: 33_381,
+      commissionEstimated: true,
+    });
   });
 
   it("takes typed owner pay over the rate's net, and can't tell without either", () => {
@@ -443,10 +685,14 @@ describe("whereItGoes", () => {
     expect(typed.owners[0].amountCents).toBe(300_000);
     expect(typed.economics?.lowMargin).toBe(true);
     expect(typed.captain).toBeNull();
-    const noNet = whereItGoes(draft(), { ...preview, boats: [{ ...preview.boats[0], rateOwnerPayCents: null }] }, {
-      captainEstimateCents: null,
-      brokerRateBps: null,
-    });
+    const noNet = whereItGoes(
+      draft(),
+      { ...preview, boats: [{ ...preview.boats[0], rateOwnerPayCents: null }] },
+      {
+        captainEstimateCents: null,
+        brokerRateBps: null,
+      }
+    );
     expect(noNet.owners[0].amountCents).toBeNull();
     expect(noNet.economics).toBeNull();
   });

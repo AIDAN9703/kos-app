@@ -127,6 +127,13 @@ export const EVENT_TYPES = {
   CAMPAIGN_SCHEDULED: "campaign.scheduled",
   CAMPAIGN_UNSCHEDULED: "campaign.unscheduled",
   CAMPAIGN_DELETED: "campaign.deleted",
+  /**
+   * An offer (a code guests type) was made; or its name, dates, limit, guests or website switch
+   * changed, it was turned off or on, or it was deleted (before/after). On the staff member who
+   * did it (offers have no event column), with the offer's id and code in data.
+   */
+  OFFER_CREATED: "offer.created",
+  OFFER_CHANGED: "offer.changed",
 } as const;
 
 /**

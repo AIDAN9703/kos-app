@@ -326,6 +326,12 @@ export const ADMIN_MARKETING_SECTIONS: AdminSection[] = [
     access: ADMIN_PAGE_ACCESS.campaigns,
   },
   {
+    label: "Offers",
+    href: `${ADMIN_MARKETING_HREF}/offers`,
+    keywords: "discount codes deals holiday first booking",
+    access: ADMIN_PAGE_ACCESS.offers,
+  },
+  {
     label: "Mailing list",
     href: `${ADMIN_MARKETING_HREF}/mailing-list`,
     keywords: "contacts subscribers email list import csv resend unsubscribe",
@@ -498,7 +504,7 @@ export const ADMIN_NAV_ITEMS: AdminPill[] = [
     href: ADMIN_MARKETING_SECTIONS[0].href,
     icon: Megaphone,
     alsoActiveFor: [ADMIN_MARKETING_HREF],
-    keywords: "email campaigns newsletter mailing list blog news",
+    keywords: "email campaigns newsletter offers discount codes mailing list blog news",
     // Any one of its sections.
     access: ADMIN_MARKETING_SECTIONS.flatMap((section) => section.access),
     sections: ADMIN_MARKETING_SECTIONS,

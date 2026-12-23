@@ -6,7 +6,7 @@ Aidan's first walkthrough ("forms need a lot of work", "hard to see the
 outlines of the boxes", "I like the little edit icon next to the fields",
 "consistent UI, but also good UI").
 
-The theme itself (colors, glass tokens, two themes) is in `app/globals.css`;
+The theme itself (colors, glass tokens, the themes) is in `app/globals.css`;
 this file is about using it. Styling is shared through components and their
 variants, never through exported class-string constants.
 
@@ -33,6 +33,15 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   - No `rgba(255,255,255,…)`.
   - No `from-background/…` veils over photos: they turn milky on sand.
   - Behind a dialog is `bg-scrim`.
+
+- **Marketing has a look of its own, inside the admin theme** (2026-12): `data-marketing-theme` on the Marketing layout (`app/(protected)/admin/marketing/layout.tsx`), inside the admin theme. It changes tokens, not components, and applies to every page under `/admin/marketing`.
+  - **Surfaces are solid**, with no glass and no glow: panels `#1c3448`, and the darker `#102434` for fields and pill tracks. The top bar keeps the admin's look (`data-slot="top-band"`). Dialogs, sheets, menus and toasts opened there follow.
+  - **Gold (`#dcc07a`) is a button and nothing else**, one per screen. Never a chart, a chip or a warning.
+  - Steel (`--control`) is every other button. Cream (`--picked`) is anything picked: a tile, a pill, a tick, a day.
+  - Orange (`--stop`) is what stops you: a `Notice` with tone `warning`. Coral removes something.
+  - Its block in `globals.css` must stay after the admin's: they have the same weight, so the later one wins. `app/marketing-look.test.ts` checks that, that every pair keeps its contrast, and that no other portal changes.
+  - Something that needs a new color there is a token with a fallback, so the part looks the same everywhere else.
+  - An area in it can have its own `error.tsx` (Offers does): the admin's sits above the Marketing layout, so a page that failed would lose the look.
 
 ## Pages
 
@@ -104,11 +113,13 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
 - **Section rails (Settings and Marketing):** an area made of sections
   gets one left rail. Each section's page renders `SectionFrame`
   (`shared/admin/components/section-frame/`) with its area
-  (`ADMIN_SETTINGS_AREA` or `ADMIN_MARKETING_AREA`, navigation-data.ts)
+  (`ADMIN_SETTINGS_AREA` or `ADMIN_MARKETING_AREA`, navigation-data.ts;
+  Marketing's are Campaigns, Offers, Mailing list and Blog)
   inside its one `GlassPage` (`fill` on both for a list section), with its
   own `requirePage`. The frame draws the rail from lg (a sticky column of
   words under the area's name, one list with no group headings, the
-  current one in SegmentedNav's neutral look, no icons or counts) and one
+  current one in SegmentedNav's neutral look, cream in Marketing, no icons
+  or counts) and one
   `SegmentedNav` row above the page below lg. The current section is the
   longest one the path sits under, so an editor's address lights its list.
   The section's `GlassHeader` is its name, and its gold **New …** sits in
@@ -116,8 +127,8 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   + on a phone); the toolbar under it holds search and filters (Mailing
   list's Import CSV, Sync and Check unsubscribes, which make nothing new,
   sit at the toolbar's end, all glass `pill`). The editors (a post, a
-  campaign) have no frame. A new section is one entry in its area's list,
-  with its `access`.
+  campaign, an offer) and one offer's page have no frame. A new section is
+  one entry in its area's list, with its `access`.
 - **An access level** is its colored badge (`PersonRoleChip`, the
   Directory's role chip: Super admin gold, Admin indigo, Operations blue,
   Finance lime, Marketing fuchsia), the same everywhere it shows: a member's
@@ -285,6 +296,10 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   and keeps the picked pill in view. Don't wrap it in a scrolling div. Any
   other row that scrolls sideways uses `ScrollFade`
   (`shared/components/ScrollFade.tsx`).
+- **The one or two answers that make the page are large tiles** (`BigChoices`,
+  `features/offers/components/admin/form-parts.tsx`: 5%, 10%, another percent, an
+  amount); every other short choice stays `SegmentedPills`. In Marketing anything ticked
+  or picked is cream: a tile, a pill, a checkbox, a switch, a day.
 - No icons inside select triggers or inputs except a leading `$` for money
   and the calendar icon the date pickers draw themselves.
 - A placeholder is an example ("Birthday, bachelorette"), never the label.
@@ -331,7 +346,15 @@ instead of repeating classes:
   `size="pill-sm"` (h-9, 13px).
 - **One gold button per area: its next step.** In a work list (Money > To pay,
   Commissions payroll, Trips' Next) each row may have one gold
-  button, that row's next step.
+  button, that row's next step. In Marketing it's one per screen.
+- **A form that fills a page keeps its button in a bar at the bottom** (Make an
+  offer): one gold `size="next"` (h-12), the full width on a phone. The button is
+  never greyed out for something missing: it says the next thing to do ("Type a
+  code") and goes there. Over it, one line about what the choice costs or does. If it
+  costs KOS money, the whole bar becomes the orange block and takes a second press. A
+  field in focus stays clear of the bar (`scroll-mb-48`).
+- **`variant="ink"`** is only for a button inside the solid orange block.
+- A switched-off button is 60% in Marketing, 40% everywhere else.
 - **Destructive** actions live in a ⋯ menu or a confirm dialog, in red text,
   after a separator and last (Stop being a captain or crew, Deactivate, Delete
   on a person's ⋯).
@@ -339,8 +362,22 @@ instead of repeating classes:
   an `aria-label`. The list pages' gold + is `size="icon"` and round (see
   `ListTitle`).
 
+## What stops someone
+
+- **It shows on the page, with its fix beside it**, never only in a dialog, a
+  tooltip or a toast. In Marketing it is a `Notice` with tone `warning`: a solid
+  orange block, the button that fixes it in `variant="ink"`. One block a page;
+  several problems are rows in it.
+- An instruction that needs a box is a `Notice` with tone `note`.
+- A toast says something is done ("HOLIDAY is off", "Saved").
+- What's wrong with an answer is said under it, the server's refusals included. One
+  sentence about several fields is said once, at the first.
+
 ## Text
 
+- In Marketing a field's hint or error is 14px, not 12: `Field` marks them
+  `data-slot="field-message"` and the theme sizes them. A person never has to hover to
+  read something they need.
 - Readable first: values `text-sm` (14px) or larger in `text-foreground`;
   labels and meta `text-[13px]`/`text-xs` in `text-muted-foreground`.
   Nothing smaller than 12px except a badge count; no `text-[10px]`/`[11px]`
@@ -414,12 +451,21 @@ instead of repeating classes:
   fill) until they move to `Badge`. Role chips are colored per role, and a
   workspace member's access level is its role chip. No emojis or icons on
   chips.
+- **In Marketing a `Badge` is solid and fully round** (the `--badge-*` tokens), and
+  one color has one meaning: green is on or done, blue is coming up, violet
+  (`sending`) is on its way out, orange needs someone, grey is over or not started,
+  coral failed, pink (`offer`) is an offer's code.
 - Marketing moved to `Badge` on 2026-12-22, with no ring chips left there. A
   campaign's status (`CampaignStatusBadge`) and a blog post's
   (`BlogStatusChip`) share one tone mapping: Sent and Published `success`,
   Scheduled `info`, Draft and Archived `neutral`. The Mailing list's
   Subscribed (`success`) and Unsubscribed (`neutral`), and the Sender's
-  "Needed to send" (`warning`), are `Badge` too.
+  "Needed to send" (`warning`), are `Badge` too. An offer's status is Live `success`,
+  Coming up `info`, and Ended, Used up and Turned off `neutral`; "3 left" and "Last
+  day" on its ticket are `warning`.
+- **An offer is a ticket** (`OfferTicket`): the deal is the largest thing on it, on a stub
+  that is pink while it's live, blue while it's coming up and grey once it's over. The
+  list, the offer's page and the form's preview draw the same one.
 
 ## Menus and overlays
 
@@ -448,6 +494,7 @@ instead of repeating classes:
   pages move to a pill track under it (see Top bar). Dialogs sit
   inset with round corners; the list pages' pager drops "Page x / y" and
   keeps the count on one line.
+- Marketing's buttons are at least 44px tall and wide on a phone; the theme does it.
 - The page frame is 16px from the screen's edges on a phone (the top bar's
   gutter, and the owner frame's px-4), 16px under the bar.
 - `GlassColumns` is one column below xl: the main stack, then the side, or

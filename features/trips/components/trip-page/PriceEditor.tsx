@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
+import { dealWords, offerCents } from "@/features/offers/domain/offer-rules";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
@@ -27,14 +28,17 @@ import { formatBps, formatCents, sumCents } from "@/shared/money/cents";
 import { feeBaseCents, serviceFeeCents, tripTotalCents } from "@/shared/money/lines";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn, nextKey } from "@/shared/lib/utils/general-utils";
-import { draftLines, type PriceInput } from "../../domain/pricing";
-import { priceTripAction } from "../../trip.actions";
+import { draftLines, isHandDiscount, type PriceInput } from "../../domain/pricing";
+import { changeTripCodeAction, priceTripAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
 import type { PriceTripInput } from "../../trip.types";
+import { codeWorksWords } from "../shared/code-words";
+import { CodeField } from "../shared/CodeField";
 import { centsToInput, DollarField, inputToCents, MoneyRow } from "./fields";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { useTripEditing } from "./TripEditing";
 import { useTripRunner } from "./TripRunner";
+import { useTripCode } from "./use-trip-code";
 
 type BoatPrice = { mode: "rate" | "hand"; charter: string; quantity: number; cleaning: string };
 type AddOnRow = {
@@ -138,10 +142,10 @@ function initialBoats(trip: TripPageVM): Record<string, BoatPrice> {
 
 /**
  * Edit trip's price: each boat's charter (from its rate for the length, or
- * by hand) and cleaning, the add-ons, other lines and the discount (the
- * team's). The service fee is worked out from them, never typed. The new
- * total shows as you type; Save prices the trip and closes the editor. A
- * booked trip whose balance goes up can tell the guest.
+ * by hand) and cleaning, the add-ons, other lines, the guest's code and the
+ * discount given by hand (the team's). The service fee is worked out from
+ * them, never typed. The new total shows as you type; Save prices the trip and
+ * closes the editor. A booked trip whose balance goes up can tell the guest.
  */
 export function PriceEditor({ trip }: { trip: TripPageVM }) {
   const { priceOpen } = useTripEditing();
@@ -198,39 +202,50 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
         amount: centsToInput(l.amountCents),
       }))
   );
+  // Given by hand only: the code's line is the code's (useTripCode).
   const [discount, setDiscount] = useState(() =>
-    centsToInput(
-      -trip.lines.filter((l) => l.kind === "DISCOUNT").reduce((s, l) => s + l.amountCents, 0) ||
-        null
-    )
+    centsToInput(-sumCents(trip.lines.filter(isHandDiscount).map((l) => l.amountCents)) || null)
   );
   const booked =
     trip.stage === "RESERVED" || trip.stage === "CONFIRMED" || trip.stage === "COMPLETED";
   const [notifyGuest, setNotifyGuest] = useState(true);
   const [initial] = useState(() => JSON.stringify({ prices, addOns, others, discount }));
 
+  /** The boats that have a price in the form. */
+  const pricedBoats = useMemo<PriceInput["boats"]>(
+    () =>
+      boats.flatMap((b) => {
+        const p = prices[b.tripBoatId];
+        const unit =
+          p.mode === "rate" ? (b.rateCharter?.unitCents ?? null) : inputToCents(p.charter);
+        if (unit === null) return [];
+        return [
+          {
+            tripBoatId: b.tripBoatId,
+            boatName: b.boatName,
+            charter: {
+              unitCents: unit,
+              quantity: p.mode === "rate" ? (b.rateCharter?.quantity ?? 1) : p.quantity,
+              rateId: null,
+            },
+            cleaningCents: inputToCents(p.cleaning),
+          },
+        ];
+      }),
+    [boats, prices]
+  );
+  const charterCents =
+    pricedBoats.length > 0
+      ? sumCents(pricedBoats.map((b) => (b.charter?.unitCents ?? 0) * (b.charter?.quantity ?? 0)))
+      : null;
+  const code = useTripCode(trip, charterCents);
+  const offer = code.terms;
+
   // The new lines as the save would draft them, for the running total.
   const draft = useMemo(() => {
     try {
       const input: PriceInput = {
-        boats: boats.flatMap((b) => {
-          const p = prices[b.tripBoatId];
-          const unit =
-            p.mode === "rate" ? (b.rateCharter?.unitCents ?? null) : inputToCents(p.charter);
-          if (unit === null) return [];
-          return [
-            {
-              tripBoatId: b.tripBoatId,
-              boatName: b.boatName,
-              charter: {
-                unitCents: unit,
-                quantity: p.mode === "rate" ? (b.rateCharter?.quantity ?? 1) : p.quantity,
-                rateId: null,
-              },
-              cleaningCents: inputToCents(p.cleaning),
-            },
-          ];
-        }),
+        boats: pricedBoats,
         addOns: addOns.flatMap((a) => {
           const unit = inputToCents(a.unit);
           const quantity = Number.parseInt(a.quantity, 10);
@@ -247,6 +262,7 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
             },
           ];
         }),
+        offer,
         discountCents: inputToCents(discount) ?? 0,
         other: others.flatMap((o) => {
           const cents = inputToCents(o.amount);
@@ -270,6 +286,8 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
       const total = tripTotalCents([...amounts, { amountCents: credits }]);
       return {
         ok: true as const,
+        /** The code's own line, in the words the guest reads. */
+        code: lines.find((l) => l.offerId !== null) ?? null,
         subtotal: sum(["CHARTER", "CLEANING", "ADD_ON", "OTHER", "DISCOUNT"]),
         fee: sum(["SERVICE_FEE"]),
         tax: sum(["TAX"]),
@@ -282,13 +300,20 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
         error: error instanceof Error ? error.message : "Check the amounts.",
       };
     }
-  }, [boats, prices, addOns, others, discount, trip.lines, trip.terms.serviceFeeBps]);
+  }, [pricedBoats, addOns, offer, others, discount, trip.lines, trip.terms.serviceFeeBps]);
 
   async function savePrice(): Promise<{ ok: boolean }> {
-    // Untouched, it saves only to price boats that have no price yet and can
-    // take their rate (Save on an unpriced trip prices it), or boats on the
-    // rate whose length changed (the When row saved the new times, so the
-    // server prices the new length).
+    const bad = (description: string) => {
+      toast({ title: "Check the price", description, variant: "destructive" });
+      return { ok: false };
+    };
+    if (code.problem) return bad(code.problem);
+    const codeChanged = code.change.kind !== "KEPT";
+    // Untouched, it prices only boats that have no price yet and can take
+    // their rate (Save on an unpriced trip prices it), or boats on the rate
+    // whose length changed (the When row saved the new times, so the server
+    // prices the new length). With neither, a new code is saved by itself: a
+    // request with no rate for its length can change one before it has a price.
     if (JSON.stringify({ prices, addOns, others, discount }) === initial) {
       const unpriced = boats.filter((b) => unpricedIds.has(b.tripBoatId));
       const priceable = unpriced.every(
@@ -297,12 +322,14 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
       const rateResized = boats.some(
         (b) => resized.has(b.tripBoatId) && prices[b.tripBoatId].mode === "rate"
       );
-      if ((unpriced.length === 0 || !priceable) && !rateResized) return { ok: true };
+      if ((unpriced.length === 0 || !priceable) && !rateResized) {
+        if (!codeChanged) return { ok: true };
+        const r = await run(() =>
+          changeTripCodeAction({ tripId: trip.tripId, offerCode: code.offerCode })
+        );
+        return { ok: r.ok };
+      }
     }
-    const bad = (description: string) => {
-      toast({ title: "Check the price", description, variant: "destructive" });
-      return { ok: false };
-    };
     const boatSpecs: PriceTripInput["boats"] = [];
     for (const b of boats) {
       const p = prices[b.tripBoatId];
@@ -371,6 +398,7 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
         tripId: trip.tripId,
         boats: boatSpecs,
         addOns: addOnSpecs,
+        offerCode: codeChanged ? code.offerCode : undefined,
         discountCents,
         other: otherSpecs,
         notifyGuest: booked && notifyGuest,
@@ -398,6 +426,19 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
   // A discount is the team's (rule 13); one they gave stays while a broker reprices the rest.
   const canDiscount = trip.viewer.canDiscount;
   const teamDiscount = canDiscount ? null : inputToCents(discount);
+
+  // Codes are for KOS's own guests, so the broker portal only hears about one that's on already.
+  const team = trip.viewer.basePath === "/admin/trips";
+  const own = trip.offer?.terms ?? null;
+  const canCode = team && trip.offerLocked === null;
+  const codeHint = () => {
+    if (code.minimum) return <span className="text-warning">{code.minimum}</span>;
+    if (code.checking) return "Checking…";
+    if (offer) return codeWorksWords(code.guest, offerCents(offer, charterCents ?? 0), code.openTo);
+    return code.change.kind === "TAKEN_OFF" && own
+      ? `Saving takes ${own.code} off this trip.`
+      : "One the guest has. It comes off the charter only.";
+  };
 
   const many = boats.length > 1;
 
@@ -552,7 +593,13 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
           </FieldGroup>
 
           <FieldGroup
-            title={canDiscount ? "Other lines and discount" : "Other lines"}
+            title={
+              canDiscount
+                ? "Other lines and discount"
+                : canCode
+                  ? "Other lines and code"
+                  : "Other lines"
+            }
             aside={
               <Button
                 type="button"
@@ -570,7 +617,9 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
               </Button>
             }
           >
-            {others.length === 0 && !canDiscount ? <EmptyLine>No other lines.</EmptyLine> : null}
+            {others.length === 0 && !canDiscount && !canCode ? (
+              <EmptyLine>No other lines.</EmptyLine>
+            ) : null}
             {others.map((o) => (
               <div
                 key={o.key}
@@ -589,19 +638,37 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
                 />
               </div>
             ))}
-            {canDiscount ? (
-              // Half the width, as Cleaning above it.
+            {canCode || canDiscount ? (
+              // Half the width each, as Cleaning above them.
               <div className="grid gap-4 sm:grid-cols-2">
-                <DollarField
-                  id="price-discount"
-                  label="Discount"
-                  value={discount}
-                  onChange={setDiscount}
-                  placeholder="None"
-                  hint="Taken off before the service fee."
-                />
+                {canCode ? (
+                  <CodeField
+                    id="price-code"
+                    value={code.typed}
+                    onChange={code.setTyped}
+                    problem={code.problem}
+                    hint={codeHint()}
+                  />
+                ) : null}
+                {canDiscount ? (
+                  <DollarField
+                    id="price-discount"
+                    label="Discount"
+                    value={discount}
+                    onChange={setDiscount}
+                    placeholder="None"
+                    hint="Taken off by hand, before the service fee."
+                  />
+                ) : null}
               </div>
-            ) : teamDiscount ? (
+            ) : null}
+            {!canCode && (own || team) ? (
+              <p className="text-[13px] text-muted-foreground">
+                {own ? `${own.code} stays: ${dealWords(own)} the charter. ` : ""}
+                {trip.offerLocked}
+              </p>
+            ) : null}
+            {!canDiscount && teamDiscount ? (
               <p className="text-[13px] text-muted-foreground">
                 The KOS team&apos;s discount of {formatCents(teamDiscount)} stays.
               </p>
@@ -611,6 +678,13 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
           <div className="space-y-2 border-t border-glass-border pt-4">
             {draft.ok ? (
               <dl className="space-y-1.5 text-sm">
+                {draft.code ? (
+                  <MoneyRow
+                    label={draft.code.label}
+                    value={formatCents(draft.code.unitCents)}
+                    muted
+                  />
+                ) : null}
                 <MoneyRow label="Subtotal" value={formatCents(draft.subtotal)} />
                 <MoneyRow
                   label={`Service fee (${formatBps(trip.terms.serviceFeeBps)})`}
@@ -670,7 +744,12 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
           <Button type="button" variant="glass" size="pill" onClick={closePrice} disabled={saving}>
             Cancel
           </Button>
-          <Button type="button" size="pill" onClick={() => void saveAndClose()} disabled={saving}>
+          <Button
+            type="button"
+            size="pill"
+            onClick={() => void saveAndClose()}
+            disabled={saving || code.checking}
+          >
             {saving ? <Loader2 className="animate-spin" /> : null}
             {saving ? "Saving…" : "Save price"}
           </Button>

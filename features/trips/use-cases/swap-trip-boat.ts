@@ -35,9 +35,11 @@ import {
 import {
   boatsToRedraft,
   loadPricingBoats,
+  offerWarnings,
   priceBoats,
   priceInputFromLines,
   rateCardFloor,
+  tripOffer,
   writeOwnerPay,
   writePricedBoats,
   writePricedLines,
@@ -59,8 +61,10 @@ import { askAfterChange, tellOwnerOff } from "./owner-answer-steps";
  * must OK the trip again. With reprice the boat's charter and cleaning come
  * from the new boat; without, the amounts stay and only the labels follow
  * the new name. Rule 13 applies to the new lines: the discount rule, and
- * for Operations and brokers the new boat's rate as the floor (rateCardFloor). A
- * Confirmed trip goes back to Reserved (6.4).
+ * for Operations and brokers the new boat's rate as the floor (rateCardFloor).
+ * The trip's code is worked out again on the new charter; one now under the
+ * code's minimum is a warning, asked together with the others. A Confirmed
+ * trip goes back to Reserved (6.4).
  */
 export const swapTripBoat: UseCase<
   { tripBoatId: string; boatId: string; reprice: boolean; acknowledgeWarnings?: boolean },
@@ -119,7 +123,9 @@ export const swapTripBoat: UseCase<
       hard: true,
     });
   }
-  assertNoHardViolations(v, input.acknowledgeWarnings ?? false);
+  const acknowledged = input.acknowledgeWarnings ?? false;
+  // With a code on the trip, the new price below may add a warning: they're all asked there at once.
+  assertNoHardViolations(v, acknowledged || trip.offerId !== null);
 
   // The row moves with the boat id (the composite FK cascades), and every row
   // blocks in the constraint: the new boat's lapsed holds go first. Other
@@ -162,13 +168,15 @@ export const swapTripBoat: UseCase<
   }
 
   const current = await getLines(ctx.tx, trip.id);
+  const offer = await tripOffer(ctx, trip);
   if (current.some((l) => l.kind === "CHARTER" && l.tripBoatId === boat.id)) {
     // Boats staff haven't priced yet stay unpriced.
     const boats = boatsToRedraft(await loadPricingBoats(ctx, trip.id), current);
     const keep = priceInputFromLines(
       current,
       new Map(boats.map((b) => [b.row.id, b.boatName])),
-      trip.serviceFeeBps
+      trip.serviceFeeBps,
+      offer
     );
     // Without repricing the amounts stay, as a hand price: the old rate was the old boat's.
     const kept = keep.boats.find((b) => b.tripBoatId === boat.id)!.charter;
@@ -186,17 +194,20 @@ export const swapTripBoat: UseCase<
               },
         ],
         addOns: keep.addOns,
+        offer,
       },
       trip.serviceFeeBps,
       // Kept amounts are a price by hand: a broker can't keep one under the new boat's rate.
       { rateCardFloor: rateCardFloor(ctx) }
     );
+    v.push(...offerWarnings(offer, current, result.lines));
     await writePricedLines(ctx, trip, result.lines, {
       was: current,
       data: { why: "boat swapped" },
     });
     await writePricedBoats(ctx, boats, result.boats, "boat swapped");
   }
+  assertNoHardViolations(v, acknowledged);
 
   if (trip.stage === "CONFIRMED") {
     const { money } = await moneyNow(ctx, trip.id);

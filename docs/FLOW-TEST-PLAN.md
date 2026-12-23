@@ -87,6 +87,23 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
       second guest. The boat page shows the day or time as busy, and a forced attempt is
       refused, not double-booked.
 
+**A5. With a discount code** (built 2026-12-23; needs migration 0108 on the trial database)
+- [ ] Yours: **Marketing → Offers → New offer**: HOLIDAY, 10%, anyone, a day to book by.
+      Read the example at the bottom, then make it, and **Copy link**.
+- [ ] Guest: open the link. The boat search shows the line ("HOLIDAY: 10% off your charter.
+      Book by …"), and so do a boat page and sign-up.
+- [ ] Book with it: the code is already on the booking page, as its own line. The trip has
+      the same line, and the offer's page counts it under Used, then Booked once it's paid.
+- [ ] On another booking: apply a wrong code (it says why, the price stays), a right one,
+      then remove it.
+- [ ] Type a code and press **Pay** without **Apply**: nothing is booked at a price you
+      weren't shown.
+- [ ] With the booking page open, turn the offer off from your window, then press **Pay**:
+      nothing is booked, the page shows the new price and asks you to press again.
+- [ ] An offer for picked guests, signed out: "Sign in to use this code." Sign in by
+      emailed code, and once by Google; it goes on for a picked guest only.
+- [ ] The same booking by keyboard only, and at 375px wide.
+
 ### B. A question that becomes a booking (leads)
 
 **B1. Website forms**
@@ -145,6 +162,13 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
 - [ ] On a saved trip: **Add a boat** (a second boat, then the same boat on the next
       day). One price, one payer; each boat has its own owner line and captain.
 - [ ] Drop one boat again: its price lines go.
+
+**C7. A discount code** (needs 0108, as A5)
+- [ ] New trip: type a code in the **Code** box beside Discount. It says what it takes off;
+      a wrong one stops the save. Send the quote: the code is its own line.
+- [ ] On the trip page, open the price editor: take the code off, then put it back. Record
+      a payment: the code now shows with the reason it can't change.
+- [ ] The test broker's composer has no Code box.
 
 ### D. The broker
 

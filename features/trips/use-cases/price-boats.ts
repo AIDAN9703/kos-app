@@ -1,3 +1,5 @@
+import { offerMinimumWarning } from "@/features/offers/domain/offer-rules";
+import type { OfferTerms } from "@/features/offers/offer.types";
 import { RuleError, type RuleViolation } from "@/shared/lib/errors";
 import {
   charterFromRates,
@@ -8,8 +10,10 @@ import {
 } from "@/shared/money";
 import type { BoatRuleFacts } from "../domain/boat-rules";
 import {
+  charterCentsOf,
   charterUnderRate,
   draftLines,
+  isHandDiscount,
   noPrice,
   underListPrice,
   type DraftLine,
@@ -32,7 +36,7 @@ export interface PricingBoat {
   facts: BoatRuleFacts;
 }
 
-/** A line as events record it. */
+/** A line as events record it. A code's line says which by its label ("HOLIDAY: 10% off the charter"). */
 export function lineSummary(
   l: Pick<TripLineRow, "kind" | "label" | "quantity" | "unitCents" | "amountCents" | "tripBoatId">
 ) {
@@ -49,14 +53,17 @@ export function lineSummary(
 /**
  * The trip's current priced lines as a PriceInput, so a change can be
  * redrafted with every amount kept: each boat's charter and cleaning, the
- * add-ons, other lines, the discount and tax. The service fee is left out
- * (draftLines rebuilds it); refund credits aren't priced lines. Charter and
- * cleaning labels follow the boat's current name.
+ * add-ons, other lines, the hand discount and tax. The service fee is left out
+ * (draftLines rebuilds it), and so is the code's line: it's worked out again
+ * from `offer`, the terms of the code on the trip (tripOffer), never kept as an
+ * amount. Refund credits aren't priced lines. Charter and cleaning labels
+ * follow the boat's current name.
  */
 export function priceInputFromLines(
   lines: readonly TripLineRow[],
   boatNames: ReadonlyMap<string, string>,
-  serviceFeeBps: number
+  serviceFeeBps: number,
+  offer: OfferTerms | null
 ): PriceInput {
   const charters = new Map<string, TripLineRow[]>();
   for (const l of lines) {
@@ -89,7 +96,8 @@ export function priceInputFromLines(
         kosCostCents: l.kosCostCents,
         vendor: l.vendor,
       })),
-    discountCents: 0 - tripTotalCents(lines.filter((l) => l.kind === "DISCOUNT")),
+    offer,
+    discountCents: 0 - tripTotalCents(lines.filter(isHandDiscount)),
     other: lines
       .filter((l) => l.kind === "OTHER")
       .map((l) => ({ tripBoatId: l.tripBoatId, label: l.label, cents: l.amountCents })),
@@ -138,8 +146,9 @@ export interface PricedBoat {
  *   there is never replaced automatically: migrated trip boats carry hand-set
  *   pay with no set-by, and owner pay moves held money. A house boat never
  *   has owner pay.
- * Add-ons are given in full; the discount and other lines are kept unless
- * given. Tax lines are kept. With `rateCardFloor` (Operations or a broker,
+ * Add-ons are given in full; the hand discount and other lines are kept unless
+ * given. The code (`offer`) is always the caller's to say, and its line is
+ * worked out on the new charter. Tax lines are kept. With `rateCardFloor` (Operations or a broker,
  * rule 13), a charter or cleaning typed under the boat's rate or fee is
  * refused, and so is a charter on a boat with no rate for the length: only
  * an admin prices it.
@@ -150,6 +159,7 @@ export function priceBoats(
   spec: {
     boats: readonly (BoatSpec & { tripBoatId: string })[];
     addOns: PriceInput["addOns"];
+    offer: OfferTerms | null;
     discountCents?: number;
     other?: PriceTripInput["other"];
   },
@@ -159,13 +169,15 @@ export function priceBoats(
   const keep = priceInputFromLines(
     current,
     new Map(boats.map((b) => [b.row.id, b.boatName])),
-    serviceFeeBps
+    serviceFeeBps,
+    spec.offer
   );
   const violations: RuleViolation[] = [];
   const priced: PricedBoat[] = [];
   const input: PriceInput = {
     boats: [],
     addOns: spec.addOns,
+    offer: spec.offer,
     discountCents: spec.discountCents ?? keep.discountCents,
     other:
       spec.other === undefined
@@ -260,4 +272,21 @@ export function pricingWarnings(
     }
   }
   return out;
+}
+
+/**
+ * The warning a code gives a new price: its charter is under the code's minimum (a request claimed
+ * before it had a price, a cheaper boat, a shorter trip). The code still comes off once staff
+ * accept it. Not said again while the charter stays the one already on the trip.
+ */
+export function offerWarnings(
+  offer: OfferTerms | null,
+  was: readonly TripLineRow[],
+  next: readonly DraftLine[]
+): RuleViolation[] {
+  if (offer === null) return [];
+  const charterCents = charterCentsOf(next);
+  if (was.some((l) => l.kind === "CHARTER") && charterCentsOf(was) === charterCents) return [];
+  const warning = offerMinimumWarning(offer, charterCents);
+  return warning ? [warning] : [];
 }

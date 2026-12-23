@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { OfferTerms } from "@/features/offers/offer.types";
 import { RuleError } from "@/shared/lib/errors";
 import type { RateFact } from "@/shared/money";
 import type { BoatRuleFacts } from "../domain/boat-rules";
@@ -6,6 +7,7 @@ import { draftLines } from "../domain/pricing";
 import type { TripBoatRow, TripLineRow } from "../trip.types";
 import {
   boatsToRedraft,
+  offerWarnings,
   priceBoats,
   priceInputFromLines,
   pricingWarnings,
@@ -108,6 +110,7 @@ function line(l: Partial<TripLineRow> & Pick<TripLineRow, "kind" | "unitCents">)
     vendor: null,
     rateId: null,
     refundId: null,
+    offerId: null,
     sortOrder: n,
     createdByUserId: null,
     createdAt: START,
@@ -122,7 +125,7 @@ const kinds = (lines: { kind: string; unitCents: number; quantity: number }[]) =
 
 describe("priceBoats", () => {
   it("prices a new boat from its rate: charter, cleaning, the fee, owner pay from the net", () => {
-    const r = priceBoats([boat("tb1")], [], { boats: [], addOns: [] }, FEE);
+    const r = priceBoats([boat("tb1")], [], { boats: [], addOns: [], offer: null }, FEE);
     expect(kinds(r.lines)).toEqual([
       ["CHARTER", 100_000],
       ["CLEANING", 15_000],
@@ -145,6 +148,7 @@ describe("priceBoats", () => {
           { tripBoatId: "tb1", charterUnitCents: 50_000, charterQuantity: 2, cleaningCents: null },
         ],
         addOns: [],
+        offer: null,
       },
       FEE
     );
@@ -164,7 +168,7 @@ describe("priceBoats", () => {
       line({ kind: "DISCOUNT", unitCents: -5_000 }),
       line({ kind: "SERVICE_FEE", unitCents: 3_791 }),
     ];
-    const r = priceBoats([boat("tb1")], current, { boats: [], addOns: [] }, FEE);
+    const r = priceBoats([boat("tb1")], current, { boats: [], addOns: [], offer: null }, FEE);
     expect(kinds(r.lines)).toEqual([
       ["CHARTER", 90_000],
       ["CLEANING", 10_000],
@@ -182,7 +186,7 @@ describe("priceBoats", () => {
     const r = priceBoats(
       [boat("tb1", { cleaningFeeCents: null })],
       current,
-      { boats: [{ tripBoatId: "tb1", useRate: true }], addOns: [], discountCents: 0 },
+      { boats: [{ tripBoatId: "tb1", useRate: true }], addOns: [], offer: null, discountCents: 0 },
       FEE
     );
     expect(kinds(r.lines)).toEqual([
@@ -193,17 +197,19 @@ describe("priceBoats", () => {
 
   it("refuses a boat with no price: no rate for the length, or useRate false with no charter", () => {
     const noRate = boat("tb1", { ends: 5 });
-    expect(() => priceBoats([noRate], [], { boats: [], addOns: [] }, FEE)).toThrow(RuleError);
+    expect(() => priceBoats([noRate], [], { boats: [], addOns: [], offer: null }, FEE)).toThrow(
+      RuleError
+    );
     expect(() =>
       priceBoats(
         [boat("tb1")],
         [],
-        { boats: [{ tripBoatId: "tb1", useRate: false }], addOns: [] },
+        { boats: [{ tripBoatId: "tb1", useRate: false }], addOns: [], offer: null },
         FEE
       )
     ).toThrow(/enter its price/);
     try {
-      priceBoats([noRate], [], { boats: [], addOns: [] }, FEE);
+      priceBoats([noRate], [], { boats: [], addOns: [], offer: null }, FEE);
     } catch (e) {
       expect((e as RuleError).violations.map((v) => v.code)).toEqual(["NO_PRICE"]);
     }
@@ -217,6 +223,7 @@ describe("priceBoats", () => {
         {
           boats: charterUnitCents === undefined ? [] : [{ tripBoatId: "tb1", charterUnitCents }],
           addOns: [],
+          offer: null,
         },
         FEE,
         { rateCardFloor }
@@ -237,24 +244,30 @@ describe("priceBoats", () => {
 
   it("never gives a house boat owner pay, and keeps owner pay staff set by hand", () => {
     const house = boat("tb1", { house: true });
-    expect(priceBoats([house], [], { boats: [], addOns: [] }, FEE).boats[0].ownerPay).toBeNull();
+    expect(
+      priceBoats([house], [], { boats: [], addOns: [], offer: null }, FEE).boats[0].ownerPay
+    ).toBeNull();
     expect(() =>
       priceBoats(
         [house],
         [],
-        { boats: [{ tripBoatId: "tb1", ownerPayCents: 10_000 }], addOns: [] },
+        { boats: [{ tripBoatId: "tb1", ownerPayCents: 10_000 }], addOns: [], offer: null },
         FEE
       )
     ).toThrow(/no owner pay/);
     const byHand = boat("tb1", { ownerPayCents: 70_000, ownerPaySetByUserId: "admin-1" });
-    expect(priceBoats([byHand], [], { boats: [], addOns: [] }, FEE).boats[0].ownerPay).toBeNull();
+    expect(
+      priceBoats([byHand], [], { boats: [], addOns: [], offer: null }, FEE).boats[0].ownerPay
+    ).toBeNull();
     const same = boat("tb1", { ownerPayCents: 80_000 });
-    expect(priceBoats([same], [], { boats: [], addOns: [] }, FEE).boats[0].ownerPay).toBeNull();
+    expect(
+      priceBoats([same], [], { boats: [], addOns: [], offer: null }, FEE).boats[0].ownerPay
+    ).toBeNull();
     expect(
       priceBoats(
         [byHand],
         [],
-        { boats: [{ tripBoatId: "tb1", ownerPayCents: 75_000 }], addOns: [] },
+        { boats: [{ tripBoatId: "tb1", ownerPayCents: 75_000 }], addOns: [], offer: null },
         FEE
       ).boats[0].ownerPay
     ).toEqual({ cents: 75_000, byHand: true });
@@ -264,20 +277,24 @@ describe("priceBoats", () => {
     // Set from rates before (no set-by), or migrated by hand (no set-by either): kept.
     const fromRates = boat("tb1", { ownerPayCents: 70_000 });
     expect(
-      priceBoats([fromRates], [], { boats: [], addOns: [] }, FEE).boats[0].ownerPay
+      priceBoats([fromRates], [], { boats: [], addOns: [], offer: null }, FEE).boats[0].ownerPay
     ).toBeNull();
     // Cleared by a person: that's a decision too.
     const cleared = boat("tb1", { ownerPayCents: null, ownerPaySetAt: START });
-    expect(priceBoats([cleared], [], { boats: [], addOns: [] }, FEE).boats[0].ownerPay).toBeNull();
+    expect(
+      priceBoats([cleared], [], { boats: [], addOns: [], offer: null }, FEE).boats[0].ownerPay
+    ).toBeNull();
     // Never set: filled from the net.
-    expect(priceBoats([boat("tb1")], [], { boats: [], addOns: [] }, FEE).boats[0].ownerPay).toEqual(
-      { cents: 80_000, byHand: false }
-    );
+    expect(
+      priceBoats([boat("tb1")], [], { boats: [], addOns: [], offer: null }, FEE).boats[0].ownerPay
+    ).toEqual({ cents: 80_000, byHand: false });
   });
 
   it("leaves owner pay alone when the rate has no net", () => {
     const b = boat("tb1", { rates: [rate({ ownerNetCents: null })] });
-    expect(priceBoats([b], [], { boats: [], addOns: [] }, FEE).boats[0].ownerPay).toBeNull();
+    expect(
+      priceBoats([b], [], { boats: [], addOns: [], offer: null }, FEE).boats[0].ownerPay
+    ).toBeNull();
   });
 
   it("puts add-ons and other lines in, and keeps tax", () => {
@@ -302,6 +319,7 @@ describe("priceBoats", () => {
             vendor: "Ice Co",
           },
         ],
+        offer: null,
       },
       FEE
     );
@@ -315,7 +333,7 @@ describe("priceBoats", () => {
     const given = priceBoats(
       [boat("tb1", { cleaningFeeCents: null })],
       current,
-      { boats: [], addOns: [], other: [] },
+      { boats: [], addOns: [], offer: null, other: [] },
       FEE
     );
     expect(kinds(given.lines)).toEqual([
@@ -326,7 +344,7 @@ describe("priceBoats", () => {
   });
 
   it("charges no fee on a marketplace trip (0 bps)", () => {
-    const r = priceBoats([boat("tb1")], [], { boats: [], addOns: [] }, 0);
+    const r = priceBoats([boat("tb1")], [], { boats: [], addOns: [], offer: null }, 0);
     expect(r.lines.map((l) => l.kind)).toEqual(["CHARTER", "CLEANING"]);
   });
 });
@@ -369,7 +387,8 @@ describe("priceInputFromLines", () => {
         ["tb1", "Sea Ray"],
         ["tb2", "Azimut"],
       ]),
-      FEE
+      FEE,
+      null
     );
     expect(input.discountCents).toBe(10_000);
     const drafted = draftLines(input);
@@ -397,7 +416,7 @@ describe("priceInputFromLines", () => {
       line({ kind: "CHARTER", unitCents: 50_000, tripBoatId: "tb1" }),
       line({ kind: "CHARTER", unitCents: 20_000, tripBoatId: "tb1" }),
     ];
-    const input = priceInputFromLines(lines, new Map(), FEE);
+    const input = priceInputFromLines(lines, new Map(), FEE, null);
     expect(input.boats).toEqual([
       {
         tripBoatId: "tb1",
@@ -420,9 +439,11 @@ describe("boatsToRedraft", () => {
     const boats = boatsToRedraft([priced, unpriced, added], current, ["tb3"]);
     expect(boats.map((b) => b.row.id)).toEqual(["tb1", "tb3"]);
     expect(() =>
-      priceBoats([priced, unpriced, added], current, { boats: [], addOns: [] }, FEE)
+      priceBoats([priced, unpriced, added], current, { boats: [], addOns: [], offer: null }, FEE)
     ).toThrow(RuleError);
-    expect(kinds(priceBoats(boats, current, { boats: [], addOns: [] }, FEE).lines)).toEqual([
+    expect(
+      kinds(priceBoats(boats, current, { boats: [], addOns: [], offer: null }, FEE).lines)
+    ).toEqual([
       ["CHARTER", 90_000],
       ["CHARTER", 100_000],
       ["CLEANING", 15_000],
@@ -444,6 +465,7 @@ describe("pricingWarnings", () => {
         },
       ],
       addOns: [],
+      offer: null,
       discountCents: 0,
       other: [],
       tax: [],
@@ -454,5 +476,122 @@ describe("pricingWarnings", () => {
     ]);
     expect(pricingWarnings([b], lines, new Map([["tb1", 100_000]]))).toEqual([]);
     expect(pricingWarnings([b], lines, new Map([["tb1", null]]))).toEqual([]);
+  });
+});
+
+describe("a code on the trip", () => {
+  const holiday: OfferTerms = {
+    offerId: "offer-1",
+    code: "HOLIDAY",
+    percentBps: 1_000,
+    amountCents: null,
+    minCharterCents: null,
+  };
+  const off200: OfferTerms = {
+    offerId: "offer-2",
+    code: "SAIL200",
+    percentBps: null,
+    amountCents: 20_000,
+    minCharterCents: 100_000,
+  };
+  const codeLine = (unitCents: number, offerId = "offer-1") =>
+    line({ kind: "DISCOUNT", unitCents, offerId, label: "HOLIDAY: 10% off the charter" });
+  const lines = (r: { lines: { kind: string; unitCents: number; offerId: string | null }[] }) =>
+    r.lines.map((l) => [l.kind, l.unitCents, l.offerId]);
+
+  it("is never read back as a hand discount", () => {
+    const current = [
+      line({ kind: "CHARTER", unitCents: 100_000, tripBoatId: "tb1" }),
+      codeLine(-10_000),
+      line({ kind: "DISCOUNT", unitCents: -5_000 }),
+    ];
+    const keep = priceInputFromLines(current, new Map([["tb1", "Sea Ray"]]), FEE, holiday);
+    expect(keep.discountCents).toBe(5_000);
+    expect(keep.offer).toBe(holiday);
+    // The code gone from the trip: its old line goes too, and only the hand discount stays.
+    expect(priceInputFromLines(current, new Map(), FEE, null)).toMatchObject({
+      discountCents: 5_000,
+      offer: null,
+    });
+  });
+
+  it("comes out the same each time the lines are rebuilt, beside a hand discount", () => {
+    const boats = [boat("tb1", { cleaningFeeCents: null })];
+    const spec = { boats: [], addOns: [], offer: holiday };
+    const first = priceBoats(boats, [], { ...spec, discountCents: 5_000 }, FEE);
+    expect(lines(first)).toEqual([
+      ["CHARTER", 100_000, null],
+      ["DISCOUNT", -10_000, "offer-1"],
+      ["DISCOUNT", -5_000, null],
+      ["SERVICE_FEE", 3_392, null], // 85_000 × 3.99% = 3391.5
+    ]);
+    const saved = first.lines.map((l) => line({ ...l, refundId: null }));
+    expect(priceBoats(boats, saved, spec, FEE).lines).toEqual(first.lines);
+  });
+
+  it("follows the charter: a new price, another boat added", () => {
+    const current = [
+      line({ kind: "CHARTER", unitCents: 100_000, tripBoatId: "tb1" }),
+      codeLine(-10_000),
+    ];
+    const dearer = priceBoats(
+      [boat("tb1", { cleaningFeeCents: null })],
+      current,
+      { boats: [{ tripBoatId: "tb1", charterUnitCents: 150_000 }], addOns: [], offer: holiday },
+      FEE
+    );
+    expect(lines(dearer)[1]).toEqual(["DISCOUNT", -15_000, "offer-1"]);
+    const two = priceBoats(
+      [boat("tb1", { cleaningFeeCents: null }), boat("tb2")],
+      current,
+      { boats: [], addOns: [], offer: holiday },
+      FEE
+    );
+    // 10% of both charters, never of the second boat's cleaning.
+    expect(lines(two)).toContainEqual(["DISCOUNT", -20_000, "offer-1"]);
+  });
+
+  it("changes nothing on a trip without one", () => {
+    const current = [
+      line({ kind: "CHARTER", unitCents: 100_000, tripBoatId: "tb1" }),
+      line({ kind: "CLEANING", unitCents: 15_000, tripBoatId: "tb1" }),
+      line({ kind: "DISCOUNT", unitCents: -10_000 }),
+      line({ kind: "SERVICE_FEE", unitCents: 4_190 }),
+    ];
+    const kept = priceBoats([boat("tb1")], current, { boats: [], addOns: [], offer: null }, FEE);
+    expect(lines(kept)).toEqual(current.map((l) => [l.kind, l.unitCents, null]));
+    expect(offerWarnings(null, current, kept.lines)).toEqual([]);
+  });
+
+  describe("the warning under its minimum", () => {
+    const priced = (charterUnitCents: number) =>
+      priceBoats(
+        [boat("tb1")],
+        [],
+        { boats: [{ tripBoatId: "tb1", charterUnitCents }], addOns: [], offer: off200 },
+        FEE
+      ).lines;
+    const was = (charterCents: number) => [
+      line({ kind: "CHARTER", unitCents: charterCents, tripBoatId: "tb1" }),
+      codeLine(-20_000, "offer-2"),
+    ];
+
+    it("comes with the first price of a request that waited for one", () => {
+      expect(offerWarnings(off200, [], priced(80_000))).toEqual([
+        {
+          code: "OFFER_MINIMUM",
+          message:
+            "SAIL200 is for charters of $1,000 or more, and this one is $800. The code still comes off.",
+          hard: false,
+        },
+      ]);
+      expect(offerWarnings(off200, [], priced(100_000))).toEqual([]);
+    });
+
+    it("comes when a new charter goes under it, and isn't asked twice for the same one", () => {
+      expect(offerWarnings(off200, was(120_000), priced(80_000))).toHaveLength(1);
+      expect(offerWarnings(off200, was(80_000), priced(80_000))).toEqual([]);
+      expect(offerWarnings(off200, was(80_000), priced(70_000))).toHaveLength(1);
+    });
   });
 });

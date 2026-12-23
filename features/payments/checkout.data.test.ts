@@ -60,6 +60,7 @@ const BOOKING = {
     endsAt: "2026-12-05T19:00:00.000Z",
     guestCount: 6,
   },
+  expectedTotalCents: 103_990,
   termsAgreed: true,
   terms: { ip: "6.6.6.6", userAgent: "forged" },
 };

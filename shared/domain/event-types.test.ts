@@ -6,7 +6,7 @@ describe("EVENT_TYPES", () => {
 
   it("has one distinct string per type", () => {
     expect(new Set(values).size).toBe(values.length);
-    expect(values.length).toBe(96);
+    expect(values.length).toBe(98);
   });
 
   it("names every type area.what, in snake case", () => {

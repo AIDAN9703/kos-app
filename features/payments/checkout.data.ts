@@ -10,8 +10,17 @@ import { busyWindow } from "@/features/availability/domain/busy-window";
 import { findBusyConflicts } from "@/features/availability/queries/busy-time.reads";
 import { findImportClashes } from "@/features/availability/queries/imported-events.reads";
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
+import { withCodeTry } from "@/features/offers/code-tries";
+import { cleanOfferCode, offerCents } from "@/features/offers/domain/offer-rules";
+import { checkMyCode } from "@/features/offers/my-offer.data";
+import type { OfferTerms, QuotedOffer } from "@/features/offers/offer.types";
 import { checkBoatWindow, type BoatRuleFacts } from "@/features/trips/domain/boat-rules";
-import { draftLines, type PriceInput } from "@/features/trips/domain/pricing";
+import {
+  draftLines,
+  newPriceWords,
+  PRICE_CHANGED,
+  type PriceInput,
+} from "@/features/trips/domain/pricing";
 import type { BoatBookingOptions, BoatQuote, BookableRate } from "@/features/trips/my-trips.types";
 import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
 import { getAddOnPrices } from "@/features/trips/queries/trip-lines.reads";
@@ -22,7 +31,13 @@ import * as tripUseCases from "@/features/trips/use-cases";
 import { CHECKOUT_OPTIONS, type RateUnit } from "@/shared/domain/values";
 import { guestActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
-import { AccessDenied, parseOrThrow, RuleError, type RuleViolation } from "@/shared/lib/errors";
+import {
+  AccessDenied,
+  parseOrThrow,
+  RuleError,
+  UserFacingError,
+  type RuleViolation,
+} from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertSignedIn } from "@/shared/lib/utils/auth-utils";
 import { getClientIp } from "@/shared/lib/utils/rate-limit";
@@ -49,6 +64,12 @@ import {
  * Booking needs the "I agree to the Terms" tick, and so does a trip's first
  * payment when the guest hasn't agreed yet (prepareCheckout): it's recorded on
  * the trip with the address and browser the request came from.
+ *
+ * A booking carries the total the guest was shown, and the code they typed.
+ * When the server's total differs, or the code doesn't work any more, nothing
+ * is booked: the action answers with the new price (requoteBooking) and the
+ * page asks them to press again. Every look at a code counts against its
+ * address's tries (code-tries.ts), here and in the price.
  */
 
 const HOUR_MS = 3_600_000;
@@ -127,9 +148,9 @@ export async function startInstantBook(raw: unknown): Promise<{ url: string; tri
   const user = await assertSignedIn("Sign in to book.");
   requireVerifiedEmail(user);
   const { termsAgreed: _, ...input } = parseOrThrow(guestTripSchema, raw);
-  return startInstantBookFlow(
-    { ...input, option: "FULL", terms: await termsAgreed() },
-    guestActor(user)
+  const terms = await termsAgreed();
+  return withCodeTry(input.offerCode, () =>
+    startInstantBookFlow({ ...input, option: "FULL", terms }, guestActor(user))
   );
 }
 
@@ -138,10 +159,9 @@ export async function requestToBook(raw: unknown): Promise<{ tripId: string; num
   const user = await assertSignedIn("Sign in to book.");
   requireVerifiedEmail(user);
   const { termsAgreed: _, ...input } = parseOrThrow(guestTripSchema, raw);
-  return runUseCase(
-    tripUseCases.requestToBook,
-    { ...input, terms: await termsAgreed() },
-    guestActor(user)
+  const terms = await termsAgreed();
+  return withCodeTry(input.offerCode, () =>
+    runUseCase(tripUseCases.requestToBook, { ...input, terms }, guestActor(user))
   );
 }
 
@@ -242,11 +262,40 @@ const quoteSchema = z
       .array(z.object({ addOnId: id, quantity: z.number().int().min(1).max(100) }))
       .max(30)
       .default([]),
+    // Cut, not refused: text too long for a code is answered as one that isn't valid, with the price.
+    offerCode: z
+      .string()
+      .transform((c) => c.trim().slice(0, 40))
+      .nullish(),
   })
   .refine((q) => q.endsAt.getTime() > q.startsAt.getTime(), {
     message: "The trip has to end after it starts.",
     path: ["endsAt"],
   });
+
+/** Beside a code that works on a length with no rate: it waits on the trip until staff price it. */
+const COMES_OFF_LATER = "It comes off when we send you the price.";
+
+/**
+ * The code a price was asked with: the terms to price it with, and what to say about it. One that
+ * doesn't work has no terms, so the guest sees the price without it and why.
+ */
+async function quoteOffer(
+  typed: string | null | undefined,
+  charterCents: number | null
+): Promise<{ terms: OfferTerms | null; offer: QuotedOffer | null }> {
+  if (!typed) return { terms: null, offer: null };
+  const code = cleanOfferCode(typed);
+  const check = await checkMyCode({ code, charterCents });
+  if (!check.ok) {
+    const { reason, message } = check;
+    return { terms: null, offer: { ok: false, code, reason, message } };
+  }
+  const savesCents = charterCents === null ? 0 : offerCents(check.terms, charterCents);
+  const later = charterCents === null ? COMES_OFF_LATER : null;
+  const note = [later, check.note].filter(Boolean).join(" ") || null;
+  return { terms: check.terms, offer: { ok: true, code: check.terms.code, savesCents, note } };
+}
 
 /** The rules only Instant Book adds (5.4): without them a guest can still send a request. */
 const INSTANT_BOOK_CODES = new Set(["NOT_INSTANT_BOOK", "NO_RATE", "NO_OWNER_NET"]);
@@ -258,6 +307,11 @@ const INSTANT_BOOK_CODES = new Set(["NOT_INSTANT_BOOK", "NO_RATE", "NO_OWNER_NET
  * With the schedule the trip would get today (deposit, due date, how it can
  * be paid), whether the time is free, and the guest-mode rules it breaks.
  * Anyone may ask: it reads nothing private.
+ *
+ * With a code (offerCode) the answer about it is `offer`, apart from
+ * `problems`: a code that doesn't work never stops the booking, and the price
+ * is the one without it. Whether it works for this guest is asked of who's
+ * signed in; the booking checks it again.
  */
 export async function quoteBoatPrice(raw: unknown): Promise<BoatQuote> {
   const input = parseOrThrow(quoteSchema, raw);
@@ -295,6 +349,10 @@ export async function quoteBoatPrice(raw: unknown): Promise<BoatQuote> {
   }
 
   const charter = charterFromRates(facts.rates, startsAt, endsAt);
+  const { terms, offer } = await quoteOffer(
+    input.offerCode,
+    charter && charter.unitCents * charter.quantity
+  );
   const timezone = facts.timezone;
   const base = {
     boatId: facts.boatId,
@@ -305,6 +363,7 @@ export async function quoteBoatPrice(raw: unknown): Promise<BoatQuote> {
     available,
     instantBook,
     problems,
+    offer,
   };
   if (!charter) {
     return {
@@ -356,12 +415,38 @@ export async function quoteBoatPrice(raw: unknown): Promise<BoatQuote> {
       },
     ],
     addOns,
+    offer: terms,
     discountCents: 0,
     other: [],
     tax: [],
     serviceFeeBps: policy.serviceFeeBps,
   }).map((l) => ({ kind: l.kind, label: l.label, amountCents: l.unitCents * l.quantity }));
   return { ...base, priced: true, lines, totalCents: tripTotalCents(lines) };
+}
+
+/**
+ * After a booking that was refused for its price or its code: the price as it is now, asked the
+ * same way, and what to tell the guest. Null when it was refused for anything else, or the boat
+ * can't be priced any more: then the error's own words stand.
+ */
+export async function requoteBooking(
+  raw: unknown,
+  error: unknown
+): Promise<{ quote: BoatQuote; message: string } | null> {
+  if (!(error instanceof RuleError)) return null;
+  const why = error.violations.find((v) => v.code === PRICE_CHANGED || v.code.startsWith("OFFER_"));
+  const input = guestTripSchema.safeParse(raw);
+  if (!why || !input.success) return null;
+  const { boat, addOns, offerCode } = input.data;
+  try {
+    const quote = await quoteBoatPrice({ ...boat, addOns, offerCode });
+    const price = newPriceWords(quote.priced ? quote.totalCents : null);
+    const reason = why.code === PRICE_CHANGED ? "The price changed." : why.message;
+    return { quote, message: `${reason} ${price}` };
+  } catch (e) {
+    if (!(e instanceof UserFacingError)) console.error("[Checkout] Couldn't price again:", e);
+    return null;
+  }
 }
 
 // ============================================================================

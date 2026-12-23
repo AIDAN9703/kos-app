@@ -110,8 +110,14 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
       },
       // The Marketing pill: what the Marketing level has, admins have too.
       {
-        words: "Campaigns, mailing list and blog",
-        check: [page("campaigns"), page("mailingList"), page("blog")],
+        words: "Campaigns, offers, mailing list and blog",
+        check: [
+          page("campaigns"),
+          page("offers"),
+          page("editOffer"),
+          page("mailingList"),
+          page("blog"),
+        ],
       },
     ],
     cant: [
@@ -205,6 +211,7 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
     // The Marketing pill's sections, by their names there (a line may add what the section holds).
     can: [
       { words: "Campaigns", check: [page("campaigns")] },
+      { words: "Offers (to see, not to make)", check: [page("offers")] },
       // Its section's name, and what it holds: people's names and emails, many of them guests'.
       { words: "Mailing list (guests' names, emails)", check: [page("mailingList")] },
       { words: "Blog", check: [page("blog")] },

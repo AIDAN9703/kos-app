@@ -55,11 +55,15 @@ export function Field({
       </div>
       {children}
       {error ? (
-        <p id={messageId} className="text-xs text-destructive">
+        <p id={messageId} data-slot="field-message" className="text-xs text-destructive">
           {error}
         </p>
       ) : hint ? (
-        <p id={messageId} className="text-xs leading-relaxed text-muted-foreground">
+        <p
+          id={messageId}
+          data-slot="field-message"
+          className="text-xs leading-relaxed text-muted-foreground"
+        >
           {hint}
         </p>
       ) : null}
@@ -96,7 +100,9 @@ export function FieldGroup({
           <div className="min-w-0">
             {title ? <h3 className="text-sm font-semibold text-foreground">{title}</h3> : null}
             {description ? (
-              <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+              <p data-slot="field-message" className="mt-0.5 text-xs text-muted-foreground">
+                {description}
+              </p>
             ) : null}
           </div>
           {aside}

@@ -9,6 +9,7 @@ import type { FindBoat, SlotQuery } from "@/features/availability/fleet.types";
 import { ALREADY_A_GUEST } from "@/features/customers/domain/guest-box";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import { saveLeadAction } from "@/features/inquiries/inquiries.actions";
+import { staffProblemWords } from "@/features/offers/domain/offer-rules";
 import {
   assignLock,
   assignOptions,
@@ -37,6 +38,8 @@ import { formatCents } from "@/shared/money/cents";
 import { createTripAction, convertInquiryAction, previewPriceAction } from "../../trip.actions";
 import { BOOKING_SOURCE_LABELS, sourceChoices } from "../../trip-presentation";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
+import { codeWorksWords } from "../shared/code-words";
+import { CodeField } from "../shared/CodeField";
 import { TogglePill } from "../shared/TogglePill";
 import { DollarField } from "../trip-page/fields";
 import { TripRunnerProvider, useTripRunner } from "../trip-page/TripRunner";
@@ -78,7 +81,7 @@ const HOLD_CHOICES = [24, 48, 72, 168];
  * keeps is under 8%. With no boat it saves a lead; with one, it sends the
  * quote or saves a draft. The portal is the viewer's basePath (the route's):
  * the broker portal prices, finds boats and saves as a broker, with no
- * discount, Assigned to or owner's OK (the team's).
+ * code, discount, Assigned to or owner's OK (the team's).
  */
 const OWNER_OK_VIAS: { value: StaffAnswerVia; label: string }[] = [
   { value: "PHONE", label: "By phone" },
@@ -153,6 +156,8 @@ function ComposerForm({
   const v = data.viewer;
   const portal = v.basePath === "/admin/trips" ? "admin" : "broker";
   const leadPath = `${v.basePath}/leads`;
+  // Codes are for KOS's own guests: every trip saved in the broker portal is a broker's.
+  const takesCodes = portal === "admin";
   const converting = data.inquiry !== null;
   // Back to the lead it came from, else the portal's Trips.
   const back = converting
@@ -195,8 +200,23 @@ function ComposerForm({
     boats: draft.boats.map((b) => ({ ...b, boat: withKnown(b.boat, known.get(b.boat.id)) })),
   };
 
+  // Nobody picked sends null, the server's default (assigneeForNew, which defaultAssignee reads
+  // the same): a broker's client's trip or lead goes to their broker, and a trip from a lead
+  // keeps the lead's assignee while they may have it. A plain admin can't move a broker's, so
+  // their picker reads only and the default goes. A pick of whoever the default is now (the
+  // guest changed since) reads as the default.
+  const fallback = defaultAssignee(data, draft);
+  const lock =
+    assign &&
+    assignLock(
+      fallback,
+      assign.movesBrokers,
+      saveKind(draft, converting) === "lead" ? "lead" : "trip"
+    );
+  const sent = lock ? { ...draft, staffUserId: null } : draft;
+
   // The live price, a moment after typing stops.
-  const input = useMemo(() => previewInput(draft, v.canSetOwnerPay), [draft, v.canSetOwnerPay]);
+  const input = previewInput(draft, v.canSetOwnerPay, sent.staffUserId ?? fallback.userId);
   const inputKey = JSON.stringify(input);
   useEffect(() => {
     const body = JSON.parse(inputKey) as typeof input;
@@ -243,25 +263,27 @@ function ComposerForm({
         : !shown.boats.find((x) => x.index === i)?.rate
     ) &&
     !hasExtras(draft);
+  const firstName = draft.customer.name.trim().split(/\s+/)[0] || "the guest";
+  // The code's answer, for what's in the box now. One that doesn't work would refuse the whole
+  // trip, so it stops the save like any other rule.
+  const codeAnswer = stale || failed !== null || !draft.code.trim() ? null : (shown?.offer ?? null);
+  const codeProblem =
+    codeAnswer && !codeAnswer.ok ? staffProblemWords(codeAnswer, firstName) : null;
+  const codeHint = () => {
+    if (codeAnswer?.ok) {
+      return codeWorksWords(firstName, codeAnswer.savesCents, shown?.offerOpenTo ?? null);
+    }
+    if (!draft.code.trim()) return "One the guest has. It comes off the charter only.";
+    if (draft.boats.length === 0) return "Add a boat to use it: a lead doesn't keep a code.";
+    if (ready.length === 0) return "Checked once the trip has a day and a group.";
+    return failed !== null ? "Couldn't check it." : "Checking…";
+  };
   const hard = (shown?.warnings ?? []).filter(
     (w) => w.hard && !(unpriced && w.code === "NO_PRICE")
   );
+  if (codeProblem) hard.push({ code: "OFFER", message: codeProblem, hard: true });
   const soft = (shown?.warnings ?? []).filter((w) => !w.hard);
 
-  // Nobody picked sends null, the server's default (assigneeForNew, which defaultAssignee reads
-  // the same): a broker's client's trip or lead goes to their broker, and a trip from a lead
-  // keeps the lead's assignee while they may have it. A plain admin can't move a broker's, so
-  // their picker reads only and the default goes. A pick of whoever the default is now (the
-  // guest changed since) reads as the default.
-  const fallback = defaultAssignee(data, draft);
-  const lock =
-    assign &&
-    assignLock(
-      fallback,
-      assign.movesBrokers,
-      saveKind(draft, converting) === "lead" ? "lead" : "trip"
-    );
-  const sent = lock ? { ...draft, staffUserId: null } : draft;
   const broker = v.canSeeEconomics ? tripBroker(data, sent) : null;
   const where =
     v.canSeeEconomics && shown
@@ -292,7 +314,6 @@ function ComposerForm({
   const sendSms = send.sms && canText;
   const canSend =
     canSave && !unpriced && (shown?.totalCents ?? 0) > 0 && ((send.email && hasEmail) || sendSms);
-  const firstName = draft.customer.name.trim().split(/\s+/)[0] || "the guest";
   /** The owners asked with the quote (every owner's boat, not KOS fleet). */
   const asks = ownersToAsk(shown);
   // "Bayview", or a broker's "the owner", inside a sentence.
@@ -600,7 +621,15 @@ function ComposerForm({
           ) : null}
         </GlassPanel>
 
-        <GlassPanel title={v.canDiscount ? "Add-ons and discount" : "Add-ons and other lines"}>
+        <GlassPanel
+          title={
+            v.canDiscount
+              ? "Add-ons and discount"
+              : takesCodes
+                ? "Add-ons and code"
+                : "Add-ons and other lines"
+          }
+        >
           {data.addOns.length > 0 ? (
             <Field label="Add-ons">
               <div role="group" aria-label="Add-ons" className="flex flex-wrap gap-2">
@@ -696,15 +725,27 @@ function ComposerForm({
               Add a line
             </Button>
           </Field>
-          {/* A discount is the team's (rule 13). */}
-          {v.canDiscount ? (
+          {takesCodes || v.canDiscount ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <DollarField
-                id="composer-discount"
-                label="Discount"
-                value={draft.discount}
-                onChange={(discount) => set({ discount })}
-              />
+              {takesCodes ? (
+                <CodeField
+                  id="composer-code"
+                  value={draft.code}
+                  onChange={(code) => set({ code })}
+                  problem={codeProblem}
+                  hint={codeHint()}
+                />
+              ) : null}
+              {/* A discount is the team's (rule 13). */}
+              {v.canDiscount ? (
+                <DollarField
+                  id="composer-discount"
+                  label="Discount"
+                  value={draft.discount}
+                  onChange={(discount) => set({ discount })}
+                  hint={takesCodes ? "Taken off by hand, on top of any code." : undefined}
+                />
+              ) : null}
             </div>
           ) : null}
         </GlassPanel>

@@ -33,6 +33,8 @@ export function TopBand({
 }) {
   return (
     <header
+      // globals.css finds the bar by this to keep it the same on the Marketing pages.
+      data-slot="top-band"
       className={cn(
         "shrink-0 border-b border-glass-border shadow-(--bar-shadow) [background-image:linear-gradient(180deg,var(--bar),var(--bar-fade))]",
         WIDTHS[width].band

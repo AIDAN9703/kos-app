@@ -13,9 +13,16 @@ import * as checkout from "./checkout.data";
  * checkout.data.ts: an error the guest can act on keeps its message, and an
  * account whose email isn't verified yet says so (needsEmailVerification), so
  * the page can ask for the emailed code and try again.
+ *
+ * A booking refused for its price or its code comes back with the price as it
+ * is now (`quote`): nothing was booked, and the page shows it and asks the
+ * guest to press again.
  */
 
-export type CheckoutActionResult<T> = ActionResponse<T> & { needsEmailVerification?: boolean };
+export type CheckoutActionResult<T> = ActionResponse<T> & {
+  needsEmailVerification?: boolean;
+  quote?: BoatQuote;
+};
 
 function failed(error: unknown, fallback: string): CheckoutActionResult<never> {
   const needsEmailVerification =
@@ -25,6 +32,17 @@ function failed(error: unknown, fallback: string): CheckoutActionResult<never> {
     ...actionError(error, fallback),
     ...(needsEmailVerification ? { needsEmailVerification } : {}),
   };
+}
+
+/** As `failed`, for a booking: with the new price when that's what stopped it. */
+async function bookingFailed(
+  raw: unknown,
+  error: unknown,
+  fallback: string
+): Promise<CheckoutActionResult<never>> {
+  const again = await checkout.requoteBooking(raw, error);
+  if (!again) return failed(error, fallback);
+  return { success: false, error: again.message, quote: again.quote };
 }
 
 /** Pay for one of the guest's trips (`agreed`: the terms tick, when shown): returns Stripe's checkout page. */
@@ -47,7 +65,7 @@ export async function startInstantBookAction(
   try {
     return { success: true, data: await checkout.startInstantBook(raw) };
   } catch (error) {
-    return failed(error, "We couldn't start your booking. Please try again.");
+    return bookingFailed(raw, error, "We couldn't start your booking. Please try again.");
   }
 }
 
@@ -64,7 +82,7 @@ export async function requestToBookAction(
       message: "Request sent. We'll check with the owner and send you the link to pay.",
     };
   } catch (error) {
-    return failed(error, "We couldn't send your request. Please try again.");
+    return bookingFailed(raw, error, "We couldn't send your request. Please try again.");
   }
 }
 

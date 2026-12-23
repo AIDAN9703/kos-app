@@ -683,6 +683,7 @@ describe("a trip's figures through its money events", () => {
       {
         boat: { boatId: boat.boatId, ...tripWindow(35), guestCount: 4 },
         addOns: [],
+        expectedTotalCents: TOTAL_CENTS,
         option: "FULL",
         terms: TICKED,
       },

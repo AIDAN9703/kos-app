@@ -7,6 +7,7 @@ import AuthForm from "@/features/auth/components/AuthForm";
 import { signUpWithEmail } from "@/features/auth/client/email-auth";
 import { withCallback } from "@/features/auth/client/safe-redirect";
 import { signUpSchema } from "@/features/auth/auth.validation";
+import { MyOfferLine } from "@/features/offers/components/public/MyOfferLine";
 import { useSession } from "@/shared/lib/auth/auth-client";
 
 /**
@@ -23,6 +24,7 @@ const Page = () => {
   const signedIn = Boolean(useSession().data);
   return (
     <div className="space-y-4">
+      <MyOfferLine look="card" />
       <AuthForm
         type="SIGN_UP"
         schema={signUpSchema}

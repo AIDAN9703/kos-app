@@ -52,8 +52,17 @@ describe("ADMIN_PAGE_ACCESS", () => {
     expect(mayOpen(["broker"], ADMIN_PAGE_ACCESS.dashboard)).toBe(false);
   });
 
-  it("opens Campaigns, the Mailing list and the Blog for Marketing, and nothing else", () => {
-    expect(pagesFor(["marketing"])).toEqual(["blog", "campaigns", "mailingList"]);
+  it("opens Campaigns, Offers, the Mailing list and the Blog for Marketing, and nothing else", () => {
+    expect(pagesFor(["marketing"])).toEqual(["blog", "campaigns", "mailingList", "offers"]);
+  });
+
+  it("lets only those who may give a discount make or change an offer", () => {
+    for (const roles of [["marketing"], ["ops"], ["finance"], ["broker"]] as Role[][]) {
+      expect(mayOpen(roles, ADMIN_PAGE_ACCESS.editOffer), roles.join(",")).toBe(false);
+    }
+    // Operations and Finance see no Marketing at all.
+    expect(mayOpen(["ops"], ADMIN_PAGE_ACCESS.offers)).toBe(false);
+    expect(mayOpen(["finance"], ADMIN_PAGE_ACCESS.offers)).toBe(false);
   });
 
   it("opens the day's work for Operations, and Workspace members to read: no Money's KOS side, no assistant, no Campaigns or Blog", () => {

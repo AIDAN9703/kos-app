@@ -1,6 +1,8 @@
+import type { OfferTerms } from "@/features/offers/offer.types";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { assertNoHardViolations, StageError, type RuleViolation } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
+import { charterCentsOf } from "../domain/pricing";
 import { isBooked } from "../domain/stages";
 import { getLines } from "../queries/trip-lines.reads";
 import { lockTripBoats } from "../queries/trip-boats.writes";
@@ -16,7 +18,9 @@ import {
   tripRef,
 } from "./trip-helpers";
 import {
+  changeTripOffer,
   loadPricingBoats,
+  offerWarnings,
   priceBoats,
   pricingWarnings,
   rateCardFloor,
@@ -37,11 +41,19 @@ import { retryReserve } from "./retry-reserve";
  * (assertMayChangeTrip). Owner pay by hand needs trip:owner-pay. Rule 13: a
  * discount needs trip:discount (checkDiscount), and so does a charter,
  * cleaning or add-on typed under its listed price (rateCardFloor; an add-on
- * the trip already has may keep its price). Owner pay
- * above a boat's charter is a warning to acknowledge. A Requested or Quoted
- * trip that is now paid enough reserves (a lower price can do that). Lost and
- * Cancelled trips can't be repriced; a Completed one can (changes after the
- * trip, rule 9.6).
+ * the trip already has may keep its price). Owner pay above a boat's charter
+ * is a warning to acknowledge.
+ *
+ * The trip's code (offerCode: left out keeps it, null takes it off, text
+ * claims it) isn't a hand discount: whoever may price the trip may type one
+ * that exists, and claimOffer decides whether it works here. Its line is
+ * worked out again on every price; a charter under the code's minimum is a
+ * warning to acknowledge (offerWarnings), as when a request sent before it had
+ * a price gets one.
+ *
+ * A Requested or Quoted trip that is now paid enough reserves (a lower price
+ * can do that). Lost and Cancelled trips can't be repriced; a Completed one can
+ * (changes after the trip, rule 9.6).
  */
 export const priceTrip: UseCase<
   PriceTripInput,
@@ -68,26 +80,37 @@ export const priceTrip: UseCase<
   const boats = await loadPricingBoats(ctx, trip.id);
   const current = await getLines(ctx.tx, trip.id);
   const addOns = await resolveAddOns(ctx, input.addOns, boats, "staff", current);
-  const priced = priceBoats(
-    boats,
-    current,
-    {
-      boats: input.boats,
-      addOns,
-      discountCents: input.discountCents,
-      other: input.other,
-    },
-    trip.serviceFeeBps,
-    { rateCardFloor: rateCardFloor(ctx) }
+  const priceWith = (offer: OfferTerms | null) =>
+    priceBoats(
+      boats,
+      current,
+      {
+        boats: input.boats,
+        addOns,
+        offer,
+        discountCents: input.discountCents,
+        other: input.other,
+      },
+      trip.serviceFeeBps,
+      { rateCardFloor: rateCardFloor(ctx) }
+    );
+  const { offer, change } = await changeTripOffer(ctx, trip, input.offerCode, () =>
+    charterCentsOf(priceWith(null).lines)
   );
+  const priced = priceWith(offer);
 
-  const warnings = pricingWarnings(
-    boats,
-    priced.lines,
-    new Map(
-      priced.boats.filter((b) => b.ownerPay !== null).map((b) => [b.tripBoatId, b.ownerPay!.cents])
-    )
-  );
+  const warnings = [
+    ...pricingWarnings(
+      boats,
+      priced.lines,
+      new Map(
+        priced.boats
+          .filter((b) => b.ownerPay !== null)
+          .map((b) => [b.tripBoatId, b.ownerPay!.cents])
+      )
+    ),
+    ...offerWarnings(offer, current, priced.lines),
+  ];
   assertNoHardViolations(warnings, input.acknowledgeWarnings ?? false);
 
   // The discount rule (rule 13) is checked as the lines are written. A booked
@@ -96,6 +119,7 @@ export const priceTrip: UseCase<
   const quiet = isBooked(trip.stage) && !input.notifyGuest;
   const written = await writePricedLines(ctx, trip, priced.lines, {
     was: current,
+    offer: change,
     data: quiet ? { notifyGuest: false } : undefined,
   });
   await writePricedBoats(ctx, boats, priced.boats, "trip priced");

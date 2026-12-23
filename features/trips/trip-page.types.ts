@@ -2,6 +2,7 @@ import type { OwnerJobKind, OwnerLineTone } from "./domain/owner-job";
 import type { OwnerAnswerVia, OwnerDeclineReason } from "@/shared/domain/values";
 import type { CustomerOption } from "@/features/customers/customer.types";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
+import type { OfferProblem, OfferTerms, QuotedOffer } from "@/features/offers/offer.types";
 import type { Next } from "@/features/pipeline/domain/next-move";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type {
@@ -13,6 +14,7 @@ import type {
   DisputeStatus,
   LineKind,
   LostReason,
+  OfferOpenTo,
   PaymentMethod,
   PaymentState,
   RefundKind,
@@ -26,6 +28,7 @@ import type { RuleViolation } from "@/shared/lib/errors";
 import type { MoneyCardLine, PayoutHold, TripEconomics, TripMoney } from "@/shared/money";
 import type { RefundablePayment } from "@/shared/money/refund-split";
 import type { AttentionFlag } from "./domain/attention";
+import type { TripCodeView } from "./domain/trip-code";
 import type { TripViewer } from "./trip-access";
 
 /** A charter priced from the boat's rates for the trip's length (shared/money charterFromRates). */
@@ -153,7 +156,13 @@ export interface TripPageVM {
     refundId: string | null;
     /** The catalog add-on of an ADD_ON line, so repricing keeps its cost and vendor. */
     addOnId: string | null;
+    /** Set on the code's DISCOUNT line (`offer` below). A hand discount's is null. */
+    offerId: string | null;
   }[];
+  /** The code on the trip: its terms, for the price editor, and what staff should know. */
+  offer: TripCodeView["offer"];
+  /** Why a code can't be put on, changed or taken off now, or null when it can. */
+  offerLocked: TripCodeView["offerLocked"];
   costs:
     | {
         id: string;
@@ -324,9 +333,28 @@ export interface PricePreview {
   totalCents: number;
   depositBps: number;
   depositCents: number;
+  /**
+   * The code typed in the composer: what it takes off (its line is in `lines`), or why it doesn't
+   * work, which refuses the save if it's sent. Null without one. Never in `warnings`.
+   */
+  offer: QuotedOffer | null;
+  /** Who that offer is for, while the code works. */
+  offerOpenTo: OfferOpenTo | null;
   /** Rule checks (5.4) and pricing problems. Hard ones stop the save; warnings are acknowledged. */
   warnings: RuleViolation[];
 }
+
+/** A code typed in the price editor, checked before it's saved (checkTripOffer). */
+export type TripOfferCheck =
+  | {
+      ok: true;
+      /** What the live total passes to draftLines. */
+      terms: OfferTerms;
+      /** Who the offer is for. Null for the code the trip already has. */
+      openTo: OfferOpenTo | null;
+      note: string | null;
+    }
+  | ({ ok: false } & OfferProblem);
 
 /**
  * What a trip or staff-payment action returns. A change that only broke

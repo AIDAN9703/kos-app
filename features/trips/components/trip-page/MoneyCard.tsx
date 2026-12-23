@@ -29,6 +29,7 @@ import type { MoneyCardLine } from "@/shared/money/money-card";
 import { extendQuoteHoldAction, sendBalanceLinkAction, sendQuoteAction } from "../../trip.actions";
 import { BUSY_KIND_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
+import { codeWaitsWords } from "../shared/code-words";
 import { TogglePill } from "../shared/TogglePill";
 import { dayWords, localDayWords, timeWords } from "@/shared/domain/when-words";
 import { activeBoats, pageRights } from "./trip-page-rules";
@@ -47,6 +48,8 @@ import { useTripRunner } from "./TripRunner";
  * and the costs open their dialog; each payment has ⋯
  * Refund, Correct and, for a card payment, Stripe. On a phone it starts
  * folded to its last line ("Balance due $1,669.04 · Sat Oct 31").
+ * The guest's code is a line of its own; what staff should know about it (a
+ * charter under its minimum, past its limit) stays in sight when folded.
  */
 
 function MiniButton({
@@ -194,6 +197,17 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
         />
       </button>
 
+      {/* What to know about the guest's code: never folded away. */}
+      {trip.offer?.warnings.map((words) => (
+        <p
+          key={words}
+          className="flex items-start gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning"
+        >
+          <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
+          {words}
+        </p>
+      ))}
+
       <div className={cn("flex-col gap-4", expanded ? "flex" : "hidden", "xl:flex")}>
         <Section
           title="Guest pays"
@@ -214,6 +228,9 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
                 </Button>
               ) : null}
             </div>
+          ) : null}
+          {!priced && trip.offer ? (
+            <p className="pb-2 text-sm">{codeWaitsWords(trip.offer.terms)}</p>
           ) : null}
           <ul className="flex flex-col">
             {lines.map((l) => (

@@ -23,6 +23,7 @@ const m = vi.hoisted(() => ({
   logEvent: vi.fn(),
   sendMessage: vi.fn(),
   alertTeam: vi.fn(),
+  getTripOfferUse: vi.fn(),
 }));
 
 vi.mock("@/shared/lib/use-case", () => ({
@@ -52,6 +53,7 @@ vi.mock("../queries/trip-views.reads", () => ({ getTripEmailData: m.getTripEmail
 vi.mock("../queries/trip-money.reads", () => ({
   loadOneTripMoneyFacts: m.loadOneTripMoneyFacts,
 }));
+vi.mock("@/features/offers/queries/offers.reads", () => ({ getTripOfferUse: m.getTripOfferUse }));
 vi.mock("./captain-checks", () => ({ captainClashesOnTrip: m.captainClashesOnTrip }));
 // Owner confirmation's AUTO step has its own DB tests (test/db/owner-confirmation.test.ts).
 vi.mock("./owner-answer-steps", () => ({ onTripReserved: vi.fn(async () => undefined) }));
@@ -90,6 +92,7 @@ let trip: {
   hiddenUntilPaid: boolean;
   payLaterSetAt: Date | null;
   customerId: string;
+  offerId?: string | null;
 };
 let boats: {
   id: string;
@@ -313,5 +316,37 @@ describe("reopenTrip", () => {
     });
     await h.run();
     expect(confirmations()).toHaveLength(0);
+  });
+
+  describe("a trip with a code", () => {
+    const reopen = async () => {
+      trip.stage = "LOST";
+      m.loadOneTripMoneyFacts.mockResolvedValue({
+        stage: "REQUESTED",
+        schedule: { payLater: false },
+      });
+      m.tripMoney.mockReturnValue({ paidCents: 0, requiredToReserveCents: 50_000 });
+      const h = harness({ kind: "STAFF", userId: "staff1", roles: ["admin"] });
+      return reopenTrip(h.ctx, { tripId: "trip1" });
+    };
+
+    it("keeps it, and says when that takes the code past its limit", async () => {
+      trip.offerId = "offer-1";
+      m.getTripOfferUse.mockResolvedValue({ code: "HOLIDAY", used: 11, booked: 4, maxUses: 10 });
+      expect(await reopen()).toEqual({
+        note: "HOLIDAY is past its limit: used on 11 trips, and the limit is 10.",
+      });
+      expect(trip).toMatchObject({ stage: "REQUESTED", offerId: "offer-1" });
+    });
+
+    it("says nothing inside the limit, or without a code", async () => {
+      trip.offerId = "offer-1";
+      m.getTripOfferUse.mockResolvedValue({ code: "HOLIDAY", used: 10, booked: 4, maxUses: 10 });
+      expect(await reopen()).toEqual({ note: null });
+      trip.offerId = null;
+      m.getTripOfferUse.mockClear();
+      expect(await reopen()).toEqual({ note: null });
+      expect(m.getTripOfferUse).not.toHaveBeenCalled();
+    });
   });
 });

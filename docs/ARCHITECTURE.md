@@ -7,8 +7,8 @@ DRAFT of 2026-10-22, which replaced the ON HOLD plan of 2026-10-21. It follows
 `docs/SCHEMA.md`. Together the two files were the contract for the agents that built
 the rebuild. They now describe what was built: where the build differed from the plan,
 the text was changed to match the code, and section 11 lists the contract changes.
-`docs/APP-STATE.md` says what the app does, in plain words. Production still runs the
-old app until the cutover (SCHEMA §13)._
+`docs/APP-STATE.md` says what the app does, in plain words. Production has run it since
+the switch-over night (2026-12-22, SCHEMA §13)._
 
 **How to read it**
 - Sections 1–10 say how the code is built.
@@ -105,6 +105,7 @@ features/
   messaging/  reports/    commissions/  jobs/                                        (new or rebuilt)
   people/  money/  settings/  pipeline/  crew/                                       (new in PORTALS waves 1–2; see 11.18)
   chat/                                                                              (messages on a trip, guest and team; 7.1, 11.19)
+  offers/                                                                            (discount codes, 2026-12-23; 11.20)
   boats/  app-settings/  owner-accounts/                                             (kept, plus new queries/ and use-cases/)
   admin/  profile/  owner-dashboard/  owner-listing/  search/  boat-page/  marketing/
   users/  profiles/  auth/  blog/  add-ons/  boat-catalog/  media/  _marketing/   (kept, rewired)
@@ -141,6 +142,7 @@ features/<area>/
 |---|---|
 | customers | `customer` |
 | inquiries | `inquiry`, `inbound_email.inquiry_id` |
+| offers | `marketing.offer`, `marketing.offer_guest`, only through `features/offers/queries/offers.writes.ts`. `trip.offer_id` is the trips' (`updateTrip`, called by `claimOffer` and `removeOffer`), and so is `trip_line.offer_id` (`replacePricedLines`). |
 | trips | `trip`, `trip_boat`, `trip_boat_crew`, `trip_line` (all kinds except `REFUND_CREDIT`), `trip_cost`, `legacy_quote_link` (only 0087 writes it; the app reads it) |
 | payments | `payment`, `refund`, `dispute`, `trip_line` of kind `REFUND_CREDIT`, `stripe_event` |
 | availability | `busy_time`, `boat_external_calendar`, `boat_external_calendar_event` |
@@ -400,6 +402,14 @@ they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
       Stop being crew take `'crew:' || user_id` the same way (`lockCrewMember`).
 
    This is what serializes every money event on a trip.
+
+   **A discount code's offer** is locked between steps 2 and 3, and only when the code goes
+   on a trip (`claimOffer`). Its uses are counted in the next statement, so two people never
+   both take the last one. A new booking claims before it writes `busy_time`. The lock is
+   `FOR NO KEY UPDATE`, not `FOR UPDATE`: writing a code's line checks its foreign key with a
+   `KEY SHARE` lock on the offer, and adding, swapping or moving a boat writes that line after
+   the dates. With `FOR UPDATE`, that edit and a guest booking the same boat with the same
+   code could each wait for the other.
 5. **Outside calls happen after COMMIT, in `ctx.after`, or in a flow.**
    - The Stripe pattern: write our row `PENDING`, commit, call Stripe with an
      idempotency key made from our row id, then record the result in a second
@@ -613,7 +623,10 @@ either paid ≥ needed to reserve or pay later is set. Then:
    - creates the trip: `QUOTED`, `booked_via = INSTANT_BOOK`, `hidden_until_paid = true`,
      with the guest's terms tick (`recordTermsAccepted`; request to book records it the
      same way)
-   - prices it from rates, with owner pay from the net
+   - claims the guest's code, if they sent one (`claimOffer`, 11.20)
+   - prices it from rates, with owner pay from the net, and refuses the booking when the
+     total isn't the one on the guest's screen (`expectedTotalCents`, `PRICE_CHANGED`;
+     rule 4.9). Request to book does both the same way.
    - claims `CHECKOUT_HOLD`
    - inserts a `PENDING` payment for the chosen option
    - A taken slot fails the whole transaction (`SlotTakenError`), so nothing is left
@@ -912,7 +925,11 @@ off their upcoming trips, sets the profile `INACTIVE` and removes the role, so n
   The campaign page's "Sent by" reads the latest send or schedule (`campaignSender`); the
   hourly job's own status changes aren't logged. No timeline lists them, and
   `EVENT_NEEDS` gives them no money. Like any event on a login, they stop it being
-  deleted.
+  deleted. Since 2026-12-23: an offer made (`offer.created`), or changed, turned off or
+  on, or deleted (`offer.changed`), the same way: on the staff member who did it, with
+  `data.offerId` and `data.code`, never KOS's margin or a guest's name. A code put on or
+  taken off a trip is in that trip's `trip.priced` (`data.offer`), or a
+  `trip.details_changed` while it has no price.
 - **Deletes** (`person.deleted`, since 2026-11-06). Deleting a guest record, a login or
   a broker record with no login writes one event on whoever did it (`subject_user_id`
   is the admin; `data` holds the kind, the ids and the name, never an email or phone).
@@ -1409,8 +1426,8 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 - **Section rails (Settings and Marketing):** an area made of sections is an
   `AdminSectionArea` (its label and its `AdminSection` list, in the rail's order):
   `ADMIN_SETTINGS_AREA` (Business rules, Workspace members, Add-ons, Regions, Automations, under
-  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Campaigns, Mailing list, Blog, under
-  `/admin/marketing`, since 2026-12-22). `sectionsFor(sections, may)` gives the ones the
+  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Campaigns, Offers, Mailing list, Blog, under
+  `/admin/marketing`, since 2026-12-22; Offers 2026-12-23). `sectionsFor(sections, may)` gives the ones the
   viewer opens; `activeSectionHref(sections, path)` lights the longest section path the
   page sits under (an editor lights its section; anything else under `/admin/settings`
   lights Business rules, whose path is Settings' own). `SectionFrame`
@@ -1643,6 +1660,13 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   `recordConsent` takes `marketing:send` for `MARKETING_EMAIL`, so Marketing unsubscribe
   and import on the Mailing list (a past guest or lead included); `SMS` still needs
   `customer:edit`.
+- **Offers** (2026-12-23). The pages open for `marketing:send` or `trip:discount`
+  (`ADMIN_PAGE_ACCESS.offers`); making, changing, turning off and deleting one is
+  `trip:discount` (`editOffer`, and every write in `offers.data.ts`). `getOfferPage`
+  leaves out what the viewer may not have: the money needs `trip:view-economics`, the
+  guests' trips `trip:view-all`, the picked guests `trip:discount`. So Marketing get the
+  offers and their two counts. Putting an existing code on a trip is `trip:price`, not a
+  discount (the table below).
 - One per login: `departmentClash` (`features/users/user-roles.constants.ts`) refuses
   two of them, or one with any other assignable role, in `assignableRolesSchema` (every
   door that sets roles checks it again), "Operations, Finance and Marketing each stand
@@ -1997,7 +2021,7 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 | Rule | Needs |
 |---|---|
 | Cancelling a trip that received money. Closing with nothing received is `markTripLost` (`trip:mark-lost`). | `trip:cancel-paid` |
-| Any discount, or a charter, cleaning or catalog add-on typed under its listed price. A discount the team gave may stay while a broker reprices the rest, as long as its share doesn't grow; so may an add-on already on the trip, at its price. A charter for a length the boat has no rate for (`charterUnderRate`). A trip a broker moves is priced from the rate for its new length (`updateTripDetails`). | `trip:discount` |
+| Any discount, or a charter, cleaning or catalog add-on typed under its listed price. A discount the team gave may stay while a broker reprices the rest, as long as its share doesn't grow; so may an add-on already on the trip, at its price. A code isn't a hand discount: `checkDiscount` compares lines without an `offerId`. A charter for a length the boat has no rate for (`charterUnderRate`). A trip a broker moves is priced from the rate for its new length (`updateTripDetails`). | `trip:discount` |
 | A marketplace source (Boatsetter, GetMyBoat, Bach: no service fee), unless the lead came in by it | `trip:discount` |
 | Changing a trip once it's booked | `trip:edit` (a broker's `trip:draft` stops at booking) |
 | Pay later | `trip:pay-later` |
@@ -2754,7 +2778,7 @@ export function serviceFeeCents(feeBase: Cents, bps: Bps): Cents;
 export function tripTotalCents(lines: readonly Pick<LineFact, "amountCents">[]): Cents;
 export function totalBeforeCreditsCents(lines: readonly Pick<LineFact, "kind" | "amountCents">[]): Cents;
 export function lineSignOk(kind: LineKind, amountCents: Cents): boolean;
-export function discountBpsOfBase(lines: readonly Pick<LineFact, "kind" | "amountCents">[]): Bps;   // |Σ DISCOUNT| ÷ base before discount
+export function discountBpsOfBase(lines: readonly Pick<LineFact, "kind" | "amountCents">[]): Bps;   // |Σ DISCOUNT| ÷ base before discount; every DISCOUNT line it's given, so checkDiscount leaves the code's out
 
 // rates.ts
 export function guestPriceFromNet(netCents: Cents, markupPercent: number, roundToCents: Cents): Cents;
@@ -2902,21 +2926,29 @@ export function readyToConfirm(gaps: readonly ConfirmationGap[]): boolean;
 
 // features/trips/domain/pricing.ts
 export interface DraftLine { kind: Exclude<LineKind, "REFUND_CREDIT">; label: string; quantity: number; unitCents: Cents;
-  tripBoatId: string | null; addOnId: string | null; kosCostCents: Cents | null; vendor: string | null; rateId: string | null; sortOrder: number }
+  tripBoatId: string | null; addOnId: string | null; kosCostCents: Cents | null; vendor: string | null; rateId: string | null;
+  offerId: string | null /* the code's own DISCOUNT line; null on a hand discount and every other line */; sortOrder: number }
 export interface PriceInput {
   boats: { tripBoatId: string; boatName: string; charter: { unitCents: Cents; quantity: number; rateId: string | null }; cleaningCents: Cents | null }[];
   addOns: { tripBoatId: string | null; addOnId: string | null; label: string; quantity: number; unitCents: Cents; kosCostCents: Cents | null; vendor: string | null }[];
-  discountCents: Cents;                                   // ≥ 0; becomes one DISCOUNT line of −discountCents
+  offer: OfferTerms | null;                               // the trip's code (11.20): its own DISCOUNT line, off the CHARTER lines added up
+  discountCents: Cents;                                   // the hand discount, ≥ 0; one DISCOUNT line of −discountCents, at most what the code leaves
   other: { tripBoatId: string | null; label: string; cents: Cents }[];
   tax: { label: string; cents: Cents }[];                 // empty until the accountant says otherwise
   serviceFeeBps: Bps;
 }
-export function draftLines(i: PriceInput): DraftLine[];   // every priced line + exactly one SERVICE_FEE (none at 0)
+export function draftLines(i: PriceInput): DraftLine[];   // every priced line + exactly one SERVICE_FEE (none at 0), on the base after both discounts
+export function charterCentsOf(lines): Cents;            // the CHARTER lines before any discount: what a code is worked out on
+export function isHandDiscount(l: { kind: LineKind; offerId: string | null }): boolean;
+export function assertOfferLine(lines, tripOfferId: string | null): void;   // the lines carry trip.offer_id's code and no other, else it throws: a bug
+export function priceChanged(shownCents: Cents, totalCents: Cents | null): RuleViolation[];   // PRICE_CHANGED (rule 4.9); newPriceWords says the new price
 export const DISCOUNT_REFUSED: string;                   // "Only an admin can give a discount." (since 2026-12-22)
 export const MARKETPLACE_REFUSED: string;                // "Only an admin can log a marketplace trip."
 export function underListPrice(what: string, cents: Cents | null, listCents: Cents | null): RuleViolation[];   // UNDER_LIST_PRICE: "…: only an admin can price it lower."
 export function noPrice(boatName: string, rateCardFloor: boolean): RuleViolation;                              // NO_PRICE; with the floor "…: only an admin can price it."
 // rateCardFloor (trip-pricing.ts) is !trip:discount: it binds Operations and brokers alike.
+
+// features/trips/domain/trip-code.ts: tripCodeView (the trip page's code, its warnings, and why it can't change), codeOnSource (OFFER_SOURCE)
 
 // features/trips/domain/schedule-limits.ts (2026-12-22): without trip:pay-later (Operations) the deposit
 // can't go under min(the trip's, the policy's) and the balance can't be due after the trip's first day
@@ -3105,12 +3137,14 @@ export interface AddOnSelection { tripBoatId: string | null; boatIndex?: number;
 export interface PriceTripInput { tripId: string;
   boats: { tripBoatId: string; charterUnitCents?: number; charterQuantity?: number; useRate?: boolean; cleaningCents?: number | null; ownerPayCents?: number | null }[];
   addOns: AddOnSelection[]; discountCents?: number; other?: { tripBoatId?: string | null; label: string; cents: number }[];
+  offerCode?: string | null /* left out keeps the trip's code, null takes it off, text claims it */;
   notifyGuest?: boolean; acknowledgeWarnings?: boolean }
 export interface CreateTripInput { customer: CustomerRef; boats: TripBoatInput[]; source: BookingSource; inquiryId?: string | null;
   staffUserId?: string | null /* null: assigneeForNew's default */; occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null;
   price?: Omit<PriceTripInput, "tripId" | "boats"> & { boats?: { boatIndex: number; charterUnitCents?: number; useRate?: boolean; cleaningCents?: number | null; ownerPayCents?: number | null }[] };
   send?: { email: boolean; sms: boolean; holdHours?: number } | null; acknowledgeWarnings?: boolean }
-export interface GuestTripInput { boat: TripBoatInput; addOns: AddOnSelection[]; occasion?: string | null; guestNotes?: string | null; smsConsent?: boolean; terms: TermsAgreed }
+export interface GuestTripInput { boat: TripBoatInput; addOns: AddOnSelection[]; occasion?: string | null; guestNotes?: string | null; smsConsent?: boolean; terms: TermsAgreed;
+  offerCode?: string | null; expectedTotalCents: number /* the total on their screen, 0 while it had no price */ }
 export interface TermsAgreed { ip: string | null; userAgent: string | null }   // where the terms tick came from; the door reads the request
 export type ReserveOutcome = "reserved" | "unchanged" | "slot_taken" | "not_enough" | "not_open";
 export interface TripListFilters { stages?: TripStage[]; staff?: "me" | "unassigned" | string; regionId?: RegionId; from?: Date; to?: Date;
@@ -3177,6 +3211,13 @@ export const createInstantBookTrip: UseCase<GuestTripInput & { option: CheckoutO
 export const priceTrip: UseCase<PriceTripInput, { totalCents: number; balanceCents: number; refundDueCents: number; warnings: RuleViolation[] }>;
   // lines via draftLines; owner pay from rates unless set by hand; discount rule; after: expire open checkouts;
   // booked trip with a higher balance and notifyGuest → guest.balance_changed (9.6)
+  // The code: changeTripOffer (trip-pricing.ts) keeps, claims or removes it, then writePricedLines checks the lines
+  // carry it (assertOfferLine). Every rebuild of the lines (addTripBoat, swapTripBoat, dropTripBoat, updateTripDetails)
+  // passes tripOffer's terms, so an ended code still counts. Warnings: OFFER_MINIMUM (the charter is under the code's
+  // smallest) here and when a boat is swapped or a trip moved; OFFER_SOURCE when updateTripDetails gives it a broker's
+  // or a booking site's source.
+export const changeTripCode: UseCase<{ tripId: string; offerCode: string | null }, void>;   // trip:price; the code alone, every other amount
+  // as it was: a request whose length has no rate can gain or lose one (logged as trip.details_changed)
 export const updateTripDetails: UseCase<{ tripId: string; boats?: { tripBoatId: string; startsAt?: Date; endsAt?: Date; guestCount?: number; pickupLocation?: string | null }[];
   occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null; source?: BookingSource; acknowledgeWarnings?: boolean }, { backToReserved: boolean }>;
 export const addTripBoat: UseCase<{ tripId: string; boat: TripBoatInput; acknowledgeWarnings?: boolean }, { tripBoatId: string }>;
@@ -3213,7 +3254,7 @@ export const assignCaptain: UseCase<{ tripBoatId: string; captainUserId: string 
 export const setCrew: UseCase<{ tripBoatId: string; crew: { userId: string; role: string | null }[] }, void>;
 export const markTripLost: UseCase<{ tripId: string; reason: LostReason; note?: string | null }, void>;              // nothing received; releases dates; expires checkouts
 export const cancelTrip: UseCase<{ tripId: string; reason: CancelReason; note?: string | null; notifyGuest: boolean }, void>;   // money received; trip:cancel-paid
-export const reopenTrip: UseCase<{ tripId: string }, void>;                                                          // LOST → REQUESTED
+export const reopenTrip: UseCase<{ tripId: string }, { note: string | null }>;                                       // LOST → REQUESTED; keeps its code, note: past its limit
 export const completeTrip: UseCase<{ tripId: string; noShow?: boolean }, { completed: boolean }>;                   // never before the last end (6.5)
 export const markNoShow: UseCase<{ tripId: string }, void>;
 export const claimTrip: UseCase<{ tripId: string }, void>;
@@ -3741,10 +3782,11 @@ Each door has a matching `*.actions.ts`.
 | `features/profiles/profiles.data.ts` | `promoteToCaptain(userId, raw, setUpEmail?)` and `promoteToCrew(…)` (notes only since 2026-11-06), `endJob(raw)` (Stop being a captain or crew; `CREW_JOBS` and `assertMayGiveJobs`: Operations not on their own, a staff or broker login, or an owner's team's), `updateCaptainDetails(userId, raw)` (the usual trip cost needs `trip:edit` and `trip:view-economics`), `getCrewOptions()` |
 | `features/users/user.data.ts` | `createUser(raw)` (Add person > Captain, Crew), `updateUserDetails(id, input)`, `inviteToTeam(raw)`, `setTeamAccess(id, level \| null)` and `withdrawTeamInvite(id)` (Settings > Workspace members, since 2026-12-21; `setUserAccess` went), `setBrokerAccess(id, on)` (the Access row), `sendUserPasswordEmail(id)`, `setUserDeactivated(id, deactivated)`, `deleteUser(id)` (with their guest record and empty broker record, in one transaction; section 9), and `assertMayDeleteLogin`, which `deleteGuest` shares |
 | `features/customers/clients.data.ts` (2026-11-05) | `showsClients()` (the Clients pill), `getMyClients()` (`ClientsVM`), `addClient(raw)`: a broker's Clients, `customer:view` to read and `customer:edit` to add |
-| `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |
+| `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)` (a code in `offerCode`, for `customerId` or a typed `contact` and `staffUserId`, is answered in `offer`), `checkTripOffer(raw)` (a code typed in the price editor, without taking a use), `createTrip(raw)`, `priceTrip(raw)`, `changeTripCode(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)` (`{ note }`), `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |
 | `features/payments/staff-payments.data.ts` (W3-2) | `recordManualPayment(raw)`, `correctPayment(raw)`, `refundPayment(raw)`, `getRefundSuggestion(raw)`, `classifyRefund(raw)` |
 | `features/trips/my-trips.data.ts` (W3-3) | `listMyTrips()`, `getMyTrip(id)`, `resolveLegacyQuoteLink(token)`, `returnFromCheckout(tripId, sessionId)` |
-| `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option, agreed)`, `startInstantBook(raw)`, `requestToBook(raw)` (both need `termsAgreed: true`; the door adds the request's IP and user agent), `quoteBoatPrice(raw)`, `verifyLegacyCheckout(sessionId)` |
+| `features/offers/offers.data.ts`, `features/offers/my-offer.data.ts` (2026-12-23) | Marketing > Offers, and a guest's own code (11.20) |
+| `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option, agreed)`, `startInstantBook(raw)`, `requestToBook(raw)` (both need `termsAgreed: true`; the door adds the request's IP and user agent; one with a code runs under `withCodeTry`), `quoteBoatPrice(raw)` (what it says about `offerCode` is in `offer`, never in `problems`), `requoteBooking(raw, error)` (the price now, after a booking refused for its price or its code), `verifyLegacyCheckout(sessionId)` |
 | `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (rate-limited, no account) |
 | `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
 | `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)`; since PORTALS wave 4: `getMyRequests()`, `getMyCharterView(tripBoatId)`, `answerMyRequest(raw)`, `getMyBoatMonth(boatId, month)`, `getMyOutlookBusy()`, `listMyCalendars(boatId)`, `connectMyCalendar(raw)`, `syncMyCalendar(id)`, `setMyCalendarEnabled(id, enabled)`, `removeMyCalendar(id)`, `setMyBoatApproval(raw)`, `updateMyBoatListing(boatId, raw)` |
@@ -3783,6 +3825,7 @@ export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage;
     suggestedOwnerPayCents: number | null; importClash: boolean }[];
   lines: { id: string; kind: LineKind; label: string; quantity: number; unitCents: number; amountCents: number; tripBoatId: string | null; refundId: string | null }[];
   costs: { id: string; kind: TripCostKind; label: string | null; vendor: string | null; amountCents: number; tripBoatId: string | null }[] | null;
+  offer: { terms: OfferTerms; warnings: string[] } | null; offerLocked: string | null /* why the code can't change now */;
   money: TripMoney; economics: TripEconomics | null;
   payments: { id: string; amountCents: number; method: PaymentMethod | null; state: PaymentState; reference: string | null; receivedAt: Date | null;
     recordedBy: string | null; stripeFeeCents: number | null; refundableCents: number;
@@ -3795,7 +3838,7 @@ export interface MyTripSummary { tripId: string; tripRef: string; stage: TripSta
 export interface MyTripVM extends MyTripSummary { boats: { name: string; image: string | null; startsAt: Date; endsAt: Date; guestCount: number;
   dockInfo: string | null; pickupLocation: string | null }[]; lines: { label: string; amountCents: number }[]; money: TripMoney;
   payments: { amountCents: number; method: PaymentMethod | null; state: PaymentState; receivedAt: Date | null }[]; holdExpiresAt: Date | null;
-  occasion: string | null; gratuityNote: string; canPay: boolean }
+  occasion: string | null; gratuityNote: string; canPay: boolean; waitingCode: string | null /* a code on a trip with no price yet */ }
 // features/owner-dashboard/owner.types.ts (additions)
 export interface OwnerTripRow { tripBoatId: string; tripRef: string; stage: TripStage; boatId: string; boatName: string; startsAt: Date; endsAt: Date;
   timezone: string; guestCount: number; occasion: string | null; ownerPayCents: number | null /* null for MANAGER */; payout: PayoutPosition | null }
@@ -4045,6 +4088,52 @@ export function assigneeOrTeam(assigneeEmail: string | null): string[];
 // shared/lib/realtime.ts
 export function getRealtime(): { url: string; server: RealtimeServer } | null;
 ```
+
+### 11.20 Offers (`features/offers`, 2026-12-23)
+
+Discount codes (rules 4.4 to 4.10). The screens say offer and code.
+
+```ts
+// offer.types.ts (client-safe): OfferTerms, OfferFacts, OfferProblemReason, OfferCheck, OfferUse, the pages' view models
+export interface OfferTerms { offerId: string; code: string; percentBps: Bps | null; amountCents: Cents | null; minCharterCents: Cents | null }
+// domain/offer-rules.ts (pure): the one place that decides
+export function offerProblem(f: OfferFacts): OfferProblem | null;               // why a code doesn't work, in the guest's words; the claim, the
+  // public price and the composer all ask it. Unknown, off, not started and not picked all answer "That code isn't valid."
+export function staffProblemWords(p: OfferProblem, guest: string): string;      // the same, said to staff
+export function offerCents(deal, charterCents: Cents): Cents;                   // what it takes off
+export function offerLineLabel(terms): string; export function offerSiteWords(offer, now: Date): string;   // the price line; the website's slim line
+export function tripTakesCodes(t: { customerBrokerId: string | null; assignedToBroker: boolean; source: BookingSource }): boolean;
+export function offerChangeRefusal(t: { stage: TripStage; paid: boolean }): RuleViolation | null;          // OFFER_STAGE, OFFER_PAID (rule 4.7)
+export function offerMinimumWarning(terms: OfferTerms, charterCents: Cents): RuleViolation | null;         // OFFER_MINIMUM, a warning
+export function overLimitNote(u): string | null; export const LOCKED_TERMS;     // fixed while a trip has it (rule 4.10)
+export function offerStatus(offer, used: number, now: Date): OfferStatus;       // LIVE, COMING_UP, ENDED, USED_UP, TURNED_OFF
+export function offerExample(deal, serviceFeeBps: Bps): OfferExample;           // Make an offer's worked example; shows KOS's margin
+// queries/offers.reads.ts: checkOffer (asks without taking a use), offerFacts, countOfferUses, siteOfferFor, getTripOfferTerms, getTripOfferUse, listOffers…
+// queries/offer-results.reads.ts: offerMoney, listOfferTrips. Apart because it reads trip_figures: nothing that books, prices or claims imports it
+// queries/offers.writes.ts: the only writer of the two tables; lockOffer and lockOfferByCode are FOR NO KEY UPDATE (section 2)
+// use-cases
+export const claimOffer: UseCase<{ tripId: string; code: string; charterCents: Cents | null }, OfferTerms>;
+  // inside the caller's transaction, which holds the trip and writes the lines. Locks the offer, counts its uses in the
+  // next statement, sets trip.offer_id. The code the trip already has is kept unchecked; another one is replaced.
+  // charterCents null (no price yet): the smallest charter isn't checked.
+export const removeOffer: UseCase<{ tripId: string }, { code: string } | null>;
+export const createOffer, changeOffer, turnOffer, deleteOffer;                  // trip:discount; offer.created, offer.changed
+// offers.data.ts (staff): getOffersPage, getOfferPage(id), getOfferFormFacts, createOffer, changeOffer, turnOffer, deleteOffer
+// my-offer.data.ts (public): checkMyCode (the booking page's price), getMyOffer (the booking page's line, read only),
+//   takeMyOfferLine (the slim line on cached pages, through myOfferLine in my-offer.actions.ts)
+// code-tries.ts: a code that isn't one costs an address 20 of its 200 tries in ten minutes; withCodeTry puts bookings under it
+// remembered-code.ts: the cookie kos_offer (httpOnly, 30 days), set by app/(root)/offer/[code]/route.ts. Not a use of the code.
+```
+
+- **Counts.** Nothing stores a use. "Used" is the trips with the offer that aren't Lost
+  or Cancelled, an Instant Book still in checkout included; "Booked" is the Reserved,
+  Confirmed and Completed ones. The offer page's trips leave out the ones in checkout, so
+  "Used" can be higher than the rows. A claim leaves out the guest's own trips that aren't
+  booked, so an open request never keeps them from their code.
+- **KOS keeps** on an offer adds up `trip_figures.kos_keeps_cents` of its booked trips, so
+  a missing owner price counts as $0, as on Financials.
+- **Cached pages stay cached.** They don't read the cookie while they render: a small
+  client part asks for the line after the page is up.
 
 ---
 

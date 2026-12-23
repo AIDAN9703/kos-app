@@ -1,8 +1,8 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-12-22 (the
-marketing pass, section 7; 2026-12-20: brokers and other
+work; this file is what we've decided to do later. Last updated 2026-12-23 (discount
+codes, section 7; 2026-12-22: the marketing pass; 2026-12-20: brokers and other
 trips' numbers, done; 2026-12-19: the road from here, the go-live items, the boat counts
 and the 2026-12-18 sweep's findings; the rest is as of 2026-11-18), after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
@@ -53,10 +53,8 @@ is live (APP-STATE 16.8).** What it left open:
      the `-pooler` host, and call one cron on the dev site with the secret (APP-STATE
      16.3 step 4).
 
-   Building goes on meanwhile. New work lands on `dev` and shows on
-   dev.kosyachts.com; the night takes `dev` as it is that day. A new migration
-   changes the night's steps (they name 0107 as the last one), so after one the
-   rehearsal is run again before the night (`docs/WORKING-TOGETHER.md`).
+   New work lands on `dev` and shows on dev.kosyachts.com. Since the night, a change
+   with a migration goes live in two steps (`docs/WORKING-TOGETHER.md`).
 2. **The night** (APP-STATE 16.5). `main` becomes the rebuilt app.
 3. **The week after** (APP-STATE 16.7). What only production can show, error monitoring,
    each boat to its owner and its region. Then the tidy: the trial database branches
@@ -97,7 +95,8 @@ is live (APP-STATE 16.8).** What it left open:
   or switched off from there.
 - **A marketing area: done 2026-12-22.** Marketing is its own pill at the end of the top
   bar (Campaigns, Mailing list, Blog; PORTALS 3.3), no longer in Settings. The pass on
-  its campaigns and list that followed is done too; what's left is section 7.
+  its campaigns and list that followed is done too, and Offers joined it on 2026-12-23;
+  what's left is section 7.
 
 Added 2026-12-22, in the order Aidan wants to take them:
 
@@ -1235,8 +1234,22 @@ variables.
 - One tag style for campaign and blog statuses; "Sync" and "See results" for the
   buttons.
 
-**Still to do.** Each waits for after the switch-over or a later phase. Most need a
-migration, and a new one before the night means its rehearsal is run again (AGENTS.md).
+**Offers, done 2026-12-23** (BUSINESS-RULES 4.4 to 4.10; APP-STATE 11, Marketing).
+Discount codes: Marketing > Offers, the code on the booking page and on a trip, the link
+`/offer/CODE`, the slim line on the website, and the Marketing area's own look. To put it
+live: 0108 goes to `main` and is applied first, then the code (`WORKING-TOGETHER.md`).
+
+**Offers, left for later:**
+- **Perks:** an offer that adds something (a free add-on) instead of money off.
+- **Dates an offer can't be used for:** limits on the day a trip sails, for a quiet week
+  or a holiday. Today only the day it's booked by is limited.
+- **A code on a trip that later goes to a broker or a booking site.** The trip keeps it and
+  staff see a warning. Decide whether it should come off, and whether the broker's
+  commission counts it.
+- **Campaigns and offers together:** an offer inside an email, and which bookings each
+  campaign brought. The `marketing` schema has room for the campaign tables.
+
+**Still to do.** Most need a migration, which goes live in two steps (AGENTS.md).
 - **Ask at sign-up (the website signup).** Nobody is added to the list automatically
   any more, so a new account joins only if it's asked. The "Send me offers and news"
   box, or everyone on the list by default, waits for "Messaging and marketing: talk
@@ -1339,7 +1352,6 @@ Left out on purpose (APP-STATE section 14).
   - assigning marketplace leads automatically by source (to each admin in turn, say; a
     marketplace's lead is never a broker's)
   - attachments, which are ignored today
-- **Promo codes.**
 
 ---
 

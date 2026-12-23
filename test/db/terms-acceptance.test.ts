@@ -15,6 +15,7 @@ import {
   openCheckout,
   paymentsOf,
   TICKED,
+  TOTAL_CENTS,
   tripRow,
   tripWindow,
 } from "./setup";
@@ -32,7 +33,12 @@ describe("agreeing to the terms", () => {
     const now = new Date();
     const made = await runUseCase(
       requestToBook,
-      { boat: { boatId, ...tripWindow(30), guestCount: 6 }, addOns: [], terms: TICKED },
+      {
+        boat: { boatId, ...tripWindow(30), guestCount: 6 },
+        addOns: [],
+        expectedTotalCents: TOTAL_CENTS,
+        terms: TICKED,
+      },
       guest.actor,
       { now }
     );
@@ -52,6 +58,7 @@ describe("agreeing to the terms", () => {
       {
         boat: { boatId, ...tripWindow(31), guestCount: 4 },
         addOns: [],
+        expectedTotalCents: TOTAL_CENTS,
         option: "FULL",
         terms: { ip: null, userAgent: null },
       },

@@ -42,10 +42,22 @@ export interface PriceTripInput {
     ownerPayCents?: number | null;
   }[];
   addOns: AddOnSelection[];
+  /**
+   * The code on the trip: left out keeps it, null takes it off, text claims it (claimOffer).
+   * It isn't a hand discount: whoever may price the trip may type one that exists.
+   */
+  offerCode?: string | null;
+  /** A discount given by hand (trip:discount). The code's is never in it. */
   discountCents?: number;
   other?: { tripBoatId?: string | null; label: string; cents: number }[];
   notifyGuest?: boolean;
   acknowledgeWarnings?: boolean;
+}
+
+/** The trip's code by itself: null takes it off, text claims it (changeTripCode). */
+export interface ChangeTripCodeInput {
+  tripId: string;
+  offerCode: string | null;
 }
 
 export interface CreateTripInput {
@@ -83,6 +95,13 @@ export interface GuestTripInput {
   occasion?: string | null;
   guestNotes?: string | null;
   smsConsent?: boolean;
+  /** A code to take off the price. One that doesn't work refuses the booking. */
+  offerCode?: string | null;
+  /**
+   * The total on the guest's screen (BoatQuote.totalCents; 0 while it had no price). When the
+   * server's isn't the same, nothing is booked (PRICE_CHANGED).
+   */
+  expectedTotalCents: number;
   /** The guest ticked "I agree to the Terms" (the door requires it). */
   terms: TermsAgreed;
 }

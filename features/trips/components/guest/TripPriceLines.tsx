@@ -24,7 +24,7 @@ export function TripPriceLines({ trip, compact = false }: { trip: MyTripVM; comp
     return (
       <p className="text-body text-muted-foreground">
         We&apos;re pricing your trip. The total, with everything included, appears here and in your
-        email.
+        email.{trip.waitingCode ? ` Your code ${trip.waitingCode} is saved with it.` : null}
       </p>
     );
   }

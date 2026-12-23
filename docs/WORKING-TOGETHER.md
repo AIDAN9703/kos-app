@@ -45,9 +45,17 @@ with any future date and any CVC.
   are changing tables. The migration is applied by Aidan: the runner has to rule out
   production first, and the trial settings file can't (README, "Changing the database"). Its code is pushed in the same sitting. A migration
   without its code, or code without its migration, breaks the dev site for both of you.
-  The live database got every migration up to 0107 on the switch-over night. A new
-  one reaches it separately: Aidan applies it with `npm run db:migrate:prod` from
-  `main`, in the same sitting as the pull request whose code needs it.
+- **A change with a migration goes live in two steps.** A push to `main` deploys by
+  itself, and the production migration runner needs `main` checked out. Merged together,
+  the new code would run on a database that doesn't have its columns yet.
+  1. The migration file goes to `main` first, with its journal entry and snapshot and
+     nothing else, in its own pull request: commit it by itself, before the table files
+     and the code. Aidan checks out `main` and applies it with `npm run db:migrate:prod`.
+  2. Once the database is migrated, the code that needs it goes to `main` in a second
+     one.
+
+  The live database is at 0107 (2026-12-22). 0108, the offers, is the next one, and goes
+  this way.
 - **If the dev site is broken, the last person to push fixes it or undoes the change**
   (`git revert`) the same day.
 - **This repository is public.** No keys, passwords or database addresses, and no real
