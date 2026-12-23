@@ -30,7 +30,7 @@ const {
   RecentCampaignsPanel,
 } = await import("./overview-panels");
 const { StartCampaign } = await import("./StartCampaign");
-const { resultsWords } = await import("./suite-words");
+const { openRateWords, resultsWords } = await import("./suite-words");
 
 const NOW = new Date("2026-12-23T17:00:00Z");
 const LONG = "Holiday charters for everyone who came out with us this year ".repeat(3).trim();
@@ -333,13 +333,19 @@ describe("the calendar", () => {
     expect(gold(out)).toHaveLength(0);
   });
 
-  it("has an offer in the week it starts, with its code, discount and dates, and not in the weeks after", () => {
+  it("has an offer's code in every week it works, its discount once, and one tab stop", () => {
     const out = page(december);
     const strips = out.match(/<a [^>]*title="HOLIDAY[^>]*>/g) ?? [];
-    expect(strips).toHaveLength(1);
-    expect(strips[0]).toContain('title="HOLIDAY · 10% off · From Dec 18"');
-    expect(strips[0]).toContain('aria-label="Offer HOLIDAY, 10% off, From Dec 18"');
-    expect(strips[0]).toContain('href="/admin/marketing/offers/o1"');
+    expect(strips).toHaveLength(3);
+    for (const strip of strips) {
+      expect(strip).toContain('title="HOLIDAY · 10% off · From Dec 18"');
+      expect(strip).toContain('aria-label="Offer HOLIDAY, 10% off, From Dec 18"');
+      expect(strip).toContain('href="/admin/marketing/offers/o1"');
+    }
+    expect(strips.filter((strip) => strip.includes('tabindex="-1"'))).toHaveLength(2);
+    const [grid] = out.split("Offers</h3>");
+    expect(grid.match(/>HOLIDAY</g)).toHaveLength(3);
+    expect(grid.match(/>10% off</g)).toHaveLength(1);
   });
 
   it("says when an offer has ended", () => {
@@ -393,7 +399,7 @@ describe("New campaign", () => {
     const past = html(<StartCampaign {...start} sent={[campaign({ name: LONG })]} />);
     expect(past).toContain(`aria-label="Duplicate ${LONG}"`);
     expect(past).toContain("Sun, Dec 20");
-    expect(past).toContain(resultsWords(campaign().results));
+    expect(past).toContain(openRateWords(campaign().results));
   });
 
   it("says what's wrong at once when the offer it was opened for can't go in an email", () => {

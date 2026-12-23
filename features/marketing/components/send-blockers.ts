@@ -151,7 +151,7 @@ export function sendBlockers(input: {
   };
   if (!f.subject.trim()) blank("subject", "subject line", "Enter a subject line.");
   const unwritten = !f.body.trim() && !f.heading.trim();
-  if (unwritten) blank("body", "body", "Enter a headline or body.");
+  if (unwritten) blank("body", "headline or body", "Enter a headline or body.");
   const gap = campaignGap(f);
   if (gap) blank(gap.field, "template details", gap.message);
   if (f.buttonLabel?.trim() && !f.buttonUrl?.trim()) {

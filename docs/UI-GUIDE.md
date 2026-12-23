@@ -348,15 +348,15 @@ instead of repeating classes:
 - **One gold button per area: its next step.** In a work list (Money > To pay,
   Commissions payroll, Trips' Next) each row may have one gold
   button, that row's next step.
-- **A form that fills a page keeps its button in a bar at the bottom** (an offer, a
+- **A form that fills a page keeps its button in `FormBar`, the bar at the bottom** (an offer, a
   campaign's draft, a blog post): one gold `size="pill"`, the full width on a phone or
   shared with Cancel. Its label never changes ("Create offer", "Review and send"), and it
   is never greyed out for something missing: it goes to the first field that needs
   something, and each one then says what under it. The line beside it says what's missing
   ("Missing: discount value, promo code") or that all sections are complete. If what it
   does costs KOS money, the whole bar becomes the amber `Notice` and takes a second press
-  (`LossBar`). A field in focus stays clear of the bar (`scroll-mb-48`). The bar is opaque
-  where a photo scrolls behind it (`bg-glass-surface`).
+  (`LossBar`). A field in focus stays clear of the bar (`scroll-mb-48`). The bar is opaque,
+  down to the screen's edge: nothing shows through it.
 - **`variant="warning"`** (amber) is only for the fix inside a warning `Notice`.
 - **Destructive** actions live in a ⋯ menu or a confirm dialog, in red text,
   after a separator and last (Stop being a captain or crew, Deactivate, Delete

@@ -95,6 +95,7 @@ export function UsageLimitField({
         <Field
           label="Total uses"
           htmlFor={IDS.maxUses}
+          required
           error={error}
           hint={used > 0 ? `${used} redeemed so far.` : undefined}
           className="min-w-28 flex-1"

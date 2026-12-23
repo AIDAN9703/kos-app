@@ -44,29 +44,23 @@ describe("monthWeeks", () => {
     expect(new Set(november.filter((d) => d.inMonth).map((d) => d.day)).size).toBe(30);
   });
 
-  it("has an offer in the week it starts and the week it ends, round only at its real ends", () => {
+  it("runs an offer's strip across every day it works, round only at its real ends", () => {
     const weeks = weeksOf({ offers: [offer("HOLIDAY", "2026-12-18", "2027-01-01")] });
-    expect(weeks.map((w) => w.strips.length)).toEqual([0, 0, 1, 0, 1]);
+    expect(weeks.map((w) => w.strips.length)).toEqual([0, 0, 1, 1, 1]);
     expect(weeks[2].strips[0]).toMatchObject({ column: 5, span: 2, starts: true, ends: false });
+    expect(weeks[3].strips[0]).toMatchObject({ column: 0, span: 7, starts: false, ends: false });
     expect(weeks[4].strips[0]).toMatchObject({ column: 0, span: 6, starts: false, ends: true });
   });
 
-  it("has one that was on before the month in its first week, and leaves the weeks after clear", () => {
-    const codes = (c: Partial<MarketingCalendar>) =>
-      weeksOf(c).map((w) => w.strips.map((s) => s.offer.code));
+  it("says an offer's discount once: where it starts, or in the first week shown", () => {
+    const first = (c: Partial<MarketingCalendar>) =>
+      weeksOf(c).map((w) => w.strips.filter((s) => s.first).map((s) => s.offer.code));
     const offers = [
       offer("HOLIDAY", "2026-12-17", null),
       offer("NEWYEAR", "2027-01-05", "2027-02-01"),
     ];
-    expect(codes({ offers })).toEqual([[], [], ["HOLIDAY"], [], []]);
-    expect(codes({ month: "2027-01", offers })).toEqual([
-      ["HOLIDAY"],
-      ["NEWYEAR"],
-      [],
-      [],
-      [],
-      ["NEWYEAR"],
-    ]);
+    expect(first({ offers })).toEqual([[], [], ["HOLIDAY"], [], []]);
+    expect(first({ month: "2027-01", offers })).toEqual([["HOLIDAY"], ["NEWYEAR"], [], [], [], []]);
   });
 
   it("puts offers on the same days on lines of their own, and shares a line otherwise", () => {
@@ -102,7 +96,7 @@ describe("monthWeeks", () => {
     const weeks = weeksOf({
       offers: [offer("ALL", "2026-12-15", null), offer("HOLIDAY", "2026-12-18", null)],
     });
-    expect(weeks.map((w) => w.lanes)).toEqual([0, 0, 2, 0, 0]);
+    expect(weeks.map((w) => w.lanes)).toEqual([0, 0, 2, 2, 2]);
   });
 
   it("keeps the offers that start or end this month over ones that are always on, and counts the rest once", () => {

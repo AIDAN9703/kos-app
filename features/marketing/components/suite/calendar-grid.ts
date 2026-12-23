@@ -15,6 +15,8 @@ export interface OfferStrip {
   offer: CalendarOffer;
   /** On now or coming up; not one that ended or was used up. */
   live: boolean;
+  /** The first week shown that has it: its discount is said there, and only its code after. */
+  first: boolean;
   /** Which line of the week's strips it's on. */
   lane: number;
   column: number;
@@ -47,8 +49,12 @@ const covers = (o: CalendarOffer, day: LocalDate) =>
   o.from <= day && (o.to === null || o.to >= day);
 const over = (s: OfferStrip, column: number) => s.column <= column && column < s.column + s.span;
 
-/** One week's strips, packed onto lines. */
-function packed(days: LocalDate[], offers: readonly CalendarOffer[]): OfferStrip[] {
+/** One week's strips, packed onto lines. `seen`: the offers an earlier week has. */
+function packed(
+  days: LocalDate[],
+  offers: readonly CalendarOffer[],
+  seen: ReadonlySet<string>
+): OfferStrip[] {
   const strips: OfferStrip[] = [];
   for (const offer of offers) {
     const on = days.flatMap((day, column) => (covers(offer, day) ? [column] : []));
@@ -61,6 +67,7 @@ function packed(days: LocalDate[], offers: readonly CalendarOffer[]): OfferStrip
     strips.push({
       offer,
       live: offer.status === "LIVE" || offer.status === "COMING_UP",
+      first: !seen.has(offer.id),
       lane,
       column: on[0],
       span: on.length,
@@ -72,10 +79,9 @@ function packed(days: LocalDate[], offers: readonly CalendarOffer[]): OfferStrip
 }
 
 /**
- * The month's weeks. An offer has a strip in the week it starts (or the first week shown) and the
- * week it ends; the weeks between stay clear, and a day's dialog has every offer that works then.
- * With more offers than lines, the ones that start or end in the month keep theirs: they're the
- * news. The strips are in the order the offers start.
+ * The month's weeks. An offer has a strip in every week its code works, so one that stops has
+ * ended. With more offers than lines, the ones that start or end in the month keep theirs: they're
+ * the news. The strips are in the order the offers start.
  */
 export function monthWeeks(calendar: MarketingCalendar): CalendarWeek[] {
   const { month, offers } = calendar;
@@ -86,14 +92,13 @@ export function monthWeeks(calendar: MarketingCalendar): CalendarWeek[] {
   const seen = new Set<string>();
   return Array.from({ length: all.length / 7 }, (_, week) => {
     const days = all.slice(week * 7, week * 7 + 7);
-    const drawn = (o: CalendarOffer) =>
-      week === 0 || days.includes(o.from) || (o.to !== null && days.includes(o.to));
-    const leftOut = packed(days, newsFirst.filter(drawn)).filter((s) => s.lane >= MAX_LANES);
+    const leftOut = packed(days, newsFirst, seen).filter((s) => s.lane >= MAX_LANES);
     const strips = packed(
       days,
-      offers.filter((o) => drawn(o) && !leftOut.some((s) => s.offer.id === o.id))
+      offers.filter((o) => !leftOut.some((s) => s.offer.id === o.id)),
+      seen
     );
-    const uncounted = leftOut.filter((s) => !seen.has(s.offer.id));
+    const uncounted = leftOut.filter((s) => s.first);
     for (const s of [...strips, ...uncounted]) seen.add(s.offer.id);
     return {
       days: days.map((day, column) => ({

@@ -165,8 +165,8 @@ role) has nothing else.
     Create a campaign.
   - **Calendar** (`/admin/marketing/calendar?month=2026-12`, since 2026-12-23): one month
     across the page, on Miami's clock. A campaign shows its name, its time (or Draft) and its
-    status's color; an offer is a thin gold line with its code and discount, in the week it starts (or the
-    first week shown) and the week it ends. The weeks between stay clear. A press on either opens it.
+    status's color; an offer is a thin gold line through every week it's active, with its code on each and its
+    discount on the first. A press on either opens it.
     A press on a day opens what's on it, every active offer included, with View campaign, Reschedule on a draft and New
     campaign. A draft's day is only a plan: it sends nothing, and a draft with no date isn't on
     the calendar. On a phone the month is dots, with its campaigns and offers listed under it.

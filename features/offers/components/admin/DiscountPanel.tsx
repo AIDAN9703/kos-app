@@ -44,6 +44,7 @@ export function DiscountPanel({ draft, set, left, wrong }: OfferFormPart) {
         <Field
           label="Discount value"
           htmlFor={IDS.percentBps}
+          required
           error={error}
           hint="Applies to the charter price. Cleaning, add-ons and fees aren't discounted."
         >
@@ -80,6 +81,7 @@ export function DiscountPanel({ draft, set, left, wrong }: OfferFormPart) {
           <Field
             label="Minimum charter price"
             htmlFor={IDS.minCharterCents}
+            required
             error={minimumError}
             hint="Charters below this price don't qualify."
           >

@@ -28,7 +28,7 @@ export const STATUS_BLOCK_HOVER: Record<CampaignStatus, string> = {
   SENT: "hover:bg-success/20",
 };
 
-/** What the calendar's marks mean: blocks and strips, and on a phone dots and lines. */
+/** What the calendar's marks mean: blocks and strips, and on a phone dots. */
 export function CalendarKey() {
   return (
     <ul
@@ -45,7 +45,7 @@ export function CalendarKey() {
           {label}
         </li>
       ))}
-      <li className="flex items-center gap-1.5">
+      <li className="flex items-center gap-1.5 max-md:hidden">
         <span aria-hidden className="h-0.75 w-5 rounded-full bg-primary/60" />
         Offer
       </li>

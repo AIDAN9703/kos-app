@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
+import { FormBar } from "@/shared/admin/components/FormBar";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Notice } from "@/shared/components/blocks/notice";
 import { Button } from "@/shared/components/ui/button";
@@ -159,7 +160,7 @@ export function SaveLine({ state }: { state: AutosaveState }) {
       role="status"
       className={cn(
         "text-[13px] wrap-anywhere",
-        failed ? "font-medium text-warning" : "text-muted-foreground"
+        failed ? "text-warning" : "font-normal text-muted-foreground"
       )}
     >
       {words}
@@ -180,17 +181,17 @@ export function DraftBar({
   onReview: () => void;
 }) {
   return (
-    // Opaque, and the canvas under it to the screen's edge: a white email scrolls past behind it.
-    <div className="sticky bottom-0 z-30 mt-5 before:absolute before:inset-x-0 before:top-1/2 before:-bottom-4 before:bg-background md:before:-bottom-6">
-      <div className="glass-panel relative flex flex-col gap-3 bg-glass-surface p-3 sm:flex-row sm:items-center sm:justify-between sm:pl-5">
-        <p className="flex min-w-0 flex-col max-sm:px-2 max-sm:pt-1">
-          {progress ? <span className="text-sm font-medium wrap-anywhere">{progress}</span> : null}
+    <FormBar
+      status={
+        <>
+          {progress ? <span>{progress}</span> : null}
           <SaveLine state={save} />
-        </p>
-        <Button type="button" size="pill" className="shrink-0 max-sm:w-full" onClick={onReview}>
-          Review and send
-        </Button>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <Button type="button" size="pill" onClick={onReview}>
+        Review and send
+      </Button>
+    </FormBar>
   );
 }

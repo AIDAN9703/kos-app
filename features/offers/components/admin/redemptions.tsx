@@ -5,7 +5,7 @@ import { usedPercent, usedWords } from "./offer-words";
 export function Redemptions({ offer }: { offer: Pick<OfferListItem, "used" | "maxUses"> }) {
   const percent = usedPercent(offer);
   return (
-    <span className="block w-24">
+    <span className="ml-auto block w-24 text-right">
       <span className="text-sm font-semibold whitespace-nowrap tabular-nums">
         {usedWords(offer)}
       </span>

@@ -26,7 +26,8 @@ export function CampaignPicture({
           src={url}
           alt=""
           fill
-          sizes={band ? "(min-width: 1280px) 24rem, 100vw" : "64px"}
+          // Twice the row's 64px: a wide photo has to fill its height too.
+          sizes={band ? "(min-width: 1280px) 24rem, 100vw" : "128px"}
           // Next.js resizes pictures from our own image host only: any other shows as it is.
           unoptimized={!url.startsWith("https://ik.imagekit.io/")}
           className="object-cover"

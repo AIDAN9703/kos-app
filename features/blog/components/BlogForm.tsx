@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Switch } from "@/shared/components/ui/switch";
+import { FormBar } from "@/shared/admin/components/FormBar";
 import { GlassColumns, GlassHeader, GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { BLOG_CATEGORY_LABELS } from "@/features/blog/blog.constants";
@@ -559,30 +560,27 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
           </GlassPanel>
         </GlassColumns>
 
-        {/* Opaque: the post's photo scrolls past behind it. */}
-        <div className="glass-panel sticky bottom-0 z-30 mt-5 flex flex-col gap-3 bg-glass-surface p-3 sm:flex-row sm:items-center sm:justify-between sm:pl-5">
-          <p
-            aria-live="polite"
-            className="min-w-0 text-sm text-muted-foreground max-sm:px-2 max-sm:pt-1"
-          >
-            {saveStateWords(form.watch(), { isNew: mode === "create", changed: isDirty })}
-          </p>
-          <div className="flex shrink-0 gap-2 max-sm:*:flex-1">
-            <Button asChild variant="glass" size="pill">
-              <Link href={BLOG_PATH}>Cancel</Link>
-            </Button>
-            <Button type="submit" size="pill" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="animate-spin" /> : null}
-              {isSubmitting
-                ? mode === "create"
-                  ? "Creating…"
-                  : "Saving…"
-                : mode === "create"
-                  ? "Create post"
-                  : "Save changes"}
-            </Button>
-          </div>
-        </div>
+        <FormBar
+          status={
+            <p aria-live="polite">
+              {saveStateWords(form.watch(), { isNew: mode === "create", changed: isDirty })}
+            </p>
+          }
+        >
+          <Button asChild variant="glass" size="pill">
+            <Link href={BLOG_PATH}>Cancel</Link>
+          </Button>
+          <Button type="submit" size="pill" disabled={isSubmitting}>
+            {isSubmitting ? <Loader2 className="animate-spin" /> : null}
+            {isSubmitting
+              ? mode === "create"
+                ? "Creating…"
+                : "Saving…"
+              : mode === "create"
+                ? "Create post"
+                : "Save changes"}
+          </Button>
+        </FormBar>
       </form>
     </>
   );

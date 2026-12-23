@@ -92,6 +92,18 @@ function columnsFor(now: Date) {
       header: "Offer",
       cell: ({ row }) => <OfferCell offer={row.original} now={now} />,
     }),
+    col.accessor("status", {
+      header: "Status",
+      // The last column on a phone, so it takes the table's end padding there.
+      meta: {
+        headerClassName: "max-md:pr-5 max-md:text-right md:w-28",
+        cellClassName: "max-md:pr-5 max-md:text-right max-md:align-top",
+      },
+      cell: (info) => {
+        const chip = STATUS_CHIP[info.getValue()];
+        return <Badge tone={chip.tone}>{chip.label}</Badge>;
+      },
+    }),
     col.display({
       id: "discount",
       header: "Discount",
@@ -122,7 +134,7 @@ function columnsFor(now: Date) {
     col.display({
       id: "redemptions",
       header: "Redemptions",
-      meta: meta(FROM_MD, "w-28"),
+      meta: meta(FROM_MD, "w-28", "text-right"),
       cell: ({ row }) => <Redemptions offer={row.original} />,
     }),
     col.accessor("booked", {
@@ -133,18 +145,6 @@ function columnsFor(now: Date) {
           {info.getValue().toLocaleString("en-US")}
         </span>
       ),
-    }),
-    col.accessor("status", {
-      header: "Status",
-      // The last column on a phone, so it takes the table's end padding there.
-      meta: {
-        headerClassName: "pr-5 max-md:text-right md:w-28 md:pr-2 xl:w-32 xl:pl-6",
-        cellClassName: "pr-5 max-md:text-right max-md:align-top md:pr-2 xl:pl-6",
-      },
-      cell: (info) => {
-        const chip = STATUS_CHIP[info.getValue()];
-        return <Badge tone={chip.tone}>{chip.label}</Badge>;
-      },
     }),
     col.display({
       id: "link",

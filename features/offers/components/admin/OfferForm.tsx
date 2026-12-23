@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FormBar } from "@/shared/admin/components/FormBar";
 import { GlassColumns, GlassPanel } from "@/shared/admin/components/glass";
 import { Notice } from "@/shared/components/blocks/notice";
 import { Button } from "@/shared/components/ui/button";
@@ -203,6 +204,7 @@ export function OfferForm({
                   <Field
                     label="Promo code"
                     htmlFor={IDS.code}
+                    required
                     error={codeError}
                     hint="4 to 20 letters and numbers. Customers enter it at checkout."
                   >
@@ -319,38 +321,36 @@ export function OfferForm({
           }}
         />
       ) : (
-        <div className="glass-panel sticky bottom-0 z-30 mt-5 flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between sm:pl-5">
-          <div
-            aria-live="polite"
-            className="min-w-0 text-sm text-muted-foreground max-sm:px-2 max-sm:pt-1"
-          >
-            <p>
-              {leftToDo(draft) ??
-                (!edited ? "All sections complete" : changed ? "Unsaved changes" : "No changes")}
-            </p>
-            {failure ? (
-              <p role="alert" className="font-semibold text-destructive">
-                {failure}
+        <FormBar
+          status={
+            <>
+              <p aria-live="polite">
+                {leftToDo(draft) ??
+                  (!edited ? "All sections complete" : changed ? "Unsaved changes" : "No changes")}
               </p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 gap-2 max-sm:*:flex-1">
-            <Button asChild variant="glass" size="pill">
-              <Link href={edited ? `${OFFERS_PATH}/${edited.id}` : (campaignHref ?? OFFERS_PATH)}>
-                Cancel
-              </Link>
-            </Button>
-            <Button
-              ref={mainButton}
-              type="button"
-              size="pill"
-              disabled={saving}
-              onClick={() => void press()}
-            >
-              {saving ? "Saving…" : edited ? "Save changes" : "Create offer"}
-            </Button>
-          </div>
-        </div>
+              {failure ? (
+                <p role="alert" className="font-semibold text-destructive">
+                  {failure}
+                </p>
+              ) : null}
+            </>
+          }
+        >
+          <Button asChild variant="glass" size="pill">
+            <Link href={edited ? `${OFFERS_PATH}/${edited.id}` : (campaignHref ?? OFFERS_PATH)}>
+              Cancel
+            </Link>
+          </Button>
+          <Button
+            ref={mainButton}
+            type="button"
+            size="pill"
+            disabled={saving}
+            onClick={() => void press()}
+          >
+            {saving ? "Saving…" : edited ? "Save changes" : "Create offer"}
+          </Button>
+        </FormBar>
       )}
     </>
   );

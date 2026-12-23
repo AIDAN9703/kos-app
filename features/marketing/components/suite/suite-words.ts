@@ -47,11 +47,17 @@ export function whenWords(
  * where nobody counts them. In a narrow row it breaks between the two rates, never inside one.
  */
 export function resultsWords(r: CampaignResults | null): string {
+  const opens = openRateWords(r);
+  return r !== null && clicksCounted(r)
+    ? `${opens} · ${shareWords(r.clicked, r.delivered)}\u00a0click\u00a0rate`
+    : opens;
+}
+
+/** The one figure to tell a campaign by where there's no room for both. */
+export function openRateWords(r: CampaignResults | null): string {
   if (r === null) return "No results yet";
   if (!clicksCounted(r)) return `${count(r.delivered)} delivered`;
-  const rate = (n: number, name: string) =>
-    `${shareWords(n, r.delivered)} ${name}`.replaceAll(" ", "\u00a0");
-  return `${rate(r.opened, "open rate")} · ${rate(r.clicked, "click rate")}`;
+  return `${shareWords(r.opened, r.delivered)}\u00a0open\u00a0rate`;
 }
 
 export interface OverviewFigure {

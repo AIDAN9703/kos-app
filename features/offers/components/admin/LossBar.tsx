@@ -1,3 +1,4 @@
+import { FORM_BAR } from "@/shared/admin/components/FormBar";
 import { Notice } from "@/shared/components/blocks/notice";
 import { Button } from "@/shared/components/ui/button";
 import { formatCents } from "@/shared/money/cents";
@@ -23,40 +24,42 @@ export function LossBar({
 }) {
   const dollars = (cents: number) => formatCents(cents, { showZeroCents: false });
   return (
-    <Notice
-      tone="warning"
-      role="alert"
-      title="KOS loses money at this discount"
-      className="sticky bottom-0 z-30 mt-5"
-    >
-      <div className="mt-1 flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-        <p className="min-w-0">
-          About {dollars(-example.aboutCents)} on a {dollars(example.charterCents)} charter, after
-          card fees.
-        </p>
-        <div className="flex shrink-0 gap-2 max-sm:*:flex-1">
-          <Button
-            type="button"
-            variant="glass"
-            size="pill"
-            autoFocus
-            disabled={saving}
-            onClick={onEdit}
-          >
-            Edit discount
-          </Button>
-          <Button
-            type="button"
-            variant="warning"
-            size="pill"
-            disabled={saving}
-            // The second click of a double click isn't a second thought.
-            onClick={(e) => (e.detail > 1 ? undefined : onAccept())}
-          >
-            {saving ? "Saving…" : action}
-          </Button>
+    <div className={FORM_BAR}>
+      <Notice
+        tone="warning"
+        role="alert"
+        title="KOS loses money at this discount"
+        className="relative"
+      >
+        <div className="mt-1 flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p className="min-w-0">
+            About {dollars(-example.aboutCents)} on a {dollars(example.charterCents)} charter, after
+            card fees.
+          </p>
+          <div className="flex shrink-0 gap-2 max-sm:*:flex-1">
+            <Button
+              type="button"
+              variant="glass"
+              size="pill"
+              autoFocus
+              disabled={saving}
+              onClick={onEdit}
+            >
+              Edit discount
+            </Button>
+            <Button
+              type="button"
+              variant="warning"
+              size="pill"
+              disabled={saving}
+              // The second click of a double click isn't a second thought.
+              onClick={(e) => (e.detail > 1 ? undefined : onAccept())}
+            >
+              {saving ? "Saving…" : action}
+            </Button>
+          </div>
         </div>
-      </div>
-    </Notice>
+      </Notice>
+    </div>
   );
 }

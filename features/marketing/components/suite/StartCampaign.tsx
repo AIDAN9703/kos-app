@@ -20,7 +20,7 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { CampaignPicture } from "../campaign-picture";
 import { ResultRate } from "../rate";
-import { CAMPAIGNS_PATH, resultsWords, WELCOME_PATH, whenWords } from "./suite-words";
+import { CAMPAIGNS_PATH, openRateWords, WELCOME_PATH, whenWords } from "./suite-words";
 import { TemplateSketch } from "./template-sketch";
 
 const TEMPLATES: { starter: CampaignStarter; title: string; line: string }[] = [
@@ -195,7 +195,7 @@ function PastCampaigns({
                       {`Sent ${whenWords(c, now)}`}
                     </p>
                     <p className="mt-0.5 text-xs font-semibold md:hidden">
-                      {resultsWords(c.results)}
+                      {openRateWords(c.results)}
                     </p>
                   </div>
                 </div>

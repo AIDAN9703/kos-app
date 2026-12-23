@@ -30,9 +30,7 @@ export function OfferSummary({
     <GlassPanel title="Summary" aside={saved ? <Badge tone={chip.tone}>{chip.label}</Badge> : null}>
       {offer.code ? (
         <p className="text-2xl font-semibold tracking-wide break-all">{offer.code}</p>
-      ) : (
-        <p className="text-sm text-muted-foreground">Promo code</p>
-      )}
+      ) : null}
       <ul className="flex list-disc flex-col gap-2 pl-4 text-sm marker:text-muted-foreground">
         {termLines(offer, now).map((line) => (
           <li key={line}>{line}</li>

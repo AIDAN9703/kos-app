@@ -30,7 +30,7 @@ export function focusDay(day: LocalDate) {
 
 /**
  * The month: campaigns as blocks on their day, and offers as strips along the foot of the weeks
- * they start and end in. A press on either opens it, and anywhere else on a day opens the day. One day
+ * their code works. A press on either opens it, and anywhere else on a day opens the day. One day
  * is a tab stop, and the arrows move between them. On a phone the blocks are dots.
  */
 export function MonthGrid({

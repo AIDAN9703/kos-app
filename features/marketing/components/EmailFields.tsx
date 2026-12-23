@@ -115,12 +115,11 @@ export function EmailFields({
 }) {
   return (
     <>
-      <Field label="Subject line" htmlFor="subject" error={errorOf("subject")}>
+      <Field label="Subject line" htmlFor="subject" required error={errorOf("subject")}>
         <Input
           {...said("subject", errorOf("subject"))}
           value={fields.subject}
           onChange={(e) => set("subject", e.target.value)}
-          placeholder="Summer on the water starts now"
         />
       </Field>
       <Field
@@ -133,7 +132,6 @@ export function EmailFields({
           {...said("preview", errorOf("preview"), true)}
           value={fields.previewText}
           onChange={(e) => set("previewText", e.target.value)}
-          placeholder="Long days, calm water and open dates in June"
         />
       </Field>
       <ImageField
@@ -146,7 +144,6 @@ export function EmailFields({
           {...said("heading", errorOf("heading"))}
           value={fields.heading}
           onChange={(e) => set("heading", e.target.value)}
-          placeholder="Your summer charter is waiting"
         />
       </Field>
       <Field

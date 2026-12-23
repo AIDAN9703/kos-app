@@ -97,7 +97,7 @@ describe("a draft", () => {
   it("says what's missing at its section and in the bar, with no error or amber block yet", () => {
     const html = draft({ campaign: campaign({ subject: "", heading: "", body: "" }) });
     expect(words(html)).toContain("Content Missing subject line");
-    expect(words(html)).toContain("Missing: subject line, body Saved Review and send");
+    expect(words(html)).toContain("Missing: subject line, headline or body Saved Review and send");
     expect(words(html)).not.toContain("Enter a subject line.");
     expect(html).not.toContain('data-tone="warning"');
   });

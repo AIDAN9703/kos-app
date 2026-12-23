@@ -28,8 +28,8 @@ describe("the Summary", () => {
     );
   });
 
-  it("holds the promo code's place until it's typed", () => {
-    expect(summary({})).toContain(">Promo code<");
+  it("leaves the promo code out until it's typed", () => {
+    expect(summary({})).not.toContain("Promo code");
     expect(summary({ code: "holiday" })).toContain(">HOLIDAY<");
     expect(summary({ code: "holiday" })).not.toContain("Promo code");
   });
