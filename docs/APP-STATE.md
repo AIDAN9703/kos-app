@@ -1,6 +1,9 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-12-22** for the cutover, which ran that night (sections 1 and 16.8),
+_Last checked: **2026-12-23** for discount codes (sections 1, 3, 4, 5, 10, 11 and 13) and
+for marketing email and the Mailing list (sections 1, 4, 8, 9, 10, 11, 12, 14 and 16),
+both built and not live yet, **2026-12-22** for the cutover, which ran that night
+(sections 1 and 16.8),
 **2026-12-22** for the marketing area (sections 8, 9, 10 and 11),
 **2026-12-19** for the boat and trip counts (sections 13 and 15),
 **2026-11-18** for Financials, Today's Business panel and the trip
@@ -32,8 +35,13 @@ checked in the code, not assumed. Update the date when you check again._
   scheduled job runs on the new model: customers, inquiries and trips. The old booking
   code is deleted.
 - **It is live.** www.kosyachts.com runs the rebuilt app from `main` on the production
-  database at 0107, since the switch-over night of 2026-12-22 (section 16.8). `main`
-  and `dev` are the same app.
+  database at 0107, since the switch-over night of 2026-12-22 (section 16.8).
+- **Discount codes are built, not live** (2026-12-23, sections 4, 5 and 11). They need
+  migration 0108, which no database has yet: it goes to `main` and is applied before
+  the code that needs it (`WORKING-TOGETHER.md`).
+- **Marketing email for everyone who gives their email is built, not live** (2026-12-23,
+  rule 14.2; sections 4, 8, 9 and 11). It needs no migration of its own. What to do
+  before the first campaign is in BACKLOG section 7.
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
@@ -336,7 +344,7 @@ checked in the code, not assumed. Update the date when you check again._
   (rule 7). Trips are numbered: KOS-1042. A trip or an inquiry is assigned to an admin,
   or to the guest's own broker (rule 5.2).
 - **Price lines.** A trip's price is a list of lines: charter, cleaning, add-ons, other,
-  a discount, one service fee line, and refund credits (rule 4).
+  a code, a discount, one service fee line, and refund credits (rule 4).
 - **Payments, refunds and disputes** are their own records. "Paid" is worked out from
   them (rule 8.5). Reports read a kept copy of each trip's figures, worked out again
   after every change to its money (section 5).
@@ -435,7 +443,9 @@ trips (PORTALS 9.2).
 **The composer** (`/admin/trips/new`, the + menu's New trip or lead)
 - It creates a trip, saves a lead, or converts a lead: when and who, Free boats for that
   slot (one or several boats), prices from each boat's rates or typed by hand, add-ons,
-  and a discount (the team's; a broker's composer has none).
+  and a discount and a code (the team's; a broker's composer has neither). A code is
+  checked as it's typed, for this guest and whoever the trip goes to; one that doesn't
+  work stops the save.
 - With no boat picked, its gold button is Save lead. With one, it's Send the quote, and
   Save draft saves it as Requested.
 - Admins see where the money goes, and an amber "KOS keeps is under 8%" when KOS keeps is
@@ -488,6 +498,13 @@ trips (PORTALS 9.2).
   - A code by email makes the account for a new email. The password sign-up
     (`/sign-up`, reached by its address) asks a first and last name (one letter is
     enough), an email and a password; the phone is optional.
+  - Since 2026-12-23 one line sits by the button wherever someone gives KOS their email.
+    Signing in or up (the sign-in panel, `/sign-up`, an owner's invite and the booking
+    page's pop-up): "By continuing you agree to our Terms and Privacy Policy, and to
+    offers and news by email. Unsubscribe anytime." The home page's form, the term
+    charter form and a boat page's question form: "You'll also get offers and news by
+    email. Unsubscribe anytime." There's no box to tick (rule 14.2). Texts keep their
+    own box (14.1).
   - Signing in takes a guest back to the page they were on (a booking, a trip email's
     link), else to their profile (section 10).
 - **The boat page** shows the all-in "from" price: the cheapest rate, plus cleaning,
@@ -497,6 +514,23 @@ trips (PORTALS 9.2).
   minutes while they're in checkout. Paying makes the trip Reserved; the owner is then
   asked, and it's Confirmed only once the owner's OK is in (since 2026-11-10, section 6).
   A checkout they don't finish leaves nothing behind.
+- **A code on the booking page** (2026-12-23, rules 4.4 to 4.9): "Have a code?" sits
+  under the total. The code from a link, or an offer shown on the website, fills itself
+  in. A code that doesn't work says why and leaves the price as it was; one typed without
+  Apply is checked when they press the button. The booking sends the total on screen: if
+  ours differs, or the code stopped working, nothing is booked, the page shows the new
+  price and they press again. A request with no price yet keeps its code, and the trip's
+  page says so.
+- **A code is for one booking** (rule 4.9). Pay on a trip asks again whether the guest has
+  used its code on another trip: if so it comes off, nothing is charged, and they see why
+  and the new price. Opening a checkout with a code closes their other one with it.
+- **The link and the slim line.** `/offer/HOLIDAY` remembers the code on that browser for
+  30 days and opens the boat search. One line ("HOLIDAY: 10% off your charter. Book by
+  Jan 4.") shows on the boat search, a boat page, sign-up and the booking page while the
+  visitor has a code that works, or an offer is shown on the website. A code that's over
+  says so once on the first three, then isn't said again; the booking page only reads the
+  code, so it can say it again. Ten wrong codes in ten minutes and that address has to
+  wait.
 - **Request to book** (every other boat). It makes a Requested trip, and the owner is
   asked at once, even before their pay is set; their yes sends the quote (section 6).
   Staff can send the quote sooner, or decline. A KOS fleet boat's owner isn't asked by
@@ -521,7 +555,21 @@ trips (PORTALS 9.2).
   guest with no login yet can read it (section 8).
 - **Old links still work.** Quote and draft links, the old payment success page and
   `/profile/bookings` all lead to the trip, after sign-in.
-- The notification settings in the profile set the customer's marketing consent.
+- **News and offers**, in the profile's notification settings, is on until the guest turns
+  it off (since 2026-12-23). Off unsubscribes them, and on again lifts it. For someone who
+  works with KOS it's off until they turn it on, a broker's own client doesn't see it, and
+  someone whose email isn't confirmed is asked to confirm it first.
+- **The news page** (`/news`, "Stay in the loop") takes an email and puts it on the
+  mailing list (since 2026-12-23). It answers "Thanks. You're on the list." whatever the
+  address, and under it "Unsubscribed before? Sign in and turn on News and offers in your
+  profile.", so it never tells anyone who KOS knows. A guest KOS already has keeps
+  everything as it was, an unsubscribe too: anyone can type an address, so joining here
+  never lifts one. A bot, or a booking site's address, saves nothing.
+- **The terms a guest agrees to** are kept on the trip with their version
+  (`TERMS_VERSION`, the date `/terms-of-service` shows). It's `2026-12-23` since the terms
+  and the privacy page say that giving KOS an email also means offers and news by email.
+  A trip keeps the version it was agreed under. The date has to be the day this goes live
+  (BACKLOG section 7).
 
 ---
 
@@ -536,6 +584,15 @@ trips (PORTALS 9.2).
   catalog add-on under its listed price is refused. Since 2026-12-22 the refusals say
   "only an admin" ("Only an admin can give a discount.", "… only an admin can price it
   lower."), not "the KOS team".
+- **Codes** (2026-12-23, rules 4.4 to 4.10). A code is its own line, off the charter only,
+  apart from a discount given by hand. Anyone who may price a trip may put an existing one
+  on it while it's Requested or Quoted and nothing is paid (a broker can't put one on, change
+  it or take it off); never on a broker's client or
+  trip, or one from a booking site. Every reprice, swap, added or dropped boat works it out
+  again, even after the offer ends. Staff see a warning, not a refusal, when the charter is
+  under the code's smallest one, when a source codes aren't for is picked, when the guest
+  already used the code on another trip (it names the trip), and when
+  reopening a lost trip takes the code past its limit.
 - **Rates.** Each boat has rates by hours, days or weeks. Each rate has the owner's net
   and the guest price. The guest price follows the net plus the boat's margin, rounded up
   to $5, unless staff set it by hand (3.2, 3.4). KOS's own boats have no net.
@@ -889,9 +946,13 @@ review queue (3.4).
   error counts as STOP too. Since 2026-12-22 every text to a guest or an owner needs the
   text agreement whatever the sender asks for, and a marketing text (none is sent yet)
   needs marketing consent as well, never instead.
-- **Marketing email** goes only to customers with recorded consent (14.2). Unsubscribing
-  in Resend, a spam complaint and, since 2026-12-22, a campaign email that bounced for
-  good turn it off (section 11, Marketing).
+- **Marketing email** goes to everyone who gave KOS their email, until they unsubscribe
+  (14.2, since 2026-12-23; until then only to customers with a yes on record). It leaves
+  out brokers' own clients, deactivated logins, booking sites' addresses, and people who
+  work with KOS who haven't switched News and offers on. Every campaign ends with why
+  they got it and an Unsubscribe link. Unsubscribing in Resend, a spam complaint and,
+  since 2026-12-22, a campaign email that bounced for good turn it off (section 11,
+  Marketing). Campaigns are the only marketing email KOS sends; none goes out one by one.
 - **Team alerts** go to the trip's or lead's assigned staff member, plus
   `ADMIN_ALERT_EMAIL`, never to whoever made it. A broker gets only a lead or request to
   answer and a late balance, and their copy links to the broker portal's pages.
@@ -957,7 +1018,7 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 | `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Since 2026-11-07, emails a trip's guest or team about a message unread for 10 minutes (at most hourly). Retries failed messages. Since 2026-11-18, right after closing trips, works out again the figures of any trip still marked (section 5). |
 | `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. Since wave 5, closes a New or Replied lead as No answer after 21 days with no activity, or once its fixed date has passed. Since 2026-11-18, last, checks every trip's figures against its money and fails when one was wrong without being marked; it fixes it and names the trip and the figures. |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
-| `marketing-sync` | Hourly, at :30 | Since 2026-12-22, first asks Resend about each campaign still Scheduled after its time (up to 50 a run): sent there becomes Sent, at Resend's time; cancelled or deleted there becomes a draft again, and so does one Resend calls a draft, but only an hour or more after its time (until then it may be a schedule Resend hasn't started); queued waits for the next run. A failure there never stops the rest. Then sends consent changes to Resend. Nobody is added automatically. |
+| `marketing-sync` | Hourly, at :30 | Since 2026-12-22, first asks Resend about each campaign still Scheduled after its time (up to 50 a run): sent there becomes Sent, at Resend's time; cancelled or deleted there becomes a draft again, and so does one Resend calls a draft, but only an hour or more after its time (until then it may be a schedule Resend hasn't started); queued waits for the next run. A failure there never stops the rest. Then brings Resend's lists up to date, up to 1,000 people a run. Since 2026-12-23 everyone who gets marketing email goes on them, new guests included; whoever unsubscribed is unsubscribed there; and someone the rule now leaves out (a new captain, a broker's client) comes off, never marked unsubscribed. People coming off go first. Off the live site only …@resend.dev addresses go. |
 | `owner-payouts` | 15:00 UTC | Releases owners' pay a super admin released, to an approved bank, from the local day after each trip (PORTALS 8.6), and makes up any gap |
 
 Vercel runs these only on production deployments. Locally and on `dev`, someone has
@@ -1040,7 +1101,7 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 | Move a lead or trip to or from a broker; move a client to another broker, or unlink them | | | ✓ |
 | Record a Zelle, cash or check payment | | ✓ | ✓ |
 | Confirm a boat, assign a captain or crew, mark lost, no-show, reopen | | ✓ | ✓ |
-| A discount, or a price under the rate card | | ✓ | ✓ |
+| A discount, or a price under the rate card; making and changing discount codes (since 2026-12-23) | | ✓ | ✓ |
 | Pay later, owner pay, cancelling a paid trip, corrections | | ✓ | ✓ |
 | Assign to someone else, see costs and margins | | ✓ | ✓ |
 | Owner records, making someone a captain or crew or stopping them, reading the settings | | ✓ | ✓ |
@@ -1060,7 +1121,7 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
   alert address instead. Finance see every trip with all its money, Money's tabs, the
   CSV, the company's own figures and the assistant, read the team chat without writing
   there, and record and correct Zelle, cash and check payments; they change nothing else.
-  Marketing open Campaigns, the Mailing list and the Blog only (the broker portal sends them back there); on the Mailing list they unsubscribe someone and import a list, which since 2026-12-22 reaches past guests and leads too, and changes only marketing-email consent, never texts. None of them refunds, releases owner pay, changes what
+  Marketing open Campaigns, Offers (to see, not to make: never money, guests or trips), the Mailing list and the Blog only (the broker portal sends them back there); on the Mailing list they add people, download the list and unsubscribe someone, a past guest or lead included; adding changes nothing about someone KOS already has, and unsubscribing changes only marketing email, never texts (2026-12-23). None of them refunds, releases owner pay, changes what
   sets the margin, moves boats between owners, changes who is on an owner's team,
   changes a login's email or roles, deletes a guest or changes settings. No migration:
   the role is a word on the login.
@@ -1218,7 +1279,7 @@ are hidden (Finance's New trip, Operations' Delete boat, New owner's Zelle and c
 Set owner's correction).
 
 **The top bar** (PORTALS 3.1)
-- **Seven labelled pills:** Dashboard (Today until 2026-11-19), Trips, Calendar, Boats, Directory (People until 2026-12-21), Money and Marketing (since 2026-12-22: Campaigns, Mailing list, Blog). Then search,
+- **Seven labelled pills:** Dashboard (Today until 2026-11-19), Trips, Calendar, Boats, Directory (People until 2026-12-21), Money and Marketing (since 2026-12-22: Campaigns, Offers, Mailing list, Blog). Then search,
   +, the bell, Messages (since 2026-11-07), the gear (Settings) and the account. With
   seven, the pills' icons show from 2xl, and a row that doesn't fit scrolls sideways.
 - From `lg` it's one row; the admin's seven pills join it from `xl` (1280px), since
@@ -1273,7 +1334,7 @@ Set owner's correction).
     No-show, Reopen, Pay later and Cancel aren't shown: they're the team's. Its timeline
     has no team alerts and only their own commission's lines; another broker who had
     it reads "another broker".
-  - **New trip or lead** has no Discount, Assigned to (it's theirs) or "I already have
+  - **New trip or lead** has no Discount, Code, Assigned to (it's theirs) or "I already have
     the owner's OK". The guest box finds only their own clients, and a new guest typed
     in becomes their client. Another guest's email or phone is refused at the guest box:
     "Already a KOS guest. Ask the team." Saving alerts the team.
@@ -1361,9 +1422,16 @@ redirects)
   - each owner record, with KOS fleet first ("Kept by KOS")
 - **Pills:** Everyone, Guests, Owners, Crew and Brokers (on 2026-12-21 the Staff pill went
   to Settings > Team, Settings > Workspace members since 2026-12-22, and the Mailing list
-  to its own page, Marketing > Mailing list since 2026-12-22; the old links go there). **Filters:** Marketing email OK (Email list OK until 2026-12-21), Texts OK, Has
-  a login, Deactivated (Crew and Brokers have Deactivated only). Brokers lists outside brokers who sign in, with their phone, rate,
-  owed and paid this year (since 2026-11-06; no Team or Outside).
+  to its own page, Marketing > Mailing list since 2026-12-22; the old links go
+  there). **Filters:** Marketing email OK (Email list OK until 2026-12-21; since 2026-12-23
+  whoever gets offers and news by email), Texts OK, Has a login, Deactivated (Crew and
+  Brokers have Deactivated only). Brokers lists outside brokers who sign in, with their
+  phone, rate, owed and paid this year (since 2026-11-06; no Team or Outside).
+- **People only on the mailing list** (since 2026-12-23): someone KOS has just as an
+  address from a list, the news page or Add people, with no login, trip or lead, is on no
+  pill and in no count here. An empty search says so. Search and the guest pickers still
+  find them, last and marked "Mailing list". The moment they sign up, ask or book they're
+  a guest, on the same record.
 - **Add person** asks whether they're a Guest, Owner, Captain, Crew or Broker (Broker for
   a super admin, who also sees "Adding someone to your workspace? Invite them from
   Settings > Workspace members."). Brokers (with their commission %, required) are emailed how to
@@ -1387,13 +1455,27 @@ redirects)
     Money > Commissions does, and a Clients tab on the right listing their clients. A
     team or admin record reads "Doesn't earn: on the KOS team"; a former broker still
     owed something keeps it read-only, under "No longer a broker".
+  - **Consent** says where they stand on texts and marketing email. Since 2026-12-23 the
+    Marketing email row reads "Subscribed" (with since when, if there's a yes on record),
+    "Unsubscribed" with the day, or "Not sent:" and why ("they're Coastline Concierge's
+    client").
+    Its ⋯ has Unsubscribe for the KOS team, not brokers. It asks first, since only the
+    person can undo it.
+  - **The same person twice** (since 2026-12-23): when the email typed on a guest's
+    Details belongs to someone KOS has only on the mailing list, it asks "Is this the same
+    person?". Same person makes the two records one: the guest keeps their own details,
+    the list's fill the blanks, an offer picked for the list's record is theirs, and an
+    unsubscribe on either stays. The same happens by
+    itself when a guest confirms that address as their login's email, and when staff make a
+    trip or a lead with it for a guest KOS knew only by phone.
   - **⋯** (since 2026-11-06 also on a guest or broker record with no login): Make a
     captain, Make crew, then in red Stop being a captain, Stop being crew, Deactivate
     and Delete. Deactivating a broker lists their open trips, which stay theirs.
     Delete shows only when nothing would be lost: no trips or leads, no emails or texts
-    sent, not on the email or text list, not on an owner's team; a broker's client is a
-    super admin's to delete; a login goes with its guest record and its empty broker
-    record. A broker record with no login has Deactivate or Reactivate and Delete
+    sent, no unsubscribe or STOP, no yes to texts, not on an owner's team (since
+    2026-12-23 being on the mailing list doesn't stop it: they come off Resend's too); a
+    broker's client is a super admin's to delete; a login goes with its guest record and
+    its empty broker record. A broker record with no login has Deactivate or Reactivate and Delete
     broker (super admins; Delete only with no commissions and no clients). Each delete
     is logged once, on whoever did it, with the name only (`person.deleted`); no page
     shows that line yet.
@@ -1521,7 +1603,8 @@ Financials replaced Report on 2026-11-18):
   admin reads them, with "Read-only" in each panel's aside.
 
 **Marketing** (the last pill, `/admin/marketing`, since 2026-12-22; PORTALS 3.3)
-- The same left rail as Settings, with **Campaigns**, **Mailing list** and **Blog**, for
+- The same left rail as Settings, with **Campaigns**, **Offers** (since 2026-12-23),
+  **Mailing list** and **Blog**, for
   admins, super admins and Marketing. The pill opens the viewer's first section
   (Campaigns) and lights on every Marketing page. The old Settings addresses redirect.
 - **Campaigns and Blog:** the old pages, moved (`/admin/marketing/campaigns`,
@@ -1553,10 +1636,10 @@ Financials replaced Report on 2026-11-18):
     copy's toast says the last changes made in that tab aren't in it.
   - **Send** lists every blocker at once, each fixed where it shows. A missing subject,
     message, button label or link, a refused save or an empty list puts the cursor in
-    that field. Unsubscribes waiting to sync (they hold every send) and new contacts not
-    yet synced get "Sync now". A missing mailing address is typed in right there by a
-    super admin (`settings:edit`); anyone else reads "A super admin needs to add the
-    mailing address." A time under 5 minutes or over 30 days away shows under the picker.
+    that field. People who still have to come off Resend's list (they hold every send) and
+    new contacts not yet synced get "Sync now". A missing mailing address is typed in right
+    there by a super admin (`settings:edit`); anyone else reads "A super admin needs to add
+    the mailing address." A time under 5 minutes or over 30 days away shows under the picker.
   - **Duplicate**, a glass button on every campaign whatever its status, copies it into a
     new draft by whoever copied it: subject, preview, heading, message, image, button and
     list, named "… (copy)", with no schedule. A draft saves first.
@@ -1570,7 +1653,8 @@ Financials replaced Report on 2026-11-18):
     makes a new broadcast. If Resend has sent it or is sending it, the cancel is refused
     ("It has already gone out, so it can't be cancelled." or "It has started going out,
     so it can't be cancelled.") and nothing changes. There's no clock check of our own
-    any more: Resend decides.
+    any more: Resend decides. Off the live site it only cancels a campaign that goes to a
+    test list, since a copied database can hold a real one.
   - A new draft has no name; screens show "Untitled campaign" in grey, and Resend gets
     the name, else the subject, else "Untitled campaign", as the broadcast's name.
   - Sending, scheduling, cancelling a schedule and deleting a draft are logged on the
@@ -1583,40 +1667,93 @@ Financials replaced Report on 2026-11-18):
     segments. The numbers beside Campaigns and on the Mailing list count everyone. Send
     to says so under the picker, and a list with none is blocked with "Off the live site
     only test addresses (…@resend.dev) get campaigns, and this list has none."
-  - A waiting unsubscribe blocks a send in the same words on the Send dialog and from
-    the server: "N unsubscribes are waiting to sync. Sync first, so nobody who
-    unsubscribed gets this." Toasts count one person or contact in the singular.
+  - Someone who still has to come off Resend's list, because they unsubscribed or the rule
+    now leaves them out, blocks a send in the same words on the Send dialog and from the
+    server: "2 people still have to come off the email service's list. Sync first, so they
+    don't get this." (since 2026-12-23; only unsubscribes counted before). Toasts count one
+    person or contact in the singular.
+- **Offers** (`/admin/marketing/offers`, since 2026-12-23): the discount codes, as tickets
+  under Live, Coming up and Over.
+  - **Each ticket** shows the deal, the code, who it's for, its days, "Used" (trips with it
+    that aren't Lost or Cancelled, against the limit) and "Booked" (Reserved or later).
+    What's about to run out is in orange ("3 left", "Last day"). Copy link gives
+    `/offer/CODE`.
+  - **New offer** (admins and super admins): 5%, 10%, another percent or an amount; the
+    code and a name for the team; who can use it; its days, a limit, and whether the
+    website shows it. The bar at the bottom works one example, after card fees: "On a
+    $1,150 charter the guest saves $115 and KOS keeps about $45." When KOS would lose
+    money the bar turns orange and asks for a second press; it never refuses.
+  - **One offer's page** has the ticket, what it earned (booked in total, guests saved, KOS
+    keeps), its details with Edit, its picked guests and its trips. Admins turn it off or
+    on, copy it into a new one, and delete one no trip has. While a trip has it, the code,
+    the deal, the smallest charter and who it's for can't change.
+  - **Marketing** see the tickets, both counts and the details, never the money, the
+    guests or the trips.
+  - Making, changing, turning off or on and deleting are logged on the staff member who
+    did it (`offer.created`, `offer.changed`).
 - **Mailing list** (`/admin/marketing/mailing-list`; its own page since 2026-12-21, it
-  was People's Mailing list view): everyone who agreed to marketing email or
-  unsubscribed, with its own search, Subscribed / Unsubscribed / Waiting to sync, the
-  list filter (each list with its subscribed count since 2026-12-22), Import CSV, Sync
-  (it was "Sync to Resend") and Check unsubscribes. Admins, super admins and Marketing
-  open it (`marketing:send`, as Campaigns). A row opens the person for those who open
-  person pages; Marketing's rows don't open. Campaigns' Mailing list panel links to it
-  ("Open list"). Since 2026-12-22:
-  - Unsubscribe (the row's ⋯) asks first: "They stop getting marketing email. The team
-    can't undo this: only they can sign up again." Dates are the team's ("Wed, Oct 28"),
-    and an empty list with no filter says "No one on the mailing list yet".
-  - Marketing staff can unsubscribe and import too. An import that meets a past guest or
-    lead records only their marketing-email consent: their name, list and text consent
-    stay as they were. Neither ever changes text consent.
-  - **Check unsubscribes**, once, finds unsubscribes KOS missed (a webhook that never
-    came). It reads Resend's "KOS · Everyone" segment 100 at a time ("[test] KOS ·
+  was People's Mailing list view): everyone who gets marketing email, and everyone who
+  unsubscribed. People the rule leaves out (14.2) aren't on it. Admins, super admins and
+  Marketing open it (`marketing:send`, as Campaigns). A row opens the person for those who
+  open person pages; Marketing's rows don't open. Campaigns' Mailing list panel links to
+  it ("Open list"). Since 2026-12-23:
+  - **The page:** search by name or email; All, Subscribed and Unsubscribed with their
+    counts; List under Filters, each list with how many are subscribed. Columns: Email,
+    Name, List (where KOS first got them), Status and Since (the day they said yes and
+    how, else the day KOS first had them, or when they unsubscribed). The hourly job
+    keeps Resend up to date, so there's no Sync button here any more.
+  - **Add people** (gold, by the title) starts with "Only add people who said yes to
+    hearing from KOS." and nobody is asked how or when they agreed.
+    - **A file:** a CSV of up to 20,000 rows, with a list name taken from the file's name.
+      The sheet counts what it will do before anything is saved, a number to a line ("4,102
+      new people to add", "688 already in KOS, not changed", "27 rows skipped") and why: no
+      email, a broken or throwaway address, a booking site's, under 18, marked
+      unsubscribed in the file, or repeated. What it can't read for certain it lists in an
+      orange block, for staff to fix. People who work with KOS or have a deactivated login aren't added. It
+      goes in batches, and Carry on picks up where a stopped one left off. Adding the same
+      file twice does no harm. A title above the headings is left out.
+    - **Who said no.** A column about marketing email ("Email Marketing", "Subscribed",
+      "Unsubscribed") is read for its yes and no, and the sheet names it: 'Read who said no
+      from "Email Marketing".' Nobody is guessed at. Someone whose cell is neither a yes nor
+      a no ("Unknown") is neither added nor unsubscribed, and the sheet lists them. When KOS
+      can't tell what a yes in the column means ("Subscribed / Unsubscribed"), or can't read
+      any of its answers, it names the column and the button stays off until the file is
+      fixed.
+    - **"These people asked not to be emailed"**, ticked, makes the file unsubscribe
+      people instead. With a column that marks who is out, that's only the ones it marks.
+      With none, or one that marks nobody, it's everyone in the file. An address that looks
+      mistyped is unsubscribed as it stands, and the sheet lists it. The orange block says
+      "You can't undo this" first. A tag ("boat show, unsubscribed") marks only who has it.
+      Someone new goes in
+      already unsubscribed, so no later list or booking puts them back on.
+    - **One person:** an email, and a name if there is one. Someone KOS already has is left
+      as they are, and the sheet says where they stand ("They unsubscribed on Wed, Oct 28.
+      Only they can sign up again.").
+  - **Unsubscribe** (the row's ⋯) asks first: "They stop getting offers and news by email.
+    Emails about their trips still come. You can't undo this: only they can sign up
+    again." It never changes text consent.
+  - **Download this list** (the ⋯ at the end of the toolbar) saves what the filters show
+    as a CSV, up to 15,000 people. It's logged on whoever did it, with the count and the
+    filter.
+  - **Check unsubscribes** (the same ⋯), once, finds unsubscribes KOS missed (a webhook
+    that never came). It reads Resend's "KOS · Everyone" segment 100 at a time ("[test] KOS ·
     Everyone" and only …@resend.dev addresses off production), paced like the sync, and
-    records, as Resend's, each one Resend shows unsubscribed whom KOS still has
-    subscribed with nothing waiting to sync. They count as synced, so no campaign waits
+    records, as Resend's, each one Resend shows unsubscribed whom KOS doesn't have as
+    unsubscribed, with nothing waiting to sync. They count as synced, so no campaign waits
     for them; anyone with a change still waiting is left to the sync, which reads Resend
     first. It shows "Checking…", then "Checking… N" once the first contacts are read,
     then a line such as "Checked 4,790, 3 newly unsubscribed"; if it stops, why in plain
     words ("The email service is busy. Wait a minute before you retry." or "The email
     service refused the check.", Resend's own message in the server log), with Retry,
     which carries on where it stopped. It never makes a segment.
-  - **Sync** (also "Sync now" in a campaign's Send dialog) speaks the same plain words:
-    "Sync stopped: The email service is busy. Wait a minute before you retry." (or
-    "Something went wrong on our side. Try again in a minute."), and for contacts the
-    email service won't take, "The email service refused it (ro…@example.com)." or
-    "refused them, starting with …", with the address masked. Resend's own message goes
-    to the server log and the hourly job's notes, never to the page.
+  - **Sync now** (only in a campaign's Send dialog since 2026-12-23) speaks the same plain
+    words: "Sync stopped: The email service is busy. Wait a minute before you retry." (or
+    "Something went wrong on our side. Try again in a minute.", or, while the hourly sync
+    or someone else's is going, "A sync is already running. Try again in a few minutes."),
+    and for contacts the email service won't take, "The email service refused it
+    (ro…@example.com)." or "refused them, starting with …", with the address masked.
+    Resend's own message goes to the server log and the hourly job's notes, never to the
+    page.
 - **What Resend tells KOS** (`/api/webhook/resend`, signed with `RESEND_WEBHOOK_SECRET`).
   Each of these unsubscribes the customer: an unsubscribe in Resend (`contact.updated`),
   a contact deleted there (`contact.deleted`), a spam complaint (`email.complained`) and,
@@ -1630,6 +1767,8 @@ Financials replaced Report on 2026-11-18):
   that push may have set them back to subscribed in Resend. A complaint, a bounce, an
   unsubscribe from before the last push and anything else reach Resend with the next
   sync, and a push that finds the row changed meanwhile leaves it waiting for the next.
+  Only the person's own newer yes (News and offers in their profile) stands against one
+  of these that reaches KOS late (since 2026-12-23).
 
 **Reports**
 - **Booked** means Reserved, Confirmed and Completed (6.8), counted by the month the
@@ -1657,8 +1796,8 @@ Financials replaced Report on 2026-11-18):
 - Better Auth accounts and sessions, the cookie banner (analytics only after Accept),
   and owner accounts with invites.
 - Marketing email on Resend, now reading and writing customers. Campaigns are in
-  Marketing > Campaigns, and the list is Marketing > Mailing list. Imports record where
-  each contact came from and their consent.
+  Marketing > Campaigns, and the list is Marketing > Mailing list. Each person keeps the
+  list they first came from.
 
 **Look and feel**
 - `app/globals.css` holds three themes: the site (light, navy), admin (dark, gold, under
@@ -1698,7 +1837,7 @@ this repo (section 16.1).
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0107 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0107 are applied here, so the old tables are gone; 0108 (the offers) isn't yet. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.
@@ -1785,8 +1924,6 @@ Other things that aren't there yet:
 - A boat flag for big yachts with their own crew (Luke #10). A KOS captain is required
   before Confirmed.
 - A W-9 for owners paid by Zelle (1099s).
-- A "Send me offers and news" box at sign-up (Luke's A14). It waits for a talk with
-  Aidan about messaging and marketing (BACKLOG, Waiting on Aidan).
 - More messaging: a captain's own thread with the guest, owners in a trip's
   conversation, texts for guests who agreed to them, the iPhone app, attachments
   (BACKLOG, "Left open by messaging").
@@ -1825,7 +1962,7 @@ without new code.
 | 5 | Fuel | Included in the price | — |
 | 6 | The captain | Included in the charter, not a line | — |
 | 7 | Owner pay on a cancelled trip | Their share of the money KOS kept, suggested, and staff confirm it | Code |
-| 8 | Discounts | The KOS team only; brokers price at the rate card or above | Code |
+| 8 | Discounts | The KOS team only; brokers price at the rate card or above. Discount codes: rules 4.4 to 4.10 | Code |
 | 9 | Greece | US dollars everywhere | Code |
 | 10 | Big yachts with their own crew | A KOS captain is still required | Code |
 | 11 | Boatsetter and GetMyBoat bookings | A KOS trip with no service fee, paid by the platform | Code |
@@ -1857,9 +1994,11 @@ Luke also has to give:
 **For the lawyer**
 - The service fee: its name, its wording, and showing the full price up front (4.1, 4.2).
 - Passengers for hire: captain licenses and passenger limits by boat (3.5, 12.2).
-- Texting consent and STOP, and marketing email consent (14.1, 14.2). Contacts on the old
-  list kept their consent, marked `legacy:<list>`. If the lawyer says that isn't enough,
-  one update clears it.
+- Texting consent and STOP (14.1), and marketing email being on by default (14.2, since
+  2026-12-23): one line where people give their email, and an unsubscribe link in every
+  one. Contacts on the old list are marked `legacy:<list>`, which nobody needs any more.
+  If the lawyer wants a yes on record after all, the rule is written in one place
+  (`features/marketing/domain/mailable.ts`, and the same in SQL beside it).
 - Privacy and cookies (14.3).
 - The public terms, cancellation and privacy pages must match the business rules.
 
@@ -2700,7 +2839,9 @@ nothing, on purpose.
   the lawyer's OK: 0087 brings every account and booked guest that the old site put on
   its list by itself over as subscribed (consent source `legacy:<list>`). That is a
   business and legal call, and the night doesn't change it. Send no campaign from the
-  old site before the night.
+  old site before the night. (Decided on 2026-12-23: marketing email is on for everyone
+  who gives their email, rule 14.2. What to do before the first campaign is in BACKLOG
+  section 7.)
 - The first week: check what only production can show (the crons on their own, live
   webhooks, team alerts to real inboxes, texts, a real payout), and set up error
   monitoring.

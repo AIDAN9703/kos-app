@@ -8,10 +8,13 @@ import type { ContactPreferences } from "@/features/profile/profile.types";
 import { updateContactPreferences } from "@/features/profile/account.actions";
 
 /**
- * How the person hears from KOS: texts about their trips (rule 14.1) and
- * news and offers by email (14.2). Each is consent on their customer record,
- * saved on change; the switch goes back if the server says no. Trip emails
- * (the link to pay, receipts, trip details) always go: they're the trip.
+ * How the person hears from KOS: texts about their trips, which they agree to
+ * (rule 14.1), and offers and news by email, which are on until they turn them
+ * off (14.2; for someone who works with KOS, off until they turn them on; see
+ * ContactPreferences.newsRow for who has no switch).
+ * Each is saved on their customer record on change; the switch goes back if
+ * the server says no. Trip emails (the link to pay, receipts, trip details)
+ * always go: they're the trip.
  */
 export function NotificationPreferencesForm({ initial }: { initial: ContactPreferences }) {
   const { toast } = useToast();
@@ -60,22 +63,26 @@ export function NotificationPreferencesForm({ initial }: { initial: ContactPrefe
           onCheckedChange={(checked) => save({ texts: checked })}
         />
       </div>
-      <div className="flex items-center justify-between gap-4 py-4">
-        <div>
-          <label htmlFor="marketing-consent" className="text-body">
-            News and offers
-          </label>
-          <p className="mt-0.5 text-meta text-muted-foreground">
-            Occasional emails about new boats, destinations and offers. Every one has an unsubscribe
-            link.
-          </p>
+      {prefs.newsRow === "NONE" ? null : (
+        <div className="flex items-center justify-between gap-4 py-4">
+          <div>
+            <label htmlFor="marketing-consent" className="text-body">
+              News and offers
+            </label>
+            <p className="mt-0.5 text-meta text-muted-foreground">
+              {prefs.newsRow === "CONFIRM_EMAIL"
+                ? "Confirm your email first. Then you can turn offers and news on or off here."
+                : "Offers and news from KOS Yachts by email. Turn them on or off here; every one also has an unsubscribe link."}
+            </p>
+          </div>
+          <Switch
+            id="marketing-consent"
+            checked={prefs.marketing}
+            disabled={prefs.newsRow === "CONFIRM_EMAIL"}
+            onCheckedChange={(checked) => save({ marketing: checked })}
+          />
         </div>
-        <Switch
-          id="marketing-consent"
-          checked={prefs.marketing}
-          onCheckedChange={(checked) => save({ marketing: checked })}
-        />
-      </div>
+      )}
     </div>
   );
 }

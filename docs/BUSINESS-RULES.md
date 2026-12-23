@@ -1,9 +1,10 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-12-22). Written from Aidan's answers in
-`BUSINESS-MODEL.md`. The new app is built on these rules and is being tested; it isn't
-live yet. Where a rule is still open, the app uses the default shown, and section 16
-lists every one for Luke to confirm or change._
+_Status: **For Luke's sign-off** (updated 2026-12-23). Written from Aidan's answers in
+`BUSINESS-MODEL.md`. The new app is built on these rules and has been live since
+2026-12-22; discount codes (4.4) and marketing email for everyone who gives their email
+(14.2) are built and not live yet. Where a rule is still open, the app uses the default
+shown, and section 16 lists every one for Luke to confirm or change._
 
 **How to read it**
 - Rules are numbered (3.2, 8.1) so you can point at one.
@@ -30,7 +31,8 @@ lists every one for Luke to confirm or change._
 ## 2. The people
 - **2.1** **Customers.** Everyone KOS deals with has one customer record: guests,
   people who only asked a question, corporate clients, and the marketing list. It's
-  found by email or phone, so a repeat guest is recognized.
+  found by email or phone, so a repeat guest is recognized. Someone KOS has only on the
+  mailing list isn't counted as a guest until they sign up, ask or book (14.2).
 - **2.2** **Accounts.** Asking a question needs no account. Booking or paying online
   needs one (Luke's rule).
   - Staff can set up a trip for a customer who has no account yet. The customer signs
@@ -135,7 +137,7 @@ Every trip's price is a list of lines:
 | Cleaning | The boat's cleaning fee, if it has one. |
 | Add-ons | Catering, decorations and so on. Each has a guest price and what it costs KOS. Vendors are paid outside the app. Owners get no share. |
 | Service fee | **One fee on every trip, however the guest pays: a flat 3.99%**, on the charter, cleaning and add-ons ❓. |
-| Discount | An admin (Admin or Super admin) can add one. Operations and brokers can't, and price at the rate card or above (brokers since 2026-11-03, Operations since 2026-12-21). Promo codes later. |
+| Discount | An admin (Admin or Super admin) can add one. Operations and brokers can't, and price at the rate card or above (brokers since 2026-11-03, Operations since 2026-12-21). Discount codes: an admin makes them; anyone who may price a trip may use an existing one on it, since a code isn't a hand discount. It comes off the charter only (4.4). |
 | Sales tax | None, until the accountant says otherwise ⚖️. |
 
 - **4.1** The guest sees the **full price**, service fee included, from the first price
@@ -153,6 +155,45 @@ Every trip's price is a list of lines:
 - **4.3** **Gratuity isn't part of the price.** It's up to the guest, usually 10–20%,
   and they give it to the crew directly, usually by Zelle or Venmo after the trip. The
   app doesn't charge it. The trip page and the trip-details email say it isn't included.
+- **4.4** **Discount codes** (2026-12-23). An offer has a code (HOLIDAY) and takes either
+  1% to 50% or a dollar amount off the **charter**: every boat's charter on the trip,
+  never cleaning, add-ons, tax or the service fee. The fee is then worked out on the lower
+  price. A dollar amount always has a smallest charter it works on. KOS pays for it: the
+  owner's pay and every cost stay the same, so it comes out of what KOS keeps.
+- **4.5** **Who can use a code:** anyone, a guest's first booking (they have never booked
+  a trip, a cancelled one included), or guests KOS picks. Always once per guest, and only
+  a booked trip counts (Reserved, Confirmed, Completed), so a checkout they left or a
+  request nobody answered never locks them out. A bank payment still clearing counts as
+  booked, and so does a trip they've paid for that isn't booked yet (its dates were taken
+  first), until they get the money back. Codes don't work for a broker's client, on
+  a broker's trip (assigned to one, or its source is Broker), or on a trip from
+  Boatsetter, GetMyBoat or Bach.
+- **4.6** **Its days and its limit.** A code starts on a day, and can have a last day to
+  book by and a total limit. The limit counts every trip with the code that isn't Lost or
+  Cancelled, so losing or cancelling a trip gives the use back. Two people can never both
+  take the last one.
+- **4.7** **When a trip's code can change:** only while it's Requested or Quoted, and
+  never after money came in. A trip has one code at most, beside any discount an admin
+  gives. From then on every new price works the code out again (more hours, another boat,
+  another source), even after the offer ended or was turned off. Only the KOS team can put
+  one on or take it off; a broker can still price a trip that has one. Reopening a lost trip
+  keeps its code; if that goes past the limit, staff see a note, not a refusal.
+- **4.8** **A request with no price yet keeps its code,** and it comes off when staff
+  price the trip. If the charter is then under the code's smallest one, the code still
+  comes off and staff are warned.
+- **4.9** **A guest is never charged a total they weren't shown.** The booking sends the
+  total on screen. If ours differs, or the code stopped working, nothing is booked and the
+  page shows the new price and asks them to press again. Paying a quote works the same way.
+  Before a trip takes its first money online, the guest's own part of the code is asked
+  again: if they used it on another trip meanwhile, or have booked one and it's for a first
+  booking, it comes off and they see the new price. Its days and limit aren't asked again.
+  They can have one checkout open with a code: the last one they opened. Staff can still
+  record a payment by hand, and the trip page warns them. A payment that lands anyway is
+  kept as it was paid, with a note on the trip.
+- **4.10** **Changing an offer.** While any trip has it, its code, what it takes off, its
+  smallest charter and who it's for are fixed, and it can't be deleted. Its name, days,
+  limit, picked guests, place on the website and on or off can change; a trip that has the
+  code keeps its price.
 
 ## 5. How a trip starts
 There are three ways, and all three make the same kind of record: a **trip**.
@@ -415,6 +456,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Record a Zelle, cash or check payment, or take one back entered by mistake | | | ✓ | | ✓ | ✓ |
 | The owner's yes, assign a captain or crew, confirm a trip | | ✓ | | | ✓ | ✓ |
 | A discount, or a price under the rate card | | | | | ✓ | ✓ |
+| Put an existing code on a trip, or take it off (4.7) | | ✓ | | | ✓ | ✓ |
+| Discount codes: make one, change it, turn it on or off, pick its guests, delete one no trip has | | | | | ✓ | ✓ |
+| See the offers and how many trips used and booked with each (what they earned KOS needs KOS's margin; Marketing never see it, the guests or the trips) | | | | ✓ | ✓ | ✓ |
 | Change a booked trip, mark it lost or a no-show, reopen it, "pay later", cancel it | | ✓ (not "pay later", nor cancel a paid trip) | | | ✓ | ✓ |
 | Change a trip's deposit and due date (8.1) | | ✓ (not under the usual deposit, nor make the balance due after the trip's first day, by the schedule or by moving the trip, whoever set the date) | | | ✓ | ✓ |
 | Add guests, captains and crew; change people's names and phones; send a guest's, captain's or crew member's login the password email | | ✓ (not a login on an owner's team) | | | ✓ | ✓ |
@@ -426,7 +470,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | "Open as owner": an owner's portal as its Owner sees it, money included | | | ✓ | | ✓ | ✓ |
 | Move a boat to another owner (sold, or "filed under the wrong owner"), from its page or the owner page | | | | | ✓ | ✓ |
 | Change an owner's contact email or phone, or turn its texts on, while nobody is in its Owner role (the contact then gets the owner's pay) | | | | | ✓ | ✓ |
-| Delete a guest record or a login added by mistake (nothing on it: no trips, leads, messages, list consent or history) | | | | | ✓ | ✓ (also a broker's client, and a staff or broker login) |
+| Delete a guest record or a login added by mistake (nothing on it: no trips, leads, messages, unsubscribe, yes to texts or history; being on the mailing list doesn't stop it) | | | | | ✓ | ✓ (also a broker's client, and a staff or broker login) |
 | Read the settings | | ✓ | ✓ | | ✓ | ✓ |
 | Refunds | | | | | | ✓ |
 | Enter or change an owner's Zelle (it waits for a super admin's Approve; the owner's Owners can too) | | | | | ✓ | ✓ |
@@ -437,7 +481,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | The Dashboard's money: cash position, owner payouts, performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
 | See the company's own income, overhead and take | | | ✓ | | | ✓ |
 | Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | | | | ✓ |
-| Campaigns (email broadcasts), the Mailing list (Marketing > Mailing list: who agreed, importing a list, unsubscribing someone) and the Blog. Importing and unsubscribing change only marketing-email consent, for anyone on the list, a past guest or lead included; never someone's text consent (2026-12-22) | | | | ✓ | ✓ | ✓ |
+| Campaigns (email broadcasts), the Mailing list (Marketing > Mailing list: who gets marketing email, adding people, downloading the list, unsubscribing someone) and the Blog. Adding someone KOS already has changes nothing about them, and unsubscribing changes only marketing email, a past guest or lead included; neither ever changes someone's text consent (2026-12-23) | | | | ✓ | ✓ | ✓ |
+| Unsubscribe someone from marketing email on their own page (14.2) | | ✓ | | | ✓ | ✓ |
 | Change the settings (the campaigns' mailing address too) | | | | | | ✓ |
 | See who is a workspace member, at what level, invited or deactivated (Settings > Workspace members, 13.13) | | ✓ | ✓ | | ✓ | ✓ |
 | Staff (Admin, Super admin, Operations, Finance, Marketing) and broker logins: access (Settings > Workspace members; Broker on the person's Access row), inviting one, withdrawing an invite, its email, the set-up or password email, deactivating | | | | | | ✓ |
@@ -477,7 +522,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
   no service fee, so only an admin logs one, unless the lead came in by it. Since
   2026-12-22 the refusals say so: "Only an admin can give a discount.", "Only an admin
   can log a marketplace trip.", "… can't go under $…: only an admin can price it lower."
-  and "… has no rate for a trip this long: only an admin can price it."
+  and "… has no rate for a trip this long: only an admin can price it." The check that a
+  discount hasn't grown looks at hand discounts only: a code put on, changed or taken off
+  never counts as one.
 - **13.6** **An owner's money stays behind the money permissions** (2026-12-21, so
   Operations and Marketing, which don't hold them, can't reach it). Admins and super
   admins keep what they had.
@@ -582,11 +629,14 @@ There are three ways, and all three make the same kind of record: a **trip**.
     but don't write there, and reading doesn't mark them read for the team. They don't
     open boat pages or Settings > Add-ons, so they see KOS's margin on trips, not a
     boat's rates or the add-on catalog's costs.
-  - **Marketing** have Campaigns, the Mailing list and the Blog, and nothing else. A
+  - **Marketing** have Campaigns, the Mailing list and the Blog, and see the Offers
+    without making or changing them (their counts, never money, guests or trips), and
+    nothing else. A
     Mailing list row doesn't open the person for them (person pages aren't theirs); for
-    admins and super admins it does. They unsubscribe someone and import a list, past
-    guests and leads included, but that changes only marketing-email consent, never
-    texts (2026-12-22).
+    admins and super admins it does. They add people, download the list and unsubscribe
+    someone, a past guest or lead included. Adding changes nothing about someone KOS
+    already has, and unsubscribing changes only marketing email, never texts
+    (2026-12-23).
   - Making someone a captain or crew, or stopping it, is for the team who add people
     and put captains and crew on trips: admins, super admins and Operations. It isn't
     Access: the role given is always captain or crew, and it's logged as a role change.
@@ -598,8 +648,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
   the gear's sections, Marketing's sections, the + menu and search show each person only
   what their role opens (PORTALS 3.1, 3.3); a button that would only be refused isn't
   shown. The checks stay on the server: hiding is never the protection.
-  - Campaigns, the Mailing list and the Blog are the Marketing pill's (since
-    2026-12-22), not Settings'. The pill shows to roles that open any of them (admins,
+  - Campaigns, Offers, the Mailing list and the Blog are the Marketing pill's (since
+    2026-12-22, Offers 2026-12-23), not Settings'. The pill shows to roles that open any of them (admins,
     super admins and Marketing) and opens the first one they open.
   - Admins, super admins, Operations and Finance start on the Dashboard; Marketing start
     on Marketing > Campaigns, and have no gear (no settings section is theirs).
@@ -701,15 +751,36 @@ There are three ways, and all three make the same kind of record: a **trip**.
     a guest's OK ❓.
   - A marketing text (none is sent yet) needs both the text agreement and marketing
     consent. Agreeing to marketing email never lets KOS text someone (2026-12-22).
-- **14.2** Marketing email goes only to people who agreed, recorded with when and how.
-  Every email has an unsubscribe link ⚖️.
-  - These count as unsubscribing: the link in the email, turning it off in their
-    profile, being taken off the list in Resend, marking an email from KOS as spam, the
-    team's Unsubscribe on the Mailing list and, since 2026-12-22, a campaign email that
-    bounces for good (recorded as "resend:bounced"). A booking email that bounces, or a
-    bounce that isn't known to be for good (a full inbox, say), doesn't.
-  - Only the person can sign up again; the team can't undo an unsubscribe. An imported
-    list never signs anyone up again.
+- **14.2** Marketing email is on for everyone who gives KOS their email, until they
+  unsubscribe (Aidan, 2026-12-23). One plain line says so wherever someone gives it, and
+  every email has an unsubscribe link ⚖️. Nobody needs a yes on record, and the old list
+  goes in as people who already said yes. Texts are separate (14.1).
+  - **Who doesn't get it:**
+    - anyone who unsubscribed
+    - a broker's own client (13.3)
+    - someone whose login is deactivated
+    - an address a booking site made up (Boatsetter, GetMyBoat, Airbnb and the like): it
+      isn't the person's own
+    - people who work with KOS: staff, captains, crew, owners and brokers, unless they
+      switched News and offers on themselves in their profile
+  - **What counts as unsubscribing:**
+    - the link in the email
+    - turning News and offers off in their profile
+    - being unsubscribed or deleted in Resend
+    - marking an email from KOS as spam
+    - the team's Unsubscribe, on the Mailing list or on the person's page
+    - being in a file the team adds as "These people asked not to be emailed"
+    - a campaign email that bounces for good (recorded as "resend:bounced"). A booking
+      email that bounces, or a bounce that isn't known to be for good (a full inbox,
+      say), doesn't count.
+  - **Only the person's own act lifts one:** switching News and offers back on in their
+    profile, signed in. The team can't undo it, and neither does a list they're on, a
+    booking or question they send later, or joining on the news page: anyone can type an
+    address there.
+  - **List only.** Someone KOS has only as an address on the mailing list (from a list,
+    the news page or added by hand, with no login, trip or lead) gets marketing email
+    like anyone, but isn't a guest yet: the Directory doesn't list or count them. The
+    moment they sign up, ask or book, they're a guest, on the same record.
 - **14.3** Analytics load only after the visitor accepts cookies ⚖️.
 - **14.4** Every message sent is logged on the trip.
 - **14.5** The team is alerted about:
@@ -750,7 +821,7 @@ Nothing here blocks the data model, and each item has a default.
 | 5 | Fuel | Included in the price |
 | 6 | The captain | Included in the charter price, not a separate line |
 | 7 | Owner pay when a trip is cancelled | Their share of whatever KOS keeps |
-| 8 | Discounts | The KOS team only; brokers price at the rate card or above (decided 2026-11-03) |
+| 8 | Discounts | The KOS team only; brokers price at the rate card or above (decided 2026-11-03). Discount codes: 4.4 to 4.10 (2026-12-23) |
 | 9 | Greece | Sold in euros? Are Greek owners paid in euros? |
 | 10 | Big yachts and charter companies with their own crew | Does a KOS captain still go? |
 | 11 | Bookings made on Boatsetter or GetMyBoat | Entered as a KOS trip, paid by the platform |
@@ -776,7 +847,8 @@ Nothing here blocks the data model, and each item has a default.
 **For the lawyer**
 - The service fee: its name and wording, and showing the full price up front (4.1, 4.2).
 - Passengers for hire: captain licenses and passenger limits by boat (3.5, 12.2).
-- Texting consent and STOP handling, and marketing email consent (14.1, 14.2).
+- Texting consent and STOP handling (14.1), and marketing email being on by default, with
+  one line saying so and an unsubscribe link in every email (14.2).
 - Privacy and cookies (14.3).
 - The public terms, cancellation and privacy pages must match these rules (see Part 3 of
   `BUSINESS-MODEL.md`).

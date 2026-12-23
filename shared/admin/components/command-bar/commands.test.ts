@@ -56,6 +56,7 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     "Automations (typed)",
     "Business rules (typed)",
     "Campaigns (typed)",
+    "Offers (typed)",
     "Mailing list (typed)",
     "Blog (typed)",
     "Assistant",
@@ -63,6 +64,7 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
   const MARKETING_PAGES = [
     "Marketing",
     "Campaigns (typed)",
+    "Offers (typed)",
     "Mailing list (typed)",
     "Blog (typed)",
   ];
@@ -106,7 +108,7 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
 
   it("says Marketing where its sections were Settings', and finds them by the word", () => {
     const rows = adminCommandPagesFor(mayFor("admin"));
-    for (const label of ["Campaigns", "Mailing list", "Blog"]) {
+    for (const label of ["Campaigns", "Offers", "Mailing list", "Blog"]) {
       const row = rows.find((r) => r.label === label);
       expect(row?.hint, label).toBe("Marketing");
       expect(row?.href, label).toMatch(/^\/admin\/marketing\//);
@@ -114,7 +116,7 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     }
     const found = matchCommands("marketing", rows).map((r) => r.label);
     expect(found[0]).toBe("Marketing");
-    expect(found).toEqual(expect.arrayContaining(["Campaigns", "Mailing list", "Blog"]));
+    expect(found).toEqual(expect.arrayContaining(["Campaigns", "Offers", "Mailing list", "Blog"]));
   });
 
   it("sends the Marketing row where the pill goes for the viewer: their first section", () => {

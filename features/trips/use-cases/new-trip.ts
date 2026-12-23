@@ -5,6 +5,7 @@ import { findImportClashes } from "@/features/availability/queries/imported-even
 import type { CustomerRow } from "@/features/customers/customer.types";
 import { customerForGuest } from "@/features/customers/use-cases/customer-for-guest";
 import { recordConsent } from "@/features/customers/use-cases/record-consent";
+import { claimOffer } from "@/features/offers/use-cases/claim-offer";
 import { assigneeForNew } from "@/features/pipeline/use-cases/assignee";
 import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
@@ -16,8 +17,9 @@ import {
   type RuleViolation,
 } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
-import { charterFromRates } from "@/shared/money";
+import { charterFromRates, sumCents } from "@/shared/money";
 import { checkBoatWindow, type BoatRuleFacts } from "../domain/boat-rules";
+import { priceChanged } from "../domain/pricing";
 import { getBoatRuleFacts } from "../queries/trip-boats.reads";
 import { insertTripBoat } from "../queries/trip-boats.writes";
 import { insertTrip, recordTermsAccepted } from "../queries/trips.writes";
@@ -69,6 +71,13 @@ export async function boatsForNewTrip(
  * the guest's "I agree to the Terms" (recordTermsAccepted), and the lines
  * priced from the boat's rates with the guest's add-ons (only ones the boat
  * offers, at its price). Owner pay comes from the rate's net.
+ *
+ * A code (offerCode) is claimed in this transaction, against the charter from
+ * the rates; on a length with no rate it stays on the trip as a claim, and its
+ * line comes when staff price it. A code that doesn't work, or a total that
+ * isn't the one the guest was shown (expectedTotalCents), refuses the booking:
+ * nothing is written, and the page shows the new price (requoteBooking).
+ *
  * A broker's client's trip goes to their broker (assigneeForNew: the guest is
  * matched by their own login); any other is Unassigned.
  */
@@ -89,6 +98,8 @@ export async function createGuestTrip(
   customer: CustomerRow;
   boat: BoatRuleFacts;
   priced: boolean;
+  /** The code on it, as the offer spells it; null without one. */
+  offerCode: string | null;
 }> {
   if (ctx.actor.kind !== "GUEST") throw new AccessDenied("Sign in to book.", 401);
   const userId = ctx.actor.userId;
@@ -156,10 +167,20 @@ export async function createGuestTrip(
       source: o.instantBook ? "instant_book" : "request_to_book",
     });
   }
+  // The offer is locked after the trip and its boat, and before any payment (lock order).
+  const charter = charterFromRates(boat.rates, startsAt, endsAt);
+  const offer = input.offerCode
+    ? await claimOffer(ctx, {
+        tripId: trip.id,
+        code: input.offerCode,
+        charterCents: charter && charter.unitCents * charter.quantity,
+      })
+    : null;
+  const withCode = offer ? ` with ${offer.code}` : "";
   await tripEvent(ctx, trip.id, {
     customerId: customer.id,
     type: EVENT_TYPES.TRIP_CREATED,
-    summary: o.instantBook ? `Instant Book started: ${boat.name}` : `Request to book: ${boat.name}`,
+    summary: `${o.instantBook ? "Instant Book started" : "Request to book"}: ${boat.name}${withCode}`,
     after: {
       stage: o.stage,
       bookedVia: o.bookedVia,
@@ -170,8 +191,9 @@ export async function createGuestTrip(
     },
   });
 
-  const priced = charterFromRates(boat.rates, startsAt, endsAt) !== null;
-  if (priced) {
+  if (charter === null) {
+    assertNoHardViolations(priceChanged(input.expectedTotalCents, null), false);
+  } else {
     const boats = await loadPricingBoats(ctx, trip.id);
     const addOns = await resolveAddOns(
       ctx,
@@ -182,14 +204,25 @@ export async function createGuestTrip(
     const result = priceBoats(
       boats,
       [],
-      { boats: [{ tripBoatId, useRate: true }], addOns, discountCents: 0, other: [] },
+      { boats: [{ tripBoatId, useRate: true }], addOns, offer, discountCents: 0, other: [] },
       policy.serviceFeeBps
     );
+    const totalCents = sumCents(result.lines.map((l) => l.unitCents * l.quantity));
+    assertNoHardViolations(priceChanged(input.expectedTotalCents, totalCents), false);
     await writePricedLines(ctx, { id: trip.id, stage: o.stage }, result.lines, {
       summary: "Priced from the boat's rates",
+      offer: offer && { added: offer.code, removed: null },
       keepCheckouts: true,
     });
     await writePricedBoats(ctx, boats, result.boats, "priced from rates");
   }
-  return { tripId: trip.id, number: trip.number, tripBoatId, customer, boat, priced };
+  return {
+    tripId: trip.id,
+    number: trip.number,
+    tripBoatId,
+    customer,
+    boat,
+    priced: charter !== null,
+    offerCode: offer?.code ?? null,
+  };
 }

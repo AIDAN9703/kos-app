@@ -1,10 +1,10 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-12-22 (the
-marketing pass, section 7; 2026-12-20: brokers and other
-trips' numbers, done; 2026-12-19: the road from here, the go-live items, the boat counts
-and the 2026-12-18 sweep's findings; the rest is as of 2026-11-18), after waves 0
+work; this file is what we've decided to do later. Last updated 2026-12-23 (discount
+codes, marketing email and the mailing list, section 7; 2026-12-22: the marketing pass;
+2026-12-20: brokers and other trips' numbers, done; 2026-12-19: the road from here, the
+go-live items, the boat counts and the 2026-12-18 sweep's findings; the rest is as of 2026-11-18), after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
 pass, the People and sign-in pass, brokers and their clients, signing in, messages
 on trips, owner setup and invites, what owners see of the guest, every booking
@@ -53,10 +53,8 @@ is live (APP-STATE 16.8).** What it left open:
      the `-pooler` host, and call one cron on the dev site with the secret (APP-STATE
      16.3 step 4).
 
-   Building goes on meanwhile. New work lands on `dev` and shows on
-   dev.kosyachts.com; the night takes `dev` as it is that day. A new migration
-   changes the night's steps (they name 0107 as the last one), so after one the
-   rehearsal is run again before the night (`docs/WORKING-TOGETHER.md`).
+   New work lands on `dev` and shows on dev.kosyachts.com. Since the night, a change
+   with a migration goes live in two steps (`docs/WORKING-TOGETHER.md`).
 2. **The night** (APP-STATE 16.5). `main` becomes the rebuilt app.
 3. **The week after** (APP-STATE 16.7). What only production can show, error monitoring,
    each boat to its owner and its region. Then the tidy: the trial database branches
@@ -97,7 +95,8 @@ is live (APP-STATE 16.8).** What it left open:
   or switched off from there.
 - **A marketing area: done 2026-12-22.** Marketing is its own pill at the end of the top
   bar (Campaigns, Mailing list, Blog; PORTALS 3.3), no longer in Settings. The pass on
-  its campaigns and list that followed is done too; what's left is section 7.
+  its campaigns and list that followed is done too, and Offers joined it on 2026-12-23,
+  with marketing email on by default; what's left is section 7.
 
 Added 2026-12-22, in the order Aidan wants to take them:
 
@@ -386,13 +385,14 @@ build, so nothing is blocked.
   - **The spelling of Chris's name** (Klain or Klein): waiting on Luke. His admin login
     keeps the name it has.
 - **Messaging and marketing: talk with Aidan (2026-11-06).** Aidan wants one fuller talk
-  before any of it is built. Until then sign-up asks nothing about marketing, records no
-  consent, and adds nobody to the email list. To cover:
-  - **The "Send me offers and news" box** at sign-up (Luke's A14: yes). Parked.
-  - **Everyone on the offers list by default?** Aidan's idea (2026-11-06): every new
-    guest joins the offers email list, and every email has an unsubscribe. Today rule
-    14.2 sends marketing email only to people who agreed, recorded with when and how,
-    so this changes that rule (it's marked for the lawyer).
+  before the rest is built. Marketing email was settled on 2026-12-23; texts and live chat
+  are still to cover:
+  - **Everyone on the offers list by default? Decided 2026-12-23: yes, by email.**
+    Marketing email is on for everyone who gives KOS their email. One plain line says so
+    where they give it, and every email has an unsubscribe link (rule 14.2, still marked
+    for the lawyer). Built (section 7).
+  - **The "Send me offers and news" box** at sign-up (Luke's A14). Not needed any more: the
+    line by the button took its place.
   - **Offers by text** need a clear yes from the guest (rule 14.1).
   - **A live chat** on the website and in the app. (Luke's A13: replies to our texts
     and messages in the app go to the main phone number.) Since 2026-11-07 each trip has
@@ -871,11 +871,10 @@ What's left to build or do:
 - **tailwind-merge 2.6** doesn't know Tailwind v4's `w-(--x)`, so `cn()` keeps both
   widths and the old one wins. Pickers use `w-[var(--…)]` until it's upgraded to v3 in
   a change of its own.
-- **Marketing contacts keep their ⋯ column,** against the list rule, because it's the
-  only place to unsubscribe someone (since 2026-12-22 it asks first). Add Unsubscribe to
-  the person page's Marketing email row, then drop the column, but only with another way
-  in for the Marketing level: their Mailing list rows don't open person pages, so the
-  column is their only Unsubscribe.
+- **Marketing contacts keep their ⋯ column,** against the list rule. The person page's
+  Marketing email row has Unsubscribe too since 2026-12-23, but the Marketing level's
+  Mailing list rows don't open person pages, so the column is their only one. Drop it only
+  with another way in for them.
 - **Make a captain:** "USCG licensed" sits in its own bordered box, the notes use their
   placeholder as a label, and both Make dialogs say "ACTIVE" in capitals. (License
   expiry is a `DatePicker` with "Leave blank" since 2026-10-30.)
@@ -1228,19 +1227,72 @@ variables.
   reports on its own contact no longer holds a campaign until the hourly sync; Check
   unsubscribes, once, catches any KOS missed.
 - The Marketing level can unsubscribe someone and import a list that meets past guests
-  and leads (marketing-email consent only).
+  and leads (marketing-email consent only; since 2026-12-23 an import changes nothing
+  about people KOS already has).
 - Off production, "Send to N people" counts only the test addresses that really get it.
 - Every text to a guest or owner needs the text agreement; a marketing text would need
   marketing consent as well.
 - One tag style for campaign and blog statuses; "Sync" and "See results" for the
   buttons.
 
-**Still to do.** Each waits for after the switch-over or a later phase. Most need a
-migration, and a new one before the night means its rehearsal is run again (AGENTS.md).
-- **Ask at sign-up (the website signup).** Nobody is added to the list automatically
-  any more, so a new account joins only if it's asked. The "Send me offers and news"
-  box, or everyone on the list by default, waits for "Messaging and marketing: talk
-  with Aidan" (Waiting on Aidan).
+**Offers, done 2026-12-23** (BUSINESS-RULES 4.4 to 4.10; APP-STATE 11, Marketing).
+Discount codes: Marketing > Offers, the code on the booking page and on a trip, the link
+`/offer/CODE`, the slim line on the website, and the Marketing area's own look. To put it
+live: 0108 goes to `main` and is applied first, then the code (`WORKING-TOGETHER.md`).
+
+**Offers, left for later:**
+- **Perks:** an offer that adds something (a free add-on) instead of money off.
+- **Dates an offer can't be used for:** limits on the day a trip sails, for a quiet week
+  or a holiday. Today only the day it's booked by is limited.
+- **A code on a trip that later goes to a broker or a booking site.** The trip keeps it and
+  staff see a warning. Decide whether it should come off, and whether the broker's
+  commission counts it.
+- **Campaigns and offers together:** an offer inside an email, and which bookings each
+  campaign brought. The `marketing` schema has room for the campaign tables.
+
+**Marketing email for everyone, done 2026-12-23** (rule 14.2; APP-STATE 11, Marketing; no
+migration, not live yet):
+- Marketing email is on for everyone who gives KOS their email. One rule says who is left
+  out, a line by each button says so, and the hourly sync keeps Resend's lists right.
+- Add people (a file or one person) took the place of Import CSV, with a way to add
+  people who asked not to be emailed. Download this list. Sync left the page.
+- The news page has a form to join.
+- Someone who is only on the mailing list isn't counted as a guest until they sign up, ask
+  or book, and is then the same person, not a second one.
+- Unsubscribe on the person page, and News and offers in the profile on by default.
+
+**Before the first campaign:**
+1. **The terms' date is the release day.** `TERMS_VERSION` (`shared/domain/terms.ts`) says
+   2026-12-23. If this goes live on another day, change it to that day first: the terms
+   page shows it, and every trip keeps the version its guest agreed to.
+2. **The people who asked not to be emailed go in first.** Add that file with "These people
+   asked not to be emailed" ticked, before the old list, so nobody on both gets a
+   campaign. If the old list itself marks who unsubscribed, add it that way first too, and
+   read the sheet before pressing the button. It should say "Read who said no from …" with
+   the right column, and the number should look right. If that line isn't there, KOS found
+   nobody marked and would unsubscribe **everyone** in the file, which staff can't undo.
+   Fix the people it lists as unread, then add the file again.
+3. **Then the old list,** as people who already said yes.
+4. **Keep the proof of the old yeses** (the forms, waivers and exports the list came from).
+   Resend's own policy asks for an explicit yes from the people on a list, and the app
+   doesn't record one for them: Add people asks nobody how or when they agreed.
+5. **Check Resend by hand.** Its plan has to hold everyone: every guest becomes a contact
+   there, up to 1,000 an hour from the first sync after the release. Then look at its
+   "KOS · Everyone" list: the number should be close to Subscribed on the Mailing list, and
+   nobody should be on it who shouldn't be.
+6. The mailing address is filled in, and the lawyer has seen the rule (APP-STATE 16).
+
+**Still to do.** Most need a migration, which goes live in two steps (AGENTS.md).
+- **The same line in the iPhone app.** Its sign-up doesn't say that offers and news come by
+  email, and a login made there is on the list like any other. Add the line
+  (`OFFERS_LINES.agree`) before the app goes to anyone outside the team.
+- **A welcome email.** The first marketing email sent to one person at a time. The sender's
+  check (`consentSkipReason` in `features/messaging/deliver.ts`) still wants a yes on
+  record for one of those, so it would skip almost everyone. Change it to rule 14.2
+  (`whyNotMailed`) in the same change, for email only: a marketing text keeps both checks.
+- **An index on `message.customer_id`.** The table has none, so looking for one person's
+  messages (deleting a guest, joining the mailing list's record of them) reads the whole
+  table. Fine while it's small. Needs a migration.
 - **Results in KOS.** Opens and clicks live in Resend today ("See results" on a sent
   campaign, which needs a Resend login). Resend's API can list a broadcast's recipients
   and clicked links if we want them on the campaign page.
@@ -1252,6 +1304,11 @@ migration, and a new one before the night means its rehearsal is run again (AGEN
   only the person can sign up again, even after a typo is fixed. A booking email's
   bounce changes nothing, and Resend's `email.suppressed` and `email.failed` are
   ignored. A Bounced state of its own needs a migration.
+- **An unsubscribe doesn't stay with the old address.** It's kept on the person, so when
+  their email changes it goes with them and KOS forgets the old address. A later list, Add
+  person or the news page can then add that address as someone new, who gets campaigns. A
+  small do-not-email list of addresses, checked by all three, would close it. Needs a
+  migration.
 - **A contact in several lists.** A customer belongs to the list they first came from.
   Someone who is both a guest and a waiver signer is only in the first list's segment
   (everyone is always in "Everyone").
@@ -1267,8 +1324,7 @@ migration, and a new one before the night means its rehearsal is run again (AGEN
   before the sync has subscribed it again there, the webhook records a fresh
   unsubscribe. It errs toward not emailing them; the event doesn't say when the
   unsubscribe itself happened.
-- **Small things in the screens.** If the import preview call fails, that file's counts
-  read "…" and never fill in. A sent campaign's form is greyed only lightly, so it
+- **Small things in the screens.** A sent campaign's form is greyed only lightly, so it
   looks almost editable. The editor retries a save only when the action answers its
   generic "Couldn't save the draft" (a unit test holds the two together); a retryable
   flag from the action would be cleaner.
@@ -1339,7 +1395,6 @@ Left out on purpose (APP-STATE section 14).
   - assigning marketplace leads automatically by source (to each admin in turn, say; a
     marketplace's lead is never a broker's)
   - attachments, which are ignored today
-- **Promo codes.**
 
 ---
 

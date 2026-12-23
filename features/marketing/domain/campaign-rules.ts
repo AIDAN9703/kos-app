@@ -42,15 +42,17 @@ export function scheduleProblem(scheduledAt: Date, now: Date): string | null {
 }
 
 /**
- * The sync guard: an unsubscribe still on its way to Resend. A campaign waits
- * for those, so nobody who unsubscribed gets it. (New subscribers still on
- * their way only miss this one.) The Send dialog says the same, with Sync
- * beside it.
+ * The sync guard: people who still have to come off Resend's lists, because
+ * they unsubscribed or the rule leaves them out now (a new captain, a
+ * broker's client). A campaign goes to a whole list there, so it waits for
+ * them. (New subscribers still on their way only miss this one.) The Send
+ * dialog says the same, with Sync beside it.
  */
-export function pendingProblem(pendingUnsubscribes: number): string | null {
-  if (pendingUnsubscribes <= 0) return null;
-  const n = pendingUnsubscribes.toLocaleString("en-US");
-  return `${n} ${pendingUnsubscribes === 1 ? "unsubscribe is" : "unsubscribes are"} waiting to sync. Sync first, so nobody who unsubscribed gets this.`;
+export function pendingProblem(pendingRemovals: number): string | null {
+  if (pendingRemovals <= 0) return null;
+  const n = pendingRemovals.toLocaleString("en-US");
+  const who = pendingRemovals === 1 ? "person still has" : "people still have";
+  return `${n} ${who} to come off the email service's list. Sync first, so they don't get this.`;
 }
 
 /**

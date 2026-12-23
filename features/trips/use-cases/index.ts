@@ -3,6 +3,7 @@ export * from "./create-trip";
 export * from "./request-to-book";
 export * from "./create-instant-book-trip";
 export * from "./price-trip";
+export * from "./change-trip-code";
 export * from "./update-trip-details";
 export * from "./add-trip-boat";
 export * from "./swap-trip-boat";

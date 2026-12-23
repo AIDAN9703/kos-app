@@ -34,6 +34,7 @@ import {
   makeQuotedTrip,
   makeStaff,
   sessionOf,
+  TOTAL_CENTS,
   tripRow,
   tripWindow,
   unique,
@@ -129,6 +130,7 @@ describe("A broker's client's new trips and leads", () => {
       {
         boat: { boatId: boat.boatId, ...tripWindow(30), guestCount: 6 },
         addOns: [],
+        expectedTotalCents: TOTAL_CENTS,
         terms: TICKED,
       },
       guest.actor
@@ -143,6 +145,7 @@ describe("A broker's client's new trips and leads", () => {
       {
         boat: { boatId: instant.boatId, ...tripWindow(31), guestCount: 4 },
         addOns: [],
+        expectedTotalCents: TOTAL_CENTS,
         option: "FULL",
         terms: TICKED,
       },

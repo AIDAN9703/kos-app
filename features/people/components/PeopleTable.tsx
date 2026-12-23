@@ -383,10 +383,16 @@ export function PeopleTable({
   const router = useRouter();
   const columns = useMemo(() => columnsFor(pill, now, rows, money), [pill, now, rows, money]);
   const empty = searching || !pill ? null : EMPTY[pill];
-  // Everyone lists people only, so a search for a business there says where it is.
-  const tryWords = pill
-    ? "Try a name, an email or a phone number."
-    : "Try a name, an email or a phone number. Owner businesses are under Owners.";
+  // What a search here doesn't find. Not everyone who opens this can open Marketing.
+  const tryWords = [
+    "Try a name, an email or a phone number.",
+    pill === null ? "Owner businesses are under Owners." : null,
+    pill === null || pill === "guest"
+      ? "People who are only on the mailing list aren't listed here."
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <AdminDataTable

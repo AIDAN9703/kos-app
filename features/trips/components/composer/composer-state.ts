@@ -15,7 +15,12 @@ import {
   type LocalDate,
   minutesAfterLocalMidnight,
 } from "@/shared/domain/local-time";
-import { isMarketplace, type BookingSource, type RegionId, type StaffAnswerVia } from "@/shared/domain/values";
+import {
+  isMarketplace,
+  type BookingSource,
+  type RegionId,
+  type StaffAnswerVia,
+} from "@/shared/domain/values";
 import { nextKey } from "@/shared/lib/utils/general-utils";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { inputToCents } from "../trip-page/money-input";
@@ -92,6 +97,9 @@ export interface ComposerDraft {
   /** On the first boat (add-ons are priced for their boat). */
   addOns: AddOnDraft[];
   other: OtherDraft[];
+  /** The guest's code, as typed; blank for none. */
+  code: string;
+  /** Money off by hand (admins). Never the code's. */
   discount: string;
   source: BookingSource;
   occasion: string;
@@ -165,6 +173,7 @@ export function initialDraft(data: ComposerVM): ComposerDraft {
       : [],
     addOns: [],
     other: [],
+    code: "",
     discount: "",
     source: p.source,
     occasion: p.occasion ?? "",
@@ -234,12 +243,19 @@ function boatGuests(d: ComposerDraft, b: BoatDraft): number | null {
 }
 
 /** The boats that can be priced: a day and a group are set. */
-export function readyBoats(d: ComposerDraft): { boat: BoatDraft; startsAt: Date; endsAt: Date; guests: number }[] {
+export function readyBoats(
+  d: ComposerDraft
+): { boat: BoatDraft; startsAt: Date; endsAt: Date; guests: number }[] {
   if (!d.slot.date) return [];
   return d.boats.flatMap((b) => {
     const guests = boatGuests(d, b);
     if (guests === null) return [];
-    const w = slotWindow(d.slot.date as LocalDate, d.slot.startMinute, d.slot.length, b.boat.timezone);
+    const w = slotWindow(
+      d.slot.date as LocalDate,
+      d.slot.startMinute,
+      d.slot.length,
+      b.boat.timezone
+    );
     return [{ boat: b, startsAt: w.startsAt, endsAt: w.endsAt, guests }];
   });
 }
@@ -261,7 +277,9 @@ function boatPrice(b: BoatDraft, canSetOwnerPay: boolean) {
     useRate: b.priceMode === "rate" ? true : charter === undefined ? false : undefined,
     cleaningCents: b.cleaning.trim() === "" ? undefined : (inputToCents(b.cleaning) ?? undefined),
     ownerPayCents:
-      canSetOwnerPay && b.ownerPay.trim() !== "" ? (inputToCents(b.ownerPay) ?? undefined) : undefined,
+      canSetOwnerPay && b.ownerPay.trim() !== ""
+        ? (inputToCents(b.ownerPay) ?? undefined)
+        : undefined,
   };
 }
 
@@ -282,9 +300,18 @@ function otherSpec(d: ComposerDraft) {
     .map((o) => ({ label: o.label.trim() || "Other", cents: inputToCents(o.amount) ?? 0 }));
 }
 
-/** What previewPrice reads: the boats that can be priced, and the price choices. */
-export function previewInput(d: ComposerDraft, canSetOwnerPay: boolean) {
+/** The code as it's sent: undefined for none. */
+const codeSpec = (d: ComposerDraft): string | undefined => d.code.trim() || undefined;
+
+/**
+ * What previewPrice reads: the boats that can be priced, and the price
+ * choices. A code goes with who it's for (the guest on file, or the email and
+ * phone typed, who may be on file too) and who the trip goes to
+ * (`assigneeId`), since both decide whether it works.
+ */
+export function previewInput(d: ComposerDraft, canSetOwnerPay: boolean, assigneeId: string) {
   const ready = readyBoats(d);
+  const offerCode = codeSpec(d);
   return {
     source: d.source,
     boats: ready.map((r) => ({
@@ -295,6 +322,13 @@ export function previewInput(d: ComposerDraft, canSetOwnerPay: boolean) {
       ...boatPrice(r.boat, canSetOwnerPay),
     })),
     addOns: ready.length > 0 ? addOnSpec(d) : [],
+    ...(offerCode && {
+      offerCode,
+      ...(d.customer.kind === "known"
+        ? { customerId: d.customer.id }
+        : { contact: { email: d.customer.email.trim(), phone: d.customer.phone.trim() } }),
+      staffUserId: assigneeId,
+    }),
     discountCents: blankToUndefined(d.discount),
     other: otherSpec(d),
   };
@@ -339,22 +373,32 @@ export function tripInput(d: ComposerDraft, o: TripSaveChoices) {
     staffNotes: d.staffNotes,
     price: o.priced
       ? {
-          boats: ready.map((r, boatIndex) => ({ boatIndex, ...boatPrice(r.boat, o.canSetOwnerPay) })),
+          boats: ready.map((r, boatIndex) => ({
+            boatIndex,
+            ...boatPrice(r.boat, o.canSetOwnerPay),
+          })),
           addOns: addOnSpec(d).map((a) => ({ ...a, tripBoatId: null })),
+          offerCode: codeSpec(d),
           discountCents: blankToUndefined(d.discount),
           other: otherSpec(d),
           acknowledgeWarnings: o.acknowledgeWarnings,
         }
       : undefined,
     send: o.send,
-    ownerOk: o.send && o.ownerOk ? { via: o.ownerOk.via, note: o.ownerOk.note.trim() || null } : null,
+    ownerOk:
+      o.send && o.ownerOk ? { via: o.ownerOk.via, note: o.ownerOk.note.trim() || null } : null,
     acknowledgeWarnings: o.acknowledgeWarnings,
   };
 }
 
-/** Anything priced besides the charters: add-ons, other lines, a discount. */
+/** Anything priced besides the charters: add-ons, other lines, a code, a discount. */
 export function hasExtras(d: ComposerDraft): boolean {
-  return d.addOns.length > 0 || d.other.length > 0 || (inputToCents(d.discount) ?? 0) > 0;
+  return (
+    d.addOns.length > 0 ||
+    d.other.length > 0 ||
+    codeSpec(d) !== undefined ||
+    (inputToCents(d.discount) ?? 0) > 0
+  );
 }
 
 /** The customer as createTrip takes it: an existing one, or the details to find or create one. */
@@ -374,7 +418,8 @@ export function customerInput(d: ComposerDraft) {
 export function customerReady(d: ComposerDraft): boolean {
   return (
     d.customer.kind === "known" ||
-    (d.customer.name.trim() !== "" && (d.customer.email.trim() !== "" || d.customer.phone.trim() !== ""))
+    (d.customer.name.trim() !== "" &&
+      (d.customer.email.trim() !== "" || d.customer.phone.trim() !== ""))
   );
 }
 
@@ -432,7 +477,8 @@ export function whereItGoes(
     return {
       key: `owner-${pb.index}`,
       label: "Owner gets",
-      detail: [name, preview.boats.length > 1 ? pb.boatName : null].filter(Boolean).join(" · ") || null,
+      detail:
+        [name, preview.boats.length > 1 ? pb.boatName : null].filter(Boolean).join(" · ") || null,
       amountCents: pay,
     };
   });
@@ -448,7 +494,12 @@ export function whereItGoes(
       : null;
   const costs: WhereLine[] = preview.lines
     .filter((l) => (l.kosCostCents ?? 0) > 0)
-    .map((l, i) => ({ key: `cost-${i}`, label: `${l.label} cost`, detail: null, amountCents: l.kosCostCents }));
+    .map((l, i) => ({
+      key: `cost-${i}`,
+      label: `${l.label} cost`,
+      detail: null,
+      amountCents: l.kosCostCents,
+    }));
   const known = owners.every((line) => line.amountCents !== null);
   const economics = known
     ? draftEconomics({
@@ -473,7 +524,9 @@ type SaveKind = "lead" | "quote" | "none";
 
 /** The owners asked with the quote (every owner's boat, not KOS fleet), as staff say them. */
 export function ownersToAsk(preview: Pick<PricePreview, "boats"> | null): string[] {
-  return [...new Set((preview?.boats ?? []).filter((b) => !b.ownerIsHouse).map((b) => b.ownerLabel))];
+  return [
+    ...new Set((preview?.boats ?? []).filter((b) => !b.ownerIsHouse).map((b) => b.ownerLabel)),
+  ];
 }
 
 /**
@@ -481,7 +534,10 @@ export function ownersToAsk(preview: Pick<PricePreview, "boats"> | null): string
  * when an owner is asked with it, else "Send the quote", as it is once "I
  * already have the owner's OK" is ticked.
  */
-export function sendLabel(preview: Pick<PricePreview, "boats"> | null, haveOwnersOk: boolean): string {
+export function sendLabel(
+  preview: Pick<PricePreview, "boats"> | null,
+  haveOwnersOk: boolean
+): string {
   const owners = ownersToAsk(preview);
   if (haveOwnersOk || owners.length === 0) return "Send the quote";
   return `Ask ${owners.length === 1 ? owners[0] : "the owners"} and send`;
@@ -512,7 +568,9 @@ export function withSlotParams(
   const leadHours = data.inquiry?.durationHours ?? null;
   const length =
     p.length ??
-    (leadHours !== null && Number.isInteger(leadHours) && leadHours >= 1 && leadHours <= 23 ? leadHours : null);
+    (leadHours !== null && Number.isInteger(leadHours) && leadHours >= 1 && leadHours <= 23
+      ? leadHours
+      : null);
   const start = p.start ?? (length !== null ? data.prefill.startsAt : null);
   const window = start
     ? slotWindow(

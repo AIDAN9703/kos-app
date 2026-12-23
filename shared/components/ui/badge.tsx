@@ -6,19 +6,24 @@ import { cn } from "@/shared/lib/utils/general-utils";
 /**
  * A status said once: a short word on a soft fill (a tag, not a pill), or
  * `count`, the round navy unread number. No icons. Map a domain status to a
- * tone in the feature (Chip, StageBadge), never to classes.
+ * tone in the feature (Chip, StageBadge), never to classes. In Marketing the
+ * same tones are solid and fully round (the --badge-* tokens, globals.css).
  */
 const badgeVariants = cva(
-  "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-md px-2 text-caption font-semibold",
+  "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-(--badge-radius) px-(--badge-px) text-caption font-semibold",
   {
     variants: {
       tone: {
-        neutral: "bg-secondary text-foreground",
+        neutral: "bg-badge-neutral text-badge-neutral-foreground",
         /** text-info is the navy primary on the site, and blue (never gold) in the admin. */
-        info: "bg-info-soft text-info",
-        success: "bg-success-soft text-success",
-        warning: "bg-warning-soft text-warning",
-        destructive: "bg-destructive-soft text-destructive",
+        info: "bg-badge-info text-badge-info-foreground",
+        success: "bg-badge-success text-badge-success-foreground",
+        warning: "bg-badge-warning text-badge-warning-foreground",
+        destructive: "bg-badge-destructive text-badge-destructive-foreground",
+        /** An offer's code. The one tone whose word is a code, in capitals as the guest types it. */
+        offer: "bg-badge-offer text-badge-offer-foreground",
+        /** An email on its way out. */
+        sending: "bg-badge-sending text-badge-sending-foreground",
         count:
           "h-5 min-w-5 justify-center rounded-full bg-primary px-1.5 text-primary-foreground tabular-nums",
       },

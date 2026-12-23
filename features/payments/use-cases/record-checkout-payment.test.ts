@@ -24,8 +24,10 @@ const m = vi.hoisted(() => ({
   sendPaymentFailedFlow: vi.fn(),
   syncRefundsFlow: vi.fn(),
   expireCheckoutSessionsFlow: vi.fn(),
+  getSpentCode: vi.fn(),
 }));
 
+vi.mock("@/features/offers/queries/offers.reads", () => ({ getSpentCode: m.getSpentCode }));
 vi.mock("@/shared/lib/use-case", () => ({
   trySavepoint: async (ctx: Ctx, work: (sp: Ctx) => Promise<unknown>) => {
     try {
@@ -141,6 +143,7 @@ beforeEach(() => {
   m.reserveIfPaid.mockResolvedValue("reserved");
   m.cancelOpenCheckouts.mockResolvedValue([]);
   m.closePayment.mockResolvedValue({ changed: true });
+  m.getSpentCode.mockResolvedValue(null);
 });
 
 describe("recordCheckoutPayment", () => {
@@ -218,6 +221,24 @@ describe("recordCheckoutPayment", () => {
     expect(m.alertTeam).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "payment_on_closed_trip" })
     );
+  });
+
+  it("keeps a payment whose code was used up meanwhile, and leaves staff a note", async () => {
+    const spent = { code: "HOLIDAY", reason: "ALREADY_USED", tripRef: "KOS-1040" };
+    m.getSpentCode.mockResolvedValue(spent);
+    for (const facts of [paid, { ...paid, outcome: "processing", method: "BANK_DEBIT" } as const]) {
+      vi.clearAllMocks();
+      const { ctx, run } = harness();
+      const out = await recordCheckoutPayment(ctx, { paymentId: "pay1", facts });
+      expect(out.kind).toBe("recorded");
+      const note = "This guest already used HOLIDAY on KOS-1040.";
+      expect(m.logEvent).toHaveBeenCalledWith(
+        ctx,
+        expect.objectContaining({ tripId: "trip1", type: "note.added", summary: note })
+      );
+      await run();
+      expect(m.alertTeam.mock.calls[0][0].note).toContain(note);
+    }
   });
 
   it("makes a paid Instant Book trip visible", async () => {

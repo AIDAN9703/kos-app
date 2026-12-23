@@ -66,6 +66,8 @@ export const COMPANY_CATEGORIES = {
   INCOME: ["YACHT_MANAGEMENT", "MERCHANDISE", "OTHER"],
   EXPENSE: ["PAYROLL", "RENT", "SOFTWARE", "MARKETING", "INSURANCE", "PROFESSIONAL", "OTHER"],
 } as const;
+// Who may use an offer (offer.open_to). PICKED: the customers in offer_guest.
+export const OFFER_OPEN_TO = ["ANYONE", "FIRST_BOOKING", "PICKED"] as const;
 // The owner's answer (PORTALS 7, 12.1).
 export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO: an older yes, never written now
 export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                                // staff answering for the owner
@@ -110,6 +112,7 @@ export type CommissionPaidVia = (typeof COMMISSION_PAID_VIAS)[number];
 export type CommissionBasis = (typeof COMMISSION_BASES)[number];
 export type CompanyEntryKind = (typeof COMPANY_ENTRY_KINDS)[number];
 export type CompanyCategory = (typeof COMPANY_CATEGORIES)[CompanyEntryKind][number];
+export type OfferOpenTo = (typeof OFFER_OPEN_TO)[number];
 export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
 export type StaffAnswerVia = (typeof STAFF_ANSWER_VIAS)[number];
 export type OwnerDeclineReason = (typeof OWNER_DECLINE_REASONS)[number];

@@ -60,6 +60,7 @@ const BOOKING = {
     endsAt: "2026-12-05T19:00:00.000Z",
     guestCount: 6,
   },
+  expectedTotalCents: 103_990,
   termsAgreed: true,
   terms: { ip: "6.6.6.6", userAgent: "forged" },
 };
@@ -78,30 +79,38 @@ beforeEach(() => {
 
 describe("startMyCheckout (the trip page's Pay)", () => {
   it("passes the request's address and browser with the tick", async () => {
-    await startMyCheckout(TRIP, "DEPOSIT", true);
+    await startMyCheckout(TRIP, "DEPOSIT", 50_000, true);
     expect(inputOf(mocks.startCheckoutFlow)).toEqual({
       tripId: TRIP,
       option: "DEPOSIT",
+      shownCents: 50_000,
       terms: { ip: "203.0.113.7", userAgent: "Mozilla/5.0 (iPhone)" },
     });
+  });
+
+  it("refuses without the amount on the button", async () => {
+    for (const shown of [undefined, "$500", -1]) {
+      await expect(startMyCheckout(TRIP, "DEPOSIT", shown, true)).rejects.toThrow();
+    }
+    expect(mocks.startCheckoutFlow).not.toHaveBeenCalled();
   });
 
   it("passes no record without the tick", async () => {
     for (const agreed of [undefined, false]) {
       mocks.startCheckoutFlow.mockClear();
-      await startMyCheckout(TRIP, "BALANCE", agreed);
+      await startMyCheckout(TRIP, "BALANCE", 50_000, agreed);
       expect(inputOf(mocks.startCheckoutFlow).terms).toBeNull();
     }
   });
 
   it("refuses a tick that isn't a yes or no", async () => {
-    await expect(startMyCheckout(TRIP, "DEPOSIT", "yes")).rejects.toThrow();
+    await expect(startMyCheckout(TRIP, "DEPOSIT", 50_000, "yes")).rejects.toThrow();
     expect(mocks.startCheckoutFlow).not.toHaveBeenCalled();
   });
 
   it("stores an unknown address as none, and caps what the browser sends", async () => {
     mocks.headers = new Headers({ "user-agent": "x".repeat(800) });
-    await startMyCheckout(TRIP, "FULL", true);
+    await startMyCheckout(TRIP, "FULL", 50_000, true);
     expect(inputOf(mocks.startCheckoutFlow).terms).toEqual({
       ip: null,
       userAgent: "x".repeat(500),
@@ -109,7 +118,7 @@ describe("startMyCheckout (the trip page's Pay)", () => {
 
     mocks.startCheckoutFlow.mockClear();
     mocks.headers = new Headers({ "x-forwarded-for": "a".repeat(150) });
-    await startMyCheckout(TRIP, "FULL", true);
+    await startMyCheckout(TRIP, "FULL", 50_000, true);
     expect(inputOf(mocks.startCheckoutFlow).terms).toEqual({
       ip: "a".repeat(100),
       userAgent: null,

@@ -90,7 +90,7 @@ export function PayTripPanel({
       {askTerms ? <TermsTick id={`terms-${tripId}`} checked={agreed} onChange={setAgreed} /> : null}
       <Button
         type="button"
-        onClick={() => start(chosen.option, askTerms ? agreed : undefined)}
+        onClick={() => start(chosen.option, chosen.amountCents, askTerms ? agreed : undefined)}
         disabled={busy || (askTerms && !agreed)}
         className="h-12 w-full rounded-full"
       >

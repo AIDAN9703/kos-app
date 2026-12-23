@@ -12,6 +12,7 @@ const GUARDED = [
   "shared/components/ui",
   "shared/components/blocks",
   "features/chat/components",
+  "features/offers/components",
   "features/profile/components",
   "features/trips/components/guest",
   "app/(protected)/profile",

@@ -4,6 +4,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Calendar, User, ArrowRight, Instagram } from "lucide-react";
 import { getPublishedBlogPosts } from "@/features/blog/blog.data";
 import { BLOG_CATEGORY_LABELS as categoryLabels } from "@/features/blog/blog.constants";
+import { NewsSignup } from "@/features/marketing/components/public/NewsSignup";
 import { formatDate } from "@/shared/lib/utils/general-utils";
 
 // This page now uses dynamic data from the database
@@ -156,24 +157,10 @@ export default async function NewsPage() {
       {/* Newsletter Signup */}
       <section className="py-16 md:py-20 bg-gray-50">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-3xl md:text-4xl font-medium mb-4 text-primary">
-            Stay in the Loop
+          <h2 className="text-3xl md:text-4xl font-medium mb-6 text-primary">
+            Stay in the loop
           </h2>
-          <p className="text-gray-600 mb-8 text-lg font-light max-w-2xl mx-auto">
-            Subscribe to our newsletter for the latest news, exclusive offers,
-            and insider tips for your next yacht charter experience.
-          </p>
-
-          <div className="flex flex-col sm:flex-row gap-4 justify-center max-w-lg mx-auto">
-            <input
-              type="email"
-              placeholder="Enter your email address"
-              className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-primary focus:border-transparent"
-            />
-            <Button className="bg-primary text-white hover:bg-primary/90 px-8 py-3 font-medium">
-              Subscribe
-            </Button>
-          </div>
+          <NewsSignup className="mx-auto max-w-lg" />
         </div>
       </section>
 

@@ -17,6 +17,7 @@ import {
   liftableGuestBlock,
   ON_OWNER_TEAM,
 } from "@/features/customers/domain/guest-delete";
+import { isListOnly } from "@/features/customers/domain/list-only";
 import {
   findCustomerByEmail,
   getClientBroker,
@@ -24,10 +25,13 @@ import {
   guestHistory,
   listWorkingBrokers,
 } from "@/features/customers/queries/customers.reads";
+import { isListOnlyCustomer } from "@/features/customers/queries/list-only.reads";
+import { staffConsentSource } from "@/features/marketing/domain/lists";
+import { marketingStanding } from "@/features/marketing/queries/contacts.reads";
 import { licenseExpiryDay } from "@/features/profiles/captain-license";
 import type { Job } from "@/features/profiles/end-job.validation";
 import { upcomingJobsFrom } from "@/features/profiles/upcoming-jobs";
-import { findOrCreateCustomer } from "@/features/customers/use-cases";
+import { findOrCreateCustomer, recordConsent } from "@/features/customers/use-cases";
 import { timelineForViewer } from "@/features/history/domain/timeline-for-viewer";
 import { listTimeline } from "@/features/history/queries/events.reads";
 import { OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
@@ -63,7 +67,7 @@ import {
   SEE_ECONOMICS,
   SEE_PAYOUTS,
 } from "@/shared/lib/auth/money-access";
-import { claimsTrips, hasAdminRole } from "@/shared/lib/auth/permissions";
+import { claimsTrips, hasAdminRole, type PermissionRequest } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import config from "@/shared/lib/config";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
@@ -89,7 +93,7 @@ import type {
   PersonPageVM,
 } from "./people.types";
 import { brokerInfoFor, brokerPanelFor, captainTripCost } from "./domain/people-money";
-import { newGuestSchema, peopleListSchema } from "./people.validation";
+import { newGuestSchema, peopleListSchema, personCustomerSchema } from "./people.validation";
 import {
   brokerNumbers,
   crewNumbers,
@@ -117,6 +121,8 @@ import { dayWords } from "@/shared/domain/when-words";
 const LISTED = 50;
 /** The captain and crew Work block looks this far ahead. */
 const WORK_DAYS = 30;
+/** Who may take a guest off marketing email from their page. */
+const UNSUBSCRIBE_GUEST = { customer: ["edit", "view-all"] } satisfies PermissionRequest;
 
 const stripeCustomerHref = (id: string | null) =>
   id ? `https://dashboard.stripe.com${config.stripeLive ? "" : "/test"}/customers/${id}` : null;
@@ -313,7 +319,9 @@ async function tripEmailLagOf(
   if (!loginEmail || normalizeEmail(customer.email) === loginEmail) return null;
   if (!login.emailVerified) return { to: customer.email, until: "confirmed" };
   const holder = await findCustomerByEmail(db, loginEmail);
-  return { to: customer.email, until: holder ? "sorted-out" : "signed-in" };
+  // Someone on the mailing list only is the same person: their next sign-in joins the two.
+  const clash = holder !== null && !(await isListOnlyCustomer(db, holder.id));
+  return { to: customer.email, until: clash ? "sorted-out" : "signed-in" };
 }
 
 /**
@@ -368,6 +376,18 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
   // A converted lead is its trip, listed already.
   const leads = allLeads.filter((l) => l.status !== "CONVERTED");
 
+  // Only on the mailing list so far: not a guest until they sign up, ask or book.
+  const listOnly =
+    customer !== null &&
+    isListOnly({
+      source: customer.source,
+      hasLogin: customer.userId !== null,
+      hasTrip: theirs.total > 0,
+      hasLead: allLeads.length > 0,
+    });
+  // Whether marketing email reaches them, by the mailing list's own rule.
+  const standing = customer ? await marketingStanding(db, customer.id) : null;
+
   const userRoles = account?.roles ?? [];
   const roles = rolesOfPerson({
     userRoles,
@@ -375,6 +395,7 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     ownerMember: (account?.owners ?? []).some((o) => !o.isHouse),
     hasCustomer: customer !== null,
     dealings: theirs.total > 0 || allLeads.length > 0,
+    listOnly,
   });
 
   // Who takes trips (the team, trip:claim, or a broker): the open trips assigned to them,
@@ -521,6 +542,7 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     email: customer?.email ?? account?.email ?? brokerRow?.email ?? null,
     phone: customer?.phone ?? account?.phoneNumber ?? brokerRow?.phone ?? null,
     hasLogin: account !== null,
+    listOnly,
     customer: customer
       ? {
           id: customer.id,
@@ -535,6 +557,7 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
           marketingConsentAt: customer.marketingConsentAt,
           marketingConsentSource: customer.marketingConsentSource,
           marketingUnsubscribedAt: customer.marketingUnsubscribedAt,
+          marketingWhyNot: standing?.whyNot ?? null,
           smsConsentAt: customer.smsConsentAt,
           smsConsentSource: customer.smsConsentSource,
           smsOptedOutAt: customer.smsOptedOutAt,
@@ -567,6 +590,7 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     brokerChoices,
     can: {
       moveClient,
+      unsubscribe: customer !== null && can(me, UNSUBSCRIBE_GUEST),
       editLogin,
       // Never your own: Account settings changes it, with a code (user.data.ts updateUserDetails).
       editLoginEmail: editLogin && can(me, { user: ["set-email"] }) && userId !== me.id,
@@ -658,13 +682,37 @@ export async function getAddPersonChoices(): Promise<AddPersonChoices | null> {
   };
 }
 
-/** Add person, guest: finds them by email or phone first, so nobody is added twice. */
-export async function addGuest(raw: unknown): Promise<{ customerId: string; created: boolean }> {
+/**
+ * Add person, guest: finds them by email or phone first, so nobody is added
+ * twice. `listOnly`: they were on the mailing list and still only that, so
+ * the Directory lists them from their first trip or lead.
+ */
+export async function addGuest(
+  raw: unknown
+): Promise<{ customerId: string; created: boolean; listOnly: boolean }> {
   const me = await assertCan({ customer: ["edit", "view-all"] });
   const input = parseOrThrow(newGuestSchema, raw);
-  return runUseCase(
+  const { customerId, created } = await runUseCase(
     findOrCreateCustomer,
     { name: input.name, email: input.email || null, phone: input.phone || null, source: "staff" },
+    staffActor(me)
+  );
+  return { customerId, created, listOnly: !created && (await isListOnlyCustomer(db, customerId)) };
+}
+
+/**
+ * The person page's Unsubscribe: the team (staff who can edit any guest)
+ * takes someone off marketing email who asked them to, as the Mailing list's
+ * own Unsubscribe does. Only the person can put themselves back on. A broker
+ * is told it's the team's.
+ */
+export async function unsubscribePerson(raw: unknown): Promise<void> {
+  const me = await assertCan({ customer: ["edit"] });
+  if (!can(me, UNSUBSCRIBE_GUEST)) throw new AccessDenied("Only the KOS team can do that.");
+  const { customerId } = parseOrThrow(personCustomerSchema, raw);
+  await runUseCase(
+    recordConsent,
+    { customerId, kind: "MARKETING_EMAIL", given: false, source: staffConsentSource(me.id) },
     staffActor(me)
   );
 }

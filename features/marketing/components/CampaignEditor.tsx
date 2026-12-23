@@ -110,7 +110,7 @@ export function CampaignEditor({
   campaign,
   audiences,
   pending,
-  pendingUnsubscribes,
+  pendingRemovals,
   mailingAddress,
   canEditAddress,
   from,
@@ -122,7 +122,7 @@ export function CampaignEditor({
   campaign: Campaign;
   audiences: CampaignAudience[];
   pending: number;
-  pendingUnsubscribes: number;
+  pendingRemovals: number;
   mailingAddress: string | null;
   /** May this person add the mailing address (settings:edit, as the server checks)? */
   canEditAddress: boolean;
@@ -182,7 +182,7 @@ export function CampaignEditor({
     fields,
     mailingAddress: address,
     canEditAddress,
-    pendingUnsubscribes,
+    pendingRemovals,
     recipients,
     refused,
     testAddressesOnly,
@@ -658,7 +658,7 @@ export function CampaignEditor({
         recipients={recipients}
         blockers={blockers}
         pending={pending}
-        pendingUnsubscribes={pendingUnsubscribes}
+        pendingRemovals={pendingRemovals}
         onAddressSaved={setAddedAddress}
         onSend={runSend}
       />

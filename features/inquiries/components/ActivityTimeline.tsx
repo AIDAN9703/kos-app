@@ -44,6 +44,7 @@ const STYLES: Record<string, TimelineMarker> = {
   [EVENT_TYPES.CLAIMED]: { Icon: UserCog, tone: "people" },
   [EVENT_TYPES.ASSIGNED]: { Icon: UserCog, tone: "people" },
   [EVENT_TYPES.CUSTOMER_LINKED]: { Icon: UserCog, tone: "people" },
+  [EVENT_TYPES.CUSTOMER_LIST_RECORD_JOINED]: { Icon: UserCog, tone: "people" },
   [EVENT_TYPES.CUSTOMER_BROKER_SET]: { Icon: UserCog, tone: "people" },
   [EVENT_TYPES.ROLES_CHANGED]: { Icon: UserCog, tone: "people" },
   [EVENT_TYPES.USER_DEACTIVATED]: { Icon: Flag, tone: "problem" },

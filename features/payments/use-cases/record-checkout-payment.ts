@@ -1,6 +1,8 @@
 import { holdTripDates } from "@/features/availability/use-cases/hold-trip-dates";
 import { logEvent } from "@/features/history/log";
 import { alertTeam } from "@/features/messaging/alerts";
+import { spentCodeNote } from "@/features/offers/domain/offer-rules";
+import { getSpentCode } from "@/features/offers/queries/offers.reads";
 import { splitGuestPaymentFlow } from "@/features/owner-payouts/use-cases/split-guest-payment.flow";
 import { getPayment, getPaymentTripContext } from "@/features/payments/queries/payments.reads";
 import {
@@ -34,6 +36,8 @@ const RESERVE_WORDS: Record<ReserveOutcome, string> = {
   not_open: "Not reserved: the trip is closed",
 };
 
+const joinNotes = (...notes: (string | null)[]) => notes.filter(Boolean).join(" ") || undefined;
+
 /**
  * 4.2 step 4: lock the trip, then the payment. Already SUCCEEDED → already.
  * Processing → PROCESSING and PAYMENT_CLEARING; paid → SUCCEEDED, then
@@ -41,6 +45,9 @@ const RESERVE_WORDS: Record<ReserveOutcome, string> = {
  * was opened, lead decision 1). Real money is never refused: it is recorded on
  * a closed trip or a taken date too, and the problem is raised with an event
  * and a team alert. A bounced debit goes to markCheckoutFailed.
+ *
+ * The same for a trip whose code the guest had used up on another by then: it
+ * is booked at the price they paid, and a note on it tells staff.
  *
  * Only the call that changes the payment queues the receipt, the alert, the
  * owner split and the refund catch-up, so a second fulfill sends nothing.
@@ -66,10 +73,24 @@ export const recordCheckoutPayment: UseCase<
   const context = await getPaymentTripContext(ctx.tx, trip.id);
   const tripRef = context?.tripRef ?? "A trip";
   const guestName = context?.customer.name ?? "a guest";
+  // Asked while the trip has no money on it: from now on it keeps its code (offerChangeRefusal).
+  const spent = await getSpentCode(ctx.tx, trip.id);
+  const codeNote = spent && spentCodeNote(spent);
+  const noteSpentCode = async () => {
+    if (codeNote === null) return;
+    await logEvent(ctx, {
+      tripId: trip.id,
+      type: EVENT_TYPES.NOTE_ADDED,
+      summary: codeNote,
+      content: "They paid before the code came off. This trip keeps the price they paid.",
+      data: { paymentId, offer: spent },
+    });
+  };
 
   if (facts.outcome === "processing") {
     const { changed } = await settleStripePayment(ctx.tx, paymentId, facts);
     if (!changed) return { kind: "already", ...ids };
+    await noteSpentCode();
     if (trip.hiddenUntilPaid) await updateTrip(ctx.tx, trip.id, { hiddenUntilPaid: false });
 
     // A Quoted trip keeps its dates while the debit clears (5.1), with no expiry.
@@ -119,9 +140,12 @@ export const recordCheckoutPayment: UseCase<
           { label: "Trip", value: tripRef },
           { label: "Guest", value: guestName },
         ],
-        note: slotTaken
-          ? "The money isn't in yet, and the boat's time is held by something else. Sort out the dates on the trip page."
-          : "The trip's dates are held until the debit clears (usually 4 business days).",
+        note: joinNotes(
+          slotTaken
+            ? "The money isn't in yet, and the boat's time is held by something else. Sort out the dates on the trip page."
+            : "The trip's dates are held until the debit clears (usually 4 business days).",
+          codeNote
+        ),
         figures: "trip",
         link: adminTripUrl(trip.id),
         tripId: trip.id,
@@ -134,6 +158,7 @@ export const recordCheckoutPayment: UseCase<
   const settled = { ...facts, receivedAt: facts.receivedAt ?? ctx.now };
   const { changed } = await settleStripePayment(ctx.tx, paymentId, settled);
   if (!changed) return { kind: "already", ...ids };
+  await noteSpentCode();
   const amountCents = facts.amountCents > 0 ? facts.amountCents : payment.amountCents;
   if (trip.hiddenUntilPaid) await updateTrip(ctx.tx, trip.id, { hiddenUntilPaid: false });
 
@@ -188,11 +213,14 @@ export const recordCheckoutPayment: UseCase<
         { label: "Guest", value: guestName },
         { label: "Booking", value: RESERVE_WORDS[reserve] },
       ],
-      note: closed
-        ? "The money is captured. Decide on the trip page whether to reopen the trip or refund it."
-        : reserve === "slot_taken"
-          ? "The money is captured, but the dates were taken first. Resolve it on the trip page and refund if needed."
-          : undefined,
+      note: joinNotes(
+        closed
+          ? "The money is captured. Decide on the trip page whether to reopen the trip or refund it."
+          : reserve === "slot_taken"
+            ? "The money is captured, but the dates were taken first. Resolve it on the trip page and refund if needed."
+            : null,
+        codeNote
+      ),
       figures: "trip",
       link: adminTripUrl(trip.id),
       tripId: trip.id,

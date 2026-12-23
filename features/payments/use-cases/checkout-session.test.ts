@@ -84,6 +84,7 @@ vi.mock("./expire-checkout-sessions.flow", () => ({
 }));
 
 const { startInstantBookFlow } = await import("./start-instant-book.flow");
+const { startCheckoutFlow } = await import("./start-checkout.flow");
 const { attachCheckoutSession } = await import("./attach-checkout-session");
 const { expireCheckout } = await import("./expire-checkout");
 const { AccessDenied, SlotTakenError } = await import("@/shared/lib/errors");
@@ -149,6 +150,31 @@ describe("clean-up after Stripe fails (real deleteAbandonedInstantBook)", () => 
     await expect(startInstantBookFlow(instantBook, guest)).rejects.toThrow("Stripe is down");
     expect(m.deleteHiddenTrip).toHaveBeenCalledWith(expect.anything(), "trip1");
     expect(m.attachSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("startCheckoutFlow, when the checkout doesn't open", () => {
+  it("says why, not that the Instant Book trip it cleared doesn't exist", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    m.prepareCheckout.mockResolvedValue({
+      paymentId: "pay1",
+      tripId: "trip1",
+      reuseUrl: null,
+      expireSessionIds: [],
+    });
+    m.createCheckoutSession.mockRejectedValue(new Error("Stripe is down"));
+    m.deleteHiddenTrip.mockImplementation(async () => {
+      m.lockTrip.mockRejectedValue(new AccessDenied("That trip doesn't exist.", 404));
+      return true;
+    });
+    const pay = startCheckoutFlow({ tripId: "trip1", option: "FULL", terms: null }, guest);
+    await expect(pay).rejects.toThrow("Stripe is down");
+    expect(m.deleteHiddenTrip).toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("Couldn't ask trip trip1's code again"),
+      expect.any(AccessDenied)
+    );
+    log.mockRestore();
   });
 });
 

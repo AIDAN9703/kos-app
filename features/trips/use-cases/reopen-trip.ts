@@ -1,3 +1,5 @@
+import { overLimitNote } from "@/features/offers/domain/offer-rules";
+import { getTripOfferUse } from "@/features/offers/queries/offers.reads";
 import type { UseCase } from "@/shared/lib/use-case";
 import { NO_OWNER_ANSWER } from "../domain/confirmation";
 import { lockTripBoats, updateTripBoat } from "../queries/trip-boats.writes";
@@ -14,8 +16,15 @@ import { assertVisible, moneyNow, moveStage, requireStaff } from "./trip-helpers
  * it was lost (rule 6.4: reconfirm). So a reopened trip with the money in is
  * Reserved, not Confirmed, until staff record each owner's OK again. Captains
  * stay: reserving checks them again (5.5).
+ *
+ * The trip keeps its code, and counts as a use of it again. That can take the
+ * offer past its limit, which never refuses: `note` says so for staff, or is
+ * null. The trip page keeps saying it (TripPageVM.offer).
  */
-export const reopenTrip: UseCase<{ tripId: string }, void> = async (ctx, input) => {
+export const reopenTrip: UseCase<{ tripId: string }, { note: string | null }> = async (
+  ctx,
+  input
+) => {
   requireStaff(ctx, { trip: ["edit"] });
   const trip = await lockTrip(ctx.tx, input.tripId);
   assertVisible(trip);
@@ -43,4 +52,6 @@ export const reopenTrip: UseCase<{ tripId: string }, void> = async (ctx, input) 
     await updateTripBoat(ctx.tx, b.id, { ...NO_OWNER_ANSWER, ownerAskedAt: null, ownerAnswerDueAt: null });
   }
   await retryReserve(ctx, trip.id);
+  const use = trip.offerId ? await getTripOfferUse(ctx.tx, trip.id) : null;
+  return { note: use && overLimitNote(use) };
 };

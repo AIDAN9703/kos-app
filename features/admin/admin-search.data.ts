@@ -40,7 +40,8 @@ import { dayWords } from "@/shared/domain/when-words";
  * owners and boats. Staff in the admin portal, each kind only for a role
  * that may read it and open its page (SEARCH_SCOPE_ACCESS): admins and
  * super admins find all of them; Marketing none, so their bar goes to pages
- * only. The hits come back ranked (admin-search.rank.ts).
+ * only. The hits come back ranked (admin-search.rank.ts), someone who is only
+ * on the mailing list last, and marked.
  */
 
 const PER_KIND = 5;
@@ -216,9 +217,15 @@ export async function searchAdmin(rawQuery: string): Promise<AdminSearchHit[]> {
       kind: "person" as const,
       id: person.personId,
       title: person.name,
-      subtitle: join([person.email ?? person.phone, personRoles(person)]) || undefined,
+      subtitle:
+        join([
+          person.email ?? person.phone,
+          personRoles(person),
+          person.listOnly && "Mailing list",
+        ]) || undefined,
       url: `/admin/directory/${person.personId}`,
       match: "text" as const,
+      listOnly: person.listOnly,
     })),
     ...owners.map((owner) => ({
       kind: "owner" as const,

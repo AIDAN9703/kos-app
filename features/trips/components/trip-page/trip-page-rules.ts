@@ -1,3 +1,4 @@
+import { cleanOfferCode } from "@/features/offers/domain/offer-rules";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { mayChangeTrip } from "../../domain/staff-scope";
 import type { TripPageVM } from "../../trip-page.types";
@@ -31,4 +32,14 @@ export function pageRights(trip: TripPageVM) {
 /** The trip's boats still on it, in order. */
 export function activeBoats(trip: TripPageVM): TripPageVM["boats"] {
   return trip.boats.filter((b) => b.removedAt === null);
+}
+
+/** What the price editor's code box holds: the trip's own code, none, or another one to check. */
+export function codeChange(
+  own: string | null,
+  typed: string
+): { kind: "KEPT" } | { kind: "TAKEN_OFF" } | { kind: "NEW"; code: string } {
+  const code = cleanOfferCode(typed);
+  if (code === (own ?? "")) return { kind: "KEPT" };
+  return code === "" ? { kind: "TAKEN_OFF" } : { kind: "NEW", code };
 }

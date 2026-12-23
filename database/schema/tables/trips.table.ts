@@ -4,6 +4,7 @@ import { BOOKED_VIA, BOOKING_SOURCES, CANCEL_REASONS, LOST_REASONS, TRIP_STAGES 
 import { createdAt, oneOf, pk, ts, updatedAt } from "../columns";
 import { customers } from "./customers.table";
 import { inquiries } from "./inquiries.table";
+import { offers } from "./offers.table";
 import { regions } from "./regions.table";
 import { users } from "./users.table";
 
@@ -16,6 +17,7 @@ export const trips = pgTable("trip", {
   bookedVia: text("booked_via", { enum: BOOKED_VIA }).notNull(),
   source: text("source", { enum: BOOKING_SOURCES }).notNull(),
   inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }).unique(),
+  offerId: uuid("offer_id").references(() => offers.id, { onDelete: "restrict" }),   // the code on it: set before there is a price, and what counts as a use
   regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),   // set by the app for every new trip (7.2)
   staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),        // assigned to: an admin, or the guest's own broker
   serviceFeeBps: integer("service_fee_bps").notNull(),       // snapshots: each trip keeps the numbers it was priced with
@@ -59,6 +61,7 @@ export const trips = pgTable("trip", {
   index("trip_region_idx").on(t.regionId),
   index("trip_created_idx").on(t.createdAt),
   index("trip_booked_idx").on(t.bookedAt),
+  index("trip_offer_idx").on(t.offerId).where(sql`${t.offerId} IS NOT NULL`),
   index("trip_hidden_idx").on(t.createdAt).where(sql`${t.hiddenUntilPaid}`),
   index("trip_figures_stale_idx").on(t.figuresStaleAt).where(sql`${t.figuresStaleAt} IS NOT NULL`),
   check("trip_stage_valid", oneOf(t.stage, TRIP_STAGES)),

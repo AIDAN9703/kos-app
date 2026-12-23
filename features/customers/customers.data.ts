@@ -54,6 +54,8 @@ const updateSchema = z.object({
       notes: optional(5000),
     })
     .strict(),
+  /** Staff's yes to SamePersonQuestion: the mailing list's record that is this guest. */
+  samePersonAs: id.optional(),
 });
 
 export async function updateCustomer(raw: unknown): Promise<void> {

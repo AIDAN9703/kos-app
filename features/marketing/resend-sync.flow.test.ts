@@ -17,15 +17,28 @@ const m = vi.hoisted(() => {
     pendingForResend: vi.fn(),
     syncedSubscribersByEmail: vi.fn(),
     pushContact: vi.fn(),
+    unsubscribeContact: vi.fn(),
+    takeOffLists: vi.fn(),
+    forgetInResendFlow: vi.fn(),
+    findCustomerByEmail: vi.fn(),
     listEveryoneContacts: vi.fn(),
     followScheduledCampaignsFlow: vi.fn(),
     runUseCase: vi.fn(),
+    claimJobRun: vi.fn(),
+    finishJobRun: vi.fn(),
     production: true,
   };
 });
 
 vi.mock("@/database/client", () => ({ db: { name: "db" } }));
-vi.mock("@/shared/lib/use-case", () => ({ runUseCase: m.runUseCase }));
+vi.mock("@/shared/lib/use-case", () => ({
+  runUseCase: m.runUseCase,
+  inTransaction: (work: (tx: unknown) => Promise<unknown>) => work({ name: "tx" }),
+}));
+vi.mock("@/features/jobs/queries/job-runs.writes", () => ({
+  claimJobRun: m.claimJobRun,
+  finishJobRun: m.finishJobRun,
+}));
 vi.mock("./queries/contacts.reads", () => ({
   pendingForResend: m.pendingForResend,
   syncedSubscribersByEmail: m.syncedSubscribersByEmail,
@@ -33,12 +46,23 @@ vi.mock("./queries/contacts.reads", () => ({
 vi.mock("./resend-marketing.service", () => ({
   listEveryoneContacts: m.listEveryoneContacts,
   pushContact: m.pushContact,
+  unsubscribeContact: m.unsubscribeContact,
+  takeOffLists: m.takeOffLists,
   ResendCallError: m.ResendCallError,
+}));
+vi.mock("@/features/customers/queries/customers.reads", () => ({
+  findCustomerByEmail: m.findCustomerByEmail,
+}));
+vi.mock("@/features/customers/use-cases/forget-in-resend.flow", () => ({
+  forgetInResendFlow: m.forgetInResendFlow,
 }));
 vi.mock("./campaigns.flow", () => ({
   followScheduledCampaignsFlow: m.followScheduledCampaignsFlow,
 }));
-vi.mock("./use-cases", () => ({ recordResendSync: "recordResendSync" }));
+vi.mock("./use-cases", () => ({
+  recordOffLists: "recordOffLists",
+  recordResendSync: "recordResendSync",
+}));
 vi.mock("./marketing.config", () => ({
   marketingIsProduction: () => m.production,
   TEST_ADDRESS_DOMAIN: "@resend.dev",
@@ -49,6 +73,7 @@ import {
   checkUnsubscribesWithResendFlow,
   EMAIL_SERVICE_BUSY,
   SYNC_FAILED,
+  SYNC_RUNNING,
   syncCustomersToResendFlow,
   syncResendSliceFlow,
 } from "./resend-sync.flow";
@@ -58,8 +83,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   email: `${id}@x.com`,
   name: "Ana",
   source: "booking",
-  marketingConsentAt: new Date("2026-10-01"),
-  marketingUnsubscribedAt: null,
+  action: "SUBSCRIBE",
   resendContactId: null,
   reconsented: false,
   updatedAt: new Date("2026-10-02"),
@@ -79,49 +103,137 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.production = true;
   m.pushContact.mockResolvedValue({ resendContactId: "rc", unsubscribedInResend: false });
+  m.unsubscribeContact.mockImplementation(
+    async (c: { resendContactId: string }) => c.resendContactId
+  );
+  m.takeOffLists.mockResolvedValue(undefined);
+  m.forgetInResendFlow.mockResolvedValue(undefined);
+  m.findCustomerByEmail.mockResolvedValue(null);
   m.runUseCase.mockResolvedValue({ synced: true });
+  m.claimJobRun.mockResolvedValue({ claimed: true, id: "run-1" });
+  m.finishJobRun.mockResolvedValue(undefined);
   m.followScheduledCampaignsFlow.mockResolvedValue({ ok: true, counts: NO_CAMPAIGNS });
 });
 
 describe("syncCustomersToResendFlow", () => {
-  it("pushes each waiting customer and records it, oldest change first", async () => {
+  it("tells Resend about each waiting customer and records it, in the order they wait", async () => {
     m.pendingForResend.mockResolvedValue([
+      row("b", { action: "UNSUBSCRIBE", resendContactId: "rc_b" }),
       row("a"),
-      row("b", { marketingUnsubscribedAt: new Date("2026-10-05"), resendContactId: "rc_b" }),
     ]);
     const result = await syncCustomersToResendFlow();
     expect(m.pendingForResend).toHaveBeenCalledWith(
       { name: "db" },
       { limit: 1000, testAddressesOnly: false }
     );
-    expect(
-      m.pushContact.mock.calls.map(([c]) => [c.email, c.subscribed, c.resendContactId])
-    ).toEqual([
-      ["a@x.com", true, null],
-      ["b@x.com", false, "rc_b"],
+    expect(m.unsubscribeContact.mock.calls).toEqual([
+      [{ resendContactId: "rc_b", email: "b@x.com" }],
     ]);
-    expect(m.runUseCase).toHaveBeenCalledWith(
+    expect(m.pushContact.mock.calls).toEqual([
+      [
+        {
+          email: "a@x.com",
+          name: "Ana",
+          source: "booking",
+          resendContactId: null,
+          reconsented: false,
+        },
+      ],
+    ]);
+    const record = (customerId: string, resendContactId: string) => [
       "recordResendSync",
       {
-        customerId: "a",
+        customerId,
         readUpdatedAt: new Date("2026-10-02"),
-        resendContactId: "rc",
+        resendContactId,
         unsubscribedInResend: false,
+        reconsented: false,
       },
-      { kind: "SYSTEM", reason: "resend-sync" }
-    );
+      { kind: "SYSTEM", reason: "resend-sync" },
+    ];
+    expect(m.runUseCase.mock.calls).toEqual([record("b", "rc_b"), record("a", "rc")]);
     expect(result).toEqual({
       ok: true,
       counts: {
         waiting: 2,
         pushed: 2,
+        takenOff: 0,
         unsubscribedInResend: 0,
         changedMeanwhile: 0,
+        deleted: 0,
         failed: 0,
         left: 0,
         ...CAMPAIGN_COUNTS,
       },
     });
+  });
+
+  it("takes someone the rule leaves out off the lists, and never unsubscribes them", async () => {
+    m.pendingForResend.mockResolvedValue([
+      // A new captain, and someone whose address was cleared.
+      row("a", { action: "TAKE_OUT", resendContactId: "rc_a" }),
+      row("b", { action: "TAKE_OUT", resendContactId: "rc_b", email: null }),
+    ]);
+    const result = await syncCustomersToResendFlow();
+    expect(m.takeOffLists.mock.calls).toEqual([
+      [{ resendContactId: "rc_a", email: "a@x.com" }],
+      [{ resendContactId: "rc_b", email: null }],
+    ]);
+    expect(m.runUseCase.mock.calls.map(([useCase, input]) => [useCase, input])).toEqual([
+      ["recordOffLists", { customerId: "a", resendContactId: "rc_a" }],
+      ["recordOffLists", { customerId: "b", resendContactId: "rc_b" }],
+    ]);
+    expect(m.pushContact).not.toHaveBeenCalled();
+    expect(m.unsubscribeContact).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: true, counts: { takenOff: 2, pushed: 0 } });
+  });
+
+  it("passes on an unsubscribe whose address was cleared since", async () => {
+    m.pendingForResend.mockResolvedValue([
+      row("a", { action: "UNSUBSCRIBE", resendContactId: "rc_a", email: null }),
+    ]);
+    const result = await syncCustomersToResendFlow();
+    expect(m.unsubscribeContact).toHaveBeenCalledWith({ resendContactId: "rc_a", email: null });
+    expect(result).toMatchObject({ ok: true, counts: { pushed: 1 } });
+
+    // With no address to mask, a refusal names Resend's contact in the notes and nobody on the page.
+    m.unsubscribeContact.mockRejectedValueOnce(new m.ResendCallError(422, "Invalid"));
+    const refused = await syncResendSliceFlow({ limit: 40 });
+    expect(refused.result.notes).toEqual(["contact rc_a: Invalid"]);
+    expect(refused.page).toEqual({ refused: null, stopped: null });
+  });
+
+  it("takes a guest deleted meanwhile out of Resend again, and carries on", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    m.pendingForResend.mockResolvedValue([row("a"), row("b"), row("c")]);
+    m.pushContact
+      .mockResolvedValueOnce({ resendContactId: "rc_a", unsubscribedInResend: false })
+      .mockResolvedValueOnce({ resendContactId: "rc_b", unsubscribedInResend: false });
+    m.runUseCase
+      .mockResolvedValueOnce({ synced: false, gone: true })
+      .mockResolvedValueOnce({ synced: false, gone: true });
+    m.forgetInResendFlow
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("Resend still has a deleted guest's contact (rc_b): busy"));
+    const { result, page } = await syncResendSliceFlow({ limit: 40 });
+    expect(m.forgetInResendFlow.mock.calls).toEqual([
+      [{ resendContactId: "rc_a", email: "a@x.com" }],
+      [{ resendContactId: "rc_b", email: "b@x.com" }],
+    ]);
+    // One is gone, one has to be removed by hand, and the last still went.
+    expect(result.counts).toMatchObject({ deleted: 1, failed: 1, pushed: 1, left: 0 });
+    expect(result.notes).toEqual(["Resend still has a deleted guest's contact (rc_b): busy"]);
+    expect(page.stopped).toBeNull();
+  });
+
+  it("keeps the contact when the list's record was joined to a guest's meanwhile", async () => {
+    m.pendingForResend.mockResolvedValue([row("a")]);
+    m.runUseCase.mockResolvedValueOnce({ synced: false, gone: true });
+    m.findCustomerByEmail.mockResolvedValue({ id: "guest", email: "a@x.com" });
+    const result = await syncCustomersToResendFlow();
+    expect(m.findCustomerByEmail).toHaveBeenCalledWith({ name: "db" }, "a@x.com");
+    expect(m.forgetInResendFlow).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: true, counts: { deleted: 1, failed: 0 } });
   });
 
   it("also has scheduled campaigns follow Resend, and only this job does", async () => {
@@ -219,17 +331,20 @@ describe("syncCustomersToResendFlow", () => {
       row("a", { reconsented: true }),
       row("b"),
       // Not subscribed: nothing to lift, whatever the read says.
-      row("c", {
-        marketingUnsubscribedAt: new Date("2026-10-05"),
-        resendContactId: "rc_c",
-        reconsented: true,
-      }),
+      row("c", { action: "UNSUBSCRIBE", resendContactId: "rc_c", reconsented: true }),
     ]);
     await syncCustomersToResendFlow();
     expect(m.pushContact.mock.calls.map(([c]) => [c.email, c.reconsented])).toEqual([
       ["a@x.com", true],
       ["b@x.com", false],
-      ["c@x.com", false],
+    ]);
+    // The history hears of it, so the same yes never lifts a later unsubscribe.
+    expect(
+      m.runUseCase.mock.calls.map(([, input]) => [input.customerId, input.reconsented])
+    ).toEqual([
+      ["a", true],
+      ["b", false],
+      ["c", false],
     ]);
   });
 
@@ -250,6 +365,47 @@ describe("syncCustomersToResendFlow", () => {
     m.runUseCase.mockResolvedValue({ synced: false });
     const result = await syncCustomersToResendFlow();
     expect(result).toMatchObject({ ok: true, counts: { changedMeanwhile: 1, pushed: 0 } });
+  });
+});
+
+describe("one sync at a time", () => {
+  it("does nothing while another is going, and says so on the page", async () => {
+    m.claimJobRun.mockResolvedValue({ claimed: false, id: "run-2", runningId: "run-1" });
+    const { result, failedIds, page } = await syncResendSliceFlow({ limit: 40 });
+    expect(m.pendingForResend).not.toHaveBeenCalled();
+    expect(m.finishJobRun).not.toHaveBeenCalled();
+    expect({ failedIds, page }).toEqual({
+      failedIds: [],
+      page: { refused: null, stopped: SYNC_RUNNING },
+    });
+    expect(result).toEqual({ ok: true, counts: {}, notes: ["Another sync was running."] });
+
+    // The hourly job asks for the same claim, and still follows the campaigns.
+    const job = await syncCustomersToResendFlow();
+    expect(m.claimJobRun.mock.calls.map(([, claim]) => claim.job)).toEqual([
+      "resend-contacts",
+      "resend-contacts",
+    ]);
+    expect(job).toMatchObject({ ok: true, notes: ["Another sync was running."] });
+    expect(m.followScheduledCampaignsFlow).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the next one go when it's done, and when it fails", async () => {
+    const closed = [{ name: "tx" }, "run-1", expect.objectContaining({ ok: true, error: null })];
+    m.pendingForResend.mockResolvedValue([row("a")]);
+    await syncResendSliceFlow({ limit: 40 });
+    expect(m.finishJobRun.mock.calls).toEqual([closed]);
+    m.pendingForResend.mockRejectedValue(new Error("connection reset"));
+    await expect(syncResendSliceFlow({ limit: 40 })).rejects.toThrow("connection reset");
+    expect(m.finishJobRun.mock.calls).toEqual([closed, closed]);
+  });
+
+  it("keeps what the sync did when its claim can't be closed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    m.pendingForResend.mockResolvedValue([row("a")]);
+    m.finishJobRun.mockRejectedValue(new Error("connection reset"));
+    const { result } = await syncResendSliceFlow({ limit: 40 });
+    expect(result).toMatchObject({ ok: true, counts: { pushed: 1 } });
   });
 });
 

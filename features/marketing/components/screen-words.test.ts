@@ -1,20 +1,31 @@
 import { describe, expect, it } from "vitest";
+import { SKIP_REASONS, type SkipReason } from "@/features/marketing/lib/import-file";
 import {
   campaignRowDate,
   checkResultLine,
   checkingLabel,
   checkStoppedLine,
-  consentLine,
+  consentHowWords,
   contacts,
+  fileDoneLine,
+  filePreviewCounts,
+  keepTheirNoLine,
+  fileStoppedLine,
+  listOptionLabel,
   newContactsLine,
+  notAddedLine,
   outcomeLine,
   people,
   refusedWords,
+  rowsReadLine,
   scheduleConfirmed,
   scheduleNote,
   senderLine,
+  sinceLine,
+  skippedCount,
   teamDay,
   teamTime,
+  toCheckLine,
 } from "./screen-words";
 
 // Noon on Tue, Dec 22, 2026 in New York.
@@ -190,38 +201,173 @@ describe("newContactsLine", () => {
   });
 });
 
-describe("consentLine", () => {
+describe("sinceLine", () => {
   const base = {
     status: "SUBSCRIBED" as const,
     consentAt: new Date("2026-10-22T15:00:00Z"),
-    consentHow: "Signed the waiver",
+    consentHow: "booking_form",
     unsubscribedAt: null,
+    createdAt: new Date("2025-06-01T15:00:00Z"),
   };
 
-  it("says when, in the team's day, and how they agreed", () => {
-    expect(consentLine(base, NOW)).toBe("Thu, Oct 22 · Signed the waiver");
+  it("says when they said yes, in the team's day, and how", () => {
+    expect(sinceLine(base, NOW)).toBe("Thu, Oct 22 · Booking form");
   });
 
-  it("drops an import's tag and names the old list", () => {
-    expect(consentLine({ ...base, consentHow: "import:Boat show: Ticked the box" }, NOW)).toBe(
-      "Thu, Oct 22 · Ticked the box"
-    );
-    expect(consentLine({ ...base, consentHow: "legacy:Accounts" }, NOW)).toBe(
-      "Thu, Oct 22 · From the old list: Accounts"
-    );
+  it("is the day KOS first had them when there's no yes on record: nobody needs one", () => {
+    expect(sinceLine({ ...base, consentAt: null, consentHow: null }, NOW)).toBe("Sun, Jun 1, 2025");
   });
 
-  it("says when someone unsubscribed, with the year for another year", () => {
+  it("says when someone unsubscribed", () => {
+    const out = { ...base, status: "UNSUBSCRIBED" as const };
+    expect(sinceLine({ ...out, unsubscribedAt: new Date("2025-03-02T15:00:00Z") }, NOW)).toBe(
+      "Unsubscribed Sun, Mar 2, 2025"
+    );
+    expect(sinceLine(out, NOW)).toBe("Unsubscribed");
+  });
+});
+
+describe("consentHowWords", () => {
+  it("reads each record in plain words, and never shows a staff member's id", () => {
+    expect(consentHowWords("import:Boat show: Ticked the box")).toBe("Ticked the box");
+    expect(consentHowWords("import:Boat show")).toBeNull();
+    expect(consentHowWords("legacy:Accounts")).toBe("From the old list: Accounts");
+    expect(consentHowWords("profile settings")).toBe("Their profile");
+    expect(consentHowWords("news form")).toBe("News page");
+    expect(consentHowWords("staff:00000000-0000-4000-8000-00000000c0de")).toBe("By staff");
+    expect(consentHowWords(null)).toBeNull();
+  });
+});
+
+describe("listOptionLabel", () => {
+  const list = { source: "import:Boat show", label: "Boat show", subscribed: 0, unsubscribed: 0 };
+
+  it("says how many are on it, or how many opted out when nobody is", () => {
+    expect(listOptionLabel({ ...list, subscribed: 1204, unsubscribed: 3 })).toBe(
+      "Boat show · 1,204 subscribed"
+    );
+    expect(listOptionLabel({ ...list, unsubscribed: 212 })).toBe("Boat show · 212 unsubscribed");
+  });
+});
+
+describe("a file's words", () => {
+  const none = Object.fromEntries(SKIP_REASONS.map((r) => [r, 0])) as Record<SkipReason, number>;
+  const would = { unchanged: 0, leftOut: 0 };
+  const file = (n: number, skipped: Partial<typeof none> = {}) => ({
+    people: Array.from({ length: n }, (_, i) => ({
+      email: `guest${i}@guests.test`,
+      firstName: null,
+      lastName: null,
+    })),
+    skipped: { ...none, ...skipped },
+  });
+
+  it("counts what adding will do, the people it adds first", () => {
     expect(
-      consentLine(
-        { ...base, status: "UNSUBSCRIBED", unsubscribedAt: new Date("2025-03-02T15:00:00Z") },
-        NOW
-      )
-    ).toBe("Unsubscribed Sun, Mar 2, 2025");
+      filePreviewCounts("ADD", file(4790, { noEmail: 12, repeat: 15 }), {
+        ...would,
+        unchanged: 688,
+      })
+    ).toEqual([
+      { n: 4102, words: "new people to add" },
+      { n: 688, words: "already in KOS, not changed" },
+      { n: 27, words: "rows skipped", why: "12 with no email, 15 repeated in the file" },
+    ]);
+    expect(filePreviewCounts("ADD", file(2), { ...would, unchanged: 1 })).toEqual([
+      { n: 1, words: "new person to add" },
+      { n: 1, words: "already in KOS, not changed" },
+    ]);
+    expect(filePreviewCounts("ADD", file(688), { ...would, unchanged: 688 })[0]).toEqual({
+      n: 0,
+      words: "new people to add",
+    });
   });
 
-  it("shows a dash when there's nothing to say", () => {
-    expect(consentLine({ ...base, consentAt: null }, NOW)).toBe("—");
-    expect(consentLine({ ...base, status: "UNSUBSCRIBED" }, NOW)).toBe("—");
+  it("counts the people the rule leaves out apart from the ones it adds", () => {
+    expect(filePreviewCounts("ADD", file(10), { unchanged: 3, leftOut: 6 })).toEqual([
+      { n: 1, words: "new person to add" },
+      { n: 3, words: "already in KOS, not changed" },
+      { n: 6, words: "not added", why: "They work with KOS, or their login is deactivated" },
+    ]);
+    expect(fileDoneLine("ADD", "QuickBooks", { changed: 4096, unchanged: 0, leftOut: 1 })).toBe(
+      "4,096 people added to QuickBooks. 1 works with KOS or has a deactivated login, so they weren't added."
+    );
+  });
+
+  it("says who the file marks as unsubscribed, and how KOS can keep that", () => {
+    const marked = file(2, { askedOut: 12 });
+    expect(filePreviewCounts("ADD", marked, would)[1]).toEqual({
+      n: 12,
+      words: "rows skipped",
+      why: "12 marked unsubscribed or not to be emailed",
+    });
+    expect(keepTheirNoLine("ADD", marked)).toContain("add this file again with the box ticked");
+    expect(keepTheirNoLine("ADD", file(2))).toBeNull();
+    expect(keepTheirNoLine("OPT_OUT", marked)).toBeNull();
+  });
+
+  it("counts what unsubscribing will do", () => {
+    expect(
+      filePreviewCounts("OPT_OUT", file(252, { notMarkedOut: 3 }), { ...would, unchanged: 40 })
+    ).toEqual([
+      { n: 212, words: "people to unsubscribe" },
+      { n: 40, words: "already unsubscribed" },
+      { n: 3, words: "rows skipped", why: "3 not marked as unsubscribed" },
+    ]);
+  });
+
+  it("counts one skipped row in the singular, and nothing for none", () => {
+    expect(skippedCount({ ...none, minor: 1 })).toEqual({
+      n: 1,
+      words: "row skipped",
+      why: "1 under 18",
+    });
+    expect(skippedCount(none)).toBeNull();
+  });
+
+  it("writes out the addresses it couldn't read, the first few of many", () => {
+    expect(toCheckLine([])).toBeNull();
+    expect(toCheckLine(["john smith@guests.test"])).toBe(
+      "KOS couldn't read 1 address: john smith@guests.test. Fix it in the file, then add it again."
+    );
+    const many = Array.from({ length: 1205 }, (_, i) => `guest ${i}@guests.test`);
+    expect(toCheckLine(many)).toMatch(
+      /^KOS couldn't read 1,205 addresses: guest 0@guests\.test; .*guest 4@guests\.test; and 1,200 more\. Fix them/
+    );
+  });
+
+  it("says how many rows were read, to check against the spreadsheet", () => {
+    expect(rowsReadLine(4817)).toBe("4,817 rows read from this file.");
+    expect(rowsReadLine(1)).toBe("1 row read from this file.");
+  });
+
+  it("says what it did", () => {
+    expect(fileDoneLine("ADD", "Boat show", { changed: 4102, unchanged: 688, leftOut: 0 })).toBe(
+      "4,102 people added to Boat show. 688 were already in KOS and stayed as they were."
+    );
+    expect(fileDoneLine("OPT_OUT", "Asked to stop", { changed: 1, unchanged: 0, leftOut: 0 })).toBe(
+      "1 person unsubscribed."
+    );
+  });
+
+  it("says how far a stopped one got, and that carrying on is safe", () => {
+    expect(fileStoppedLine(1250, 4790, "Couldn't reach the server.")).toBe(
+      "It stopped at 1,250 of 4,790 people. Couldn't reach the server. Carry on picks up from there."
+    );
+    expect(fileStoppedLine(0, 4790, "Couldn't reach the server.")).toBe(
+      "Couldn't reach the server. Nothing was saved yet."
+    );
+  });
+});
+
+describe("notAddedLine", () => {
+  it("says where someone already in KOS stands", () => {
+    expect(notAddedLine({ result: "ALREADY_ON" }, NOW)).toBe("They're already on the list.");
+    expect(
+      notAddedLine({ result: "UNSUBSCRIBED", at: new Date("2026-10-28T13:00:00Z") }, NOW)
+    ).toBe("They unsubscribed on Wed, Oct 28. Only they can sign up again.");
+    expect(notAddedLine({ result: "LEFT_OUT", whyNot: "BROKERS_CLIENT" }, NOW)).toBe(
+      "They're in KOS, but don't get marketing email: they're a broker's own client."
+    );
   });
 });

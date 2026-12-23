@@ -28,6 +28,7 @@ import {
   loadPricingBoats,
   priceBoats,
   priceInputFromLines,
+  tripOffer,
   writePricedBoats,
   writePricedLines,
 } from "./trip-pricing";
@@ -46,8 +47,9 @@ import { askAfterChange } from "./owner-answer-steps";
  * clearing payment's) on a Quoted one (a taken slot is refused). A Confirmed
  * trip goes back to Reserved until the new boat is confirmed (6.4). On a
  * priced trip the boat is priced from its rates when it has one (charter,
- * cleaning, owner pay from the net), within the discount rule (rule 13);
- * otherwise staff price it. Without pay later (Operations, or a broker on
+ * cleaning, owner pay from the net), within the discount rule (rule 13), and
+ * the trip's code is worked out again on every charter; otherwise staff price
+ * it. Without pay later (Operations, or a broker on
  * their own trip), an earlier boat that leaves the due-date override after
  * the trip's new first day is refused, and nothing is saved (due-date-guard).
  */
@@ -153,15 +155,17 @@ export const addTripBoat: UseCase<
   if (priced && charterFromRates(facts.rates, input.boat.startsAt, input.boat.endsAt) !== null) {
     // The new boat from its rates; boats staff haven't priced yet stay unpriced.
     const boats = boatsToRedraft(await loadPricingBoats(ctx, trip.id), current, [tripBoatId]);
+    const offer = await tripOffer(ctx, trip);
     const keep = priceInputFromLines(
       current,
       new Map(boats.map((b) => [b.row.id, b.boatName])),
-      trip.serviceFeeBps
+      trip.serviceFeeBps,
+      offer
     );
     const result = priceBoats(
       boats,
       current,
-      { boats: [], addOns: keep.addOns },
+      { boats: [], addOns: keep.addOns, offer },
       trip.serviceFeeBps
     );
     await writePricedLines(ctx, trip, result.lines, {

@@ -4,7 +4,11 @@ import { createdAt, pk, ts, updatedAt } from "../columns";
 import { brokers } from "./brokers.table";
 import { users } from "./users.table";
 
-/** Everyone KOS deals with, with or without an account. The marketing list is folded in. */
+/**
+ * Everyone KOS deals with, with or without an account. The mailing list is folded in: marketing
+ * email is on for everyone with an email here, but the ones whyNotMailed leaves out
+ * (features/marketing/domain/mailable.ts, rule 14.2).
+ */
 export const customers = pgTable("customer", {
   id: pk(),
   name: text("name").notNull(),
@@ -16,15 +20,22 @@ export const customers = pgTable("customer", {
   notes: text("notes"),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }).unique(),
   brokerId: uuid("broker_id").references(() => brokers.id, { onDelete: "restrict" }),  // the outside broker whose client this is; null = KOS's own guest
-  source: text("source").notNull(),                           // 'account' | 'booking' | 'inquiry' | 'staff' | 'import:<list>'
+  // Where KOS first got them; it never changes, and it's the list they're on in Resend:
+  // 'account' | 'booking' | 'inquiry' | 'staff' | 'website:<form>', or, for an address that came in for the
+  // mailing list, 'import:<list>' | 'news' (the news page) | 'added' (Add people, by hand)
+  source: text("source").notNull(),
   stripeCustomerId: text("stripe_customer_id").unique(),
+  // Their last yes to marketing email, if there is one on record. Nobody needs one: it only counts against an
+  // older unsubscribe, and for someone who works with KOS. How: 'profile settings' (the person's own act, signed in,
+  // the only one that counts in either case) | 'news form' (anyone can type an address there, so it's only a note of
+  // when and how); older ones: 'legacy:<list>' | 'booking_form' | 'import:…' | …
   marketingConsentAt: ts("marketing_consent_at"),
-  marketingConsentSource: text("marketing_consent_source"),   // how: 'booking_form' | 'legacy:<list>' | 'staff:<user id>' | …
-  marketingUnsubscribedAt: ts("marketing_unsubscribed_at"),
+  marketingConsentSource: text("marketing_consent_source"),
+  marketingUnsubscribedAt: ts("marketing_unsubscribed_at"),   // no marketing email from here on, until a newer yes of their own
   smsConsentAt: ts("sms_consent_at"),
   smsConsentSource: text("sms_consent_source"),
   smsOptedOutAt: ts("sms_opted_out_at"),                      // STOP
-  resendContactId: text("resend_contact_id"),
+  resendContactId: text("resend_contact_id"),                 // their contact in Resend; null = none, or taken off its lists
   resendSyncedAt: ts("resend_synced_at"),                     // null = a change waits to go to Resend
   createdAt: createdAt(),
   updatedAt: updatedAt(),

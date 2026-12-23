@@ -2,6 +2,8 @@ import Link from 'next/link'
 
 import { Mail, Phone, Globe, Shield, Eye, Lock, Users, MessageCircle } from 'lucide-react'
 
+import { OFFERS_POLICY } from '@/features/marketing/domain/email-words'
+
 // Force static generation - this policy page has no dynamic content
 export const dynamic = 'force-static';
 
@@ -96,7 +98,7 @@ export default function PrivacyPage() {
                 <div>
                   <h3 className="text-lg font-medium text-primary mb-3">c. Communication Data</h3>
                   <p className="text-gray-600 mb-3 font-light">
-                    If you opt-in to receive messages, we collect and store:
+                    When you give us your email or agree to texts, we collect and store:
                   </p>
                   <ul className="space-y-2">
                     {[
@@ -129,7 +131,8 @@ export default function PrivacyPage() {
                   "Process and manage bookings",
                   "Provide customer support and respond to inquiries",
                   "Improve our website, services, and customer experience",
-                  "Send promotional offers and updates (with your consent)",
+                  "Send you offers and news by email (section 6 says how to stop)",
+                  "Send promotional offers and updates by text (with your consent)",
                   "Comply with legal obligations and prevent fraud"
                 ].map((item, index) => (
                   <li key={index} className="flex items-start">
@@ -195,7 +198,7 @@ export default function PrivacyPage() {
               
               <ul className="space-y-3">
                 {[
-                  "Opt out of marketing messages by replying STOP to SMS or clicking \"Unsubscribe\" in emails",
+                  "Opt out of marketing messages by replying STOP to SMS, clicking \"Unsubscribe\" in emails, or turning off News and offers in your profile settings",
                   "Request access, updates, or deletion of your personal data by contacting us",
                   "Manage cookies through your browser settings"
                 ].map((item, index) => (
@@ -231,6 +234,9 @@ export default function PrivacyPage() {
                   </li>
                 ))}
               </ul>
+
+              <h3 className="text-lg font-medium text-primary mt-6 mb-3">Offers and news by email</h3>
+              <p className="text-gray-600 font-light">{OFFERS_POLICY}</p>
             </div>
 
             {/* Section 7: Changes to This Policy */}

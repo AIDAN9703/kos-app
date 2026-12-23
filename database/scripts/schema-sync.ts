@@ -59,6 +59,8 @@ const HELPER_SEQUENCE = /^DROP SEQUENCE "public"\."rebuild_[^"]*";?$/;
 const GEOMETRY_TYPE =
   /^ALTER TABLE "boat" ALTER COLUMN "location" SET DATA TYPE geometry\(point\);?$/;
 const LOCATION_TYPE = "geometry(Point,4326)";
+/** The Postgres schemas the TS holds (as drizzle.config.ts). Neon's own aren't compared. */
+const SCHEMAS = ["public", "marketing"];
 const NEON_DOMAIN = ".neon.tech";
 
 type Journal = { entries: { idx: number; tag: string }[] };
@@ -406,7 +408,7 @@ async function drift(urlEnv: string | undefined) {
     const { statementsToExecute } = await pushSchema(
       schema,
       withoutRowCounts(drizzle(pool)),
-      ["public"],
+      SCHEMAS,
       TABLES_FILTER,
       ["postgis"]
     );

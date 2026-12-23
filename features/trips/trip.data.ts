@@ -8,13 +8,20 @@ import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { busyWindow } from "@/features/availability/domain/busy-window";
 import { findBusyConflicts } from "@/features/availability/queries/busy-time.reads";
 import { brokerCommission } from "@/features/commissions/domain/brought";
+import type { CustomerOption, CustomerRow } from "@/features/customers/customer.types";
 import { NOT_YOUR_CLIENT } from "@/features/customers/domain/guest-box";
 import {
   clientBrokerOption,
+  findCustomerByEmail,
   getClientBroker,
   getCustomer,
 } from "@/features/customers/queries/customers.reads";
+import { isListOnlyCustomer } from "@/features/customers/queries/list-only.reads";
 import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
+import {
+  cleanContact,
+  matchCustomer,
+} from "@/features/customers/use-cases/find-or-create-customer";
 import { timelineForViewer } from "@/features/history/domain/timeline-for-viewer";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import { LEAD_BECAME_TEAMS } from "@/features/inquiries/domain/inquiry-status";
@@ -26,6 +33,14 @@ import {
 } from "@/features/owner-accounts/domain/owner-name";
 import { nextFor } from "@/features/pipeline/domain/next-move";
 import { keepsLeadTrip } from "@/features/pipeline/queries/assignee.reads";
+import { cleanOfferCode, offerCents } from "@/features/offers/domain/offer-rules";
+import type { OfferTerms, OfferUse, QuotedOffer, SpentCode } from "@/features/offers/offer.types";
+import {
+  checkOffer,
+  getSpentCode,
+  getTripOfferTerms,
+  getTripOfferUse,
+} from "@/features/offers/queries/offers.reads";
 import {
   atLocalMinutes,
   DEFAULT_TIMEZONE,
@@ -80,6 +95,7 @@ import { ownerJob, ownerLineWords } from "./domain/owner-job";
 import { ownerWordsFor } from "./domain/owner-words";
 import { moneyCardFacts } from "./domain/money-card-facts";
 import {
+  charterCentsOf,
   charterUnderRate,
   DISCOUNT_REFUSED,
   draftLines,
@@ -87,6 +103,7 @@ import {
   underListPrice,
   type PriceInput,
 } from "./domain/pricing";
+import { tripCodeView } from "./domain/trip-code";
 import { getBoatAskFacts, getBoatRuleFacts, getTripBoat } from "./queries/trip-boats.reads";
 import { getAddOnPrices } from "./queries/trip-lines.reads";
 import {
@@ -95,10 +112,17 @@ import {
   type TripPageExtras,
 } from "./queries/trip-page-extras.reads";
 import { getTripPageData, type TripPageData } from "./queries/trip-views.reads";
-import { findTripIdByInquiry, resolveLegacyId } from "./queries/trips.reads";
+import { findTripIdByInquiry, getTrip, resolveLegacyId } from "./queries/trips.reads";
 import { portalCan, tripsBaseFor, type StaffPortal } from "./staff-portal";
 import { assertTripAccess, type TripViewer } from "./trip-access";
-import type { ComposerVM, PricePreview, RateCharter, TripPageVM } from "./trip-page.types";
+import type {
+  ComposerVM,
+  PricePreview,
+  RateCharter,
+  TripOfferCheck,
+  TypedGuest,
+  TripPageVM,
+} from "./trip-page.types";
 import type { ReserveOutcome } from "./trip.types";
 import * as tripUseCases from "./use-cases";
 import {
@@ -106,6 +130,8 @@ import {
   addTripNoteSchema,
   assignCaptainSchema,
   cancelAndRefundSchema,
+  changeTripCodeSchema,
+  checkTripOfferSchema,
   answerForOwnerSchema,
   askOwnerAgainSchema,
   createTripSchema,
@@ -194,6 +220,8 @@ function stripeDashboardUrl(paymentIntentId: string | null): string | null {
   return `${base}/payments/${paymentIntentId}`;
 }
 
+const amount = (l: { unitCents: number; quantity: number }) => l.unitCents * l.quantity;
+
 type PageBoat = TripPageData["boats"][number];
 
 /** A boat's owner answer as ownerJob reads it (PORTALS 7.10). */
@@ -226,7 +254,9 @@ function buildTripPage(
   /** For a broker: the names of the other brokers on the trip, which they never see. */
   otherBrokers: readonly string[],
   /** The money the viewer may see in this portal: the timeline's lens (timelineForViewer). */
-  lens: MoneyLens
+  lens: MoneyLens,
+  /** The trip's code: its terms, and the team's (null for a broker): its uses, and where it was used up. */
+  code: { terms: OfferTerms | null; use: OfferUse | null; spent: SpentCode | null }
 ): TripPageVM {
   const { trip, moneyFacts: facts } = data;
   const econ = viewer.canSeeEconomics;
@@ -410,6 +440,21 @@ function buildTripPage(
     data.payments.filter((p) => p.stripePaymentIntentId !== null).map((p) => p.id)
   );
 
+  const { offer, offerLocked } = tripCodeView({
+    terms: code.terms,
+    use: code.use,
+    spent: code.spent,
+    charterCents: data.lines.some((l) => l.kind === "CHARTER") ? charterCentsOf(data.lines) : null,
+    stage: trip.stage,
+    paid: money.receivedCents > 0 || money.clearingCents > 0,
+    kind: {
+      customerBrokerId: data.customer.brokerId,
+      assignedToBroker: extras.broker !== null,
+      source: trip.source,
+    },
+    now,
+  });
+
   const closeReason: LostReason | CancelReason | null =
     trip.stage === "LOST" ? trip.lostReason : trip.stage === "CANCELLED" ? trip.cancelReason : null;
 
@@ -536,7 +581,10 @@ function buildTripPage(
       tripBoatId: l.tripBoatId,
       refundId: l.refundId,
       addOnId: l.addOnId,
+      offerId: l.offerId,
     })),
+    offer,
+    offerLocked,
     costs: econ
       ? data.costs.map((c) => ({
           id: c.id,
@@ -634,6 +682,13 @@ async function readTripPage(id: string, portal: StaffPortal = "admin"): Promise<
   const extras = await getTripPageExtras(db, id, data.trip.staffUserId);
   const policy = await getPolicy(db);
   const seesOwners = portalCan(user, portal, { trip: ["view-all"] });
+  const code = data.trip.offerId
+    ? {
+        terms: await getTripOfferTerms(db, id),
+        use: seesOwners ? await getTripOfferUse(db, id) : null,
+        spent: seesOwners ? await getSpentCode(db, id) : null,
+      }
+    : { terms: null, use: null, spent: null };
   return buildTripPage(
     data,
     extras,
@@ -643,7 +698,8 @@ async function readTripPage(id: string, portal: StaffPortal = "admin"): Promise<
     new Date(),
     seesOwners,
     seesOwners ? [] : await getOtherBrokerNames(db, { tripId: id }, user.id),
-    moneyLens((request) => portalCan(user, portal, request))
+    moneyLens((request) => portalCan(user, portal, request)),
+    code
   );
 }
 
@@ -701,6 +757,9 @@ const composerQuerySchema = z.object({
     }, "Pick a date.")
     .optional(),
 });
+
+/** A guest typed by hand, as far as they're typed. */
+const typedContactSchema = z.object({ email: z.string().max(320), phone: z.string().max(60) });
 
 /** A new trip starts at 10:00 on the day asked for, for four hours: staff change it. */
 const DEFAULT_START_MINUTES = 10 * 60;
@@ -804,15 +863,7 @@ export async function getComposerData(
     date = date ?? row.preferredDate;
   } else if (input.customerId) {
     const row = await getCustomer(db, input.customerId);
-    if (row && (await reachesCustomer(db, staffActor(user), row.id))) {
-      customer = {
-        id: row.id,
-        name: row.name,
-        email: row.email,
-        phone: row.phone,
-        canText: canTextGuest(row),
-      };
-    }
+    if (row && (await reachesCustomer(db, staffActor(user), row.id))) customer = optionOf(row);
   }
   // The team's composer names the guest's broker (Assigned to, the commission estimate);
   // a broker's, or an admin's in the broker portal, never does.
@@ -882,6 +933,12 @@ const previewSchema = z.object({
     )
     .max(50)
     .default([]),
+  /** A code typed on it, and who it's for: the guest, and who the trip goes to. */
+  offerCode: z.string().trim().max(40, "That code isn't valid.").nullish(),
+  customerId: uuid.nullish(),
+  /** A guest typed by hand, as far as they're typed: they may be on file already. */
+  contact: typedContactSchema.nullish(),
+  staffUserId: uuid.nullish(),
   discountCents: cents.optional(),
   other: z
     .array(z.object({ label: z.string().trim().max(200), cents }))
@@ -894,7 +951,9 @@ const previewSchema = z.object({
  * write (draftLines), the fee and the deposit, with the rule checks (5.4,
  * staff mode), boats already busy then, rule 13 for a broker (no discount,
  * nothing typed under the rate card) and owner pay above the charter as
- * warnings. Hard ones mean the trip can't be saved as it is.
+ * warnings. Hard ones mean the trip can't be saved as it is. A code
+ * (offerCode) is checked without taking a use of it, and answered in `offer`:
+ * the lines are the price without it when it doesn't work.
  */
 export async function previewPrice(
   raw: unknown,
@@ -1110,11 +1169,45 @@ export async function previewPrice(
     });
   }
 
+  const charterCents = sumCents(priced.map((b) => (b.charter ? amount(b.charter) : 0)));
+  const code = input.offerCode ? cleanOfferCode(input.offerCode) : null;
+  // The guest the save will put on the trip, so the code answers here as it will there. A broker's
+  // own client only (reachesCustomer): for anyone else it answers as for a new guest.
+  const typed = code && !input.customerId ? await typedGuest(input.contact) : null;
+  const guestId = code ? (input.customerId ?? typed?.customer.id ?? null) : null;
+  const customerId =
+    guestId && (await reachesCustomer(db, staffActor(user), guestId)) ? guestId : null;
+  const checked = code
+    ? await checkOffer(db, {
+        code,
+        charterCents: priced.length > 0 ? charterCents : null,
+        guest: { customerId, joins: typed?.joins },
+        trip: {
+          id: null,
+          source: input.source,
+          staffUserId: viewer.canAssign ? (input.staffUserId ?? user.id) : user.id,
+        },
+        now,
+      })
+    : null;
+  let offer: QuotedOffer | null = null;
+  if (code && checked) {
+    offer = checked.ok
+      ? {
+          ok: true,
+          code: checked.terms.code,
+          savesCents: offerCents(checked.terms, charterCents),
+          note: checked.note,
+        }
+      : { ok: false, code, reason: checked.reason, message: checked.message };
+  }
+
   let lines: ReturnType<typeof draftLines> = [];
   try {
     lines = draftLines({
       boats: priced,
       addOns,
+      offer: checked?.ok ? checked.terms : null,
       discountCents: input.discountCents ?? 0,
       other: (input.other ?? []).map((o) => ({
         tripBoatId: null,
@@ -1134,7 +1227,6 @@ export async function previewPrice(
     warnings.push({ code: "DISCOUNT", message: DISCOUNT_REFUSED, hard: true });
   }
 
-  const amount = (l: { unitCents: number; quantity: number }) => l.unitCents * l.quantity;
   const totalCents = sumCents(lines.map(amount));
   return {
     boats: previewBoats,
@@ -1152,8 +1244,80 @@ export async function previewPrice(
     totalCents,
     depositBps: policy.depositBps,
     depositCents: depositCents(totalCents, policy.depositBps),
+    offer,
+    offerOpenTo: checked?.ok ? checked.openTo : null,
     warnings,
   };
+}
+
+const optionOf = (c: CustomerRow): CustomerOption => ({
+  id: c.id,
+  name: c.name,
+  email: c.email,
+  phone: c.phone,
+  canText: canTextGuest(c),
+});
+
+/**
+ * The guest on file a typed email and phone already are, matched as the save matches them. Found
+ * by the phone, they have no email yet: the save gives them the one typed, and the mailing list's
+ * record of it, if there is one, becomes theirs (`joins`, joinListRecord).
+ */
+async function typedGuest(typed: { email: string; phone: string } | null | undefined) {
+  if (!typed) return null;
+  const contact = cleanContact({ name: "", ...typed, source: "staff" });
+  const match = await matchCustomer(db, contact);
+  if (!match) return null;
+  const onList =
+    match.matchedBy === "PHONE" && contact.email
+      ? await findCustomerByEmail(db, contact.email)
+      : null;
+  return { ...match, joins: onList?.id };
+}
+
+/**
+ * Who on file a guest typed into the composer already is, for "Use that person": the one the save
+ * would put on the trip. A broker hears of their own clients only; the save refuses them anyone
+ * else's. The team learns whose client they are, and whether they're only on the mailing list.
+ */
+export async function findTypedGuest(raw: unknown): Promise<TypedGuest | null> {
+  const user = await assertCan({ customer: ["view"] });
+  const match = await typedGuest(parseOrThrow(typedContactSchema, raw));
+  if (!match) return null;
+  const { id } = match.customer;
+  if (!(await reachesCustomer(db, staffActor(user), id))) return null;
+  const by = match.matchedBy === "EMAIL" ? "email" : "phone";
+  const guest = optionOf(match.customer);
+  if (!can(user, { customer: ["view-all"] })) return { by, guest };
+  const broker = clientBrokerOption(await getClientBroker(db, id));
+  return { by, guest: { ...guest, broker, listOnly: await isListOnlyCustomer(db, id) } };
+}
+
+/**
+ * A code typed in the trip page's price editor, checked against the charter
+ * on screen before it's saved: its terms for the live total, or why it
+ * doesn't work here. Takes no use of it: priceTrip claims it. The code the
+ * trip already has is never checked again.
+ */
+export async function checkTripOffer(raw: unknown): Promise<TripOfferCheck> {
+  const input = parseOrThrow(checkTripOfferSchema, raw);
+  await assertTripAccess(input.tripId, "price");
+  const trip = await getTrip(db, input.tripId);
+  if (!trip) throw new AccessDenied("That trip doesn't exist.", 404);
+  const own = trip.offerId ? await getTripOfferTerms(db, trip.id) : null;
+  if (own && own.code === cleanOfferCode(input.code)) {
+    return { ok: true, terms: own, openTo: null, note: null };
+  }
+  const check = await checkOffer(db, {
+    code: input.code,
+    charterCents: input.charterCents,
+    guest: { customerId: trip.customerId },
+    trip: { id: trip.id, source: trip.source, staffUserId: trip.staffUserId },
+    now: new Date(),
+  });
+  return check.ok
+    ? { ok: true, terms: check.terms, openTo: check.openTo, note: check.note }
+    : { ok: false, reason: check.reason, message: check.message };
 }
 
 // ---------------------------------------------------------------------------
@@ -1181,6 +1345,13 @@ export async function priceTrip(raw: unknown): Promise<{
   return ownTripsOnly(seesAllTrips(user), () =>
     runUseCase(tripUseCases.priceTrip, input, staffActor(user))
   );
+}
+
+/** The trip's code by itself, for the price editor when nothing else on it changed. */
+export async function changeTripCode(raw: unknown): Promise<void> {
+  const input = parseOrThrow(changeTripCodeSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "price");
+  await runUseCase(tripUseCases.changeTripCode, input, staffActor(user));
 }
 
 /** Whether this user sees every trip, so may read other trips' numbers (hide-trip-refs). */
@@ -1324,10 +1495,11 @@ export async function sendBalanceLink(raw: unknown): Promise<{ balanceCents: num
   return runUseCase(tripUseCases.sendBalanceLink, input, staffActor(user));
 }
 
-export async function reopenTrip(id: string): Promise<void> {
+/** `note`: the trip's code is past its limit now (never a refusal), or null. */
+export async function reopenTrip(id: string): Promise<{ note: string | null }> {
   const { tripId } = parseOrThrow(tripIdSchema, { tripId: id });
   const { user } = await assertTripAccess(tripId, "edit");
-  await runUseCase(tripUseCases.reopenTrip, { tripId }, staffActor(user));
+  return runUseCase(tripUseCases.reopenTrip, { tripId }, staffActor(user));
 }
 
 export async function markNoShow(id: string): Promise<void> {

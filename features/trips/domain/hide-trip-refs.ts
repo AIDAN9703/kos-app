@@ -35,6 +35,9 @@ function forOwnTripsOnly(v: RuleViolation): RuleViolation {
   return v;
 }
 
+/** Where the guest used a code up, on a trip that isn't this viewer's (spentCodeNote). */
+const CODE_USED_ON_IN_TEXT = /( already (?:used [A-Z0-9]+ on|booked)) KOS-\d+\./g;
+
 /** A timeline line's text for that viewer: other trips and imported titles left out. */
 export function hideTripRefsInText(text: string): string;
 export function hideTripRefsInText(text: string | null): string | null;
@@ -42,7 +45,8 @@ export function hideTripRefsInText(text: string | null): string | null {
   if (text === null) return null;
   return text
     .replace(CAPTAIN_ON_TRIPS_IN_TEXT, " is on another trip at that time.")
-    .replace(IMPORTED_TITLE_IN_TEXT, " has an event at this trip's time.");
+    .replace(IMPORTED_TITLE_IN_TEXT, " has an event at this trip's time.")
+    .replace(CODE_USED_ON_IN_TEXT, "$1 another trip.");
 }
 
 /** The violations as a viewer who sees only their own trips may read them. */

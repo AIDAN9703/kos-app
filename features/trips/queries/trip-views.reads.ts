@@ -89,6 +89,8 @@ export interface TripPageData {
     userId: string | null;
     smsConsentAt: Date | null;
     smsOptedOutAt: Date | null;
+    /** Whose client they are: codes aren't for a broker's own client. */
+    brokerId: string | null;
   };
   staff: { userId: string; name: string } | null;
   closedByName: string | null;
@@ -372,6 +374,7 @@ export async function getTripPageData(q: Queryable, id: string): Promise<TripPag
         userId: customers.userId,
         smsConsentAt: customers.smsConsentAt,
         smsOptedOutAt: customers.smsOptedOutAt,
+        brokerId: customers.brokerId,
       },
     })
     .from(trips)

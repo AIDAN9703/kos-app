@@ -1,11 +1,11 @@
 import { logEvent } from "@/features/history/log";
+import { hasUnsubscribed, isOwnYes } from "@/features/marketing/domain/mailable";
 import { normalizeEmail } from "@/shared/domain/contact";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { UseCase } from "@/shared/lib/use-case";
 import type { NewCustomer } from "../customer.types";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
-import { hasMarketingConsent } from "./record-consent";
 
 /**
  * The unsubscribe's time is Resend's clock, the last push's is KOS's: an
@@ -15,9 +15,12 @@ const CLOCK_MARGIN_MS = 60_000;
 
 /**
  * A Resend unsubscribe (rule 14.2): the customer with that email stops getting
- * marketing from `at`. An older unsubscribe, or one that came after a newer
- * consent was already recorded, changes nothing. An unknown email is ignored.
- * A redelivery finds them already out and changes nothing.
+ * marketing from `at`, whether or not they ever had a yes on record. One that
+ * reaches KOS after the person's own newer yes (the News switch) changes
+ * nothing; a newer yes that may not be theirs (the news form, an import, a
+ * booking) doesn't stand in its way, and it counts from now so it is the
+ * newer of the two. An unknown email is ignored. A redelivery finds them
+ * already out and changes nothing.
  *
  * `bounced`: a campaign email to them bounced for good. The event's source is
  * then "resend:bounced" rather than "resend".
@@ -47,10 +50,10 @@ export const recordMarketingUnsubscribe: UseCase<
   const found = await customerReads.findCustomerByEmail(ctx.tx, email);
   if (!found) return;
   const customer = await customerWrites.lockCustomer(ctx.tx, found.id);
-  const alreadyOut = customer.marketingUnsubscribedAt !== null && !hasMarketingConsent(customer);
-  const consentIsNewer =
-    customer.marketingConsentAt !== null && customer.marketingConsentAt > input.at;
-  if (alreadyOut || consentIsNewer) return;
+  const yesIsNewer = customer.marketingConsentAt !== null && customer.marketingConsentAt > input.at;
+  if (hasUnsubscribed(customer)) return;
+  if (yesIsNewer && isOwnYes(customer.marketingConsentSource)) return;
+  const at = yesIsNewer ? ctx.now : input.at;
 
   const inResend = input.inResend ?? null;
   const settled =
@@ -65,7 +68,7 @@ export const recordMarketingUnsubscribe: UseCase<
   const source = input.bounced ? "resend:bounced" : "resend";
 
   await customerWrites.updateCustomer(ctx.tx, customer.id, {
-    marketingUnsubscribedAt: input.at,
+    marketingUnsubscribedAt: at,
     updatedAt: ctx.now,
     ...synced,
   });
@@ -77,7 +80,7 @@ export const recordMarketingUnsubscribe: UseCase<
       : "Marketing email: unsubscribed",
     channel: "resend",
     before: { marketingUnsubscribedAt: customer.marketingUnsubscribedAt },
-    after: { marketingUnsubscribedAt: input.at },
+    after: { marketingUnsubscribedAt: at },
     data: { kind: "MARKETING_EMAIL", given: false, source },
   });
 };

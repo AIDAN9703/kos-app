@@ -74,6 +74,7 @@ function trip(patch: Partial<MyTripVM> = {}): MyTripVM {
     dueDate: "2026-11-20",
     boats: [boat()],
     lines: [],
+    waitingCode: null,
     money: money(),
     overdue: false,
     payments: [],

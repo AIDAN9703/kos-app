@@ -12,10 +12,13 @@ import { requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { blankToNull } from "@/shared/lib/utils/general-utils";
+import { hasUnsubscribed } from "@/features/marketing/domain/mailable";
 import type { CustomerRow, NewCustomer } from "../customer.types";
+import { SamePersonQuestion } from "../domain/same-person";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
 import { brokerOf, refuseOthersGuests } from "./broker-clients";
+import { joinListed, whoHasAddress } from "./join-list-record";
 
 type DetailsPatch = Partial<
   Pick<CustomerRow, "name" | "email" | "phone" | "company" | "notes" | "socialHandle">
@@ -76,13 +79,17 @@ async function refuseUnfollowedEmail(
 
 /**
  * Staff edit a customer's details (customer:edit). Logged with before and
- * after. A broker edits only their own client, when the client has no login
- * of their own (then it's the team's); anyone else's is "not found", and an
- * email or a phone that is anyone's but their own clients' is the team's
+ * after. An email someone has only on the mailing list may be this guest's or
+ * a slip of the keyboard, so nothing is saved until staff say they're the
+ * same person (SamePersonQuestion, answered with that record's id as
+ * `samePersonAs`); then the two records become one (joinListed). A broker
+ * edits only their own client, when the client has no login of their own
+ * (then it's the team's); anyone else's is "not found", and an email or a
+ * phone that is anyone's but their own clients' is the team's
  * (refuseOthersGuests, as Add client refuses it).
  */
 export const updateCustomerDetails: UseCase<
-  { customerId: string; patch: DetailsPatch },
+  { customerId: string; patch: DetailsPatch; samePersonAs?: string },
   void
 > = async (ctx, input) => {
   requireActorCan(ctx.actor, { customer: ["edit"] });
@@ -118,10 +125,23 @@ export const updateCustomerDetails: UseCase<
   if (changed.includes("email") && customer.userId !== null) {
     await refuseUnfollowedEmail(ctx, customer.userId, clean.email ?? null);
   }
+  let fromList: Partial<NewCustomer> = {};
   if (changed.includes("email") && clean.email) {
-    const holder = await customerReads.findCustomerByEmail(ctx.tx, clean.email);
-    if (holder && holder.id !== customer.id) {
+    const found = await whoHasAddress(ctx, customer, clean.email);
+    if (found.address === "TAKEN") {
       throw new ConflictError("Another customer already has that email.");
+    }
+    if (found.address === "LISTED") {
+      const { listed } = found;
+      if (input.samePersonAs !== listed.id) {
+        throw new SamePersonQuestion({
+          id: listed.id,
+          name: listed.name,
+          email: clean.email,
+          unsubscribed: hasUnsubscribed(listed),
+        });
+      }
+      fromList = await joinListed(ctx, customer, listed);
     }
   }
 
@@ -129,7 +149,11 @@ export const updateCustomerDetails: UseCase<
     changed.map((k) => [k, customer[k as keyof CustomerRow] ?? null])
   );
   const after = Object.fromEntries(changed.map((k) => [k, clean[k] ?? null]));
-  await customerWrites.updateCustomer(ctx.tx, customer.id, { ...after, updatedAt: ctx.now });
+  await customerWrites.updateCustomer(ctx.tx, customer.id, {
+    ...fromList,
+    ...after,
+    updatedAt: ctx.now,
+  });
   await logEvent(ctx, {
     customerId: customer.id,
     type: EVENT_TYPES.CUSTOMER_UPDATED,

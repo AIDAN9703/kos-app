@@ -1,3 +1,5 @@
+import { offerCents, offerLineLabel } from "@/features/offers/domain/offer-rules";
+import type { OfferTerms } from "@/features/offers/offer.types";
 import type { LineKind } from "@/shared/domain/values";
 import { RuleError, type RuleViolation } from "@/shared/lib/errors";
 import { assertCents, formatCents, sumCents } from "@/shared/money/cents";
@@ -15,6 +17,8 @@ export interface DraftLine {
   kosCostCents: Cents | null;
   vendor: string | null;
   rateId: string | null;
+  /** The offer whose code this DISCOUNT line is; null on a hand discount and every other line. */
+  offerId: string | null;
   sortOrder: number;
 }
 
@@ -34,7 +38,9 @@ export interface PriceInput {
     kosCostCents: Cents | null;
     vendor: string | null;
   }[];
-  /** ≥ 0; becomes one DISCOUNT line of −discountCents. */
+  /** The code on the trip: its own DISCOUNT line, off the charter only. Null without one. */
+  offer: OfferTerms | null;
+  /** The hand discount, ≥ 0: a DISCOUNT line of −discountCents, apart from the code's. */
   discountCents: Cents;
   other: { tripBoatId: string | null; label: string; cents: Cents }[];
   /** Empty until the accountant says otherwise. */
@@ -42,9 +48,39 @@ export interface PriceInput {
   serviceFeeBps: Bps;
 }
 
+/** The charter lines added up, before any discount: what a code is worked out on. */
+export function charterCentsOf(
+  lines: readonly { kind: LineKind; unitCents: Cents; quantity: number }[]
+): Cents {
+  return sumCents(lines.filter((l) => l.kind === "CHARTER").map((l) => l.unitCents * l.quantity));
+}
+
+/** A DISCOUNT line an admin gave by hand: never the code's (offerId), which has its own rules. */
+export function isHandDiscount(l: { kind: LineKind; offerId: string | null }): boolean {
+  return l.kind === "DISCOUNT" && l.offerId === null;
+}
+
+/**
+ * The lines agree with the code on the trip (trip.offer_id): no other offer's line, and the code's
+ * own line whenever a boat has a price. Anything else is a bug in how they were built, and would
+ * charge the guest the wrong price: throws before a line is written.
+ */
+export function assertOfferLine(
+  lines: readonly Pick<DraftLine, "kind" | "offerId">[],
+  tripOfferId: string | null
+): void {
+  const codes = lines.filter((l) => l.offerId !== null);
+  if (codes.some((l) => l.offerId !== tripOfferId || l.kind !== "DISCOUNT") || codes.length > 1) {
+    throw new Error("The price has a code's line that isn't the trip's code");
+  }
+  if (tripOfferId !== null && codes.length === 0 && lines.some((l) => l.kind === "CHARTER")) {
+    throw new Error("The trip has a code, but its price has no line for it");
+  }
+}
+
 type Draft = Omit<DraftLine, "sortOrder">;
 
-/** The lines a discount is taken off: the fee base before the discount. */
+/** The lines a discount is taken off: the fee base before any discount. */
 const BASE_BEFORE_DISCOUNT: readonly LineKind[] = ["CHARTER", "CLEANING", "ADD_ON", "OTHER"];
 
 function draft(l: Pick<Draft, "kind" | "label" | "unitCents"> & Partial<Draft>): Draft {
@@ -55,6 +91,7 @@ function draft(l: Pick<Draft, "kind" | "label" | "unitCents"> & Partial<Draft>):
     kosCostCents: null,
     vendor: null,
     rateId: null,
+    offerId: null,
     ...l,
   };
 }
@@ -74,11 +111,15 @@ function assertDraft(l: Draft): void {
 
 /**
  * The trip's priced lines, in the order the guest reads them: each boat's
- * charter and cleaning, the add-ons, other lines, the discount, the one
- * service fee (on the fee base after the discount; none when it comes to 0),
- * then tax. sortOrder follows that order. A discount can take off at most
- * everything it's taken from (RuleError DISCOUNT_OVER_PRICE), so the total
- * never goes below the tax.
+ * charter and cleaning, the add-ons, other lines, the code, the hand
+ * discount, the one service fee (on the fee base after both; none when it
+ * comes to 0), then tax. sortOrder follows that order.
+ *
+ * The code's line is worked out here from its terms (offerCents of every
+ * charter line together), so each reprice gives the same deal. It's there
+ * whenever a boat has a charter, and not while the trip has no price. The
+ * hand discount can take off at most what the code leaves (RuleError
+ * DISCOUNT_OVER_PRICE), so the total never goes below the tax.
  */
 export function draftLines(i: PriceInput): DraftLine[] {
   if (assertCents(i.discountCents, "discountCents") < 0) {
@@ -126,13 +167,24 @@ export function draftLines(i: PriceInput): DraftLine[] {
       draft({ kind: "OTHER", label: o.label, unitCents: o.cents, tripBoatId: o.tripBoatId })
     );
   }
+  lines.forEach(assertDraft);
+  const sumOf = (kinds: readonly LineKind[]): Cents =>
+    sumCents(lines.filter((l) => kinds.includes(l.kind)).map((l) => l.unitCents * l.quantity));
+  const codeOff = i.offer === null ? 0 : offerCents(i.offer, charterCentsOf(lines));
+  const beforeDiscount = sumOf(BASE_BEFORE_DISCOUNT) - codeOff;
+  if (i.offer !== null && i.boats.length > 0) {
+    lines.push(
+      draft({
+        kind: "DISCOUNT",
+        label: offerLineLabel(i.offer),
+        unitCents: 0 - codeOff,
+        offerId: i.offer.offerId,
+      })
+    );
+  }
   if (i.discountCents > 0) {
     lines.push(draft({ kind: "DISCOUNT", label: "Discount", unitCents: -i.discountCents }));
   }
-  lines.forEach(assertDraft);
-  const beforeDiscount = sumCents(
-    lines.filter((l) => BASE_BEFORE_DISCOUNT.includes(l.kind)).map((l) => l.unitCents * l.quantity)
-  );
   if (i.discountCents > beforeDiscount) {
     throw new RuleError([
       {
@@ -211,4 +263,41 @@ export function charterUnderRate(
 ): RuleViolation[] {
   if (rateCents === null) return [noPrice(boatName, true)];
   return underListPrice(`The charter for ${boatName}`, cents, rateCents);
+}
+
+/** RuleError code: the guest's booking had another total than the page showed. */
+export const PRICE_CHANGED = "PRICE_CHANGED";
+
+/**
+ * Said when a guest's booking or payment stopped because its price isn't the one they saw (or its
+ * code no longer works): what it costs now, and that they press again. Null: no rate covers it
+ * now, so staff price it after the request.
+ */
+export function newPriceWords(
+  totalCents: Cents | null,
+  stopped: "booked" | "charged" = "booked"
+): string {
+  return totalCents === null
+    ? "Nothing was booked. We'll price this length for you: press again to send your request."
+    : `Nothing was ${stopped}. It's now ${formatCents(totalCents)}: check the price, then press again.`;
+}
+
+/**
+ * A guest is never charged a total they weren't shown: the total on their screen
+ * (expectedTotalCents, 0 while the page showed no price; or the amount on the trip page's Pay
+ * button) against the one the server worked out.
+ */
+export function priceChanged(
+  shownCents: Cents,
+  totalCents: Cents | null,
+  stopped?: "booked" | "charged"
+): RuleViolation[] {
+  if (shownCents === (totalCents ?? 0)) return [];
+  return [
+    {
+      code: PRICE_CHANGED,
+      message: `The price changed. ${newPriceWords(totalCents, stopped)}`,
+      hard: true,
+    },
+  ];
 }

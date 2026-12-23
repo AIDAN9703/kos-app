@@ -222,6 +222,17 @@ describe("sendCampaignTestFlow", () => {
       "delivered@resend.dev",
     ]);
   });
+
+  it("doesn't take a production build on a laptop for the live site", async () => {
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "team@example.com");
+    vi.stubEnv("ALLOW_REAL_EMAIL", "1");
+    await expect(test("someone@example.com")).rejects.toBeInstanceOf(UserFacingError);
+    expect(m.sendTestEmail).not.toHaveBeenCalled();
+    await test("delivered@resend.dev");
+    expect(m.sendTestEmail).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("cancelScheduledCampaignFlow", () => {
@@ -255,6 +266,17 @@ describe("cancelScheduledCampaignFlow", () => {
     const queued = await cancel().catch((e: unknown) => e);
     expect(queued).toBeInstanceOf(ConflictError);
     expect((queued as Error).message).toBe("It has started going out, so it can't be cancelled.");
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
+  it("leaves a campaign the live site scheduled to the live site", async () => {
+    m.campaign = scheduled;
+    m.cancelBroadcast.mockResolvedValue("not_ours");
+    const refused = await cancel().catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ConflictError);
+    expect((refused as Error).message).toBe(
+      "This was scheduled on the live site. Cancel it there."
+    );
     expect(m.runUseCase).not.toHaveBeenCalled();
   });
 

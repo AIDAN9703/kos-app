@@ -1,3 +1,4 @@
+import type { QuotedOffer } from "@/features/offers/offer.types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type {
   CancelReason,
@@ -75,6 +76,8 @@ export interface MyTripVM extends MyTripSummary {
   }[];
   /** The price lines, the guest's wording; a boat's lines name its trip boat. */
   lines: { kind: LineKind; label: string; amountCents: number; tripBoatId: string | null }[];
+  /** The code a trip with no price yet was sent with. Null once it's priced: its line is in `lines`. */
+  waitingCode: string | null;
   money: TripMoney;
   /** money.overdue, beside the summary fields the status chip reads. */
   overdue: boolean;
@@ -177,6 +180,11 @@ export interface BoatQuote {
   available: boolean;
   /** It can be booked instantly: the boat takes Instant Book and has what it needs. */
   instantBook: boolean;
-  /** Why it can't be booked as asked (the guest-mode rules, hard). */
+  /** Why it can't be booked as asked (the guest-mode rules, hard). Never the code's. */
   problems: RuleViolation[];
+  /**
+   * The code asked with: what it takes off (its line is in `lines`), or why it doesn't work, and
+   * then the price is the one without it. Null when none was asked with.
+   */
+  offer: QuotedOffer | null;
 }

@@ -46,9 +46,10 @@ import { emailData, queueTeamAlert, requireStaff, tripEvent, tripRef } from "./t
  * from that marketplace), deposit and due days.
  *
  * Pricing: with `price`, priceTrip prices it (boatIndex places boats and
- * add-ons); without, it's priced from the boats' rates when every boat has
- * one, and otherwise left for staff to price. With `send`, sendQuote sends it
- * in the same transaction. The warnings returned are the ones acknowledged.
+ * add-ons, and offerCode claims a code); without, it's priced from the boats'
+ * rates when every boat has one, and otherwise left for staff to price. With
+ * `send`, sendQuote sends it in the same transaction. The warnings returned
+ * are the ones acknowledged.
  *
  * After commit, a trip a broker added alerts the team (broker_trip), like a
  * website lead, and never the broker.
@@ -193,6 +194,7 @@ export const createTrip: UseCase<
         ...a,
         tripBoatId: a.tripBoatId ?? boatIdAt(a.boatIndex),
       })),
+      offerCode: input.price.offerCode,
       discountCents: input.price.discountCents,
       other: input.price.other?.map((o) => ({ ...o })),
       notifyGuest: false,

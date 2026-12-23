@@ -1,4 +1,5 @@
 import { logEvent } from "@/features/history/log";
+import { hasUnsubscribed, isOwnYes } from "@/features/marketing/domain/mailable";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { actorCan, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
@@ -31,14 +32,28 @@ function assertMayChangeCustomer(ctx: Ctx, customer: CustomerRow, kind: ConsentK
   }
 }
 
-/** Marketing counts as given when consent is newer than any unsubscribe (rule 14.2). */
-export function hasMarketingConsent(
-  c: Pick<CustomerRow, "marketingConsentAt" | "marketingUnsubscribedAt">
-): boolean {
-  return (
-    c.marketingConsentAt !== null &&
-    (c.marketingUnsubscribedAt === null || c.marketingUnsubscribedAt < c.marketingConsentAt)
-  );
+/**
+ * A yes or a no to marketing email, as a customer patch (rule 14.2). Nobody
+ * needs a yes on record to get it, so a yes matters in two cases: after an
+ * unsubscribe, and for someone who works with KOS. Only `own` counts in
+ * either: the person themselves, signed in, at their profile's News switch
+ * (isOwnYes). Any other yes (the news form, an import, a booking, staff) is
+ * only a note of when and how, for someone with none on record.
+ */
+function marketingPatch(
+  c: CustomerRow,
+  given: boolean,
+  source: string,
+  now: Date,
+  own: boolean
+): Partial<NewCustomer> | null {
+  const out = hasUnsubscribed(c);
+  // The unsubscribe is recorded; a yes from before stays as the record of when and how.
+  if (!given) return out ? null : { marketingUnsubscribedAt: now };
+  if (out && !own) return null;
+  const onRecord = c.marketingConsentAt !== null && !out;
+  if (onRecord && (!own || isOwnYes(c.marketingConsentSource))) return null;
+  return { marketingConsentAt: now, marketingConsentSource: source, marketingUnsubscribedAt: null };
 }
 
 /** The consent change as a customer patch, or null when nothing changes. */
@@ -47,23 +62,11 @@ function consentPatch(
   kind: ConsentKind,
   given: boolean,
   source: string,
-  now: Date
+  ctx: Ctx
 ): Partial<NewCustomer> | null {
+  const now = ctx.now;
   if (kind === "MARKETING_EMAIL") {
-    if (given) {
-      return hasMarketingConsent(c)
-        ? null
-        : {
-            marketingConsentAt: now,
-            marketingConsentSource: source,
-            marketingUnsubscribedAt: null,
-          };
-    }
-    // Withdrawn: the unsubscribe is recorded; the consent stays as the record of when and how.
-    return hasMarketingConsent(c) ||
-      (c.marketingConsentAt === null && c.marketingUnsubscribedAt === null)
-      ? { marketingUnsubscribedAt: now }
-      : null;
+    return marketingPatch(c, given, source, now, ctx.actor.kind === "GUEST" && isOwnYes(source));
   }
   if (given) {
     return c.smsConsentAt !== null ? null : { smsConsentAt: now, smsConsentSource: source };
@@ -72,7 +75,11 @@ function consentPatch(
   return c.smsConsentAt === null ? null : { smsConsentAt: null, smsConsentSource: null };
 }
 
-const LABEL: Record<ConsentKind, string> = { MARKETING_EMAIL: "Marketing email", SMS: "Texts" };
+/** The history line. A no to marketing email reads as Resend's own unsubscribes do. */
+function summaryOf(kind: ConsentKind, given: boolean): string {
+  if (kind === "SMS") return `Texts: consent ${given ? "given" : "withdrawn"}`;
+  return given ? "Marketing email: consent given" : "Marketing email: unsubscribed";
+}
 
 /**
  * Applies a consent change to a customer locked in this transaction, with its
@@ -86,7 +93,7 @@ export async function applyConsent(
 ): Promise<boolean> {
   const source = change.source.trim();
   if (change.given && !source) throw new InvalidFields({ source: ["Say how consent was given."] });
-  const patch = consentPatch(customer, change.kind, change.given, source, ctx.now);
+  const patch = consentPatch(customer, change.kind, change.given, source, ctx);
   if (!patch) return false;
   await customerWrites.updateCustomer(ctx.tx, customer.id, { ...patch, updatedAt: ctx.now });
 
@@ -96,7 +103,7 @@ export async function applyConsent(
   await logEvent(ctx, {
     customerId: customer.id,
     type: EVENT_TYPES.CONSENT_CHANGED,
-    summary: `${LABEL[change.kind]}: consent ${change.given ? "given" : "withdrawn"}`,
+    summary: summaryOf(change.kind, change.given),
     before,
     after: patch,
     data: { kind: change.kind, given: change.given, source: source || null },
@@ -106,8 +113,11 @@ export async function applyConsent(
 
 /**
  * Records marketing or SMS consent, given or withdrawn, with where it came from
- * (rules 14.1, 14.2). Giving consent again changes nothing; an SMS opt-out
- * (STOP) is left alone: only START clears it.
+ * (rules 14.1, 14.2). Giving consent again changes nothing. An SMS opt-out
+ * (STOP) is left alone: only START clears it. A marketing unsubscribe is left
+ * alone too, whatever put it there, unless the yes is the person's own act:
+ * the News switch in their profile, signed in (isOwnYes). Never from staff,
+ * and never from a form on the website, which can't tell who is typing.
  */
 export const recordConsent: UseCase<
   { customerId: string; kind: ConsentKind; given: boolean; source: string },

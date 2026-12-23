@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { OfferTerms } from "@/features/offers/offer.types";
 import type { Ctx } from "@/shared/lib/use-case";
 import type { DraftLine } from "../domain/pricing";
 import type { TripLineRow } from "../trip.types";
@@ -12,6 +13,10 @@ const m = vi.hoisted(() => ({
   loadPayoutHoldFacts: vi.fn(),
   cancelCheckouts: vi.fn(),
   getAddOnPrices: vi.fn(),
+  getTripOfferId: vi.fn(),
+  getTripOfferTerms: vi.fn(),
+  claimOffer: vi.fn(),
+  removeOffer: vi.fn(),
 }));
 
 vi.mock("@/features/history/log", () => ({ logEvent: m.logEvent }));
@@ -26,17 +31,28 @@ vi.mock("../queries/trip-boats.writes", () => ({ updateTripBoat: m.updateTripBoa
 vi.mock("../queries/trip-lines.reads", () => ({
   getAddOnPrices: m.getAddOnPrices,
   getLines: m.getLines,
+  getTripOfferId: m.getTripOfferId,
 }));
 vi.mock("../queries/trip-lines.writes", () => ({ replacePricedLines: m.replacePricedLines }));
 vi.mock("../queries/trip-money.reads", () => ({ loadPayoutHoldFacts: m.loadPayoutHoldFacts }));
+vi.mock("@/features/offers/queries/offers.reads", () => ({
+  getTripOfferTerms: m.getTripOfferTerms,
+}));
+vi.mock("@/features/offers/use-cases/claim-offer", () => ({ claimOffer: m.claimOffer }));
+vi.mock("@/features/offers/use-cases/remove-offer", () => ({ removeOffer: m.removeOffer }));
 vi.mock("./trip-helpers", () => ({
   actorUserId: (ctx: Ctx) => (ctx.actor.kind === "STAFF" ? ctx.actor.userId : null),
   cancelCheckouts: m.cancelCheckouts,
 }));
 
-const { checkDiscount, resolveAddOns, writeOwnerPay, writePricedLines } = await import(
-  "./trip-pricing"
-);
+const {
+  changeTripOffer,
+  checkDiscount,
+  resolveAddOns,
+  tripOffer,
+  writeOwnerPay,
+  writePricedLines,
+} = await import("./trip-pricing");
 const { AccessDenied, RuleError } = await import("@/shared/lib/errors");
 
 const NOW = new Date("2026-10-22T15:00:00Z");
@@ -64,6 +80,7 @@ function draft(
     kosCostCents: null,
     vendor: null,
     rateId: null,
+    offerId: null,
     sortOrder: 0,
   };
 }
@@ -88,6 +105,23 @@ beforeEach(() => {
   m.getLines.mockResolvedValue([]);
   m.replacePricedLines.mockResolvedValue({ before: [], after: [] });
   m.loadPayoutHoldFacts.mockResolvedValue(new Map());
+  m.getTripOfferId.mockResolvedValue(null);
+});
+
+const HOLIDAY: OfferTerms = {
+  offerId: "offer-1",
+  code: "HOLIDAY",
+  percentBps: 1_000,
+  amountCents: null,
+  minCharterCents: null,
+};
+const codeDraft = (unitCents: number, offerId = "offer-1"): DraftLine => ({
+  ...draft("DISCOUNT", unitCents),
+  offerId,
+});
+const codeRow = (amountCents: number): TripLineRow => ({
+  ...row("DISCOUNT", amountCents),
+  offerId: "offer-1",
 });
 
 describe("checkDiscount", () => {
@@ -130,6 +164,32 @@ describe("checkDiscount", () => {
     const was = [...given, row("REFUND_CREDIT", -50_000)];
     const next = [draft("CHARTER", 200_000), draft("DISCOUNT", -30_000)];
     expect(checkDiscount(harness(BROKER).ctx, was, next)).toMatchObject({ allowedBy: "kept" });
+  });
+
+  it("is nothing to check for a code: it isn't a hand discount", () => {
+    const next = [draft("CHARTER", 100_000), codeDraft(-10_000)];
+    expect(checkDiscount(harness(BROKER).ctx, [], next)).toBeNull();
+    expect(checkDiscount(harness(BROKER).ctx, [codeRow(-5_000)], next)).toBeNull();
+  });
+
+  it("doesn't take a code put on or off for a hand discount that grew", () => {
+    const withCode = [draft("CHARTER", 200_000), codeDraft(-20_000), draft("DISCOUNT", -30_000)];
+    expect(checkDiscount(harness(BROKER).ctx, given, withCode)).toEqual({
+      allowedBy: "kept",
+      discountBps: 1_500,
+    });
+    const wasWithCode = [...given, codeRow(-20_000)];
+    const without = [draft("CHARTER", 200_000), draft("DISCOUNT", -30_000)];
+    expect(checkDiscount(harness(BROKER).ctx, wasWithCode, without)).toEqual({
+      allowedBy: "kept",
+      discountBps: 1_500,
+    });
+  });
+
+  it("never lets a code hide a hand discount: the first one still needs an admin", () => {
+    const was = [row("CHARTER", 200_000), codeRow(-20_000)];
+    const next = [draft("CHARTER", 200_000), codeDraft(-20_000), draft("DISCOUNT", -100)];
+    expect(() => checkDiscount(harness(BROKER).ctx, was, next)).toThrow(AccessDenied);
   });
 });
 
@@ -237,6 +297,137 @@ describe("writePricedLines", () => {
       )
     ).rejects.toThrow(AccessDenied);
     expect(m.replacePricedLines).not.toHaveBeenCalled();
+  });
+});
+
+describe("writePricedLines and the trip's code", () => {
+  const TRIP = { id: "trip-1", stage: "QUOTED" } as const;
+
+  it("refuses to write lines that lost the code, or carry one the trip hasn't", async () => {
+    const { ctx } = harness(ADMIN);
+    m.getTripOfferId.mockResolvedValue("offer-1");
+    await expect(writePricedLines(ctx, TRIP, [draft("CHARTER", 100_000)])).rejects.toThrow(
+      /no line for it/
+    );
+    m.getTripOfferId.mockResolvedValue(null);
+    await expect(
+      writePricedLines(ctx, TRIP, [draft("CHARTER", 100_000), codeDraft(-10_000)])
+    ).rejects.toThrow(/isn't the trip's code/);
+    expect(m.replacePricedLines).not.toHaveBeenCalled();
+    expect(m.logEvent).not.toHaveBeenCalled();
+  });
+
+  it("writes them when they agree, and says what happened to the code", async () => {
+    const { ctx } = harness(BROKER);
+    m.getTripOfferId.mockResolvedValue("offer-1");
+    m.replacePricedLines.mockResolvedValue({
+      before: [row("CHARTER", 100_000)],
+      after: [row("CHARTER", 100_000), codeRow(-10_000)],
+    });
+    await writePricedLines(ctx, TRIP, [draft("CHARTER", 100_000), codeDraft(-10_000)], {
+      offer: { added: "HOLIDAY", removed: null },
+    });
+    expect(m.logEvent).toHaveBeenCalledWith(
+      ctx,
+      expect.objectContaining({
+        summary: "Price: $1,000.00 → $900.00 · HOLIDAY added",
+        data: { offer: { added: "HOLIDAY", removed: null } },
+      })
+    );
+    expect(m.cancelCheckouts).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs a trip without a code as it always did: no data of its own", async () => {
+    const { ctx } = harness(BROKER);
+    m.replacePricedLines.mockResolvedValue({
+      before: [row("CHARTER", 100_000)],
+      after: [row("CHARTER", 100_000)],
+    });
+    await writePricedLines(ctx, TRIP, [draft("CHARTER", 100_000)]);
+    const [, event] = m.logEvent.mock.calls[0];
+    expect(event.summary).toBe("Price updated: $1,000.00");
+    expect(event.data).toBeUndefined();
+  });
+});
+
+describe("the code a reprice leaves on the trip", () => {
+  const none = { id: "trip-1", offerId: null };
+  const has = { id: "trip-1", offerId: "offer-1" };
+  const charter = () => 100_000;
+
+  beforeEach(() => {
+    m.getTripOfferTerms.mockResolvedValue(HOLIDAY);
+    m.claimOffer.mockResolvedValue({ ...HOLIDAY, offerId: "offer-2", code: "SAIL200" });
+  });
+
+  it("asks nothing about offers for a trip without a code", async () => {
+    const { ctx } = harness(ADMIN);
+    expect(await tripOffer(ctx, none)).toBeNull();
+    for (const typed of [undefined, null]) {
+      expect(await changeTripOffer(ctx, none, typed, charter)).toEqual({
+        offer: null,
+        change: null,
+      });
+    }
+    expect(m.getTripOfferTerms).not.toHaveBeenCalled();
+    expect(m.claimOffer).not.toHaveBeenCalled();
+    expect(m.removeOffer).not.toHaveBeenCalled();
+  });
+
+  it("keeps the code when it's left out, or typed again: an ended offer still reprices", async () => {
+    const { ctx } = harness(ADMIN);
+    for (const typed of [undefined, "HOLIDAY", " holi day "]) {
+      expect(await changeTripOffer(ctx, has, typed, charter)).toEqual({
+        offer: HOLIDAY,
+        change: null,
+      });
+    }
+    expect(m.claimOffer).not.toHaveBeenCalled();
+  });
+
+  it("claims a new one against the new charter, in place of the old", async () => {
+    const { ctx } = harness(ADMIN);
+    expect(await changeTripOffer(ctx, has, "sail200", charter)).toMatchObject({
+      offer: { offerId: "offer-2" },
+      change: { added: "SAIL200", removed: "HOLIDAY" },
+    });
+    expect(m.claimOffer).toHaveBeenCalledWith(ctx, {
+      tripId: "trip-1",
+      code: "sail200",
+      charterCents: 100_000,
+    });
+  });
+
+  it("takes it off with null", async () => {
+    const { ctx } = harness(ADMIN);
+    expect(await changeTripOffer(ctx, has, null, charter)).toEqual({
+      offer: null,
+      change: { added: null, removed: "HOLIDAY" },
+    });
+    expect(m.removeOffer).toHaveBeenCalledWith(ctx, { tripId: "trip-1" });
+  });
+
+  it("lets a broker reprice around the code, and never change it", async () => {
+    const { ctx } = harness(BROKER);
+    for (const typed of [undefined, "holiday"]) {
+      expect(await changeTripOffer(ctx, has, typed, charter)).toEqual({
+        offer: HOLIDAY,
+        change: null,
+      });
+    }
+    expect(await changeTripOffer(ctx, none, null, charter)).toEqual({ offer: null, change: null });
+    for (const typed of [null, "SAIL200"]) {
+      const refused = changeTripOffer(ctx, has, typed, charter);
+      await expect(refused).rejects.toBeInstanceOf(AccessDenied);
+      await expect(refused).rejects.toThrow("Only the KOS team can change a trip's code.");
+    }
+    expect(m.removeOffer).not.toHaveBeenCalled();
+    expect(m.claimOffer).not.toHaveBeenCalled();
+  });
+
+  it("stops rather than quietly drop a code whose terms can't be read", async () => {
+    m.getTripOfferTerms.mockResolvedValue(null);
+    await expect(tripOffer(harness(ADMIN).ctx, has)).rejects.toThrow(/its terms are gone/);
   });
 });
 

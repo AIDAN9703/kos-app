@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TripStage } from "@/shared/domain/values";
 import type { TripPageVM } from "../../trip-page.types";
-import { pageRights } from "./trip-page-rules";
+import { codeChange, pageRights } from "./trip-page-rules";
 
 /** Only what pageRights reads: the stage, who has the trip, and the viewer's trip:edit. */
 function trip(stage: TripStage, staffUserId: string | null, canEdit: boolean): TripPageVM {
@@ -55,5 +55,18 @@ describe("pageRights", () => {
       canPrice: false,
     });
     expect(pageRights(trip("REQUESTED", null, false)).canSend).toBe(false);
+  });
+});
+
+describe("the price editor's code box", () => {
+  it("leaves the trip's own code alone, however it's typed", () => {
+    expect(codeChange("HOLIDAY", " holiday ")).toEqual({ kind: "KEPT" });
+    expect(codeChange(null, "  ")).toEqual({ kind: "KEPT" });
+  });
+
+  it("takes it off when the box is emptied, and checks any other code", () => {
+    expect(codeChange("HOLIDAY", "")).toEqual({ kind: "TAKEN_OFF" });
+    expect(codeChange("HOLIDAY", "sail200")).toEqual({ kind: "NEW", code: "SAIL200" });
+    expect(codeChange(null, "SAIL200")).toEqual({ kind: "NEW", code: "SAIL200" });
   });
 });

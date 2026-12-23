@@ -84,7 +84,8 @@ Nothing reads under 12px.
 | Tags                                | `rounded-md`      |
 | Panes, lists, rows, sections        | none              |
 
-Big radii only on conversational things; structure is square.
+Big radii only on conversational things; structure is square. Marketing's tags are
+fully round (docs/UI-GUIDE.md, Themes).
 
 ## Surfaces
 
@@ -125,7 +126,9 @@ headings, badges or text buttons.
   Sizes: `default` (44), `sm` (36), `lg` (48), `icon` (40 round), `chip` (36
   round, "Details"), and the portals' `pill`, `pill-sm`, `icon-round`.
 - **Badge** `tone`: `neutral`, `info`, `success`, `warning`, `destructive`,
-  `count` (the round unread number).
+  `offer` (an offer's code), `sending` (an email on its way out), `count` (the
+  round unread number). Its corners and side padding are `--badge-radius` and
+  `--badge-px`: 6px and 8px everywhere but Marketing.
 - **Avatar** `size`: `xs` 24, `sm` 32, `md` 40, `lg` 48, `xl` 64; initials
   on a grey fill.
 - **Card**, **Input**, **Textarea**, **Select**: one field look, 44px, 16px
@@ -135,7 +138,8 @@ headings, badges or text buttons.
 - **Separator**, **Skeleton**.
 - **Blocks:** `KeyValueList` / `KeyValueRow` (label left, value right;
   `emphasis` `value`, `plain` or `total`) and `Notice` (a soft-filled
-  message).
+  message; its `warning` tone is solid orange in Marketing, and `note` is an
+  instruction at 14px, inside a panel).
 
 ## Do and don't
 

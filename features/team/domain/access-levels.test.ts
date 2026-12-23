@@ -85,7 +85,7 @@ describe("TEAM_ACCESS_LISTS", () => {
     // An admin's card leads with what they add over Operations.
     expect(words("admin", "can")[0]).toBe("Everything Operations can");
     expect(words("admin", "can")).toContain("Discounts, pay later, paid cancels");
-    expect(words("admin", "can")).toContain("Campaigns, mailing list and blog");
+    expect(words("admin", "can")).toContain("Campaigns, offers, mailing list and blog");
     expect(words("admin", "cant")).toContain("Invite or change members");
     // They can't see the company's own money, so their card says so, not "Enter…".
     expect(words("admin", "cant")).toContain("Company income and overhead");
@@ -106,7 +106,12 @@ describe("TEAM_ACCESS_LISTS", () => {
       expect(lines[i] === label || lines[i].startsWith(`${label} (`), lines[i]).toBe(true);
     });
     // The Mailing list holds people's names and emails: whoever gives the level sees it.
-    expect(lines).toEqual(["Campaigns", "Mailing list (guests' names, emails)", "Blog"]);
+    expect(lines).toEqual([
+      "Campaigns",
+      "Offers (to see, not to make)",
+      "Mailing list (guests' names, emails)",
+      "Blog",
+    ]);
   });
 
   it("would catch a Finance card that overstated their money: no boat pages, rates or add-on costs", () => {

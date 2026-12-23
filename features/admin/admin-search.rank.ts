@@ -104,8 +104,14 @@ const words = (text: string) => normalize(text).split(/[\s·,;:@./()-]+/).filter
  * - 80 the title is the query
  * - 60 the title starts with it, or every word of it starts a word of the title
  * - 40 anything else the server found (an email, a phone, a boat on the trip)
+ * - 20 someone who is only on the mailing list, however well they match: with
+ *   thousands of them, one would share a guest's name in most searches
  */
-export function hitScore(query: string, hit: Pick<AdminSearchHit, "match" | "title">): number {
+export function hitScore(
+  query: string,
+  hit: Pick<AdminSearchHit, "match" | "title" | "listOnly">
+): number {
+  if (hit.listOnly) return 20;
   if (hit.match === "number") return 100;
   if (hit.match === "amount") return 90;
   const q = normalize(query);

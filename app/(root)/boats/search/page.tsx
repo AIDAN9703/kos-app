@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
+import { MyOfferLine } from "@/features/offers/components/public/MyOfferLine";
 import SearchPageClient from "@/features/search/components/SearchPageClient";
 import SearchSkeleton from "@/features/search/components/SearchSkeleton";
 import { getSearchCategories, searchBoats } from "@/features/search/search.data";
@@ -27,9 +28,12 @@ type Props = {
 /** The boat search. Every filter is in the URL, so a search can be linked, shared and gone back to. */
 export default function SearchPage({ searchParams }: Props) {
   return (
-    <Suspense fallback={<SearchSkeleton />}>
-      <Results searchParams={searchParams} />
-    </Suspense>
+    <>
+      <MyOfferLine />
+      <Suspense fallback={<SearchSkeleton />}>
+        <Results searchParams={searchParams} />
+      </Suspense>
+    </>
   );
 }
 

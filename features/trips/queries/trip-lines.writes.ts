@@ -42,6 +42,7 @@ export async function replacePricedLines(
         kosCostCents: l.kosCostCents,
         vendor: l.vendor,
         rateId: l.rateId,
+        offerId: l.offerId,
         sortOrder: l.sortOrder,
         createdByUserId: userId,
       }))

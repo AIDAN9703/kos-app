@@ -4,7 +4,8 @@ import { guestDeleteBlock, liftableGuestBlock, type GuestHistory } from "./guest
 const none: GuestHistory = {
   tripsOrLeads: false,
   messages: false,
-  listed: false,
+  optedOut: false,
+  agreedToTexts: false,
   ownerTeam: false,
   clientOf: null,
 };
@@ -20,10 +21,8 @@ describe("guestDeleteBlock (Delete on a guest record)", () => {
   it.each([
     [{ tripsOrLeads: true }, "They have trips or leads, so their record stays."],
     [{ messages: true }, "They've been sent emails or texts, so their record stays."],
-    [
-      { listed: true },
-      "They're on the email or text list (or asked to be taken off it), so their record stays.",
-    ],
+    [{ optedOut: true }, "They asked not to be emailed or texted, so their record stays."],
+    [{ agreedToTexts: true }, "They agreed to texts, so their record stays."],
     [{ ownerTeam: true }, "They're on an owner's team: remove them there first."],
   ])("keeps %o, for a super admin too", (facts, why) => {
     expect(guestDeleteBlock({ ...none, ...facts }, admin)).toBe(why);
@@ -34,7 +33,8 @@ describe("guestDeleteBlock (Delete on a guest record)", () => {
     const all: GuestHistory = {
       tripsOrLeads: true,
       messages: true,
-      listed: true,
+      optedOut: true,
+      agreedToTexts: true,
       ownerTeam: true,
       clientOf: "Coastline Concierge",
     };
@@ -43,7 +43,7 @@ describe("guestDeleteBlock (Delete on a guest record)", () => {
       "They've been sent emails or texts, so their record stays."
     );
     expect(guestDeleteBlock({ ...all, tripsOrLeads: false, messages: false }, admin)).toMatch(
-      /^They're on the email or text list/
+      /^They asked not to be emailed or texted/
     );
   });
 
@@ -53,8 +53,8 @@ describe("guestDeleteBlock (Delete on a guest record)", () => {
       "They're Coastline Concierge's client: a super admin can delete them."
     );
     expect(guestDeleteBlock(client, superAdmin)).toBeNull();
-    expect(guestDeleteBlock({ ...client, listed: true }, admin)).toMatch(
-      /^They're on the email or text list/
+    expect(guestDeleteBlock({ ...client, optedOut: true }, admin)).toMatch(
+      /^They asked not to be emailed or texted/
     );
   });
 });
@@ -70,7 +70,13 @@ describe("liftableGuestBlock (said where Delete would be)", () => {
     );
     expect(liftableGuestBlock(client, superAdmin)).toBeNull();
     expect(liftableGuestBlock(none, admin)).toBeNull();
-    for (const kept of [{ tripsOrLeads: true }, { messages: true }, { listed: true }]) {
+    const forGood = [
+      { tripsOrLeads: true },
+      { messages: true },
+      { optedOut: true },
+      { agreedToTexts: true },
+    ];
+    for (const kept of forGood) {
       expect(liftableGuestBlock({ ...client, ownerTeam: true, ...kept }, admin)).toBeNull();
     }
   });

@@ -2,7 +2,6 @@
 
 import { useId, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
 import { continueWithGoogle } from "@/features/auth/client/email-auth";
@@ -13,6 +12,7 @@ import {
   verifyEmailWithCode,
 } from "@/features/auth/client/email-code";
 import { OtpInput } from "@/features/auth/components/OtpInput";
+import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
 import { updateAccountDetails } from "@/features/profile/account.actions";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -42,7 +42,8 @@ import { useIsMobile } from "@/shared/lib/hooks/use-mobile";
  * they never leave the page. Someone signed in whose email isn't proven yet
  * (`unverifiedEmail`) only types the code, and someone signed in whose
  * account has no name yet (`nameOnly`: it was made by a code on the sign-in
- * page) only gives their name.
+ * page) only gives their name. With `codeOnly` they sign in so the page can
+ * check a discount code that is for certain guests; nothing is booked after.
  */
 export function AccountDialog({
   open,
@@ -50,6 +51,8 @@ export function AccountDialog({
   unverifiedEmail,
   nameOnly,
   instant,
+  code,
+  codeOnly,
   onDone,
 }: {
   open: boolean;
@@ -58,17 +61,25 @@ export function AccountDialog({
   nameOnly: boolean;
   /** Booking and paying now, not sending a request: for the sentence under the title. */
   instant: boolean;
+  /** Their discount code: Google leaves the page, and comes back with it. */
+  code: string | null;
+  /** Signing in only so `code` can be checked. */
+  codeOnly: boolean;
   onDone: () => void;
 }) {
   const isMobile = useIsMobile();
   const title = unverifiedEmail ? "Confirm your email" : "Your details";
   const description = unverifiedEmail
-    ? "One quick check before you book."
-    : `Almost there. Tell us who's booking and we'll ${instant ? "take you to pay" : "send your request"}.`;
+    ? codeOnly
+      ? `One quick check, then we'll try ${code}.`
+      : "One quick check before you book."
+    : codeOnly
+      ? `Tell us who you are and we'll check ${code} for you.`
+      : `Almost there. Tell us who's booking and we'll ${instant ? "take you to pay" : "send your request"}.`;
   const step = nameOnly ? (
     <NameStep onDone={onDone} />
   ) : (
-    <AccountStep unverifiedEmail={unverifiedEmail} onDone={onDone} />
+    <AccountStep unverifiedEmail={unverifiedEmail} code={code} onDone={onDone} />
   );
 
   if (isMobile) {
@@ -197,12 +208,22 @@ function NameStep({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** This page again, with the discount code in its link (the page fills it in from there). */
+function pageWithCode(code: string | null): string {
+  const query = new URLSearchParams(window.location.search);
+  if (code) query.set("code", code);
+  else query.delete("code");
+  return `${window.location.pathname}?${query}`;
+}
+
 /** The dialog's two steps: who's booking (or just "email me a code"), then the code. */
 function AccountStep({
   unverifiedEmail,
+  code: offerCode,
   onDone,
 }: {
   unverifiedEmail: string | null;
+  code: string | null;
   onDone: () => void;
 }) {
   const id = useId();
@@ -332,6 +353,7 @@ function AccountStep({
         </Field>
       </div>
       {problem}
+      <EmailOffersLine line="agree" newTab />
       <Button type="submit" size="lg" className="w-full" disabled={busy}>
         {busy ? <Loader2 className="animate-spin" aria-label="Sending" /> : "Continue"}
       </Button>
@@ -340,22 +362,11 @@ function AccountStep({
         variant="secondary"
         size="lg"
         className="w-full"
-        onClick={() => continueWithGoogle(window.location.pathname + window.location.search)}
+        onClick={() => continueWithGoogle(pageWithCode(offerCode))}
       >
         <Image src="/icons/google.svg" alt="" width={18} height={18} />
         Continue with Google
       </Button>
-      <p className="text-center text-caption text-muted-foreground">
-        By continuing you agree to our{" "}
-        <Link href="/terms-of-service" target="_blank" className="underline">
-          Terms
-        </Link>{" "}
-        and{" "}
-        <Link href="/privacy" target="_blank" className="underline">
-          Privacy Policy
-        </Link>
-        .
-      </p>
     </form>
   );
 }

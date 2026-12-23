@@ -34,8 +34,13 @@ export interface ContactPreferences {
   texts: boolean;
   /** They replied STOP; only START (or a new opt-in here) turns texts back on. */
   textsStopped: boolean;
-  /** Marketing email: consent newer than any unsubscribe. */
+  /** News and offers by email: on until they turn it off; for someone who works with KOS, off until they turn it on. */
   marketing: boolean;
+  /**
+   * What the News row is: its switch; "confirm your email first", while there's no confirmed
+   * address to answer for; or no row at all for a broker's own client, whom KOS sends none.
+   */
+  newsRow: "SWITCH" | "CONFIRM_EMAIL" | "NONE";
 }
 
 export interface ProfileOverview {

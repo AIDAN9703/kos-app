@@ -1,40 +1,55 @@
 /**
- * Marketing lists (rule 14.2). The list is the customer table: a customer is
- * on it once they have a marketing record (consent given, or an unsubscribe),
- * and a list is the customers who came from one place (customer.source). A
- * campaign goes to everyone subscribed, or to one list. Pure.
+ * Marketing lists (rule 14.2). The mailing list is the customer table: who is
+ * on it is the rule in mailable.ts, and a list is the customers who came from
+ * one place (customer.source). A campaign goes to everyone the rule allows,
+ * or to one list. Pure.
  */
 
+import {
+  ADDED_SOURCE,
+  IMPORT_SOURCE_PREFIX,
+  NEWS_SOURCE,
+} from "@/features/customers/domain/list-only";
 import { isStandInName } from "@/shared/domain/contact";
 
 /** A campaign's audience meaning every subscribed customer. */
 export const AUDIENCE_ALL = "ALL";
 
-/** customer.source for an imported list: "import:QuickBooks". */
-const IMPORT_PREFIX = "import:";
-
 /**
- * The lists customers join without an import, as the Resend segments the
- * old sync created are named ("KOS · Inquiries"). Kept as they are, so the
- * segments that already exist keep matching.
+ * The lists customers join without an import, as their Resend segments are
+ * named ("KOS · Inquiries"). The old sync created the first four: kept as
+ * they are, so the segments that already exist keep matching.
  */
 const BUILT_IN_SEGMENTS: Readonly<Record<string, string>> = {
   account: "Accounts",
   booking: "Bookings",
   inquiry: "Inquiries",
   staff: "Added by staff",
+  [NEWS_SOURCE]: "News page",
+  [ADDED_SOURCE]: "Added by hand",
 };
 
-/** What the screens call a built-in list, in the PORTALS 2.2 words: a lead, not an inquiry. */
+/**
+ * What the screens call a built-in list, in the PORTALS 2.2 words: a lead,
+ * not an inquiry, and guests staff typed in told apart from people put
+ * straight on the list. The website's forms ("website:home") have a name here only:
+ * their segments keep the source, as the sync has been naming them.
+ */
 const BUILT_IN_LABELS: Readonly<Record<string, string>> = {
   ...BUILT_IN_SEGMENTS,
   inquiry: "Leads",
+  staff: "Guests added by staff",
+  [ADDED_SOURCE]: "Added to the list by hand",
+  "website:home": "Home page form",
+  "website:contact": "Contact form",
+  "website:term_charter": "Term charter form",
+  "website:boat_page": "Boat page form",
 };
 
 /** An import's own name ("import:QuickBooks" → "QuickBooks"), or null for any other source. */
 function importName(source: string): string | null {
-  if (!source.startsWith(IMPORT_PREFIX)) return null;
-  return source.slice(IMPORT_PREFIX.length).trim() || "Import";
+  if (!source.startsWith(IMPORT_SOURCE_PREFIX)) return null;
+  return source.slice(IMPORT_SOURCE_PREFIX.length).trim() || "Import";
 }
 
 /**
@@ -62,9 +77,15 @@ export function segmentName(audience: string, production: boolean): string {
   return production ? name : `[test] ${name}`;
 }
 
+/**
+ * One of this deployment's own segments, whichever list it is: the ones a
+ * campaign from here can go to.
+ */
+export function isOurSegment(name: string, production: boolean): boolean {
+  return name.startsWith(production ? "KOS · " : "[test] KOS · ");
+}
+
 const MAX_LIST_NAME = 60;
-export const MAX_CONSENT_HOW = 200;
-export const MAX_CONSENT_WHEN = 60;
 
 /** Names an import can't take: they would share a built-in list's segment, or its name on screen. */
 const RESERVED_LIST_NAMES = new Set(
@@ -90,43 +111,12 @@ export function checkImportListName(
 
 /** customer.source for a list imported under this (checked) name. */
 export function importSource(listName: string): string {
-  return `${IMPORT_PREFIX}${listName}`;
-}
-
-/**
- * How and when an imported contact agreed, as the consent record keeps it
- * (rule 14.2): the list it came in on, then what the team said.
- * "import:Boat show: Signed up at our booth (agreed Mar 2026)". The record's
- * time stays the import's, so an unsubscribe before the import still counts
- * as older; the stated time lives here.
- */
-export function importConsentSource(listName: string, how: string, when: string): string {
-  const clean = (v: string) => v.replace(/\s+/g, " ").trim();
-  return `${importSource(listName)}: ${clean(how)} (agreed ${clean(when)})`.slice(0, 400);
+  return `${IMPORT_SOURCE_PREFIX}${listName}`;
 }
 
 /** How staff unsubscribed someone who asked them to (rule 14.2's "how"). */
 export function staffConsentSource(userId: string): string {
   return `staff:${userId}`;
-}
-
-export type MarketingStatus = "SUBSCRIBED" | "UNSUBSCRIBED" | "NONE";
-
-/**
- * Subscribed when consent is newer than any unsubscribe: the same rule as
- * hasMarketingConsent in features/customers, and SUBSCRIBED in the reads.
- */
-export function marketingStatus(c: {
-  marketingConsentAt: Date | null;
-  marketingUnsubscribedAt: Date | null;
-}): MarketingStatus {
-  if (
-    c.marketingConsentAt !== null &&
-    (c.marketingUnsubscribedAt === null || c.marketingUnsubscribedAt < c.marketingConsentAt)
-  ) {
-    return "SUBSCRIBED";
-  }
-  return c.marketingUnsubscribedAt !== null ? "UNSUBSCRIBED" : "NONE";
 }
 
 /**

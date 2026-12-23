@@ -125,7 +125,7 @@ every use, and the code's words match the screen's.
 | **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region, owner, live, needs setup, no nets, insurance due</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
 | **Directory** `/admin/directory` (People at `/admin/people` until 2026-12-21) | <ul><li>**Everyone KOS deals with**, filtered by role chips</li><li>The person page, and the owner face for owner records</li></ul> | <ul><li>**Customers, Users and the hidden Owners page**</li><li>Broker records, which had no page</li><li>Marketing > Contacts was its Mailing list view until 2026-12-21; it is Marketing > Mailing list now</li></ul> |
 | **Money** `/admin/money` | Tabs: **To collect · To pay · Commissions · Financials** (Report until 2026-11-18) | <ul><li>New</li><li>Takes in the Owners page's "Owed now" column, the desk's "Outstanding balances", Zelle payouts recorded one owner page at a time, and the monthly roll-ups</li></ul> |
-| **Marketing** `/admin/marketing` (since 2026-12-22) | A left rail of sections, like Settings (3.3): **Campaigns · Mailing list · Blog** | <ul><li>Campaigns and the Blog were Settings sections from wave 1 (2026-10-26); they and the Mailing list moved here on 2026-12-22 (Aidan: "Don't put marketing in settings")</li><li>Old Settings addresses redirect (3.4)</li></ul> |
+| **Marketing** `/admin/marketing` (since 2026-12-22) | A left rail of sections, like Settings (3.3): **Campaigns · Offers · Mailing list · Blog** (Offers since 2026-12-23) | <ul><li>Campaigns and the Blog were Settings sections from wave 1 (2026-10-26); they and the Mailing list moved here on 2026-12-22 (Aidan: "Don't put marketing in settings")</li><li>Old Settings addresses redirect (3.4)</li></ul> |
 
 **Add-ons sit behind the gear;** it's set up once. Marketing is the one pill that isn't a
 daily noun: the team that sends campaigns and posts works there, and Marketing (the
@@ -137,7 +137,8 @@ role) has nothing else.
   area's name over one list of its sections, no group headings. Each section is its own
   page, titled with its name, and a section with something to make has its gold New … in
   that title row. Below lg the rail is one row of pills above the page, scrolling
-  sideways. The editors (a post, a campaign) have no rail: full width, with a back arrow.
+  sideways. The editors (a post, a campaign, an offer) and one offer's page have no rail:
+  full width, with a back arrow.
 - **Gear → `/admin/settings`** (a left rail since 2026-12-21; it was a row of pill tabs):
   - **Business rules:**
     - service fee, deposit, balance due, quote hold
@@ -160,14 +161,36 @@ role) has nothing else.
     whatever its status, says who sent or scheduled it, and asks before Cancel
     schedule. Its status is the stored one: the hourly sync moves a schedule to Sent
     once Resend says it went (APP-STATE 11, Marketing).
+  - **Offers** (`/admin/marketing/offers`, since 2026-12-23): discount codes, off the
+    charter (BUSINESS-RULES 4.4 to 4.10).
+    - The list is tickets under **Live**, **Coming up** and **Over**, each with the deal,
+      the code, who it's for, its days, both counts and Copy link (`/offer/CODE`).
+      **Used** is the trips with it that aren't Lost or Cancelled, against the limit;
+      **Booked** is Reserved or later.
+    - **New offer** (`/admin/marketing/offers/new`) opens Make an offer, with a live ticket
+      and one worked example of what KOS keeps. If KOS would lose money it says so in
+      orange and takes a second press.
+    - One offer (`/admin/marketing/offers/[id]`): Turn it off or on, Copy into a new
+      offer, Delete (only while no trip has it), what it earned, its details with Edit, its
+      picked guests and its trips. Once any trip has the code, the code, the deal, the
+      smallest charter and who it's for are fixed; its name, days, limit, picked guests and
+      the website switch can change.
+    - It opens for roles that send campaigns or give discounts. Making and changing are
+      admins' and super admins' (`trip:discount`; `ADMIN_PAGE_ACCESS.offers`, `editOffer`).
+      Marketing see the tickets, both counts and the details, never money, guests or trips.
   - **Mailing list** (`/admin/marketing/mailing-list`; it was People's Mailing list
-    view): everyone who agreed to marketing email or unsubscribed, with its own search
-    ("Search name or email"), Subscribed / Unsubscribed / Waiting to sync, the list under
-    Filters (each with its subscribed count), then Import CSV, Sync and Check
-    unsubscribes at the toolbar's end (since 2026-12-22). Unsubscribe, in a row's ⋯,
-    asks first ("The team can't undo this: only they can sign up again."). A row opens
-    the person in the Directory only for a role that opens person pages; Marketing's
-    rows don't open.
+    view): everyone who gets marketing email, which since 2026-12-23 is everyone who
+    gave KOS their email (rule 14.2), and everyone who unsubscribed. Its own search
+    ("Search name or email"), All / Subscribed / Unsubscribed with their counts, and the
+    list under Filters (each with its subscribed count).
+    - **Add people** is the gold button by the title (it was Import CSV): a file, or one
+      person by hand. The file's sheet says what it will do before anything is saved, and
+      a box marks it as people who asked not to be emailed.
+    - The ⋯ at the toolbar's end has Download this list and Check unsubscribes. Sync is
+      gone from here: the hourly job does it, and a campaign's Send dialog has Sync now.
+    - Unsubscribe, in a row's ⋯, asks first ("You can't undo this: only they can sign up
+      again."). A row opens the person in the Directory only for a role that opens person
+      pages; Marketing's rows don't open.
   - **Blog** (`/admin/marketing/blog`), with its New post.
 - **+** opens a menu: **New trip or lead · New boat · New owner · New person**. "New blog
   post" is Marketing > Blog's New post.
@@ -185,7 +208,7 @@ role) has nothing else.
   each role finds only what it may read and open: trips need every trip, leads every lead,
   guests and people the person page's permissions, owners the owner page's, boats the
   boat page's (Finance find no boats). The pages, + actions and Ask KOS it offers follow
-  the role too (Ask KOS only with the Assistant). Campaigns, Mailing list and Blog are
+  the role too (Ask KOS only with the Assistant). Campaigns, Offers, Mailing list and Blog are
   found by name (or "marketing"), labelled Marketing. Marketing's bar finds no records:
   it reads "Go to a page" and lists the Marketing pill, its sections when typed.
 - **The bell** is Needs you: every group (Now, Today, This week), with Mine or Everyone
@@ -234,7 +257,7 @@ role) has nothing else.
 | `/admin/blog/**` | → `/admin/marketing/blog/**`, with the query string |
 | `/admin/settings/campaigns/**`, `/admin/settings/blog/**` (Settings sections until 2026-12-22) | → `/admin/marketing/campaigns/**`, `/admin/marketing/blog/**`, with the query string. These, `/admin/blog/**` and `/admin/marketing/[id]` go through `features/marketing/domain/old-addresses.ts` |
 | `/admin/marketing` | → the viewer's first Marketing section (Campaigns), with the query string; the Marketing pill (3.3) |
-| `/admin/marketing/[id]` (a campaign, until wave 1) | → `/admin/marketing/campaigns/[id]`, with the query string. The sections' folders (`campaigns`, `mailing-list`, `blog`) and `contacts` are static, so Next.js matches them before `[id]` |
+| `/admin/marketing/[id]` (a campaign, until wave 1) | → `/admin/marketing/campaigns/[id]`, with the query string. The sections' folders (`campaigns`, `offers`, `mailing-list`, `blog`) and `contacts` are static, so Next.js matches them before `[id]` |
 | `/admin/marketing/contacts` | → `/admin/marketing/mailing-list` (its `?list=` becomes `?source=`) |
 | `/admin/assistant` | Kept, opened from search; no pill |
 | `/admin/settings` | `/admin/settings` (Business rules, the rail's first section) |
@@ -356,9 +379,9 @@ each is a card beside Admin and Super admin, its badge with its Can and Can't li
 ("Finance": Can "Trip money and every Money tab", "The accountant's CSV", "Record
 Zelle, cash and check", "Read trips, leads and the Directory", "Ask KOS and Open as
 owner", Can't "Enter company income or overhead"…; "Marketing": Can "Campaigns",
-"Mailing list (guests' names, emails)", "Blog"; Admin's Can is "Everything Operations
+"Offers (to see, not to make)", "Mailing list (guests' names, emails)", "Blog"; Admin's Can is "Everything Operations
 can", then what an admin adds: "Discounts, pay later, paid cancels", "Boat rates, owner
-pay, owners' teams", "See trip money, payouts, commissions" and "Campaigns, mailing
+pay, owners' teams", "See trip money, payouts, commissions" and "Campaigns, offers, mailing
 list and blog"; since 2026-12-22),
 and picking one unpicks the
 rest. The Access row then shows the level's badge and "Workspace member"; the person's
@@ -563,7 +586,7 @@ clients: an admin who opens `/brokers` sees three.
 | **Calendar** `/brokers/calendar` | <ul><li>The same grid and Find a free boat, read-only (no blocking)</li><li>Their own trips, and those trips' holds, carry the guest and open. Everything else is "Busy" with its hours (9.5).</li></ul> |
 | **Trip page** | <ul><li>The same page. The money card shows the guest half and payments, then one line: **"Your commission $97.62 · estimate until the trip is done"**</li><li>No owner pay, no margin, no costs</li><li>Until it's booked (Requested or Quoted), the broker changes its details, boats and price (at the rate card or above; a new length is priced from its rate as it's saved) and adds notes; once booked, no pencils. The quote, the pay link and Email or Text to the guest go at any stage.</li><li>The team's, so not shown (2026-11-03): Record payment, Captain and Crew, Discount, and in ⋯ Mark lost, No-show, Reopen, Pay later and Cancel</li><li>The owner line shows the answer state ("Asked 40 min ago · answer by 6:00 PM") and "The KOS team confirms with the owner."; **Ask again** and **Answer for the owner** are the team's (`trip:confirm`)</li><li>**Owner contacts:** brokers see no owner's name or phone, so they can't go around KOS (2026-11-03).</li><li>**The timeline** has no team alerts, only their own commission's lines, and another broker who had the trip reads "another broker" (2026-11-05)</li><li>**A clash names no other trip** (2026-12-20): when a change runs into another trip (the boat or the captain is busy), the broker reads that it's busy or "on another trip", never the other trip's KOS number; an owner's imported calendar reads "Another calendar has … booked", never the event's title. The same goes for the trip's timeline: a captain's flag reads "on another trip" and an imported clash "has an event" (`features/trips/domain/hide-trip-refs.ts`)</li></ul> |
 | **Lead page** | <ul><li>The admin's lead face for their own leads: Reply, Build the trip, Close</li><li>A lead whose guest a super admin has since moved or unlinked can still be read and answered, but not built: "This guest isn't your client any more. Ask the team."</li><li>A lead that became a trip they can't open reads only, names no trip, and says "This lead became a trip the KOS team handles now."</li></ul> |
-| **New trip or lead** | <ul><li>The admin's composer, without Discount, Assigned to (it's theirs) or "I already have the owner's OK"; an Ask boat reads "The owner is asked first."</li><li>The guest box finds only their own clients ("Pick a client"). A new guest typed in becomes their client. Another guest's email or phone is refused at save, shown at the guest box: "Already a KOS guest. Ask the team."</li><li>A charter typed under the boat's rate, or for a length with no rate, is a hard warning in the price panel</li><li>The source list has no Boatsetter, GetMyBoat or Bach (no service fee: the team's), unless the lead came in by it</li><li>Saving alerts the team, never the broker</li></ul> |
+| **New trip or lead** | <ul><li>The admin's composer, without Discount, Code, Assigned to (it's theirs) or "I already have the owner's OK"; an Ask boat reads "The owner is asked first."</li><li>The guest box finds only their own clients ("Pick a client"). A new guest typed in becomes their client. Another guest's email or phone is refused at save, shown at the guest box: "Already a KOS guest. Ask the team."</li><li>A charter typed under the boat's rate, or for a length with no rate, is a hard warning in the price panel</li><li>The source list has no Boatsetter, GetMyBoat or Bach (no service fee: the team's), unless the lead came in by it</li><li>Saving alerts the team, never the broker</li></ul> |
 | **Messages** `/brokers/messages` (2026-11-07) | <ul><li>The admin's Messages (3.6) for the trips assigned to them: their clients' conversations, newest first, with what the team hasn't read. The circle beside the bell carries that count.</li><li>Each opens `/brokers/messages/[tripId]`, the same conversation page as the admin's.</li><li>The read mark is the team's: an admin reading a thread clears it for the broker too, and the other way round.</li><li>**Never another broker's:** a trip a super admin moves to them shows the guest's messages, the admins' and the updates, but not what the broker before them wrote. It's listed only once someone they can see has written on it, and its row's last line and time are the newest they can see.</li></ul> |
 | **Earnings** `/brokers/earnings` | <ul><li>Owed to you, Paid this year</li><li>One row per trip: Estimate → Owed → Paid. A row opens its trip while the trip is assigned to them.</li><li>Your rate, paid by Zelle: "Paid by Zelle to (305) 555-0142" once a super admin has set their Zelle on their page (brokers don't enter it themselves; since 2026-11-06), else "Paid by Zelle". No rate yet reads "Not set", and a team or admin's record reads "None" (the team doesn't earn)</li><li>The first screen behind `commission:view-own`</li></ul> |
 
@@ -1280,6 +1303,10 @@ row, as in the September round 3 layout)
   full-width glass button at the bottom of Edit trip.
 - **Edit trip** turns this panel into the editor (`TripEditor`), and the money card
   previews live.
+- **The Code box** (since 2026-12-23) sits beside Discount in the price editor, for the
+  team; the Discount box holds hand discounts only. It's checked as you type for this
+  guest: what it takes off, or why it doesn't work. Once the trip is booked, or has a
+  payment on it, the code shows with the reason it can't change. A broker has no Code box.
 
 **Left, below: Timeline**
 - The reply box on top: **Email · Text · Log a call · Note**.
@@ -1297,6 +1324,10 @@ row, as in the September round 3 layout)
 - For this mock: Deposit · card · Oct 19 −$1,669.04, and **Balance due $1,669.04 · Sat
   Oct 31**.
 - Then "Where it goes" (admins), as in 8.1.
+- A code is its own line ("HOLIDAY: 10% off the charter"). Its warnings are in amber, even
+  while the card is folded: the charter is under its smallest, it's past its limit, or the
+  trip is now a broker's or a booking site's. A trip with no price yet reads "HOLIDAY is on
+  it: 10% off the charter once it has a price."
 - At the bottom: **Send to Maria**, with Email and Text ticks, **Send the link** and Copy
   link.
 - **Change the deposit or due date** (under the card's notes) opens **Deposit and due
@@ -1372,7 +1403,10 @@ right.
    - "Show busy boats" at the bottom greys them in with the reason ("Wavelength · busy
      9 AM–3 PM").
    - "Add a boat" adds a second picker.
-4. **Add-ons and discount** (a broker's is Add-ons and other lines: no discount).
+4. **Add-ons and discount** ("Add-ons and code" for staff who can't give a discount; a
+   broker's is Add-ons and other lines, with neither). The Code box beside Discount is
+   checked as you type, for this guest and whoever the trip goes to. A code that doesn't
+   work stops the save. A lead doesn't keep a code.
 5. **About:** source, occasion, **Assigned to**. With nobody picked it names who the
    trip or lead goes to: "Coastline Concierge (their broker)" for a broker's client (not
    on a Boatsetter, GetMyBoat or Bach source), the lead's assignee when building from a lead
@@ -1482,8 +1516,12 @@ was People, at `/admin/people`, until 2026-12-21; every old address redirects (3
   went to Settings > Team, Settings > Workspace members since 2026-12-22, and the Mailing
   list view to Marketing > Mailing list; `?role=staff` and `?list=email` go there)
 - filters: Marketing email OK (Email list OK until 2026-12-21, renamed so it isn't taken
-  for the Mailing list), Texts OK, Has a login, Deactivated (Crew and Brokers offer
-  Deactivated only: everyone listed there signs in)
+  for the Mailing list; since 2026-12-23 whoever gets offers and news by email), Texts OK,
+  Has a login, Deactivated (Crew and Brokers offer Deactivated only: everyone listed there
+  signs in)
+- since 2026-12-23, someone KOS has only as an address on the mailing list (no login, trip
+  or lead) is on no pill and in no count until they sign up, ask or book; an empty search
+  says so
 
 **Rows** (rebuilt 2026-10-30: Everyone is people only)
 - **Everyone lists people only,** one row per person: a customer joined to its login; a
@@ -1535,7 +1573,7 @@ ways.
 - Jane Park · Admin · Nov 5
 
 **Actions:** a row opens the person page (Everyone and the people pills) or the owner face
-(Owners). Importing a list is on Marketing > Mailing list (3.3).
+(Owners). Adding a list of people is on Marketing > Mailing list (3.3).
 
 **States:** "No one matches." for search. On Everyone it adds where the businesses went:
 "No one matches. Try a name, an email or a phone number. Owner businesses are under
@@ -1695,7 +1733,9 @@ block (with the invite) comes first (since 2026-11-09).
          paid this year keeps the panel read-only, under "No longer a broker". A broker
          record with no login keeps its name, email, phone and notes on Details, and has
          no panel.
-    4. **Consent** (read-only)
+    4. **Consent**: texts and marketing email, read-only but for Unsubscribe in the
+       Marketing email row's ⋯ (since 2026-12-23; the KOS team, not brokers). The row says
+       Subscribed, Unsubscribed and when, or Not sent and why
     5. **Captain details** (the Usual trip pay row is KOS's economics: hidden without
        `trip:view-economics`, read-only without `trip:edit` too; since 2026-12-21)
     6. **Crew notes**
@@ -1725,8 +1765,9 @@ block (with the invite) comes first (since 2026-11-09).
   - **Deactivate** on a broker's login lists their open trips, which stay assigned to
     them; reassigning is the team's, from each trip.
   - **Delete** shows only when nothing would be lost: a guest record with no trips or
-    leads (hidden ones too), no emails or texts sent, nothing on the email or text list
-    (consent, an opt-out, a Resend contact), not on an owner's team. A broker's client
+    leads (hidden ones too), no emails or texts sent, no unsubscribe or STOP, no yes to
+    texts, not on an owner's team (since 2026-12-23 being on the mailing list doesn't stop
+    it). A broker's client
     is a super admin's to delete ("They're Coastline Concierge's client: a super admin
     can delete them.", said to an admin in Delete's place in the ⋯, as "They're on an
     owner's team: remove them there first." is). A guest with a login goes with the
@@ -2049,7 +2090,7 @@ become cards.
 - **Broker portal:** the same Trips, Calendar and trip page components (section 5).
 - **Settings:** a left rail (3.3), each section a list of rows edited in place.
 - **Marketing** (since 2026-12-22): the same left rail (3.3) with Campaigns, Mailing list
-  and Blog, each the page it was under Settings.
+  and Blog, each the page it was under Settings, and Offers (2026-12-23).
 - **New boat sheet:** name, owner (required, no default), region, category, guests, and
   the first rate's net. It lands on the boat page.
 - **Signing in** (2026-11-06) opens the person's own portal: admins and super admins the
@@ -2107,7 +2148,7 @@ become cards.
 | 37 | Days 1–3 of the month | Owner statements | Owner | Built |
 | 38 | Daily | Stripe reconcile; insurance reminders 30 days ahead | Team; owner | Built |
 | 39 | Hourly | iCal import and clash alerts; **owners connect their own** | Team; owner | Built + **New** |
-| 40 | Hourly; webhooks | Marketing consent sync; STOP and unsubscribe, **owners included** (`sms_opted_out_at`) | — | Built + **New** |
+| 40 | Hourly; webhooks | The mailing list kept up to date in Resend (everyone who gets marketing email, since 2026-12-23); STOP and unsubscribe, **owners included** (`sms_opted_out_at`) | — | Built + **New** |
 | 41 | A message fails 5 times | Bell item: "Text to Bayview failed: call them" | Assigned person | Retries built; **bell New** |
 | 42 | A job step fails, or hasn't logged a `job_run` in twice its interval | Bell item for admins: "Owner payouts didn't run yesterday" | Admins | **New** |
 | 43 | A broker adds a trip or a lead | Team alert: "New trip from {broker}", or the new-lead alert with Added by | Team, never the broker | Built (2026-11-05) |
@@ -2498,7 +2539,7 @@ and BACKLOG section 1 lists it:
   place) · New person. "New blog post" is now the New post button on Settings > Blog.
 - **Settings (3.3)** at `/admin/settings`. Tabs: Business rules · Add-ons · Campaigns ·
   Blog · Regions · Automations. Add-ons, Campaigns and Blog are the old pages, moved.
-  Campaigns also has Import CSV.
+  Campaigns also has Import CSV (now Add people on the Mailing list, 3.3).
   - **Regions:** an On/Off switch per region. It saves at once and is logged as a
     settings change.
   - Business rules, Regions and the mailing address are a super admin's to change
@@ -2637,7 +2678,7 @@ and BACKLOG section 1 lists it:
 - **People** (the Directory since 2026-12-21)
   - Import is on the Mailing list view (Import CSV and Sync), not a ⋯ on every view. The
     Mailing list is its own page since 2026-12-21, Marketing > Mailing list since
-    2026-12-22.
+    2026-12-22. Since 2026-12-23 Import CSV is Add people, and Sync is gone (3.3).
   - The Mailing list's own list filter is now `?source=`, since `?list=email` picked the
     view (an old `?list=email` link now goes to Marketing > Mailing list).
   - On a phone it's the same table, with the secondary columns hidden.

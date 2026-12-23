@@ -37,7 +37,8 @@ import { makeStaff, unique } from "./setup";
  *   member, with the campaign's id in data; "Sent by" reads the latest.
  * - The hourly job's read finds a schedule whose time has passed; Resend's
  *   "sent" makes it SENT, Resend's "canceled" a draft again.
- * - Outside production the audience counts only …@resend.dev subscribers.
+ * - The audience is everyone who gets marketing email, with or without a yes
+ *   on record; off the live site only the …@resend.dev ones.
  * - The Resend check's read finds subscribers with nothing waiting only.
  */
 
@@ -297,7 +298,8 @@ describe("honest counts off production, and the Resend check's read", () => {
         ...subscribed,
         resendSyncedAt: now,
       });
-      await insertCustomer(tx, { name: "Sam", email: pendingTest, source: list, ...subscribed });
+      // Nothing on record: on the list all the same.
+      await insertCustomer(tx, { name: "Sam", email: pendingTest, source: list });
       await insertCustomer(tx, {
         name: "Dana",
         email: real,

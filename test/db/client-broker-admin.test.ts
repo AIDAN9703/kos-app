@@ -227,6 +227,7 @@ describe("The composer and the guest box", () => {
         phone: client.phone,
         // A phone, but they never agreed to texts.
         canText: false,
+        listOnly: false,
         broker: theirs,
       },
     ]);

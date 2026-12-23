@@ -1,24 +1,24 @@
 /** Shapes the marketing pages show (from marketing.data.ts). Client-safe. */
 
 import type { marketingCampaigns } from "@/database/schema";
-import type { MarketingStatus } from "./domain/lists";
+import type { WhyNotMailed } from "./domain/mailable";
+import type { ListStatus } from "./queries/contacts.reads";
 
 type CampaignStatus = (typeof marketingCampaigns.$inferSelect)["status"];
 
-/** One customer on the marketing list (rule 14.2): consent given, or an unsubscribe. */
+/** One customer on the mailing list (rule 14.2): gets marketing email, or asked to stop. */
 export interface MarketingContactRow {
   customerId: string;
   email: string;
   name: string;
   /** customer.source: the list they're on. */
   source: string;
-  status: Exclude<MarketingStatus, "NONE">;
-  /** When and how they agreed (null for someone who only ever unsubscribed). */
+  status: ListStatus;
+  /** When and how they said yes, if they ever did: nobody needs to have. */
   consentAt: Date | null;
   consentHow: string | null;
   unsubscribedAt: Date | null;
-  /** False while a change is waiting to be pushed to Resend. */
-  synced: boolean;
+  /** When KOS first had them. */
   createdAt: Date;
 }
 
@@ -29,6 +29,11 @@ export interface MarketingList {
   subscribed: number;
 }
 
+/** A list as the Mailing list's filter shows it: the ones where everyone unsubscribed too. */
+export interface MailingListCount extends MarketingList {
+  unsubscribed: number;
+}
+
 export interface ContactSummary {
   /** Customers on the list: subscribed or unsubscribed. */
   total: number;
@@ -36,8 +41,10 @@ export interface ContactSummary {
   unsubscribed: number;
   /** Changes that haven't reached Resend yet. */
   pending: number;
-  /** Lists with subscribed customers, largest first. */
+  /** Lists with subscribed customers, largest first: the ones a campaign can go to. */
   lists: MarketingList[];
+  /** Every list, for the Mailing list's filter. */
+  allLists: MailingListCount[];
 }
 
 export interface CampaignListItem {
@@ -82,27 +89,37 @@ export interface CampaignAudience {
   size: number;
 }
 
-/** One import file's addresses that KOS already knows, before anything is saved. */
+/** Of a file's people, before anything is saved. */
 export interface ImportPreview {
-  /** Already subscribed: nothing changes for them. */
-  subscribed: number;
-  /** Unsubscribed before: an import never signs them up again. */
-  unsubscribed: number;
-  /** Customers with no marketing record yet: the import records their consent. */
-  known: number;
+  /** Adding: already in KOS. Unsubscribing: already unsubscribed. Nothing happens to them. */
+  unchanged: number;
+  /**
+   * Adding only: new to KOS as guests, but the rule leaves them out (they work with KOS, or
+   * their login is deactivated), so they aren't added.
+   */
+  leftOut: number;
 }
 
-/** What one import batch did. */
-export interface ImportOutcome {
-  /** New customers, subscribed. */
-  added: number;
-  /** Existing customers who now have consent on record. */
-  subscribed: number;
-  alreadySubscribed: number;
-  /** Unsubscribed before, so left as they are. */
-  keptUnsubscribed: number;
-  /** Addresses that can't be used (a marketplace relay). */
-  skipped: number;
+/** What one batch of a file did. */
+export interface ImportOutcome extends ImportPreview {
+  /** Adding: new to KOS, now on the list. Unsubscribing: now unsubscribed. */
+  changed: number;
+}
+
+/** What adding one person by hand did. Only ADDED changed anything. */
+export type AddPersonOutcome =
+  | { result: "ADDED" }
+  | { result: "ALREADY_ON" }
+  /** They asked to stop, on this day: only they can undo it. */
+  | { result: "UNSUBSCRIBED"; at: Date | null }
+  /** Already in KOS, and the rule leaves them off the list. */
+  | { result: "LEFT_OUT"; whyNot: WhyNotMailed };
+
+/** The Mailing list as a file to save. */
+export interface ContactsExport {
+  fileName: string;
+  csv: string;
+  rows: number;
 }
 
 export interface SyncNowResult {

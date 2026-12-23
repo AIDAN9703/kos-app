@@ -14,6 +14,7 @@ export * from "./regions.table";
 export * from "./customers.table";
 export * from "./brokers.table";
 export * from "./inquiries.table";
+export * from "./offers.table";
 export * from "./trips.table";
 export * from "./tripBoats.table";
 export * from "./tripBoatCrew.table";

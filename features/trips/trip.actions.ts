@@ -12,7 +12,7 @@ import { revalidateTrip } from "./revalidate";
 import { parsePortal } from "./staff-portal";
 import * as boardDoor from "./trips-board.data";
 import * as tripDoor from "./trip.data";
-import type { PricePreview, TripActionResult } from "./trip-page.types";
+import type { PricePreview, TripActionResult, TripOfferCheck, TypedGuest } from "./trip-page.types";
 import type { ReserveOutcome } from "./trip.types";
 import type { AnswerOutcome } from "./use-cases/answer-owner";
 
@@ -84,6 +84,13 @@ export async function searchCustomersAction(
   });
 }
 
+/** Whether a guest typed by hand is on file already: { email, phone }, as far as they're typed. */
+export async function findTypedGuestAction(
+  raw: unknown
+): Promise<TripActionResult<TypedGuest | null>> {
+  return run(() => tripDoor.findTypedGuest(raw), { fallback: "Couldn't look for that guest." });
+}
+
 export async function createTripAction(
   raw: unknown
 ): Promise<TripActionResult<{ tripId: string; number: number; warnings: RuleViolation[] }>> {
@@ -116,6 +123,13 @@ export async function convertInquiryAction(
 
 // ── The trip page ──
 
+/** The price editor's code box: { tripId, code, charterCents }. A code that doesn't work is `data.ok: false`. */
+export async function checkTripOfferAction(
+  raw: unknown
+): Promise<TripActionResult<TripOfferCheck>> {
+  return run(() => tripDoor.checkTripOffer(raw), { fallback: "Couldn't check the code." });
+}
+
 export async function priceTripAction(raw: unknown): Promise<
   TripActionResult<{
     totalCents: number;
@@ -127,6 +141,15 @@ export async function priceTripAction(raw: unknown): Promise<
   return run(() => tripDoor.priceTrip(raw), {
     fallback: "Couldn't save the price.",
     message: "Price saved.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+/** Only the trip's code: { tripId, offerCode }, null to take it off. */
+export async function changeTripCodeAction(raw: unknown): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.changeTripCode(raw), {
+    fallback: "Couldn't save the code.",
+    message: "Code saved.",
     tripId: tripIdOf(raw),
   });
 }
@@ -256,7 +279,9 @@ function answerMessage(r: AnswerOutcome): string {
           ? "Owner's yes recorded. The trip is confirmed."
           : "Owner's yes recorded.";
     case "NO":
-      return r.blocked ? "Owner's no recorded. The dates are blocked on their calendar." : "Owner's no recorded.";
+      return r.blocked
+        ? "Owner's no recorded. The dates are blocked on their calendar."
+        : "Owner's no recorded.";
     case "DATE_TAKEN":
       return "The date was taken in the meantime, so the yes wasn't recorded.";
     case "ALREADY":
@@ -283,7 +308,10 @@ export async function askOwnerAgainAction(
 ): Promise<TripActionResult<{ asked: boolean; dueAt: Date | null }>> {
   return run(() => tripDoor.askOwnerAgain(raw), {
     fallback: "Couldn't ask the owner.",
-    message: (r) => (r.asked ? "Asked again. The old link no longer works." : "It starts within 3 hours: call the owner."),
+    message: (r) =>
+      r.asked
+        ? "Asked again. The old link no longer works."
+        : "It starts within 3 hours: call the owner.",
     tripId,
   });
 }
@@ -321,7 +349,9 @@ function cancelledWords(r: Awaited<ReturnType<typeof tripDoor.cancelAndRefund>>)
   const parts = ["Trip cancelled."];
   if (back > 0) parts.push(`${formatCents(back)} refunded.`);
   for (const t of r.toSend) {
-    parts.push(`Send ${formatCents(t.amountCents)} back by ${t.method}, then Mark sent in Money > To pay.`);
+    parts.push(
+      `Send ${formatCents(t.amountCents)} back by ${t.method}, then Mark sent in Money > To pay.`
+    );
   }
   for (const p of r.problems) parts.push(p);
   return parts.join(" ");
@@ -347,10 +377,13 @@ export async function sendBalanceLinkAction(
   });
 }
 
-export async function reopenTripAction(tripId: string): Promise<TripActionResult<void>> {
+/** `note` is in the message too: the trip's code is past its limit now. */
+export async function reopenTripAction(
+  tripId: string
+): Promise<TripActionResult<{ note: string | null }>> {
   return run(() => tripDoor.reopenTrip(tripId), {
     fallback: "Couldn't reopen the trip.",
-    message: "Trip reopened.",
+    message: ({ note }) => (note ? `Trip reopened. ${note}` : "Trip reopened."),
     tripId,
   });
 }

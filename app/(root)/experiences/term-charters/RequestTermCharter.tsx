@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarDays, Users, DollarSign, Globe, Anchor } from "lucide-react";
 import { submitTermCharterInquiryAction } from "@/features/inquiries/public-inquiry.actions";
+import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
 import { toast } from "@/shared/lib/hooks/use-toast";
 import {
   termCharterInquirySchema,
@@ -358,6 +359,8 @@ export default function RequestTermCharter() {
                   </FormItem>
                 )}
               />
+
+              <EmailOffersLine line="also" />
 
               <Button
                 type="submit"

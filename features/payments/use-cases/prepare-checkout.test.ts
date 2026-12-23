@@ -176,6 +176,22 @@ describe("prepareCheckout", () => {
     );
   });
 
+  it("charges the amount on the button they pressed, or nothing", async () => {
+    const pay = (shownCents: number) =>
+      prepareCheckout(ctx, { tripId: "trip1", option: "DEPOSIT", terms: null, shownCents });
+    await expect(pay(46_798)).rejects.toMatchObject({
+      violations: [
+        {
+          code: "PRICE_CHANGED",
+          message:
+            "The price changed. Nothing was charged. It's now $500.00: check the price, then press again.",
+        },
+      ],
+    });
+    expect(m.insertPendingStripePayment).not.toHaveBeenCalled();
+    expect(await pay(50_000)).toMatchObject({ amountCents: 50_000 });
+  });
+
   it("never shortens a longer quote hold", async () => {
     const later = new Date(NOW.getTime() + 24 * 60 * MIN);
     m.getTripHold.mockResolvedValue({ kind: "QUOTE_HOLD", expiresAt: later });

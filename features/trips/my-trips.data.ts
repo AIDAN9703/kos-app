@@ -6,6 +6,7 @@ import { db } from "@/database/client";
 import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { lineLabel } from "@/features/messaging/templates/format";
+import { getTripOfferTerms } from "@/features/offers/queries/offers.reads";
 import { verifyCheckoutFlow, type CheckoutVerification } from "@/features/payments/use-cases";
 import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
@@ -163,6 +164,8 @@ export async function getMyTrip(id: string): Promise<MyTripVM> {
   const first = data.boats[0] ?? null;
   const payLock = await ownerLockOf(tripId, money.receivedCents);
   const closeReason = trip.stage === "LOST" ? trip.lostReason : trip.cancelReason;
+  const code =
+    trip.offerId !== null && data.lines.length === 0 ? await getTripOfferTerms(db, trip.id) : null;
   return {
     tripId: trip.id,
     tripRef: formatTripRef(trip.number),
@@ -209,6 +212,7 @@ export async function getMyTrip(id: string): Promise<MyTripVM> {
         amountCents: l.amountCents,
         tripBoatId: l.tripBoatId,
       })),
+    waitingCode: code?.code ?? null,
     money,
     overdue: money.overdue,
     // What the guest paid, or is paying by bank: abandoned checkouts aren't payments.

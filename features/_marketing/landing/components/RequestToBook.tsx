@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { submitGeneralInquiryAction } from "@/features/inquiries/public-inquiry.actions";
+import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
 import { toast } from "@/shared/lib/hooks/use-toast";
 import {
   requestToBookSchema,
@@ -328,6 +329,8 @@ export default function RequestToBook() {
                     )}
                   />
                 </div>
+
+                <EmailOffersLine line="also" className="text-white/75" />
 
                 {/* The band's one strong accent — gold, like the admin's main CTA */}
                 <Button

@@ -7,7 +7,8 @@ import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { searchCustomersAction } from "../../trip.actions";
+import type { TypedGuest } from "../../trip-page.types";
+import { findTypedGuestAction, searchCustomersAction } from "../../trip.actions";
 import type { ComposerDraft } from "./composer-state";
 
 type Customer = ComposerDraft["customer"];
@@ -35,12 +36,27 @@ function useCustomerSearch(text: string): { results: CustomerOption[]; searching
 
 const digits = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
 
-/** A person on file with exactly this email or phone: the composer warns before a duplicate. */
-function sameContact(c: CustomerOption, email: string, phone: string): "email" | "phone" | null {
-  if (email && c.email && c.email.toLowerCase() === email.toLowerCase()) return "email";
-  const p = digits(phone);
-  if (p.length >= 7 && digits(c.phone).endsWith(p.slice(-10))) return "phone";
-  return null;
+/**
+ * Who the typed email and phone already are, a moment after typing stops: the composer warns
+ * before a duplicate. The server answers with whoever the save would put on the trip.
+ */
+function useTypedGuest(email: string, phone: string): TypedGuest | null {
+  const [found, setFound] = useState<{ key: string; match: TypedGuest | null } | null>(null);
+  const key = `${email} ${phone}`;
+  useEffect(() => {
+    if (!email && !phone) return;
+    let live = true;
+    const t = setTimeout(() => {
+      void findTypedGuestAction({ email, phone }).then((r) => {
+        if (live) setFound({ key, match: r.success ? r.data : null });
+      });
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [email, phone, key]);
+  return found?.key === key ? found.match : null;
 }
 
 /**
@@ -50,7 +66,9 @@ function sameContact(c: CustomerOption, email: string, phone: string): "email" |
  * may pick, it says so, with Use that person. A broker who types anyone
  * else's is refused when it saves ("Already a KOS guest"), and that shows
  * here. A lead's guest can't change here. The team's composer says whose
- * client someone on file is (their new trips go to that broker).
+ * client someone on file is (their new trips go to that broker), and who is
+ * only on the mailing list: they come last, and their first trip makes them a
+ * guest.
  */
 export function ComposerCustomer({
   customer,
@@ -78,10 +96,7 @@ export function ComposerCustomer({
     customer.kind === "new" && /\S+@\S+\.\S+/.test(customer.email) ? customer.email.trim() : "";
   const typedPhone =
     customer.kind === "new" && digits(customer.phone).length >= 7 ? customer.phone : "";
-  const dupe = useCustomerSearch(mode === "new" ? typedEmail || typedPhone : "");
-  const match = dupe.results
-    .map((c) => ({ c, by: sameContact(c, typedEmail, typedPhone) }))
-    .find((m) => m.by !== null);
+  const match = useTypedGuest(mode === "new" ? typedEmail : "", mode === "new" ? typedPhone : "");
 
   if (customer.kind === "known") {
     return (
@@ -176,15 +191,19 @@ export function ComposerCustomer({
             <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-[13px] ring-1 ring-inset ring-warning/40">
               <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />
               <span className="min-w-0 flex-[1_1_16rem]">
-                This {match.by} is already on a person:{" "}
-                <b className="font-semibold">{match.c.name}</b>
-                {showBroker && match.c.broker ? `, a client of ${match.c.broker.name}` : null}.
+                This {match.by} is already on{" "}
+                {match.guest.listOnly ? "the mailing list" : "a person"}:{" "}
+                <b className="font-semibold">{match.guest.name}</b>
+                {showBroker && match.guest.broker
+                  ? `, a client of ${match.guest.broker.name}`
+                  : null}
+                .
               </span>
               <Button
                 type="button"
                 variant="glass"
                 size="pill-sm"
-                onClick={() => onChange({ kind: "known", ...match.c })}
+                onClick={() => onChange({ kind: "known", ...match.guest })}
               >
                 Use that person
               </Button>
@@ -235,6 +254,11 @@ export function ComposerCustomer({
                     {showBroker && c.broker ? (
                       <span className="truncate text-[13px] text-muted-foreground">
                         Client of {c.broker.name}
+                      </span>
+                    ) : null}
+                    {c.listOnly ? (
+                      <span className="truncate text-[13px] text-muted-foreground">
+                        Mailing list
                       </span>
                     ) : null}
                   </button>

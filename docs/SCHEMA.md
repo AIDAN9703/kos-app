@@ -1,9 +1,8 @@
 # KOS Yachts schema and data migration
 
 _Status: **Built (rebuild complete on branch dev, 2026-10-23)**. 0084–0107 are
-applied to the Neon `dev` branch. On prod they go in one night, one release
-(section 13): the cutover applies through 0087, reads the report, and goes on through
-0088 (section 12, the drop) to 0107 in the same window. Prod hasn't run any of them yet.
+applied to the Neon `dev` branch and, since the switch-over night (2026-12-22, section
+13), to prod. 0108 (the offers) is written and not applied anywhere yet.
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
 records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
 constraints, the migration files, and the old-to-new mapping. When it and the code
@@ -54,6 +53,11 @@ export const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
   reused as they are.
 - **Ids and times.** Ids are `uuid` with `defaultRandom()`. Times are
   `timestamptz` read as `Date`. Calendar dates are `date` read as strings ("YYYY-MM-DD").
+- **Postgres schemas.** Everything is in `public` except marketing's own tables, which
+  are in `marketing` (`database/schema/marketing.schema.ts`, since 0108): `marketing.offer`
+  and `marketing.offer_guest`. It stays exported from `database/schema/index.ts` (without
+  that drizzle-kit writes no `CREATE SCHEMA`), and is listed in `schemaFilter`
+  (`drizzle.config.ts`) and `SCHEMAS` (`schema-sync.ts`).
 - **Files.** One table per `database/schema/tables/<camelName>.table.ts`, as today.
   There are no Drizzle relations: every read is a join written out, never `with:`.
 - **Names.** Constraint and index names are written out (`<table>_<what>_idx`,
@@ -150,6 +154,8 @@ export const COMPANY_CATEGORIES = {
   INCOME: ["YACHT_MANAGEMENT", "MERCHANDISE", "OTHER"],
   EXPENSE: ["PAYROLL", "RENT", "SOFTWARE", "MARKETING", "INSURANCE", "PROFESSIONAL", "OTHER"],
 } as const;
+// Who may use an offer (offer.open_to). PICKED: the customers in offer_guest.
+export const OFFER_OPEN_TO = ["ANYONE", "FIRST_BOOKING", "PICKED"] as const;
 // The owner's answer (PORTALS 7, 12.1).
 export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO: an older yes, never written now
 export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                                // staff answering for the owner
@@ -194,6 +200,7 @@ export type CommissionPaidVia = (typeof COMMISSION_PAID_VIAS)[number];
 export type CommissionBasis = (typeof COMMISSION_BASES)[number];
 export type CompanyEntryKind = (typeof COMPANY_ENTRY_KINDS)[number];
 export type CompanyCategory = (typeof COMPANY_CATEGORIES)[CompanyEntryKind][number];
+export type OfferOpenTo = (typeof OFFER_OPEN_TO)[number];
 export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
 export type StaffAnswerVia = (typeof STAFF_ANSWER_VIAS)[number];
 export type OwnerDeclineReason = (typeof OWNER_DECLINE_REASONS)[number];
@@ -211,8 +218,9 @@ imports left out. `users`, `boats`, `ownerAccounts` and `addOns` are the existin
 0095 linked each guest to their broker (`customer.broker_id`) and took the broker off
 `trip` (§6), 0098 dropped `boat.owner_approval` (§6), and 0099 added the Release
 (`trip_boat.owner_pay_released_at`, `_by_user_id`) and `commission.basis` (§6), 0105 added
-`trip_figures` and `trip.figures_stale_at`, 0106 the two company tables, and 0107 renamed
-`trip.channel` and `inquiry.channel` to `source` (§6). The chat tables (0097) are in §14. Regenerate this section from the files
+`trip_figures` and `trip.figures_stale_at`, 0106 the two company tables, 0107 renamed
+`trip.channel` and `inquiry.channel` to `source`, and 0108 added the offers with
+`trip.offer_id` and `trip_line.offer_id` (§6). The chat tables (0097) are in §14. Regenerate this section from the files
 when a table changes.
 
 ```ts
@@ -230,7 +238,11 @@ export const regions = pgTable("region", {
 ]);
 
 // customers.table.ts
-/** Everyone KOS deals with, with or without an account. The marketing list is folded in. */
+/**
+ * Everyone KOS deals with, with or without an account. The mailing list is folded in: marketing
+ * email is on for everyone with an email here, but the ones whyNotMailed leaves out
+ * (features/marketing/domain/mailable.ts, rule 14.2).
+ */
 export const customers = pgTable("customer", {
   id: pk(),
   name: text("name").notNull(),
@@ -242,15 +254,22 @@ export const customers = pgTable("customer", {
   notes: text("notes"),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }).unique(),
   brokerId: uuid("broker_id").references(() => brokers.id, { onDelete: "restrict" }),  // the outside broker whose client this is; null = KOS's own guest
-  source: text("source").notNull(),                           // 'account' | 'booking' | 'inquiry' | 'staff' | 'import:<list>'
+  // Where KOS first got them; it never changes, and it's the list they're on in Resend:
+  // 'account' | 'booking' | 'inquiry' | 'staff' | 'website:<form>', or, for an address that came in for the
+  // mailing list, 'import:<list>' | 'news' (the news page) | 'added' (Add people, by hand)
+  source: text("source").notNull(),
   stripeCustomerId: text("stripe_customer_id").unique(),
+  // Their last yes to marketing email, if there is one on record. Nobody needs one: it only counts against an
+  // older unsubscribe, and for someone who works with KOS. How: 'profile settings' (the person's own act, signed in,
+  // the only one that counts in either case) | 'news form' (anyone can type an address there, so it's only a note of
+  // when and how); older ones: 'legacy:<list>' | 'booking_form' | 'import:…' | …
   marketingConsentAt: ts("marketing_consent_at"),
-  marketingConsentSource: text("marketing_consent_source"),   // how: 'booking_form' | 'legacy:<list>' | 'staff:<user id>' | …
-  marketingUnsubscribedAt: ts("marketing_unsubscribed_at"),
+  marketingConsentSource: text("marketing_consent_source"),
+  marketingUnsubscribedAt: ts("marketing_unsubscribed_at"),   // no marketing email from here on, until a newer yes of their own
   smsConsentAt: ts("sms_consent_at"),
   smsConsentSource: text("sms_consent_source"),
   smsOptedOutAt: ts("sms_opted_out_at"),                      // STOP
-  resendContactId: text("resend_contact_id"),
+  resendContactId: text("resend_contact_id"),                 // their contact in Resend; null = none, or taken off its lists
   resendSyncedAt: ts("resend_synced_at"),                     // null = a change waits to go to Resend
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -328,6 +347,51 @@ export const inquiries = pgTable("inquiry", {
     AND coalesce(${t.durationDays}, 1) > 0 AND coalesce(${t.budgetCents}, 0) >= 0`),
 ]);
 
+// offers.table.ts
+/**
+ * A code that takes a percent or an amount off a trip's charter, never off cleaning, add-ons, tax
+ * or fees. A use is a trip with this offer (trip.offer_id), counted when it's needed and never
+ * stored. Once any trip has it, its code, percent, amount, minimum and who it's for can't change:
+ * a trip's code line is worked out from them again on every reprice.
+ */
+export const offers = marketingSchema.table("offer", {
+  id: pk(),
+  name: text("name").notNull(),                                // for the team only; guests see the code
+  code: text("code").notNull().unique(),                       // HOLIDAY: always in capitals
+  percentBps: integer("percent_bps"),                          // 1000 = 10% off the charter
+  amountCents: cents("amount_cents"),                          // or this much off the charter
+  minCharterCents: cents("min_charter_cents"),                 // an amount only works on a charter of at least this
+  openTo: text("open_to", { enum: OFFER_OPEN_TO }).notNull(),  // PICKED: the customers in offer_guest
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at"),                                       // "Book by": the last second of that day on the team's clock
+  maxUses: integer("max_uses"),                                // null: no limit
+  showOnSite: boolean("show_on_site").notNull().default(false),
+  turnedOffAt: ts("turned_off_at"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  check("offer_code_format", sql`${t.code} ~ '^[A-Z0-9]{4,20}$'`),
+  check("offer_open_to_valid", oneOf(t.openTo, OFFER_OPEN_TO)),
+  check("offer_one_price", sql`num_nonnulls(${t.percentBps}, ${t.amountCents}) = 1`),
+  check("offer_percent_range", sql`${t.percentBps} IS NULL OR ${t.percentBps} BETWEEN 100 AND 5000`),
+  check("offer_amount", sql`${t.amountCents} IS NULL OR ${t.amountCents} > 0`),
+  check("offer_minimum", sql`(${t.amountCents} IS NULL) = (${t.minCharterCents} IS NULL)
+    AND (${t.minCharterCents} IS NULL OR ${t.minCharterCents} > ${t.amountCents})`),
+  check("offer_dates", sql`${t.endsAt} IS NULL OR ${t.endsAt} > ${t.startsAt}`),
+  check("offer_max_uses", sql`${t.maxUses} IS NULL OR ${t.maxUses} > 0`),
+]);
+
+/** Who may use an offer that's open to PICKED. */
+export const offerGuests = marketingSchema.table("offer_guest", {
+  id: pk(),
+  offerId: uuid("offer_id").notNull().references(() => offers.id, { onDelete: "cascade" }),
+  customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+}, (t) => [
+  unique("offer_guest_unique").on(t.offerId, t.customerId),
+  index("offer_guest_customer_idx").on(t.customerId),
+]);
+
 // trips.table.ts
 /** The core record: one outing for one customer, on one or more boats (trip_boat). */
 export const trips = pgTable("trip", {
@@ -338,6 +402,7 @@ export const trips = pgTable("trip", {
   bookedVia: text("booked_via", { enum: BOOKED_VIA }).notNull(),
   source: text("source", { enum: BOOKING_SOURCES }).notNull(),   // no default (0103): every writer names it; "channel" until 0107
   inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }).unique(),
+  offerId: uuid("offer_id").references(() => offers.id, { onDelete: "restrict" }),   // the code on it: set before there is a price, and what counts as a use
   regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),   // set by the app for every new trip (7.2)
   staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),        // assigned to: an admin, or the guest's own broker
   serviceFeeBps: integer("service_fee_bps").notNull(),       // snapshots: each trip keeps the numbers it was priced with
@@ -381,6 +446,7 @@ export const trips = pgTable("trip", {
   index("trip_region_idx").on(t.regionId),
   index("trip_created_idx").on(t.createdAt),
   index("trip_booked_idx").on(t.bookedAt),
+  index("trip_offer_idx").on(t.offerId).where(sql`${t.offerId} IS NOT NULL`),
   index("trip_hidden_idx").on(t.createdAt).where(sql`${t.hiddenUntilPaid}`),
   index("trip_figures_stale_idx").on(t.figuresStaleAt).where(sql`${t.figuresStaleAt} IS NOT NULL`),
   check("trip_stage_valid", oneOf(t.stage, TRIP_STAGES)),
@@ -484,6 +550,7 @@ export const tripLines = pgTable("trip_line", {
   vendor: text("vendor"),
   rateId: uuid("rate_id").references(() => boatRates.id, { onDelete: "set null" }),
   refundId: uuid("refund_id").references((): AnyPgColumn => refunds.id, { onDelete: "cascade" }).unique(),
+  offerId: uuid("offer_id").references(() => offers.id, { onDelete: "restrict" }),   // the code's own DISCOUNT line (trip.offer_id); null on a hand discount
   sortOrder: smallint("sort_order").notNull().default(0),
   createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
@@ -494,6 +561,7 @@ export const tripLines = pgTable("trip_line", {
   index("trip_line_trip_idx").on(t.tripId),
   uniqueIndex("trip_line_one_fee_idx").on(t.tripId).where(sql`${t.kind} = 'SERVICE_FEE'`),
   uniqueIndex("trip_line_one_cleaning_idx").on(t.tripBoatId).where(sql`${t.kind} = 'CLEANING'`),
+  uniqueIndex("trip_line_one_offer_idx").on(t.tripId).where(sql`${t.offerId} IS NOT NULL`),
   check("trip_line_kind_valid", oneOf(t.kind, LINE_KINDS)),
   check("trip_line_amount", sql`${t.amountCents} = ${t.quantity} * ${t.unitCents}`),
   check("trip_line_quantity", sql`${t.quantity} > 0`),
@@ -501,6 +569,7 @@ export const tripLines = pgTable("trip_line", {
   check("trip_line_boat_kinds", sql`${t.kind} NOT IN ('CHARTER','CLEANING') OR ${t.tripBoatId} IS NOT NULL`),
   check("trip_line_trip_kinds", sql`${t.kind} NOT IN ('SERVICE_FEE','DISCOUNT','REFUND_CREDIT') OR ${t.tripBoatId} IS NULL`),
   check("trip_line_refund", sql`(${t.kind} = 'REFUND_CREDIT') = (${t.refundId} IS NOT NULL)`),
+  check("trip_line_offer_kind", sql`${t.offerId} IS NULL OR ${t.kind} = 'DISCOUNT'`),
   check("trip_line_cost", sql`coalesce(${t.kosCostCents}, 0) >= 0`),
 ]);
 
@@ -1039,9 +1108,10 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0105_trip_figures.sql` | generated | finance (2026-11-17) | (none) | A trip's money, kept: `trip_figures`, one row per trip (`trip_id` is its key, FK `trip` cascade) holding what `shared/money` works out for it, so reports can add trips up in SQL: when it sails, the guest's side, KOS's side, and `rules_version`. One CHECK, `trip_figures_payment_status_valid`; indexes `trip_figures_sails_on_idx` and `trip_figures_owing_idx` (rows with a balance). `trip.figures_stale_at` (timestamptz, default `now()`, null when the row is current) with the partial index `trip_figures_stale_idx`. The table starts empty and the default stamps every existing trip, so all of them are behind until the refresh fills it. |
 | `0106_company_entries.sql` | generated | finance (2026-11-17) | (none) | Money not tied to a trip: `company_entry` (other income and overhead as dated rows; a mistake is voided by a negative row pointing at it through the unique `voids_entry_id`, never edited) with `company_entry_occurred_idx`, and `company_recurring` (an amount that repeats every month from `starts_on` up to, not including, `ends_on`, both the 1st of a month; nothing posts it). Each has the kind list, the category-fits-its-kind CHECK and a 1 to 120 character label. Both start empty. |
 | `0107_booking_source.sql` | generated, two remaps added by hand | dashboard (2026-11-19) | (none) | Where the business came from, on Luke's list: `trip.channel` and `inquiry.channel` become `source` (`BOOKING_SOURCES`: `DIRECT`, `REFERRAL`, `BROKER`, `WEBSITE`, `GOOGLE`, `PHONE`, `INSTAGRAM`, `BOATSETTER`, `GETMYBOAT`, `BACH`, `OTHER`), their CHECKs `trip_source_valid` and `inquiry_source_valid`. The contact methods `TEXT`, `EMAIL`, `WHATSAPP` and `WALK_IN` become `DIRECT`. A trip 0087 filed under `WEBSITE` or `OTHER` takes its old sheet's `sourceOverride` back from its `trip.migrated` event (the first non-blank one in member order) when it names Direct, Broker, GMB (GetMyBoat), Google or Bach. Marketplaces (no service fee): Boatsetter, GetMyBoat and Bach. `event.channel` and `message.channel` are unrelated and unchanged; an old event's JSON may still name a folded value, which `sourceLabel` words. |
+| `0108_marketing_offers.sql` | generated | offers (2026-12-23) | (none) | Discount codes (BUSINESS-RULES 4.4 to 4.10). A new Postgres schema, `marketing`, with `marketing.offer` (its code, unique; a percent or an amount off the charter, exactly one; the smallest charter an amount works on; who may use it; its days, limit and website switch) and `marketing.offer_guest` (the customers of an offer made for picked guests; both FKs cascade). `trip.offer_id` (FK `offer` restrict, partial index `trip_offer_idx`) is the code on a trip: a use is counted from it, never stored. `trip_line.offer_id` (FK `offer` restrict) marks the code's own `DISCOUNT` line, one a trip (`trip_line_one_offer_idx`) and only on that kind (`trip_line_offer_kind`); a hand discount has none. Additive, no backfill: both tables start empty and both columns null. Not applied to `dev` or prod yet. |
 
-**Numbering.** The folder holds 104 files, 0000 to 0107. Four numbers are skipped:
-0029, 0037, 0043 and 0044. Nothing is missing. 0058 and 0059 have no snapshot in `meta/`. The journal lists the 104
+**Numbering.** The folder holds 105 files, 0000 to 0108. Four numbers are skipped:
+0029, 0037, 0043 and 0044. Nothing is missing. 0058 and 0059 have no snapshot in `meta/`. The journal lists the 105
 files that exist, and the runner goes by the journal.
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
@@ -1091,7 +1161,7 @@ other database a run without `--through` goes to the end, which the rehearsal us
    - `check`: `generateMigration(lastSnapshot, generateDrizzleJson(schema))` must be
      empty.
    - `drift` is advisory: `pushSchema` against `DATABASE_URL` (or `--url-env <NAME>`),
-     on a session that can't write, filtered to skip `rebuild_*` and the PostGIS tables.
+     for the `public` and `marketing` schemas, on a session that can't write, filtered to skip `rebuild_*` and the PostGIS tables.
      It prints what push would run and applies nothing. It refuses the prod host.
    - **Known noise**, which drift filters out and names apart:
      - a constraint push would drop and re-add under the same name, when the database's
@@ -2204,7 +2274,7 @@ switch that holds one job. The schedule has five entries (`vercel.json`):
 |---|---|---|
 | `tick` | Within 15 minutes of the promote | Emails trip details for boats starting within 48 hours (from 9:00 local), balance reminders (from 9:00), thank-yous for trips ended 1 to 3 days ago (from 10:00). Alerts the team about Reserved trips starting soon. Completes ended trips, loses expired quotes. |
 | `daily` | 13:00 UTC | Captains of boats starting tomorrow. Owners whose boat's insurance ends within 30 days. On the 1st to the 3rd: a statement to every owner but the fleet with a trip or a payout last month. **`close-stale-leads` closes every migrated New or Replied lead that has been quiet 21 days, or whose fixed date passed with nothing since, as "no answer", all in the one run** (no message is sent; each gets a timeline line). The run's other steps (`stripe-reconcile`, `clear-old-sessions`, `trip-figures-audit`) write to no guest or owner; what each does on migrated data hasn't been read through for this table. |
-| `marketing-sync` | :30 every hour, so within the hour after the promote | Pushes to Resend every customer whose consent or unsubscribe hasn't been pushed yet (`resend_synced_at` empty, with consent, an unsubscribe or a Resend id on record). On migrated data that can be the whole mailing list on the first runs. It sends no email and adds nobody without consent on record. |
+| `marketing-sync` | :30 every hour, so within the hour after the promote | Pushes to Resend every customer whose consent or unsubscribe hasn't been pushed yet (`resend_synced_at` empty, with consent, an unsubscribe or a Resend id on record). On migrated data that can be the whole mailing list on the first runs. It sends no email and adds nobody without consent on record. (So it was that night. Once the change of 2026-12-23 is live, everyone who gets marketing email goes on Resend's lists, rule 14.2.) |
 | `calendar-sync` | :00 every hour | Imports each boat's outside calendar feeds (iCal), then flags imports that clash with a trip. If the rebuild carried a boat's feed addresses over, they are fetched on the first run (not checked on a copy of prod yet). |
 | `owner-payouts` | 15:00 UTC | Before any release, it **reverses** held transfers: every HELD payout whose owner isn't the trip boat's owner now (0087 takes the boat's current owner where the booking had none), and held money above the migrated owner pay. No super admin approves that. Releases wait for an approval and a release (0099 approves nobody). |
 

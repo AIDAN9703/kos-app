@@ -89,6 +89,7 @@ describe("Instant Book expiry", () => {
     const booking = {
       boat: { boatId: boat.boatId, ...window, guestCount: 4 },
       addOns: [],
+      expectedTotalCents: TOTAL_CENTS,
       terms: TICKED,
     };
     // Miami's figures before the trip exists (every sail day, what guests owe), read at the

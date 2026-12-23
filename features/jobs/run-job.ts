@@ -48,7 +48,7 @@ async function quietly(what: string, work: () => Promise<void>): Promise<void> {
 /**
  * Runs a job's steps in order (registry.ts), each in its own try/catch so
  * one failing never stops the others, and records the run in job_run. This
- * is the one writer of job_run: the cron door checks CRON_SECRET and calls
+ * is the one writer of a job's rows: the cron door checks CRON_SECRET and calls
  * runJob, and writes no row of its own.
  * - The run is claimed first, in its own small transaction. If another run of
  *   the same job is still going, this one is recorded as skipped, does

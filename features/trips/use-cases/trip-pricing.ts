@@ -1,4 +1,9 @@
 import { logEvent } from "@/features/history/log";
+import { cleanOfferCode } from "@/features/offers/domain/offer-rules";
+import type { OfferTerms } from "@/features/offers/offer.types";
+import { getTripOfferTerms } from "@/features/offers/queries/offers.reads";
+import { claimOffer } from "@/features/offers/use-cases/claim-offer";
+import { removeOffer } from "@/features/offers/use-cases/remove-offer";
 import { settleTripBoatPayoutFlow } from "@/features/owner-payouts/use-cases/settle-trip-boat-payout.flow";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { actorCan, requireActorCan } from "@/shared/lib/auth/actor";
@@ -6,7 +11,9 @@ import { RuleError } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
 import { discountBpsOfBase, formatCents, payoutHold, tripTotalCents } from "@/shared/money";
 import {
+  assertOfferLine,
   DISCOUNT_REFUSED,
+  isHandDiscount,
   underListPrice,
   type DraftLine,
   type PriceInput,
@@ -14,7 +21,7 @@ import {
 import { DECISION_HOLDS } from "../domain/attention";
 import { getBoatRuleFacts, getTripBoats } from "../queries/trip-boats.reads";
 import { updateTripBoat } from "../queries/trip-boats.writes";
-import { getAddOnPrices, getLines } from "../queries/trip-lines.reads";
+import { getAddOnPrices, getLines, getTripOfferId } from "../queries/trip-lines.reads";
 import { replacePricedLines } from "../queries/trip-lines.writes";
 import { loadPayoutHoldFacts } from "../queries/trip-money.reads";
 import type { AddOnSelection, TripBoatRow, TripLineRow, TripRow } from "../trip.types";
@@ -30,6 +37,7 @@ import { actorUserId, cancelCheckouts } from "./trip-helpers";
 export {
   boatsToRedraft,
   lineSummary,
+  offerWarnings,
   priceBoats,
   priceInputFromLines,
   pricingWarnings,
@@ -135,32 +143,108 @@ export async function resolveAddOns(
   });
 }
 
-/** What trip.priced records about a discount on the new lines. */
+// ---------------------------------------------------------------------------
+// The code on the trip
+// ---------------------------------------------------------------------------
+
+/**
+ * The terms of the code on the trip, which every rebuild of its lines passes to draftLines: the
+ * offer's own, so the deal stays the same after the offer ends or is turned off. Null without one.
+ * The caller holds the trip.
+ */
+export async function tripOffer(
+  ctx: Ctx,
+  trip: Pick<TripRow, "id" | "offerId">
+): Promise<OfferTerms | null> {
+  if (!trip.offerId) return null;
+  const terms = await getTripOfferTerms(ctx.tx, trip.id);
+  if (!terms) throw new Error(`Trip ${trip.id} has an offer, but its terms are gone`);
+  return terms;
+}
+
+/** What a reprice did to the trip's code, for trip.priced. Null when it left it alone. */
+export interface OfferChange {
+  added: string | null;
+  removed: string | null;
+  /** Why it came off, when it wasn't staff who took it off (takeOffSpentCode). */
+  why?: string;
+}
+
+const CODE_REFUSED = "Only the KOS team can change a trip's code.";
+
+/**
+ * The code a reprice leaves on the trip, from what staff sent (PriceTripInput.offerCode). Left out,
+ * or the code it already has: kept as it is, never checked again. Null: taken off. Another code:
+ * claimed in its place, against `charterCents` (the new charter before any discount, null while no
+ * boat has a price). The claim and the removal refuse a trip that's booked or has a payment on it.
+ *
+ * Changing it takes trip:edit, which the KOS team has and an outside broker doesn't: a broker
+ * prices their client's trip, but can't take KOS's discount off it.
+ */
+export async function changeTripOffer(
+  ctx: Ctx,
+  trip: Pick<TripRow, "id" | "offerId">,
+  typed: string | null | undefined,
+  charterCents: () => number | null
+): Promise<{ offer: OfferTerms | null; change: OfferChange | null }> {
+  const now = await tripOffer(ctx, trip);
+  if (typed === undefined) return { offer: now, change: null };
+  if ((typed === null ? null : cleanOfferCode(typed)) === (now?.code ?? null)) {
+    return { offer: now, change: null };
+  }
+  requireActorCan(ctx.actor, { trip: ["edit"] }, CODE_REFUSED);
+  if (typed === null) {
+    await removeOffer(ctx, { tripId: trip.id });
+    return { offer: null, change: { added: null, removed: now!.code } };
+  }
+  const offer = await claimOffer(ctx, {
+    tripId: trip.id,
+    code: typed,
+    charterCents: charterCents(),
+  });
+  return { offer, change: { added: offer.code, removed: now?.code ?? null } };
+}
+
+/** "HOLIDAY added", "HOLIDAY taken off", "SAIL200 instead of HOLIDAY"; with why, when there's one. */
+function offerChangeWords(c: OfferChange): string {
+  if (c.added === null) return `${c.removed} taken off${c.why ? `: ${c.why}` : ""}`;
+  return c.removed === null ? `${c.added} added` : `${c.added} instead of ${c.removed}`;
+}
+
+/** The same as an event of its own, on a trip with no price yet: "Code: HOLIDAY taken off". */
+export const offerChangeSummary = (c: OfferChange): string => `Code: ${offerChangeWords(c)}`;
+
+/** What trip.priced records about a hand discount on the new lines. */
 interface DiscountCheck {
   discountBps: number;
   /** "admin": this rewrite needed trip:discount; "kept": a discount already given didn't grow. */
   allowedBy: "admin" | "kept";
 }
 
-const isDiscount = (l: { kind: string }) => l.kind === "DISCOUNT";
-
 /**
- * Rule 13, on every rewrite of the lines: a discount is the team's
- * (trip:discount). A broker may reprice the rest of a trip the team has
+ * Rule 13, on every rewrite of the lines: a hand discount is an admin's
+ * (trip:discount). Anyone else may reprice the rest of a trip an admin has
  * discounted, but a cheaper boat, fewer add-ons or a dropped boat can't
- * stretch the discount: its share of what it comes off is compared, not the
- * amount. Null when the new lines have no discount.
+ * stretch the discount: its share of the price before any discount is
+ * compared, not the amount. The code's line is no part of it: whoever may
+ * price a trip may use a code (claimOffer has its own rules), and adding one
+ * doesn't make a hand discount already given any bigger. Null when the new
+ * lines have no hand discount.
  */
 export function checkDiscount(
   ctx: Ctx,
   was: readonly TripLineRow[],
   next: readonly DraftLine[]
 ): DiscountCheck | null {
-  if (!next.some(isDiscount)) return null;
+  if (!next.some(isHandDiscount)) return null;
   const discountBps = discountBpsOfBase(
-    next.map((l) => ({ kind: l.kind, amountCents: l.unitCents * l.quantity }))
+    next
+      .filter((l) => l.offerId === null)
+      .map((l) => ({ kind: l.kind, amountCents: l.unitCents * l.quantity }))
   );
-  const grew = !was.some(isDiscount) || discountBps > discountBpsOfBase(was);
+  const grew =
+    !was.some(isHandDiscount) ||
+    discountBps > discountBpsOfBase(was.filter((l) => l.offerId === null));
   if (grew) requireActorCan(ctx.actor, { trip: ["discount"] }, DISCOUNT_REFUSED);
   return { discountBps, allowedBy: grew ? "admin" : "kept" };
 }
@@ -168,9 +252,11 @@ export function checkDiscount(
 /**
  * Writes the lines and logs trip.priced with the lines and totals before and
  * after. Every rewrite goes through the discount rule first (`was`: the
- * lines it started from, default the trip's lines now); a discount is
- * recorded in the event. When the total moved, open checkouts are
- * cancelled (their amount is stale) unless `keepCheckouts`.
+ * lines it started from, default the trip's lines now); a hand discount is
+ * recorded in the event, and so is a code put on or taken off (`offer`). The
+ * lines must carry the trip's code and no other (assertOfferLine), so no
+ * rebuild can lose it or turn it into a hand discount. When the total moved,
+ * open checkouts are cancelled (their amount is stale) unless `keepCheckouts`.
  */
 export async function writePricedLines(
   ctx: Ctx,
@@ -181,24 +267,27 @@ export async function writePricedLines(
     data?: Record<string, unknown>;
     keepCheckouts?: boolean;
     was?: readonly TripLineRow[];
+    offer?: OfferChange | null;
   } = {}
 ): Promise<{ eventId: string; totalBeforeCents: number; totalAfterCents: number }> {
+  assertOfferLine(lines, await getTripOfferId(ctx.tx, trip.id));
   const discount = checkDiscount(ctx, o.was ?? (await getLines(ctx.tx, trip.id)), lines);
   const { before, after } = await replacePricedLines(ctx.tx, trip.id, lines, actorUserId(ctx));
   const totalBeforeCents = tripTotalCents(before);
   const totalAfterCents = tripTotalCents(after);
-  const data = discount ? { ...o.data, ...discount } : o.data;
+  const data = { ...o.data, ...discount, ...(o.offer ? { offer: o.offer } : {}) };
+  const summary =
+    o.summary ??
+    (totalBeforeCents === totalAfterCents
+      ? `Price updated: ${formatCents(totalAfterCents)}`
+      : `Price: ${formatCents(totalBeforeCents)} → ${formatCents(totalAfterCents)}`);
   const eventId = await logEvent(ctx, {
     tripId: trip.id,
     type: EVENT_TYPES.PRICED,
-    summary:
-      o.summary ??
-      (totalBeforeCents === totalAfterCents
-        ? `Price updated: ${formatCents(totalAfterCents)}`
-        : `Price: ${formatCents(totalBeforeCents)} → ${formatCents(totalAfterCents)}`),
+    summary: o.offer ? `${summary} · ${offerChangeWords(o.offer)}` : summary,
     before: { totalCents: totalBeforeCents, lines: before.map(lineSummary) },
     after: { totalCents: totalAfterCents, lines: after.map(lineSummary) },
-    data,
+    data: Object.keys(data).length > 0 ? data : undefined,
   });
   if (totalBeforeCents !== totalAfterCents && !o.keepCheckouts) await cancelCheckouts(ctx, trip);
   return { eventId, totalBeforeCents, totalAfterCents };

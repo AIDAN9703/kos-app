@@ -45,6 +45,7 @@ import {
   makeStaff,
   messagesKeyed,
   outside,
+  TOTAL_CENTS,
   tripBoatsOf,
   tripRow,
   tripWindow,
@@ -90,7 +91,12 @@ async function websiteRequest(boatId: string, now: Date) {
   const window = tripWindow(30);
   const made = await runUseCase(
     requestToBook,
-    { boat: { boatId, ...window, guestCount: 6 }, addOns: [], terms: TICKED },
+    {
+      boat: { boatId, ...window, guestCount: 6 },
+      addOns: [],
+      expectedTotalCents: TOTAL_CENTS,
+      terms: TICKED,
+    },
     guest.actor,
     { now }
   );
