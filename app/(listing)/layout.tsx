@@ -28,7 +28,7 @@ export default async function ListingFlowLayout({ children }: { children: ReactN
               alt="KOS Yachts"
               width={40}
               height={40}
-              className="filter-blue h-9 w-9 rounded-full"
+              className="h-9 w-9 rounded-full"
               priority
             />
             <span className="text-base font-bold text-primary">List your boat</span>

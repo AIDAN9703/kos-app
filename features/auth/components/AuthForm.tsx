@@ -145,7 +145,7 @@ const AuthForm = <T extends FieldValues>({
   const googleError = isEmbedded ? null : googleErrorMessage(searchParams.get("error"));
   const frameClass = isEmbedded
     ? "w-full"
-    : "bg-white rounded-xl border width-[400px] border-gray-200 p-6 sm:p-8 shadow-sm";
+    : "bg-white rounded-xl border border-gray-200 p-6 sm:p-8 shadow-sm";
 
   if (confirmEmail) {
     // Signed in already; the code confirms the email. It moves on itself, so it doesn't refresh

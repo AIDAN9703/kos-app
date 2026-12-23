@@ -152,7 +152,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
         {/* Content — plain text from the admin textarea; render newlines via
             CSS instead of injecting HTML (closes the stored-XSS surface). */}
-        <div className="prose prose-lg max-w-none mb-12">
+        <div className="mb-12">
           <div
             className="text-gray-800 leading-relaxed whitespace-pre-line"
             style={{

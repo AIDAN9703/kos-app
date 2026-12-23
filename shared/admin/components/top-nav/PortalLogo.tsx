@@ -25,7 +25,7 @@ export function PortalLogo({
         width={40}
         height={40}
         priority
-        className="filter-blue size-10 shrink-0 rounded-full object-contain"
+        className="size-10 shrink-0 rounded-full object-contain"
       />
     ) : (
       <Image

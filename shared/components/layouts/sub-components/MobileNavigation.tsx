@@ -67,7 +67,7 @@ const MobileNavigation: React.FC<MobileNavigationProps> = ({ navigationData, use
                 alt="Logo"
                 width={48}
                 height={48}
-                className="rounded-full filter-blue"
+                className="rounded-full"
               />
               <div className="flex-1 min-w-0">
                 {user ? (

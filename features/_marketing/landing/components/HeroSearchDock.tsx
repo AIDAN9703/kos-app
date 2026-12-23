@@ -65,7 +65,7 @@ export default function HeroSearchDock() {
             alt="Logo"
             width={48}
             height={48}
-            className="filter-blue rounded-full"
+            className="rounded-full"
           />
         </Link>
 
