@@ -10,6 +10,7 @@ export {
   claimCampaignSend,
   recordCampaignBroadcast,
   recordCampaignResults,
+  recordFailedSend,
   recordScheduledOutcome,
   releaseCampaignSend,
   unscheduleCampaign,

@@ -7,7 +7,6 @@ import { isListOnlyCustomer, listOnlySql } from "@/features/customers/queries/li
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { addressOf, factsOf, RESEND_STATES, RULE_CASES } from "@/test/marketing-rule.cases";
 import { memoryDb, type MemoryDb } from "@/test/sqlite-pg";
-import { AUDIENCE_ALL } from "../domain/lists";
 import {
   hasUnsubscribed,
   NEWS_FORM_CONSENT_SOURCE,
@@ -16,7 +15,6 @@ import {
   whyNotMailed,
 } from "../domain/mailable";
 import {
-  audienceSize,
   audienceSizes,
   contactsForExport,
   contactSummary,
@@ -245,10 +243,9 @@ describe.skipIf(!available)("the list, the counts and the sync", () => {
       ["test", true],
     ] as const) {
       const people = mailed(key);
-      expect(await audienceSize(q, AUDIENCE_ALL, testAddressesOnly)).toBe(people.length);
-      expect(await audienceSize(q, LIST, testAddressesOnly)).toBe(on(LIST, people));
       const sizes = await audienceSizes(q, testAddressesOnly);
       expect(sizes.all).toBe(people.length);
+      expect((await audienceSizes(q, testAddressesOnly, LIST)).all).toBe(on(LIST, people));
       expect(sizes.lists.find((l) => l.source === LIST)?.subscribed ?? 0).toBe(on(LIST, people));
       expect(await pendingCount(q, testAddressesOnly)).toBe(people.length + out(key).length);
       expect(await pendingCount(q, testAddressesOnly, { removalsOnly: true })).toBe(

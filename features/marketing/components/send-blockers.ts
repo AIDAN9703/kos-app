@@ -4,6 +4,7 @@ import {
   campaignGap,
   emptyAudienceProblem,
   hasNothingToPress,
+  NOT_SYNCED,
   NOTHING_TO_PRESS,
   pendingProblem,
 } from "@/features/marketing/domain/campaign-rules";
@@ -19,8 +20,8 @@ import { MAILING_LIST_PATH } from "./suite/suite-words";
  * Review and send goes to the first. Each one's sentence is said once: under its field, or in the
  * amber block (`pageStops`). The content rules are campaign-rules.ts's `campaignProblem`, which
  * the send flow checks again, in its order and words (a test holds them together); the sync,
- * empty-audience and offer lines are `pendingProblem`, `emptyAudienceProblem` and
- * `offerSendProblem`, word for word. Pure.
+ * empty-audience and offer lines are `pendingProblem` (or `NOT_SYNCED`), `emptyAudienceProblem`
+ * and `offerSendProblem`, word for word. Pure.
  */
 
 /** The four sections of a draft, in order. */
@@ -126,6 +127,8 @@ export function sendBlockers(input: {
   pendingRemovals: number;
   /** Who the picked audience reaches. */
   recipients: number;
+  /** Resend has nobody in the audience, and no sync runs before it goes. */
+  unsynced?: boolean;
   /** Whether any other audience has someone in it. */
   elsewhere: boolean;
   /** Off the live site: only test addresses (…@resend.dev) get campaigns, and only they count. */
@@ -174,7 +177,9 @@ export function sendBlockers(input: {
     const at = refusedFields(refused)[0] ?? { id: null, section: null };
     wrong(at, NOT_SAVED, `${NOT_SAVED}: ${refused.error}`);
   }
-  const pending = pendingProblem(input.pendingRemovals);
+  const pending =
+    pendingProblem(input.pendingRemovals) ??
+    (input.recipients > 0 && input.unsynced ? NOT_SYNCED : null);
   if (pending) out.push({ kind: "sync", message: pending });
   if (input.recipients === 0) {
     const message = emptyAudienceProblem(input.testAddressesOnly ?? false);

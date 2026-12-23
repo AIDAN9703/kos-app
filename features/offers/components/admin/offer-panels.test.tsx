@@ -150,6 +150,7 @@ describe("the page under the figures", () => {
     plannedFor: null,
     scheduledAt: null,
     sentAt: null,
+    failedSend: null,
     recipientCount: null,
     resendBroadcastId: null,
     results: null,

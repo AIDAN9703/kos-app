@@ -1,7 +1,7 @@
 import { plural } from "@/shared/lib/utils/plural";
 import type { CampaignListItem, MarketingOverview, MarketingProblem } from "../marketing.types";
 import { campaignHealth, clicksCounted, smallShareWords } from "./campaign-results";
-import { campaignLabel } from "./campaign-words";
+import { campaignLabel, failedSendWords } from "./campaign-words";
 
 /** What Marketing's Overview says of the campaigns. Pure. */
 
@@ -32,6 +32,7 @@ export function campaignsOverview(
   "delivered30" | "clicked30" | "campaigns30" | "next" | "recent" | "drafts"
 > & {
   sent: boolean;
+  notSent: MarketingProblem[];
   spam: MarketingProblem[];
 } {
   const time = (at: Date | null) => at?.getTime() ?? 0;
@@ -62,6 +63,15 @@ export function campaignsOverview(
       .sort(plannedFirst)
       .slice(0, DRAFTS),
     sent: sent.length > 0 || scheduled.length > 0,
+    notSent: campaigns.flatMap((c) =>
+      c.failedSend === null
+        ? []
+        : {
+            kind: "not-sent" as const,
+            message: `“${campaignLabel(c)}” wasn't sent. ${failedSendWords(c.failedSend)}`,
+            campaignId: c.id,
+          }
+    ),
     spam: lately.flatMap((c) => {
       if (c.results === null || campaignHealth(c.results).spam === "FINE") return [];
       const { complained, delivered } = c.results;

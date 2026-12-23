@@ -278,45 +278,35 @@ export async function pendingCount(
 }
 
 /**
- * How many people a campaign to this audience (ALL or a source) reaches: the
- * ones who get marketing email. `testAddressesOnly` (off the live site): only
- * the …@resend.dev ones, the only ones the sync puts in the "[test]"
- * segments, so the count is who really gets it.
+ * How many people a campaign reaches: the ones who get marketing email, all of them (or all of one
+ * `audience`) and by list (customer.source), the largest first. `ready` are the ones Resend already
+ * has: the rest are still on their way there, and a campaign that goes now misses them.
+ * `testAddressesOnly` (off the live site): only the …@resend.dev ones, the only ones the sync puts
+ * in the "[test]" segments, so the count is who really gets it.
  */
-export async function audienceSize(
+export async function audienceSizes(
   q: Queryable,
-  audience: string,
-  testAddressesOnly: boolean
-): Promise<number> {
-  const [row] = await q
-    .select({ n: count() })
+  testAddressesOnly: boolean,
+  audience: string = AUDIENCE_ALL
+): Promise<{ all: number; ready: number; lists: (ListCount & { ready: number })[] }> {
+  const rows = await q
+    .select({ source: c.source, subscribed: count(), ready: count(c.resendContactId) })
     .from(c)
     .where(
       and(
         mailableSql({ testAddressesOnly }),
         audience === AUDIENCE_ALL ? undefined : eq(c.source, audience)
       )
-    );
-  return Number(row?.n ?? 0);
-}
-
-/**
- * Every audience's size at once (the editor's list picker): everyone, and
- * each list (customer.source) with subscribed customers. Counted as
- * audienceSize counts.
- */
-export async function audienceSizes(
-  q: Queryable,
-  testAddressesOnly: boolean
-): Promise<{ all: number; lists: ListCount[] }> {
-  const rows = await q
-    .select({ source: c.source, subscribed: count() })
-    .from(c)
-    .where(mailableSql({ testAddressesOnly }))
+    )
     .groupBy(c.source)
     .orderBy(desc(count()), asc(c.source));
-  const lists = rows.map((r) => ({ source: r.source, subscribed: Number(r.subscribed) }));
-  return { all: lists.reduce((sum, l) => sum + l.subscribed, 0), lists };
+  const lists = rows.map((r) => ({
+    source: r.source,
+    subscribed: Number(r.subscribed),
+    ready: Number(r.ready),
+  }));
+  const sum = (key: "subscribed" | "ready") => lists.reduce((n, l) => n + l[key], 0);
+  return { all: sum("subscribed"), ready: sum("ready"), lists };
 }
 
 export interface SyncedSubscriber {

@@ -341,7 +341,8 @@ export const logTripContactSchema = z.object({
   summary: required(5000, "Say what was discussed."),
 });
 
-const SEE_THE_PRICE = "Refresh the page to see the price, then try again.";
+/** A page opened before an update to the site sends no price it showed. */
+export const SEE_THE_PRICE = "Refresh the page to see the price, then try again.";
 
 /** A guest's request to book or Instant Book: one boat, and add-ons picked from the boat's list. */
 export const guestTripSchema = z.object({

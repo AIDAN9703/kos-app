@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { CANT_GO_IN_EMAIL, offerForEmail } from "@/features/marketing/domain/campaign-offer";
 import { fieldsOf } from "@/features/marketing/domain/campaign-review";
+import { reachable } from "@/features/marketing/domain/campaign-rules";
 import {
   campaignLabel,
   CAMPAIGN_NAME_MAX,
+  failedSendWords,
   mayHaveGoneOut,
   SEND_UNKNOWN,
 } from "@/features/marketing/domain/campaign-words";
@@ -20,6 +22,7 @@ import type {
 } from "@/features/marketing/marketing.types";
 import { OFFERS_PATH } from "@/features/offers/components/admin/offer-words";
 import { GlassColumns, GlassHeader, GlassPanel } from "@/shared/admin/components/glass";
+import { Notice } from "@/shared/components/blocks/notice";
 import { Button } from "@/shared/components/ui/button";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
@@ -36,7 +39,7 @@ import { cn } from "@/shared/lib/utils/general-utils";
 import { COPY_WITHOUT_LAST_CHANGES, sentMeanwhile, unsavedWords } from "./autosave";
 import { CampaignSendDialog, type SendRefusal } from "./CampaignSendDialog";
 import { CampaignStatusBadge } from "./campaign-status";
-import { goesAt, type CampaignWhen } from "./campaign-when";
+import { goesAt, likelyAt, type CampaignWhen } from "./campaign-when";
 import {
   DraftBar,
   DraftSection,
@@ -152,7 +155,11 @@ export function DraftCampaign({
   }, [madeOfferId, offers, set, toast]);
 
   const audience = audiences.find((a) => a.value === fields.audience) ?? audiences[0];
-  const recipients = audience?.size ?? 0;
+  const size = audience?.size ?? 0;
+  const ready = audience?.ready ?? 0;
+  /** People of the audience Resend doesn't have yet. */
+  const missing = size - ready;
+  const recipients = reachable({ all: size, ready }, when.later ? likelyAt(when, now) : null, now);
   const known = campaign.offer ? [...offers, campaign.offer] : offers;
   const offer = known.find((o) => o.id === fields.offerId) ?? null;
   const refused =
@@ -167,7 +174,8 @@ export function DraftCampaign({
     mailingAddress,
     canEditAddress,
     pendingRemovals,
-    recipients,
+    recipients: size,
+    unsynced: size > 0 && recipients === 0,
     elsewhere: audiences.some((a) => a.value !== audience?.value && a.size > 0),
     testAddressesOnly,
     refused,
@@ -289,7 +297,7 @@ export function DraftCampaign({
           // No name yet: the placeholder, muted, so it doesn't read as one.
           <span className={cn(!named && "text-muted-foreground")}>{label}</span>
         }
-        meta={<CampaignStatusBadge status="DRAFT" />}
+        meta={<CampaignStatusBadge status="DRAFT" failed={campaign.failedSend !== null} />}
         actions={
           <>
             <Button asChild variant="glass" size="pill" className="xl:hidden">
@@ -324,6 +332,12 @@ export function DraftCampaign({
           />
         }
       >
+        {/* One amber block at a time: what stops it now comes first. */}
+        {campaign.failedSend && stops.length === 0 ? (
+          <Notice tone="warning" title="Campaign not sent" className="text-sm">
+            {failedSendWords(campaign.failedSend)}
+          </Notice>
+        ) : null}
         <StopsNotice stops={stops} pending={pending} onFix={fix} />
         {/* The margin keeps whatever is gone to, or tabbed to, clear of the bar at the bottom. */}
         <div className="flex flex-col gap-5 [&_:is(input,textarea,button,label)]:scroll-mb-48">
@@ -378,7 +392,9 @@ export function DraftCampaign({
               </Select>
             </Field>
             {/* With people to take off, the amber block's button syncs these too. */}
-            {pendingRemovals === 0 ? <UnsyncedNotice pending={pending} /> : null}
+            {pendingRemovals === 0 && !(recipients === 0 && size > 0) ? (
+              <UnsyncedNotice pending={pending} missing={missing} scheduled={when.later} />
+            ) : null}
           </DraftSection>
 
           <DraftSection
@@ -437,6 +453,7 @@ export function DraftCampaign({
         now={now}
         blockers={blockers}
         pending={pending}
+        missing={missing}
         onFix={fix}
         onSend={send}
       />

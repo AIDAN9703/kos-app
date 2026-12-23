@@ -9,7 +9,9 @@ import { runUseCase } from "@/shared/lib/use-case";
 import {
   campaignProblem,
   emptyAudienceProblem,
+  NOT_SYNCED,
   pendingProblem,
+  reachable,
   scheduleProblem,
 } from "./domain/campaign-rules";
 import { offerForEmail } from "./domain/campaign-offer";
@@ -18,25 +20,28 @@ import {
   campaignLabel,
   NO_ANSWER,
   NOT_A_DRAFT,
+  PLAN_FULL,
   scheduledOutcome,
   UNCONFIRMED_SCHEDULE,
 } from "./domain/campaign-words";
 import { renderCampaignEmail, type CampaignEmailContent } from "./lib/campaign-email";
 import { marketingIsProduction } from "./marketing.config";
 import type { Campaign } from "./marketing.types";
-import { getCampaign, scheduledCampaignsDue } from "./queries/campaigns.reads";
-import { audienceSize, pendingCount } from "./queries/contacts.reads";
+import { campaignsToFollow, getCampaign } from "./queries/campaigns.reads";
+import { audienceSizes, pendingCount } from "./queries/contacts.reads";
 import {
   BroadcastOutcomeUnknownError,
   cancelBroadcast,
   createBroadcast,
   getBroadcastState,
+  reachedAnyone,
   ResendCallError,
   sendTestEmail,
 } from "./resend-marketing.service";
 import {
   claimCampaignSend,
   recordCampaignBroadcast,
+  recordFailedSend,
   recordScheduledOutcome,
   releaseCampaignSend,
   unscheduleCampaign,
@@ -97,8 +102,10 @@ export async function sendCampaignFlow(
   if (problem) throw new UserFacingError(problem);
   // Outside production only test addresses are in the "[test]" segments: count only those.
   const testAddressesOnly = !marketingIsProduction();
-  const recipients = await audienceSize(db, campaign.audience, testAddressesOnly);
-  if (recipients === 0) throw new UserFacingError(emptyAudienceProblem(testAddressesOnly));
+  const size = await audienceSizes(db, testAddressesOnly, campaign.audience);
+  const recipients = reachable(size, input.scheduledAt, now);
+  if (size.all === 0) throw new UserFacingError(emptyAudienceProblem(testAddressesOnly));
+  if (recipients === 0) throw new UserFacingError(NOT_SYNCED);
 
   const claimed = await runUseCase(
     claimCampaignSend,
@@ -138,7 +145,9 @@ export async function sendCampaignFlow(
     console.error(`[marketing] Campaign ${campaign.id}: Resend refused it:`, error);
     await runUseCase(releaseCampaignSend, { campaignId: campaign.id }, actor);
     throw new UserFacingError(
-      "Resend, the email service, rejected this campaign. Try again in a few minutes."
+      error instanceof ResendCallError && error.planFull
+        ? PLAN_FULL
+        : "Resend, the email service, rejected this campaign. Try again in a few minutes."
     );
   }
   await runUseCase(
@@ -222,35 +231,60 @@ export async function cancelScheduledCampaignFlow(
 
 const FOLLOW_ACTOR = systemActor("campaign-status");
 
-/** Scheduled campaigns one run asks Resend about. A run is hourly; more wait for the next. */
+/** Campaigns one run asks Resend about. A run is hourly; more wait for the next. */
 const FOLLOW_LIMIT = 50;
 
+type Followed = Awaited<ReturnType<typeof campaignsToFollow>>[number];
+
 /**
- * The hourly job's check on scheduled campaigns whose time has passed: each
- * is asked of Resend (its broadcast), and the campaign follows what Resend
- * says (scheduledOutcome): sent becomes SENT with Resend's time, cancelled
- * there becomes a DRAFT again (one Resend calls "draft" only an hour after
- * its time, since a schedule not yet started may read so too), queued or
- * still scheduled stays as it is.
+ * What one campaign becomes, by what Resend says of its broadcast (scheduledOutcome). A sent one
+ * changes only when Resend failed it. One that failed, or was cancelled, after its first emails
+ * were out counts as sent: as a draft it could go to those people twice. Null: it stays as it is.
+ */
+async function outcomeOf(
+  campaign: Followed,
+  now: Date
+): Promise<{ outcome: "SENT" | "DRAFT" | "FAILED"; sentAt: Date | null } | null> {
+  const state = await getBroadcastState(campaign.resendBroadcastId);
+  const said = scheduledOutcome(state?.status ?? null, campaign.due, now);
+  if (said === "WAIT" || (campaign.status === "SENT" && said !== "FAILED")) return null;
+  const sentAt = state?.sentAt ?? null;
+  // Only a draft or a schedule can be deleted in Resend, so one it no longer has reached nobody.
+  if (said === "SENT" || state === null) return { outcome: said, sentAt };
+  if (!(await reachedAnyone(campaign.resendBroadcastId, campaign.due))) {
+    return { outcome: said, sentAt };
+  }
+  return campaign.status === "SENT" ? null : { outcome: "SENT", sentAt };
+}
+
+/**
+ * The hourly job's check on campaigns whose time has passed: the scheduled ones, and the ones
+ * sent lately that nobody is known to have got (campaignsToFollow). Each is asked of Resend (its
+ * broadcast), and the campaign follows what Resend says: sent becomes SENT with Resend's time,
+ * cancelled there becomes a DRAFT again, an hour after its time and only if nobody got it,
+ * queued or still scheduled stays as it is. One Resend took and then sent to nobody (a full
+ * plan) is a DRAFT again too: the Overview and its page say so until it's sent or deleted, and
+ * this run reports a problem.
  * Nothing on screen guesses from the clock: a campaign shows what this
  * records. A refusal for one campaign is noted and the rest carry on; a rate
  * limit or an outage stops the check, and the next run carries on.
  */
-export async function followScheduledCampaignsFlow(now: Date): Promise<JobResult> {
-  const due = await scheduledCampaignsDue(db, now, FOLLOW_LIMIT);
-  const counts = { checked: 0, sent: 0, backToDraft: 0, waiting: 0, failed: 0 };
+export async function followCampaignsFlow(now: Date): Promise<JobResult> {
+  const due = await campaignsToFollow(db, now, FOLLOW_LIMIT);
+  const counts = { checked: 0, sent: 0, backToDraft: 0, notSent: 0, waiting: 0, failed: 0 };
   const notes: string[] = [];
   let stopped = false;
 
   for (const campaign of due) {
-    let state: Awaited<ReturnType<typeof getBroadcastState>>;
+    const { id: campaignId, resendBroadcastId } = campaign;
+    let found: Awaited<ReturnType<typeof outcomeOf>>;
     try {
-      state = await getBroadcastState(campaign.resendBroadcastId);
+      found = await outcomeOf(campaign, now);
     } catch (error) {
       counts.failed += 1;
       const message = error instanceof Error ? error.message : String(error);
       if (error instanceof ResendCallError && !error.retryable) {
-        notes.push(`Campaign ${campaign.id}: ${message}`);
+        notes.push(`Campaign ${campaignId}: ${message}`);
         continue;
       }
       notes.push(`Stopped checking campaigns: ${message}. The next run carries on.`);
@@ -258,19 +292,26 @@ export async function followScheduledCampaignsFlow(now: Date): Promise<JobResult
       break;
     }
     counts.checked += 1;
-    const outcome = scheduledOutcome(state?.status ?? null, campaign.scheduledAt, now);
-    if (outcome === "WAIT") {
-      counts.waiting += 1;
+    if (found === null) {
+      if (campaign.status === "SCHEDULED") counts.waiting += 1;
+      continue;
+    }
+    const { outcome } = found;
+    if (outcome === "FAILED") {
+      const { changed } = await runUseCase(
+        recordFailedSend,
+        { campaignId, resendBroadcastId, due: campaign.due },
+        FOLLOW_ACTOR,
+        { now }
+      );
+      if (!changed) continue;
+      counts.notSent += 1;
+      notes.push(`Campaign ${campaignId}: Resend didn't send it. It's a draft again.`);
       continue;
     }
     const { changed } = await runUseCase(
       recordScheduledOutcome,
-      {
-        campaignId: campaign.id,
-        resendBroadcastId: campaign.resendBroadcastId,
-        outcome,
-        sentAt: state?.sentAt ?? campaign.scheduledAt,
-      },
+      { campaignId, resendBroadcastId, outcome, sentAt: found.sentAt ?? campaign.due },
       FOLLOW_ACTOR,
       { now }
     );
@@ -280,7 +321,7 @@ export async function followScheduledCampaignsFlow(now: Date): Promise<JobResult
   }
 
   return {
-    ok: counts.failed === 0 && !stopped,
+    ok: counts.failed === 0 && counts.notSent === 0 && !stopped,
     counts,
     ...(notes.length > 0 ? { notes } : {}),
   };

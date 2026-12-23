@@ -166,6 +166,7 @@ const EVENT_NEEDS: Record<EventTypeValue, Needs | null> = {
   [EVENT_TYPES.CAMPAIGN_SENT]: NONE,
   [EVENT_TYPES.CAMPAIGN_SCHEDULED]: NONE,
   [EVENT_TYPES.CAMPAIGN_UNSCHEDULED]: NONE,
+  [EVENT_TYPES.CAMPAIGN_FAILED]: NONE,
   [EVENT_TYPES.CAMPAIGN_DELETED]: NONE,
   // An offer's code and what it takes off the guest's price, never what KOS keeps. Also on the staff member.
   [EVENT_TYPES.OFFER_CREATED]: NONE,

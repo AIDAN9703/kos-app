@@ -89,6 +89,8 @@ export interface CampaignListItem {
   plannedFor: LocalDate | null;
   scheduledAt: Date | null;
   sentAt: Date | null;
+  /** A draft whose last send reached nobody (Resend failed it): when it should have gone. */
+  failedSend: Date | null;
   recipientCount: number | null;
   /** Null for a draft, and for one Resend never answered for. */
   resendBroadcastId: string | null;
@@ -136,6 +138,8 @@ export interface CampaignAudience {
   value: string;
   label: string;
   size: number;
+  /** Of those, the ones Resend already has: a campaign sent now reaches only them. */
+  ready: number;
 }
 
 /** What a calendar day holds. `at` is null for a draft's planned day. */
@@ -168,7 +172,7 @@ export interface MarketingCalendar {
 
 /** Something on the Overview the team has to look at. Beside `sync` goes the Sync contacts button. */
 export interface MarketingProblem {
-  kind: "address" | "spam" | "sync";
+  kind: "address" | "not-sent" | "spam" | "sync";
   message: string;
   campaignId?: string;
   /** With `sync`: how many changes wait. */

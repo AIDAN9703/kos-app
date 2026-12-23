@@ -1237,7 +1237,7 @@ variables.
 **Offers, done 2026-12-23** (BUSINESS-RULES 4.4 to 4.10; APP-STATE 11, Marketing).
 Promo codes: Marketing > Offers, the code on the booking page and on a trip, the link
 `/offer/CODE` and the slim line on the website. To put it
-live: 0108 goes to `main` and is applied first, then the code (`WORKING-TOGETHER.md`).
+live: 0108 is applied first, then the code goes to `main` (`WORKING-TOGETHER.md`).
 
 **Offers, left for later:**
 - **Perks:** an offer that adds something (a free add-on) instead of money off.
@@ -1261,8 +1261,7 @@ migration, not live yet):
 **Campaigns with a code, a calendar and results, done 2026-12-23** (rules 4.10, 14.6 and
 14.7; APP-STATE 11, Marketing; not live yet). An offer in the email, templates, a planned day,
 Resend's counts on the campaign, trips booked with the code, and the welcome email. To put
-it live: 0109 goes to `main` and is applied after 0108, then the code
-(`WORKING-TOGETHER.md`).
+it live: 0109 is applied after 0108, then the code goes to `main` (`WORKING-TOGETHER.md`).
 
 **Campaigns, left for later:**
 - **Email only an offer's specific customers.** A campaign goes to everyone or one list, so
@@ -1273,9 +1272,10 @@ it live: 0109 goes to `main` and is applied after 0108, then the code
 - **Texts.** Nothing in Marketing goes by text (see the marketing texts line below).
 
 **Before the first campaign:**
-1. **The terms' date is the release day.** `TERMS_VERSION` (`shared/domain/terms.ts`) says
-   2026-12-23. If this goes live on another day, change it to that day first: the terms
-   page shows it, and every trip keeps the version its guest agreed to.
+1. **The terms' and privacy dates are the release day.** `TERMS_VERSION` and
+   `PRIVACY_VERSION` (`shared/domain/terms.ts`) say 2026-12-23. If this goes live on
+   another day, change both to that day first: their pages show them, and every trip keeps
+   the version of the terms its guest agreed to.
 2. **The people who asked not to be emailed go in first.** Import that file (Add contacts >
    Import file) with Import as set to Unsubscribed, before the old list, so nobody on both
    gets a campaign. If the old list itself marks who unsubscribed, import it that way first
@@ -1288,7 +1288,10 @@ it live: 0109 goes to `main` and is applied after 0108, then the code
    Resend's own policy asks for an explicit yes from the people on a list, and the app
    doesn't record one for them: Add contacts asks nobody how or when they agreed.
 5. **Check Resend by hand.** Its plan has to hold everyone: every guest becomes a contact
-   there, up to 1,000 an hour from the first sync after the release. Then look at its
+   there, roughly 450 to 900 an hour from the first sync after the release. While the
+   account holds more contacts than its plan allows, Resend takes new contacts but refuses
+   every campaign (the send says so). Never delete contacts in Resend to make room: KOS
+   records each as that person's own unsubscribe. Then look at its
    "KOS · Everyone" list: the number should be close to Subscribed on the Mailing list, and
    nobody should be on it who shouldn't be.
 6. The mailing address is filled in, and the lawyer has seen the rule (APP-STATE 16).
@@ -1303,8 +1306,13 @@ it live: 0109 goes to `main` and is applied after 0108, then the code
   messages (deleting a guest, joining the mailing list's record of them) reads the whole
   table. Fine while it's small. Needs a migration.
 - **Failed and Cancelled statuses.** A campaign is Draft, Scheduled or Sent. A cancelled
-  schedule goes back to Draft, and a status from Resend KOS doesn't know keeps it
+  schedule goes back to Draft, so does one Resend took and sent to nobody (shown as "Not
+  sent" until it's sent again or deleted), and a status from Resend KOS doesn't know keeps it
   Scheduled while the hourly job asks again. Their own statuses need a migration.
+- **A campaign Resend stopped partway, or holds for a day.** One that failed after its first
+  emails counts as sent, and only its delivered count shows it stopped early. One Resend
+  keeps in its queue stays Scheduled with nobody told. Both could show in the Overview's
+  Needs attention.
 - **Bounced apart from unsubscribed.** A hard bounce of a campaign email is recorded as
   an unsubscribe (source "resend:bounced"), so the Mailing list shows Unsubscribed and
   only the person can sign up again, even after a typo is fixed. A booking email's

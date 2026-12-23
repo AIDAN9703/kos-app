@@ -161,8 +161,29 @@ describe("refusedWords", () => {
 
 describe("unsyncedLine", () => {
   it("counts the changes a send goes without, which aren't its recipients", () => {
-    expect(unsyncedLine(1)).toBe("1 recent change isn't included in this send.");
-    expect(unsyncedLine(1500)).toBe("1,500 recent changes aren't included in this send.");
+    const changes = { missing: 0, scheduled: false };
+    expect(unsyncedLine({ ...changes, waiting: 1 })).toBe(
+      "1 recent change isn't included in this send."
+    );
+    expect(unsyncedLine({ ...changes, waiting: 1500 })).toBe(
+      "1,500 recent changes aren't included in this send."
+    );
+    expect(unsyncedLine({ waiting: 12, missing: 0, scheduled: true })).toBe(
+      "12 recent changes aren't synced yet. Contacts sync every hour."
+    );
+  });
+
+  it("counts the people it would miss, and says a schedule still has time", () => {
+    const people = { waiting: 40, missing: 1, scheduled: false };
+    expect(unsyncedLine(people)).toBe(
+      "1 contact in this audience isn't synced yet and won't receive this campaign."
+    );
+    expect(unsyncedLine({ ...people, missing: 1500 })).toBe(
+      "1,500 contacts in this audience aren't synced yet and won't receive this campaign."
+    );
+    expect(unsyncedLine({ ...people, missing: 1500, scheduled: true })).toBe(
+      "1,500 contacts in this audience aren't synced yet. Contacts not synced by the send time won't receive this campaign."
+    );
   });
 });
 

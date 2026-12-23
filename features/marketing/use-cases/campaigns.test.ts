@@ -14,6 +14,8 @@ const store = vi.hoisted(() => ({
   /** getOfferSummary's answer, and what ran against the offer and the claim, in order. */
   offer: null as Record<string, unknown> | null,
   calls: [] as string[],
+  /** campaignSenderId's answer. */
+  sender: "admin-1" as string | null,
 }));
 
 vi.mock("@/features/history/log", () => ({
@@ -30,6 +32,7 @@ vi.mock("../queries/campaigns.reads", () => ({
     const c = find(id);
     return c ? { ...c } : null;
   },
+  campaignSenderId: async () => store.sender,
 }));
 
 vi.mock("@/features/offers/queries/offers.reads", () => ({
@@ -77,6 +80,12 @@ vi.mock("../queries/campaigns.writes", () => ({
     Object.assign(c, { status: "DRAFT", resendBroadcastId: null, scheduledAt: null });
     return true;
   },
+  undoFailedSend: async (_tx: unknown, id: string, broadcastId: string) => {
+    const c = find(id);
+    if (!c || c.status === "DRAFT" || c.resendBroadcastId !== broadcastId) return false;
+    Object.assign(c, { status: "DRAFT", resendBroadcastId: null, scheduledAt: null });
+    return true;
+  },
   markScheduledSent: async (
     _tx: unknown,
     id: string,
@@ -97,6 +106,7 @@ const {
   deleteCampaignDraft,
   planCampaign,
   recordCampaignBroadcast,
+  recordFailedSend,
   recordScheduledOutcome,
   saveCampaignDraft,
   unscheduleCampaign,
@@ -130,6 +140,7 @@ function seed(c: Partial<Campaign>): Campaign {
     resendBroadcastId: null,
     scheduledAt: null,
     sentAt: null,
+    failedSend: null,
     recipientCount: null,
     updatedAt: new Date("2026-12-01T00:00:00Z"),
     ...c,
@@ -422,6 +433,35 @@ describe("the campaign history", () => {
       ConflictError
     );
     expect(store.events).toHaveLength(1);
+  });
+});
+
+describe("recordFailedSend (the hourly job)", () => {
+  const due = new Date("2026-12-22T14:00:00Z");
+  const failed = { campaignId: "camp-1", resendBroadcastId: "b_1", due };
+
+  it("makes it a draft again, and says so on whoever sent it", async () => {
+    store.sender = "admin-1";
+    seed({ status: "SENT", resendBroadcastId: "b_1" });
+    expect(await recordFailedSend(ctx(job), failed)).toEqual({ changed: true });
+    expect(find("camp-1")).toMatchObject({ status: "DRAFT", resendBroadcastId: null });
+    expect(store.events).toEqual([
+      expect.objectContaining({
+        subjectUserId: "admin-1",
+        type: "campaign.failed",
+        data: expect.objectContaining({ campaignId: "camp-1", due }),
+      }),
+    ]);
+  });
+
+  it("logs nothing when it changed meanwhile, or when nobody is on record", async () => {
+    seed({ status: "SCHEDULED", resendBroadcastId: "b_new" });
+    expect(await recordFailedSend(ctx(job), failed)).toEqual({ changed: false });
+    store.sender = null;
+    expect(await recordFailedSend(ctx(job), { ...failed, resendBroadcastId: "b_new" })).toEqual({
+      changed: true,
+    });
+    expect(store.events).toEqual([]);
   });
 });
 

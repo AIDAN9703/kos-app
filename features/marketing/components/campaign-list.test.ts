@@ -15,6 +15,7 @@ const campaign = (id: string, c: Partial<CampaignListItem>): CampaignListItem =>
   plannedFor: null,
   scheduledAt: null,
   sentAt: null,
+  failedSend: null,
   recipientCount: null,
   resendBroadcastId: null,
   results: null,

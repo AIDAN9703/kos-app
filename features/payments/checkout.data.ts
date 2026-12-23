@@ -26,7 +26,7 @@ import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
 import { getAddOnPrices } from "@/features/trips/queries/trip-lines.reads";
 import { assertMyTrip } from "@/features/trips/trip-access";
 import type { TermsAgreed } from "@/features/trips/trip.types";
-import { guestTripSchema } from "@/features/trips/trip.validation";
+import { guestTripSchema, SEE_THE_PRICE } from "@/features/trips/trip.validation";
 import * as tripUseCases from "@/features/trips/use-cases";
 import { CHECKOUT_OPTIONS, type RateUnit } from "@/shared/domain/values";
 import { guestActor } from "@/shared/lib/auth/actor";
@@ -103,6 +103,21 @@ async function termsAgreed(): Promise<TermsAgreed> {
 const id = z.string().guid("That link isn't valid.");
 const when = z.coerce.date({ error: wrongType("Pick a date and time.") });
 
+/**
+ * A page left open since before an update to the site sends no price with its button. Said as the
+ * whole message: that page has no field to put it under.
+ */
+function assertPriceShown(cents: unknown): void {
+  if (typeof cents !== "number") throw new UserFacingError(SEE_THE_PRICE);
+}
+
+/** A guest's booking or request, read. */
+function parseGuestTrip(raw: unknown) {
+  assertPriceShown((raw as { expectedTotalCents?: unknown } | null)?.expectedTotalCents);
+  const { termsAgreed: _, ...input } = parseOrThrow(guestTripSchema, raw);
+  return input;
+}
+
 // ============================================================================
 // PAYING (the trip page)
 // ============================================================================
@@ -121,6 +136,7 @@ export async function startMyCheckout(
   shownCents: unknown,
   agreed: unknown
 ): Promise<{ url: string }> {
+  assertPriceShown(shownCents);
   const input = parseOrThrow(
     z.object({
       tripId: id,
@@ -156,7 +172,7 @@ export async function startMyCheckout(
 export async function startInstantBook(raw: unknown): Promise<{ url: string; tripId: string }> {
   const user = await assertSignedIn("Sign in to book.");
   requireVerifiedEmail(user);
-  const { termsAgreed: _, ...input } = parseOrThrow(guestTripSchema, raw);
+  const input = parseGuestTrip(raw);
   const terms = await termsAgreed();
   return withCodeTry(input.offerCode, () =>
     startInstantBookFlow({ ...input, option: "FULL", terms }, guestActor(user))
@@ -167,7 +183,7 @@ export async function startInstantBook(raw: unknown): Promise<{ url: string; tri
 export async function requestToBook(raw: unknown): Promise<{ tripId: string; number: number }> {
   const user = await assertSignedIn("Sign in to book.");
   requireVerifiedEmail(user);
-  const { termsAgreed: _, ...input } = parseOrThrow(guestTripSchema, raw);
+  const input = parseGuestTrip(raw);
   const terms = await termsAgreed();
   return withCodeTry(input.offerCode, () =>
     runUseCase(tripUseCases.requestToBook, { ...input, terms }, guestActor(user))

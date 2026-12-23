@@ -14,6 +14,9 @@ const m = vi.hoisted(() => {
     get retryable() {
       return this.statusCode === null || this.statusCode === 429 || this.statusCode >= 500;
     }
+    get planFull() {
+      return this.statusCode === 403 && this.message.includes("plan");
+    }
   }
   class BroadcastOutcomeUnknownError extends ResendCallError {}
   return {
@@ -22,10 +25,11 @@ const m = vi.hoisted(() => {
     createBroadcast: vi.fn(),
     cancelBroadcast: vi.fn(),
     getBroadcastState: vi.fn(),
+    reachedAnyone: vi.fn(),
     sendTestEmail: vi.fn(),
     runUseCase: vi.fn(),
-    audienceSize: vi.fn(),
-    scheduledCampaignsDue: vi.fn(),
+    audienceSizes: vi.fn(),
+    campaignsToFollow: vi.fn(),
     email: vi.fn(),
     campaign: {} as Record<string, unknown>,
     /** The campaign as it's read: a draft, with `campaign` over it. */
@@ -57,16 +61,19 @@ vi.mock("@/features/app-settings/queries/policy.reads", () => ({
 vi.mock("@/shared/lib/use-case", () => ({ runUseCase: m.runUseCase }));
 vi.mock("./queries/campaigns.reads", () => ({
   getCampaign: async (_q: unknown, id: string) => m.read(id),
-  scheduledCampaignsDue: m.scheduledCampaignsDue,
+  campaignsToFollow: m.campaignsToFollow,
 }));
 vi.mock("./queries/contacts.reads", () => ({
-  audienceSize: m.audienceSize,
+  audienceSizes: m.audienceSizes,
   pendingCount: async () => 0,
 }));
 vi.mock("./domain/campaign-rules", () => ({
   campaignProblem: () => null,
   emptyAudienceProblem: (testOnly: boolean) => (testOnly ? "No test addresses" : "Nobody"),
+  NOT_SYNCED: "Nobody is synced",
   pendingProblem: () => null,
+  reachable: (size: { all: number; ready: number }, goesAt: Date | null) =>
+    goesAt ? size.all : size.ready,
   scheduleProblem: () => null,
 }));
 vi.mock("./lib/campaign-email", () => ({
@@ -78,11 +85,13 @@ vi.mock("./resend-marketing.service", () => ({
   cancelBroadcast: m.cancelBroadcast,
   createBroadcast: m.createBroadcast,
   getBroadcastState: m.getBroadcastState,
+  reachedAnyone: m.reachedAnyone,
   sendTestEmail: m.sendTestEmail,
 }));
 vi.mock("./use-cases", () => ({
   claimCampaignSend: "claimCampaignSend",
   recordCampaignBroadcast: "recordCampaignBroadcast",
+  recordFailedSend: "recordFailedSend",
   recordScheduledOutcome: "recordScheduledOutcome",
   releaseCampaignSend: "releaseCampaignSend",
   unscheduleCampaign: "unscheduleCampaign",
@@ -90,7 +99,7 @@ vi.mock("./use-cases", () => ({
 
 import {
   cancelScheduledCampaignFlow,
-  followScheduledCampaignsFlow,
+  followCampaignsFlow,
   sendCampaignFlow,
   sendCampaignTestFlow,
 } from "./campaigns.flow";
@@ -114,7 +123,7 @@ beforeEach(() => {
   m.runUseCase.mockImplementation(async (useCase: string, input: { campaignId: string }) =>
     useCase === "claimCampaignSend" ? m.read(input.campaignId) : undefined
   );
-  m.audienceSize.mockResolvedValue(12);
+  m.audienceSizes.mockResolvedValue({ all: 12, ready: 12, lists: [] });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -151,7 +160,7 @@ describe("sendCampaignFlow", () => {
       expect(refused).toBeInstanceOf(ConflictError);
       expect((refused as Error).message).toBe(CHANGED_SINCE);
     }
-    expect(m.audienceSize).not.toHaveBeenCalled();
+    expect(m.audienceSizes).not.toHaveBeenCalled();
     expect(m.runUseCase).not.toHaveBeenCalled();
   });
 
@@ -159,6 +168,32 @@ describe("sendCampaignFlow", () => {
     m.createBroadcast.mockRejectedValue(new m.ResendCallError(422, "Invalid from"));
     await expect(send()).rejects.toThrow("Resend, the email service, rejected this campaign.");
     expect(ran()).toEqual(["claimCampaignSend", "releaseCampaignSend"]);
+  });
+
+  it("says to upgrade the plan when Resend refused it for that", async () => {
+    m.createBroadcast.mockRejectedValue(
+      new m.ResendCallError(403, "Your team has more contacts than your plan's limit.")
+    );
+    await expect(send()).rejects.toThrow("Upgrade the plan in Resend, then try again.");
+    expect(ran()).toEqual(["claimCampaignSend", "releaseCampaignSend"]);
+  });
+
+  it("counts only the people Resend has when it goes now, everyone when it's scheduled", async () => {
+    m.audienceSizes.mockResolvedValue({ all: 12, ready: 9, lists: [] });
+    m.createBroadcast.mockResolvedValue("b_1");
+    expect(await send()).toEqual({ recipients: 9, scheduled: false });
+    const reviewed = reviewOf(m.read(CAMPAIGN) as unknown as Campaign, new Date());
+    const scheduledAt = new Date(Date.now() + 3_600_000);
+    expect(await sendCampaignFlow({ campaignId: CAMPAIGN, scheduledAt, reviewed }, admin)).toEqual({
+      recipients: 12,
+      scheduled: true,
+    });
+  });
+
+  it("refuses to send now while Resend has nobody in the audience", async () => {
+    m.audienceSizes.mockResolvedValue({ all: 12, ready: 0, lists: [] });
+    await expect(send()).rejects.toThrow("Nobody is synced");
+    expect(m.runUseCase).not.toHaveBeenCalled();
   });
 
   it("keeps the claim when Resend didn't answer, and still logs who pressed Send", async () => {
@@ -186,18 +221,18 @@ describe("sendCampaignFlow", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     m.createBroadcast.mockResolvedValue("b_1");
     await send();
-    expect(m.audienceSize).toHaveBeenCalledWith({ name: "db" }, "ALL", false);
+    expect(m.audienceSizes).toHaveBeenCalledWith({ name: "db" }, false, "ALL");
   });
 
   it("outside production counts only the test addresses that really get it", async () => {
     vi.stubEnv("VERCEL_ENV", "preview");
-    m.audienceSize.mockResolvedValue(2);
+    m.audienceSizes.mockResolvedValue({ all: 2, ready: 2, lists: [] });
     m.createBroadcast.mockResolvedValue("b_1");
     expect(await send()).toEqual({
       recipients: 2,
       scheduled: false,
     });
-    expect(m.audienceSize).toHaveBeenCalledWith({ name: "db" }, "ALL", true);
+    expect(m.audienceSizes).toHaveBeenCalledWith({ name: "db" }, true, "ALL");
     expect(m.runUseCase).toHaveBeenCalledWith(
       "claimCampaignSend",
       expect.objectContaining({ recipientCount: 2 }),
@@ -207,7 +242,7 @@ describe("sendCampaignFlow", () => {
   });
 
   it("refuses a list nobody would get, saying why off the live site", async () => {
-    m.audienceSize.mockResolvedValue(0);
+    m.audienceSizes.mockResolvedValue({ all: 0, ready: 0, lists: [] });
     vi.stubEnv("VERCEL_ENV", "preview");
     await expect(send()).rejects.toThrow("No test addresses");
     vi.stubEnv("VERCEL_ENV", "production");
@@ -364,20 +399,22 @@ describe("cancelScheduledCampaignFlow", () => {
   });
 });
 
-describe("followScheduledCampaignsFlow", () => {
+describe("followCampaignsFlow", () => {
   const now = new Date("2026-12-22T15:00:00.000Z");
-  const due = (id: string) => ({
+  const due = (id: string, status: "SCHEDULED" | "SENT" = "SCHEDULED") => ({
     id,
+    status,
     resendBroadcastId: `b_${id}`,
-    scheduledAt: new Date("2026-12-22T14:00:00.000Z"),
+    due: new Date("2026-12-22T14:00:00.000Z"),
   });
 
   beforeEach(() => {
     m.runUseCase.mockResolvedValue({ changed: true });
+    m.reachedAnyone.mockResolvedValue(false);
   });
 
   it("follows what Resend says about each scheduled campaign whose time has passed", async () => {
-    m.scheduledCampaignsDue.mockResolvedValue([
+    m.campaignsToFollow.mockResolvedValue([
       due("sent"),
       due("canceled"),
       due("draft"),
@@ -390,8 +427,8 @@ describe("followScheduledCampaignsFlow", () => {
       if (id === "b_gone") return null;
       return { status: id.slice(2), sentAt: null };
     });
-    const result = await followScheduledCampaignsFlow(now);
-    expect(m.scheduledCampaignsDue).toHaveBeenCalledWith({ name: "db" }, now, 50);
+    const result = await followCampaignsFlow(now);
+    expect(m.campaignsToFollow).toHaveBeenCalledWith({ name: "db" }, now, 50);
     expect(m.runUseCase.mock.calls.map(([, input]) => [input.campaignId, input.outcome])).toEqual([
       ["sent", "SENT"],
       ["canceled", "DRAFT"],
@@ -411,46 +448,113 @@ describe("followScheduledCampaignsFlow", () => {
     );
     expect(result).toEqual({
       ok: true,
-      counts: { checked: 6, sent: 1, backToDraft: 3, waiting: 2, failed: 0 },
+      counts: { checked: 6, sent: 1, backToDraft: 3, notSent: 0, waiting: 2, failed: 0 },
     });
   });
 
   it("leaves a campaign Resend calls a draft scheduled until an hour past its time", async () => {
-    m.scheduledCampaignsDue.mockResolvedValue([
-      { id: "a", resendBroadcastId: "b_a", scheduledAt: new Date("2026-12-22T14:30:00.000Z") },
+    m.campaignsToFollow.mockResolvedValue([
+      { ...due("a"), due: new Date("2026-12-22T14:30:00.000Z") },
     ]);
     m.getBroadcastState.mockResolvedValue({ status: "draft", sentAt: null });
-    const result = await followScheduledCampaignsFlow(now);
+    const result = await followCampaignsFlow(now);
     expect(m.runUseCase).not.toHaveBeenCalled();
     expect(result.counts).toMatchObject({ checked: 1, waiting: 1, backToDraft: 0 });
   });
 
   it("uses the scheduled time when Resend gives no sent time", async () => {
-    m.scheduledCampaignsDue.mockResolvedValue([due("a")]);
+    m.campaignsToFollow.mockResolvedValue([due("a")]);
     m.getBroadcastState.mockResolvedValue({ status: "sent", sentAt: null });
-    await followScheduledCampaignsFlow(now);
+    await followCampaignsFlow(now);
     expect(m.runUseCase.mock.calls[0][1]).toMatchObject({
       sentAt: new Date("2026-12-22T14:00:00.000Z"),
     });
   });
 
+  it("makes a campaign Resend failed a draft again, and reports it", async () => {
+    m.campaignsToFollow.mockResolvedValue([due("a"), due("b", "SENT")]);
+    m.getBroadcastState.mockResolvedValue({ status: "failed", sentAt: null });
+    const result = await followCampaignsFlow(now);
+    expect(m.runUseCase.mock.calls.map(([useCase, input]) => [useCase, input])).toEqual(
+      ["a", "b"].map((id) => [
+        "recordFailedSend",
+        { campaignId: id, resendBroadcastId: `b_${id}`, due: due(id).due },
+      ])
+    );
+    expect(result.ok).toBe(false);
+    expect(result.counts).toMatchObject({ checked: 2, notSent: 2, failed: 0 });
+    expect(result.notes).toEqual([
+      "Campaign a: Resend didn't send it. It's a draft again.",
+      "Campaign b: Resend didn't send it. It's a draft again.",
+    ]);
+  });
+
+  it("never makes a draft of one that reached someone before it stopped", async () => {
+    m.campaignsToFollow.mockResolvedValue([due("a"), due("b"), due("c", "SENT")]);
+    m.getBroadcastState.mockImplementation(async (id: string) => ({
+      status: id === "b_b" ? "canceled" : "failed",
+      sentAt: null,
+    }));
+    m.reachedAnyone.mockResolvedValue(true);
+    const result = await followCampaignsFlow(now);
+    expect(m.reachedAnyone.mock.calls).toEqual([
+      ["b_a", due("a").due],
+      ["b_b", due("b").due],
+      ["b_c", due("c").due],
+    ]);
+    expect(
+      m.runUseCase.mock.calls.map(([useCase, input]) => [useCase, input.campaignId, input.outcome])
+    ).toEqual([
+      ["recordScheduledOutcome", "a", "SENT"],
+      ["recordScheduledOutcome", "b", "SENT"],
+    ]);
+    expect(result).toMatchObject({ ok: true, counts: { checked: 3, sent: 2, notSent: 0 } });
+  });
+
+  it("changes nothing on Resend's failed until it can say who got it", async () => {
+    m.campaignsToFollow.mockResolvedValue([due("a")]);
+    m.getBroadcastState.mockResolvedValue({ status: "failed", sentAt: null });
+    m.reachedAnyone.mockRejectedValue(new m.ResendCallError(500, "Down"));
+    expect((await followCampaignsFlow(now)).ok).toBe(false);
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
+  it("leaves a campaign already sent as it is, whatever else Resend says", async () => {
+    m.campaignsToFollow.mockResolvedValue([due("a", "SENT"), due("b", "SENT"), due("c", "SENT")]);
+    m.getBroadcastState
+      .mockResolvedValueOnce({ status: "sent", sentAt: now })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ status: "queued", sentAt: null });
+    const result = await followCampaignsFlow(now);
+    expect(m.runUseCase).not.toHaveBeenCalled();
+    expect(m.reachedAnyone).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: true, counts: { checked: 3, waiting: 0, sent: 0 } });
+  });
+
   it("doesn't count a campaign changed meanwhile", async () => {
-    m.scheduledCampaignsDue.mockResolvedValue([due("a")]);
+    m.campaignsToFollow.mockResolvedValue([due("a")]);
     m.getBroadcastState.mockResolvedValue({ status: "sent", sentAt: null });
     m.runUseCase.mockResolvedValue({ changed: false });
-    expect((await followScheduledCampaignsFlow(now)).counts).toMatchObject({ sent: 0 });
+    expect((await followCampaignsFlow(now)).counts).toMatchObject({ sent: 0 });
   });
 
   it("notes a refusal and carries on; stops quietly at a rate limit", async () => {
-    m.scheduledCampaignsDue.mockResolvedValue([due("a"), due("b"), due("c"), due("d")]);
+    m.campaignsToFollow.mockResolvedValue([due("a"), due("b"), due("c"), due("d")]);
     m.getBroadcastState
       .mockRejectedValueOnce(new m.ResendCallError(403, "Restricted API key"))
       .mockResolvedValueOnce({ status: "sent", sentAt: null })
       .mockRejectedValueOnce(new m.ResendCallError(429, "Too many requests"));
-    const result = await followScheduledCampaignsFlow(now);
+    const result = await followCampaignsFlow(now);
     expect(m.getBroadcastState).toHaveBeenCalledTimes(3);
     expect(result.ok).toBe(false);
-    expect(result.counts).toEqual({ checked: 1, sent: 1, backToDraft: 0, waiting: 0, failed: 2 });
+    expect(result.counts).toEqual({
+      checked: 1,
+      sent: 1,
+      backToDraft: 0,
+      notSent: 0,
+      waiting: 0,
+      failed: 2,
+    });
     expect(result.notes).toEqual([
       "Campaign a: Restricted API key",
       "Stopped checking campaigns: Too many requests. The next run carries on.",
@@ -458,10 +562,10 @@ describe("followScheduledCampaignsFlow", () => {
   });
 
   it("does nothing when nothing is due", async () => {
-    m.scheduledCampaignsDue.mockResolvedValue([]);
-    expect(await followScheduledCampaignsFlow(now)).toEqual({
+    m.campaignsToFollow.mockResolvedValue([]);
+    expect(await followCampaignsFlow(now)).toEqual({
       ok: true,
-      counts: { checked: 0, sent: 0, backToDraft: 0, waiting: 0, failed: 0 },
+      counts: { checked: 0, sent: 0, backToDraft: 0, notSent: 0, waiting: 0, failed: 0 },
     });
     expect(m.getBroadcastState).not.toHaveBeenCalled();
   });

@@ -128,7 +128,7 @@ export async function getMarketingOverview(): Promise<MarketingOverview> {
     contactReads.pendingCount(db, testAddressesOnly()),
     latestJobRuns(db),
   ]);
-  const { sent, spam, ...rest } = campaignsOverview(campaigns, { since, now });
+  const { sent, notSent, spam, ...rest } = campaignsOverview(campaigns, { since, now });
   const lastSync = runs.find((r) => r.job === "marketing-sync");
   return {
     people: list.people,
@@ -140,6 +140,7 @@ export async function getMarketingOverview(): Promise<MarketingOverview> {
     setup: { offer: offers.some(canGoInEmail), sent },
     problems: [
       ...addressProblem(policy.mailingAddress, can(me, { settings: ["edit"] })),
+      ...notSent,
       ...spam,
       ...syncProblem(waiting, failedStepNames(lastSync?.result).includes("marketing-sync")),
     ],
@@ -470,17 +471,24 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
     contactReads.pendingCount(db, testAddressesOnly(), { removalsOnly: true }),
   ]);
   if (!campaign) return null;
-  const sizeOf = new Map(sizes.lists.map((l) => [l.source, l.subscribed]));
+  const sizeOf = new Map(sizes.lists.map((l) => [l.source, l]));
   const audiences: CampaignAudience[] = [
-    { value: AUDIENCE_ALL, label: listLabel(AUDIENCE_ALL), size: sizes.all },
+    {
+      value: AUDIENCE_ALL,
+      label: listLabel(AUDIENCE_ALL),
+      size: sizes.all,
+      ready: sizes.ready,
+    },
     ...summary.lists.map((l) => ({
       value: l.source,
       label: l.label,
-      size: sizeOf.get(l.source) ?? 0,
+      size: sizeOf.get(l.source)?.subscribed ?? 0,
+      ready: sizeOf.get(l.source)?.ready ?? 0,
     })),
   ];
   if (!audiences.some((a) => a.value === campaign.audience)) {
-    audiences.push({ value: campaign.audience, label: listLabel(campaign.audience), size: 0 });
+    const label = listLabel(campaign.audience);
+    audiences.push({ value: campaign.audience, label, size: 0, ready: 0 });
   }
   const [sentBy, bookings] = await Promise.all([
     campaign.status === "DRAFT" ? null : campaignSender(db, campaign.id),

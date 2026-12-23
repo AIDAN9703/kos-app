@@ -49,18 +49,34 @@ with any future date and any CVC.
   itself, and the production migration runner needs `main` checked out. Merged together,
   the new code would run on a database that doesn't have its columns yet.
   1. The migration file is a commit of its own on `dev`, with its journal entry and
-     snapshot and nothing else, before the table files and the code. `main` moves to that
-     commit first, not to the end of `dev` (`git push origin <that commit>:main`). Aidan
-     checks out `main` and applies it with `npm run db:migrate:prod`, at a quiet hour. If
-     it stops with "deadlock detected" or a lock timeout, nothing was changed: run it again.
-  2. Once the database is migrated, `main` moves to the end of `dev`, with the code.
+     snapshot and nothing else, before the table files and the code. The database is
+     migrated first, from a **local** `main` that has moved to a commit holding the file.
+     Nothing is pushed yet: the runner looks at the branch name on this Mac, not at
+     GitHub. Aidan applies it with `npm run db:migrate:prod`, at a quiet minute (the
+     hourly and 15-minute jobs start at :00, :15, :30 and :45). If it stops with "deadlock
+     detected" or a lock timeout, nothing was changed: run it again. The code that is live
+     must run on the new tables, so a migration only adds.
+  2. Once the database is migrated, `main` is pushed to the code that needs it.
 
-  The live database is at 0107 (2026-12-22). Two wait for it, in this order, and `main`
-  moves three times:
-  1. to "Migration 0108 on its own" (the offers), then 0108 is applied;
-  2. to "Migration 0109 on its own" (the campaigns), which carries the offers' code and
-     0109's file, then 0109 is applied;
-  3. to the end of `dev`, with the campaigns' code.
+  The live database is at 0107 (2026-12-22). 0108 (the offers) and 0109 (the campaigns)
+  wait for it. The commits aren't in one line, so this is the order that works:
+  1. Make a Neon branch of production, as the way back.
+  2. Local `main` moves to `a7b0de86`, which holds both files, and isn't pushed. A dry
+     check `--through 0107_booking_source` says there is nothing to apply. Then `--through
+     0108_marketing_offers`, look at the live site, `--through 0109_marketing_campaigns`,
+     look again. The live code works with both.
+  3. `git push origin df2441f3:main`: the offers' code. Wait for Vercel, check the pages.
+  4. `git push origin dev:main`: the rest. Wait, check again.
+
+  Afterwards local `main` catches up with `git merge --ff-only origin/main`. Never push
+  `a7b0de86` (so no plain `git push origin main` in between): step 3 would be refused.
+  Never push the end of `dev` before 0109 is applied: the prices read a setting it adds,
+  so no boat could be priced or booked.
+
+  **Going back.** Once any trip has a promo code, go back to `df2441f3` and no further:
+  the code before it doesn't know a trip can have a discount. Don't undo the two
+  migrations. After a rollback in Vercel, turn automatic deploys on again there, or later
+  pushes won't go live.
 - **If the dev site is broken, the last person to push fixes it or undoes the change**
   (`git revert`) the same day.
 - **This repository is public.** No keys, passwords or database addresses, and no real

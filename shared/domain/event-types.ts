@@ -126,11 +126,13 @@ export const EVENT_TYPES = {
   /**
    * A marketing campaign was sent, scheduled, had its schedule cancelled, or (a draft) was
    * deleted. On the staff member who did it (campaigns have no event column), with the
-   * campaign's id and name in data: the campaign page's "Sent by" reads them.
+   * campaign's id and name in data: the campaign page's "Sent by" reads them. Failed: Resend took
+   * it and sent it to nobody; the hourly job writes it on whoever sent it.
    */
   CAMPAIGN_SENT: "campaign.sent",
   CAMPAIGN_SCHEDULED: "campaign.scheduled",
   CAMPAIGN_UNSCHEDULED: "campaign.unscheduled",
+  CAMPAIGN_FAILED: "campaign.failed",
   CAMPAIGN_DELETED: "campaign.deleted",
   /**
    * An offer (a code guests type) was made; or its name, dates, limit, guests or website switch

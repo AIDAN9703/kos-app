@@ -129,8 +129,18 @@ export function StopsNotice({
   );
 }
 
-/** Contact changes a send would go without, and the button that brings them in. */
-export function UnsyncedNotice({ pending }: { pending: number }) {
+/** What a send would go without (unsyncedLine), and the button that brings it in. */
+export function UnsyncedNotice({
+  pending,
+  missing,
+  scheduled,
+}: {
+  /** Every change still on its way to the email service. */
+  pending: number;
+  /** People of the picked audience it doesn't have yet. */
+  missing: number;
+  scheduled: boolean;
+}) {
   if (pending === 0) return null;
   return (
     <Notice
@@ -139,7 +149,9 @@ export function UnsyncedNotice({ pending }: { pending: number }) {
     >
       <div className="min-w-0">
         <p className="font-semibold">Contacts not synced</p>
-        <p className="text-pretty text-muted-foreground">{unsyncedLine(pending)}</p>
+        <p className="text-pretty text-muted-foreground">
+          {unsyncedLine({ waiting: pending, missing, scheduled })}
+        </p>
       </div>
       <SyncContactsButton pending={pending} />
     </Notice>

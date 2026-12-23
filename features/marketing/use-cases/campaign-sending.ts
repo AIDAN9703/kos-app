@@ -1,3 +1,4 @@
+import { logEvent } from "@/features/history/log";
 import { lockOffer } from "@/features/offers/queries/offers.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { ConflictError, UserFacingError } from "@/shared/lib/errors";
@@ -6,12 +7,13 @@ import { offerSendProblem } from "../domain/campaign-offer";
 import { CHANGED_SINCE, isAsReviewed, type ReviewedCampaign } from "../domain/campaign-review";
 import {
   campaignLabel,
+  failedSummary,
   NOT_A_DRAFT,
   sendSummary,
   unscheduleSummary,
 } from "../domain/campaign-words";
 import type { Campaign, CampaignResults } from "../marketing.types";
-import { getCampaign } from "../queries/campaigns.reads";
+import { campaignSenderId, getCampaign } from "../queries/campaigns.reads";
 import * as campaignWrites from "../queries/campaigns.writes";
 import { campaignOr404, logCampaignEvent, requireMarketing } from "./campaign-drafts";
 
@@ -143,6 +145,40 @@ export const recordScheduledOutcome: UseCase<
           ctx.now
         )
       : await campaignWrites.unschedule(ctx.tx, input.campaignId, input.resendBroadcastId, ctx.now);
+  return { changed };
+};
+
+/**
+ * Resend took a campaign and then sent it to nobody (the hourly job): it's a draft again, so it
+ * can be sent once the cause is gone. The history says so on whoever sent it, and the draft's page
+ * reads it from there (failedSend).
+ */
+export const recordFailedSend: UseCase<
+  { campaignId: string; resendBroadcastId: string; due: Date },
+  { changed: boolean }
+> = async (ctx, input) => {
+  requireMarketing(ctx);
+  const campaign = await campaignOr404(ctx, input.campaignId);
+  const changed = await campaignWrites.undoFailedSend(
+    ctx.tx,
+    input.campaignId,
+    input.resendBroadcastId,
+    ctx.now
+  );
+  const sender = changed ? await campaignSenderId(ctx.tx, input.campaignId) : null;
+  if (sender) {
+    await logEvent(ctx, {
+      subjectUserId: sender,
+      type: EVENT_TYPES.CAMPAIGN_FAILED,
+      summary: failedSummary(campaignLabel(campaign)),
+      data: {
+        campaignId: campaign.id,
+        name: campaign.name,
+        due: input.due,
+        resendBroadcastId: input.resendBroadcastId,
+      },
+    });
+  }
   return { changed };
 };
 

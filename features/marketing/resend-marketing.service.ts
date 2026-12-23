@@ -29,6 +29,14 @@ export class ResendCallError extends Error {
   get retryable(): boolean {
     return this.statusCode === null || this.statusCode === 429 || this.statusCode >= 500;
   }
+
+  /**
+   * The account has more contacts than its plan allows. Resend keeps taking contacts then, and
+   * refuses every campaign with a 403 that has no name of its own: only the message says so.
+   */
+  get planFull(): boolean {
+    return this.statusCode === 403 && /\bplan\b|\bquota\b/i.test(this.message);
+  }
 }
 
 /**
@@ -367,7 +375,7 @@ export async function createBroadcast(campaign: {
 
 /**
  * A broadcast as Resend has it now: its status ("draft", "scheduled",
- * "queued", "sent", "canceled") and when it went, or null when Resend has no
+ * "queued", "sent", "canceled", "failed") and when it went, or null when Resend has no
  * such broadcast (deleted there: deleting a scheduled broadcast cancels it).
  */
 export async function getBroadcastState(
@@ -386,44 +394,46 @@ export async function getBroadcastState(
 }
 
 const people = z.number().int().nonnegative();
-/** The part of GET /emails/metrics KOS reads: a row per broadcast, each number in people. */
-const metricsSchema = z.object({
-  data: z.array(
-    z.object({
-      broadcast_id: z.string(),
-      delivered: people,
-      unique_opened: people,
-      unique_clicked: people,
-      bounced: people,
-      complained: people,
-      unsubscribed: people,
-    })
-  ),
+/** What became of a campaign's emails, each number in people. */
+const resultRow = z.object({
+  broadcast_id: z.string(),
+  delivered: people,
+  unique_opened: people,
+  unique_clicked: people,
+  bounced: people,
+  complained: people,
+  unsubscribed: people,
+});
+/** Every way an email can have left Resend, on its way or there. */
+const reachedRow = z.object({
+  broadcast_id: z.string(),
+  sent: people,
+  delivered: people,
+  delivery_delayed: people,
+  bounced: people,
 });
 
-/** The broadcasts one call can ask about. */
-export const METRICS_MAX_IDS = 100;
-
 /**
- * What became of these broadcasts, by id (up to METRICS_MAX_IDS). One Resend says nothing of isn't
- * in the answer, and an answer that doesn't fit is a ResendCallError: neither may pass for zeros.
- * `since` is the earliest send: without it Resend counts the last 6 days only. Its answers can be
- * 15 minutes old. The installed SDK has no method for this call.
+ * GET /emails/metrics, a row per broadcast with the numbers `row` names. An answer that doesn't
+ * fit is a ResendCallError: it may not pass for zeros. The installed SDK has no method for it.
  */
-export async function getBroadcastResults(
+async function readMetrics<Row extends z.ZodObject>(
+  row: Row,
   broadcastIds: readonly string[],
   since: Date
-): Promise<Map<string, Omit<CampaignResults, "at">>> {
+): Promise<z.output<Row>[]> {
   await pace();
   const query = new URLSearchParams({
     broadcast_id: broadcastIds.join(","),
     dimensions: "broadcast",
-    metrics: "delivered,unique_opened,unique_clicked,bounced,complained,unsubscribed",
+    metrics: Object.keys(row.shape)
+      .filter((key) => key !== "broadcast_id")
+      .join(","),
     start_date: since.toISOString(),
   });
   const { data, error } = await getResend().get<unknown>(`/emails/metrics?${query}`);
   if (!data) fail("reading results", error);
-  const answer = metricsSchema.safeParse(data);
+  const answer = z.object({ data: z.array(row) }).safeParse(data);
   if (!answer.success) {
     const issue = answer.error.issues[0];
     throw new ResendCallError(
@@ -432,8 +442,24 @@ export async function getBroadcastResults(
       `the answer isn't what KOS expects (${issue.path.join(".")}: ${issue.message})`
     );
   }
+  return answer.data.data;
+}
+
+/** The broadcasts one call can ask about. */
+export const METRICS_MAX_IDS = 100;
+
+/**
+ * What became of these broadcasts, by id (up to METRICS_MAX_IDS). One Resend says nothing of isn't
+ * in the answer, and may not pass for zeros either. `since` is the earliest send: without it
+ * Resend counts the last 6 days only. Its answers can be 15 minutes old.
+ */
+export async function getBroadcastResults(
+  broadcastIds: readonly string[],
+  since: Date
+): Promise<Map<string, Omit<CampaignResults, "at">>> {
+  const rows = await readMetrics(resultRow, broadcastIds, since);
   return new Map(
-    answer.data.data.map((r) => [
+    rows.map((r) => [
       r.broadcast_id,
       {
         delivered: r.delivered,
@@ -445,6 +471,15 @@ export async function getBroadcastResults(
       },
     ])
   );
+}
+
+/**
+ * Whether any email of this broadcast has left Resend, there or not. Asked of one that failed or
+ * was cancelled, an hour after its time (OUTCOME_GRACE_MS): one with no row sent none.
+ */
+export async function reachedAnyone(broadcastId: string, since: Date): Promise<boolean> {
+  const rows = await readMetrics(reachedRow, [broadcastId], since);
+  return rows.some((r) => r.sent + r.delivered + r.delivery_delayed + r.bounced > 0);
 }
 
 /**

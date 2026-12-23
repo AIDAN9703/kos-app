@@ -38,6 +38,7 @@ const campaign = (o: Partial<Campaign> = {}): Campaign => ({
   plannedFor: null,
   scheduledAt: null,
   sentAt: null,
+  failedSend: null,
   recipientCount: null,
   results: null,
   updatedAt: NOW,
@@ -52,7 +53,7 @@ const campaign = (o: Partial<Campaign> = {}): Campaign => ({
   ...o,
 });
 
-const audiences = [{ value: "ALL", label: "All subscribers", size: 4790 }];
+const audiences = [{ value: "ALL", label: "All subscribers", size: 4790, ready: 4790 }];
 const from = "KOS Yachts <marketing@example.com>";
 const words = (html: string) =>
   html
@@ -108,12 +109,35 @@ describe("a draft", () => {
   });
 
   it("sends an empty audience to where contacts are added, when no other has anyone", () => {
-    const nobody = [{ value: "ALL", label: "All subscribers", size: 0 }];
+    const nobody = [{ value: "ALL", label: "All subscribers", size: 0, ready: 0 }];
     const none = words(draft({ audiences: nobody }));
     expect(none).toContain("Audience No recipients");
     expect(none).toContain("Add contacts");
-    const some = [...nobody, { value: "news", label: "News page", size: 3 }];
+    const some = [...nobody, { value: "news", label: "News page", size: 3, ready: 3 }];
     expect(words(draft({ audiences: some }))).not.toContain("Add contacts");
+  });
+
+  it("says when its last send reached nobody, until something stops it now", () => {
+    const failedSend = new Date("2026-12-23T15:00:00Z");
+    const html = draft({ campaign: campaign({ failedSend }) });
+    expect(html).toContain('data-tone="warning"');
+    expect(words(html)).toContain("Campaign not sent Resend, the email service, couldn't send it");
+    expect(words(html)).toContain("Not sent");
+    expect(words(draft({ campaign: campaign({ failedSend }), pendingRemovals: 2 }))).not.toContain(
+      "Campaign not sent"
+    );
+    expect(words(draft())).not.toContain("Campaign not sent");
+  });
+
+  it("names the people a send now would miss, and stops while Resend has none of them", () => {
+    const some = [{ value: "ALL", label: "All subscribers", size: 4790, ready: 4000 }];
+    expect(words(draft({ audiences: some, pending: 800 }))).toContain(
+      "790 contacts in this audience aren't synced yet and won't receive this campaign."
+    );
+    const none = [{ value: "ALL", label: "All subscribers", size: 4790, ready: 0 }];
+    const text = words(draft({ audiences: none, pending: 4790 }));
+    expect(text).toContain("Contacts in this audience aren't synced yet. Sync contacts before");
+    expect(text).not.toContain("won't receive this campaign");
   });
 
   it("opens on its planned day and asks for the time", () => {

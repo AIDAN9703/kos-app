@@ -200,7 +200,7 @@ function OfferCampaignsPanel({ campaigns, now }: { campaigns: CampaignListItem[]
                   {whenWords(c, now)}
                 </span>
               </span>
-              <CampaignStatusBadge status={c.status} />
+              <CampaignStatusBadge status={c.status} failed={c.failedSend !== null} />
             </Link>
           </li>
         ))}

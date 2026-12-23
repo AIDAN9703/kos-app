@@ -17,6 +17,7 @@ import {
   NOTHING_TO_PRESS,
   pendingProblem,
   scheduleProblem,
+  reachable,
 } from "./campaign-rules";
 import { STARTERS } from "./starters";
 
@@ -125,6 +126,26 @@ describe("names", () => {
     expect(maskEmail("john@gmail.com")).toBe("jo…@gmail.com");
     expect(maskEmail("j@x.com")).toBe("j…@x.com");
     expect(maskEmail("nope")).toBe("…");
+  });
+});
+
+describe("reachable", () => {
+  const size = { all: 500, ready: 40 };
+  const now = new Date("2026-12-23T19:35:00Z");
+  const at = (time: string) => new Date(`2026-12-23T${time}:00Z`);
+
+  it("is only the synced ones for a send now, or before the next sync at half past", () => {
+    expect(reachable(size, null, now)).toBe(40);
+    expect(reachable(size, at("20:00"), now)).toBe(40);
+    expect(reachable(size, at("20:30"), now)).toBe(40);
+  });
+
+  it("is everyone once a sync runs before it goes", () => {
+    expect(reachable(size, at("21:00"), now)).toBe(500);
+    expect(reachable(size, at("20:00"), at("19:10"))).toBe(500);
+    // At half past itself the sync is running: the next one is an hour away.
+    expect(reachable(size, at("20:00"), at("19:30"))).toBe(40);
+    expect(reachable(size, new Date("2026-12-24T05:00:00Z"), at("23:45"))).toBe(500);
   });
 });
 

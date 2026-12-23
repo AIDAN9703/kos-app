@@ -71,7 +71,6 @@ describe("scheduledOutcome", () => {
   it("follows Resend's word", () => {
     const now = later(1);
     expect(scheduledOutcome("sent", due, now)).toBe("SENT");
-    expect(scheduledOutcome("canceled", due, now)).toBe("DRAFT");
     // No broadcast at all: deleted in Resend, which cancels a schedule.
     expect(scheduledOutcome(null, due, now)).toBe("DRAFT");
     expect(scheduledOutcome("queued", due, now)).toBe("WAIT");
@@ -79,11 +78,20 @@ describe("scheduledOutcome", () => {
     expect(scheduledOutcome("something_new", due, now)).toBe("WAIT");
   });
 
-  it("waits an hour past its time before taking a draft as cancelled", () => {
+  it("waits an hour past its time before taking a draft, or a cancelled one, as unsent", () => {
     // The hourly check runs the moment a :30 schedule falls due: Resend may not have started it.
     expect(scheduledOutcome("draft", due, due)).toBe("WAIT");
     expect(scheduledOutcome("draft", due, later(59))).toBe("WAIT");
     expect(scheduledOutcome("draft", due, later(60))).toBe("DRAFT");
     expect(scheduledOutcome("draft", null, later(120))).toBe("WAIT");
+    // Cancelled once it had started: Resend's counts say who got it, and need the time.
+    expect(scheduledOutcome("canceled", due, later(59))).toBe("WAIT");
+    expect(scheduledOutcome("canceled", due, later(60))).toBe("DRAFT");
+  });
+
+  it("takes a failed one as unsent after the same hour", () => {
+    expect(scheduledOutcome("failed", due, later(59))).toBe("WAIT");
+    expect(scheduledOutcome("failed", due, later(60))).toBe("FAILED");
+    expect(scheduledOutcome("failed", null, later(120))).toBe("WAIT");
   });
 });

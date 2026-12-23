@@ -6,11 +6,11 @@ import { insertCustomer } from "@/features/customers/queries/customers.writes";
 import { reviewOf } from "@/features/marketing/domain/campaign-review";
 import {
   campaignSender,
+  campaignsToFollow,
   getCampaign,
-  scheduledCampaignsDue,
+  listCampaigns,
 } from "@/features/marketing/queries/campaigns.reads";
 import {
-  audienceSize,
   audienceSizes,
   syncedSubscribersByEmail,
 } from "@/features/marketing/queries/contacts.reads";
@@ -20,6 +20,7 @@ import {
   deleteCampaignDraft,
   duplicateCampaign,
   recordCampaignBroadcast,
+  recordFailedSend,
   recordScheduledOutcome,
   saveCampaignDraft,
   unscheduleCampaign,
@@ -38,6 +39,8 @@ import { makeStaff, unique } from "./setup";
  *   member, with the campaign's id in data; "Sent by" reads the latest.
  * - The hourly job's read finds a schedule whose time has passed; Resend's
  *   "sent" makes it SENT, Resend's "canceled" a draft again.
+ * - One Resend sent to nobody is found for a week, becomes a draft again and
+ *   is logged on whoever sent it; never once anyone is known to have it.
  * - The audience is everyone who gets marketing email, with or without a yes
  *   on record; off the live site only the …@resend.dev ones.
  * - The Resend check's read finds subscribers with nothing waiting only.
@@ -231,7 +234,7 @@ describe("the hourly job's follow-up", () => {
       );
     }
 
-    const due = (await scheduledCampaignsDue(db, new Date(), 1000)).map((c) => c.id);
+    const due = (await campaignsToFollow(db, new Date(), 1000)).map((c) => c.id);
     expect(due).toEqual(expect.arrayContaining([sentId, cancelledId]));
     expect(due).not.toContain(later);
 
@@ -291,6 +294,71 @@ describe("the hourly job's follow-up", () => {
   });
 });
 
+describe("a campaign Resend took and sent to nobody", () => {
+  it("is found, becomes a draft again, and its page can say so until it's sent again", async () => {
+    const { actor } = await marketer();
+    const id = await draft(actor, "Holiday");
+    const broadcastId = `b_${id}`;
+    const claim = async () =>
+      runUseCase(
+        claimCampaignSend,
+        { campaignId: id, reviewed: await reviewNow(id), recipientCount: 1, scheduledAt: null },
+        actor
+      );
+    await claim();
+    await runUseCase(
+      recordCampaignBroadcast,
+      { campaignId: id, resendBroadcastId: broadcastId },
+      actor
+    );
+
+    const followed = (await campaignsToFollow(db, new Date(), 1000)).find((c) => c.id === id);
+    expect(followed).toMatchObject({ status: "SENT", resendBroadcastId: broadcastId });
+    expect(followed?.due).toBeInstanceOf(Date);
+    const week = new Date(Date.now() + 8 * 86_400_000);
+    expect((await campaignsToFollow(db, week, 1000)).map((c) => c.id)).not.toContain(id);
+
+    const failed = { campaignId: id, resendBroadcastId: broadcastId, due: followed!.due };
+    expect(await runUseCase(recordFailedSend, failed, job)).toEqual({ changed: true });
+    expect(await getCampaign(db, id)).toMatchObject({
+      status: "DRAFT",
+      resendBroadcastId: null,
+      failedSend: followed!.due,
+    });
+    const listed = async () => (await listCampaigns(db)).find((c) => c.id === id);
+    expect((await listed())?.failedSend).toEqual(followed!.due);
+    const [line] = await db
+      .select({ on: events.subjectUserId, by: events.actorKind })
+      .from(events)
+      .where(
+        and(
+          eq(events.type, EVENT_TYPES.CAMPAIGN_FAILED),
+          sql`${events.data} ->> 'campaignId' = ${id}`
+        )
+      );
+    expect(line).toEqual({ on: actor.userId, by: "SYSTEM" });
+    expect(await runUseCase(recordFailedSend, failed, job)).toEqual({ changed: false });
+
+    // Sent again, and this one reached people: nothing to say, and nothing to undo.
+    await claim();
+    await runUseCase(
+      recordCampaignBroadcast,
+      { campaignId: id, resendBroadcastId: `${broadcastId}_2` },
+      actor
+    );
+    expect((await getCampaign(db, id))?.failedSend).toBeNull();
+    expect((await listed())?.failedSend).toBeNull();
+    await db
+      .update(marketingCampaigns)
+      .set({ deliveredCount: 1 })
+      .where(eq(marketingCampaigns.id, id));
+    expect(
+      await runUseCase(recordFailedSend, { ...failed, resendBroadcastId: `${broadcastId}_2` }, job)
+    ).toEqual({ changed: false });
+    expect((await campaignsToFollow(db, new Date(), 1000)).map((c) => c.id)).not.toContain(id);
+  });
+});
+
 describe("honest counts off production, and the Resend check's read", () => {
   it("counts only test addresses when asked, and finds only synced subscribers", async () => {
     const list = `import:${unique("List")}`;
@@ -307,6 +375,7 @@ describe("honest counts off production, and the Resend check's read", () => {
         source: list,
         ...subscribed,
         resendSyncedAt: now,
+        resendContactId: unique("contact"),
       });
       // Nothing on record: on the list all the same.
       await insertCustomer(tx, { name: "Sam", email: pendingTest, source: list });
@@ -319,8 +388,9 @@ describe("honest counts off production, and the Resend check's read", () => {
       });
     });
 
-    expect(await audienceSize(db, list, false)).toBe(3);
-    expect(await audienceSize(db, list, true)).toBe(2);
+    // Robin is the only one Resend has a contact for: a campaign that goes now reaches one.
+    expect(await audienceSizes(db, false, list)).toMatchObject({ all: 3, ready: 1 });
+    expect(await audienceSizes(db, true, list)).toMatchObject({ all: 2, ready: 1 });
     const after = await audienceSizes(db, true);
     expect(after.lists.find((l) => l.source === list)?.subscribed).toBe(2);
     expect(after.all - before.all).toBe(2);

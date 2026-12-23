@@ -46,6 +46,7 @@ const campaign = (c: Partial<CampaignListItem> = {}): CampaignListItem => ({
   plannedFor: null,
   scheduledAt: null,
   sentAt: new Date("2026-12-20T15:00:00Z"),
+  failedSend: null,
   recipientCount: 1204,
   resendBroadcastId: "b_1",
   results: {
@@ -83,6 +84,13 @@ describe("the Overview's problems", () => {
     expect(out).toContain("Add mailing address");
     expect(out).toContain("/admin/marketing/campaigns/c1");
     expect(out).toContain("Sync contacts");
+  });
+
+  it("takes a campaign that wasn't sent to its page", () => {
+    const problem = { kind: "not-sent", message: "It wasn't sent.", campaignId: "c1" } as const;
+    const out = html(<OverviewProblems canAddAddress={false} problems={[problem]} />);
+    expect(out).toContain("/admin/marketing/campaigns/c1");
+    expect(out).toContain("View campaign");
   });
 
   it("offers the address only to whoever may set it, and is gone with nothing wrong", () => {
@@ -224,6 +232,12 @@ describe("the Campaigns list", () => {
       expect(out).toContain(words);
     }
     expect(out).toContain('href="/admin/marketing/campaigns/c1"');
+  });
+
+  it("marks a draft that wasn't sent", () => {
+    expect(list([draft])).not.toContain("Not sent");
+    // On the status column, and under the name on a phone.
+    expect(list([{ ...draft, failedSend: NOW }]).match(/>Not sent</g)).toHaveLength(2);
   });
 
   it("has a dash where there's no number yet, and names one with no name", () => {

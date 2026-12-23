@@ -75,6 +75,7 @@ const dialog = (o: Partial<ComponentProps<typeof CampaignSendDialog>> = {}) =>
       now={NOW}
       blockers={[]}
       pending={0}
+      missing={0}
       onFix={onFix}
       onSend={async () => null}
       {...o}

@@ -1,4 +1,18 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { events, marketingCampaigns, offers, users } from "@/database/schema";
 import { getOfferSummary } from "@/features/offers/queries/offers.reads";
@@ -56,6 +70,38 @@ const resultsOf = (r: Counts): CampaignResults | null =>
         at: r.at,
       };
 
+/**
+ * The campaigns whose last send reached nobody (recordFailedSend), each with when it should have
+ * gone. Sending, scheduling or cancelling it since then is the last word instead.
+ */
+async function failedSends(q: Queryable, campaignId?: string): Promise<Map<string, Date>> {
+  const id = sql<string>`${events.data} ->> 'campaignId'`;
+  const last = await q
+    .selectDistinctOn([id], {
+      id,
+      type: events.type,
+      due: sql<string | null>`${events.data} ->> 'due'`,
+    })
+    .from(events)
+    .where(
+      and(
+        inArray(events.type, [
+          EVENT_TYPES.CAMPAIGN_SENT,
+          EVENT_TYPES.CAMPAIGN_SCHEDULED,
+          EVENT_TYPES.CAMPAIGN_UNSCHEDULED,
+          EVENT_TYPES.CAMPAIGN_FAILED,
+        ]),
+        campaignId ? sql`${id} = ${campaignId}` : undefined
+      )
+    )
+    .orderBy(id, desc(events.createdAt), desc(events.id));
+  return new Map(
+    last.flatMap((e) =>
+      e.type === EVENT_TYPES.CAMPAIGN_FAILED && e.due ? [[e.id, new Date(e.due)] as const] : []
+    )
+  );
+}
+
 /** Every campaign, most recently changed first. */
 export async function listCampaigns(q: Queryable): Promise<CampaignListItem[]> {
   const rows = await q
@@ -63,7 +109,12 @@ export async function listCampaigns(q: Queryable): Promise<CampaignListItem[]> {
     .from(c)
     .leftJoin(offers, eq(offers.id, c.offerId))
     .orderBy(desc(c.updatedAt));
-  return rows.map(({ counts, ...row }) => ({ ...row, results: resultsOf(counts) }));
+  const failed = await failedSends(q);
+  return rows.map(({ counts, ...row }) => ({
+    ...row,
+    failedSend: row.status === "DRAFT" ? (failed.get(row.id) ?? null) : null,
+    results: resultsOf(counts),
+  }));
 }
 
 export async function getCampaign(
@@ -88,7 +139,12 @@ export async function getCampaign(
   if (!row) return null;
   const { counts, ...campaign } = row;
   const offer = row.offerId === null ? null : await getOfferSummary(q, row.offerId, now);
-  return { ...campaign, results: resultsOf(counts), offer: offer && toCampaignOffer(offer) };
+  return {
+    ...campaign,
+    failedSend: row.status === "DRAFT" ? ((await failedSends(q, id)).get(id) ?? null) : null,
+    results: resultsOf(counts),
+    offer: offer && toCampaignOffer(offer),
+  };
 }
 
 /** How many campaigns went out with this offer's code. */
@@ -122,25 +178,56 @@ export async function broadcastsSentSince(q: Queryable, since: Date): Promise<Se
     .orderBy(desc(c.sentAt));
 }
 
+/** How long a campaign with no results yet is asked about: past that, nothing will come. */
+const UNHEARD_DAYS = 7;
+
 /**
- * Scheduled campaigns whose time has passed, with the broadcast Resend made:
- * the hourly job asks Resend what became of each. Oldest first.
+ * The campaigns the hourly job asks Resend about, by the broadcast it made: the scheduled ones
+ * whose time has passed, and the ones sent in the last week that nobody is known to have got.
+ * `due` is when each should have gone. The scheduled ones first, then the oldest.
  */
-export async function scheduledCampaignsDue(
+export async function campaignsToFollow(
   q: Queryable,
   now: Date,
   limit: number
-): Promise<{ id: string; resendBroadcastId: string; scheduledAt: Date | null }[]> {
+): Promise<{ id: string; status: "SCHEDULED" | "SENT"; resendBroadcastId: string; due: Date }[]> {
+  const due = sql<Date>`coalesce(${c.scheduledAt}, ${c.sentAt})`.mapWith(c.sentAt);
+  const since = new Date(now.getTime() - UNHEARD_DAYS * 24 * 60 * 60 * 1000);
   return q
     .select({
       id: c.id,
+      status: sql<"SCHEDULED" | "SENT">`${c.status}`,
       resendBroadcastId: sql<string>`${c.resendBroadcastId}`,
-      scheduledAt: c.scheduledAt,
+      due,
     })
     .from(c)
-    .where(and(eq(c.status, "SCHEDULED"), isNotNull(c.resendBroadcastId), lte(c.scheduledAt, now)))
-    .orderBy(asc(c.scheduledAt), asc(c.id))
+    .where(
+      and(
+        isNotNull(c.resendBroadcastId),
+        or(
+          and(eq(c.status, "SCHEDULED"), lte(c.scheduledAt, now)),
+          and(eq(c.status, "SENT"), isNull(c.deliveredCount), gte(c.sentAt, since))
+        )
+      )
+    )
+    .orderBy(asc(c.status), asc(due), asc(c.id))
     .limit(Math.max(1, limit));
+}
+
+/** The login of whoever last sent or scheduled it, for the job's own line in the history. */
+export async function campaignSenderId(q: Queryable, campaignId: string): Promise<string | null> {
+  const [row] = await q
+    .select({ id: events.subjectUserId })
+    .from(events)
+    .where(
+      and(
+        inArray(events.type, [EVENT_TYPES.CAMPAIGN_SENT, EVENT_TYPES.CAMPAIGN_SCHEDULED]),
+        sql`${events.data} ->> 'campaignId' = ${campaignId}`
+      )
+    )
+    .orderBy(desc(events.createdAt), desc(events.id))
+    .limit(1);
+  return row?.id ?? null;
 }
 
 /**

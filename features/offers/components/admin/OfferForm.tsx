@@ -356,12 +356,13 @@ export function OfferForm({
   );
 }
 
-/** What visitors would read, or who can use it otherwise. */
+/** Off: who can use it. On: it comes off by itself, so nobody has to type it. */
 function siteHint(offer: DraftOffer, now: Date): string {
   if (!offer.showOnSite) return "Only customers with the promo code or link can use it.";
-  const readers = offer.openTo === "PICKED" ? "the selected customers" : "visitors";
+  const [applied, readers] =
+    offer.openTo === "PICKED"
+      ? ["Applied automatically for selected customers who sign in before checkout.", "They"]
+      : ["Applied automatically to eligible online bookings.", "Visitors"];
   const ready = offer.code !== "" && (offer.percentBps !== null || offer.amountCents !== null);
-  return ready
-    ? `Shows ${readers} “${offerSiteWords(offer, now)}”`
-    : `Shows ${readers} the promo code and its discount.`;
+  return ready ? `${applied} ${readers} see “${offerSiteWords(offer, now)}”` : applied;
 }

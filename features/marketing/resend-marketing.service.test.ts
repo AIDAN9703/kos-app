@@ -51,6 +51,7 @@ import {
   cancelBroadcast,
   createBroadcast,
   getBroadcastResults,
+  reachedAnyone,
   getBroadcastState,
   listEveryoneContacts,
   pushContact,
@@ -265,6 +266,19 @@ describe("pushContact", () => {
     r.contacts.create.mockResolvedValue(r.err(422, "Invalid email"));
     const refused = await pushContact(base).catch((e: unknown) => e);
     expect((refused as ResendCallError).retryable).toBe(false);
+  });
+
+  it("knows a plan that's too small from any other refusal", () => {
+    for (const said of [
+      "Your team has 52,310 contacts, above your plan's limit of 50,000.",
+      "You have reached your contacts quota. Please upgrade your plan to send more emails.",
+    ]) {
+      expect(new ResendCallError("sending", 403, said).planFull).toBe(true);
+    }
+    expect(new ResendCallError("sending", 403, "The domain is not verified.").planFull).toBe(false);
+    expect(new ResendCallError("sending", 429, "You have reached your quota.").planFull).toBe(
+      false
+    );
   });
 });
 
@@ -564,6 +578,34 @@ describe("getBroadcastResults", () => {
     }
     r.get.mockResolvedValueOnce(r.err(429, "Too many requests", "rate_limit_exceeded"));
     await expect(getBroadcastResults(["b_1"], since)).rejects.toBeInstanceOf(ResendCallError);
+  });
+});
+
+describe("reachedAnyone", () => {
+  const since = new Date("2026-12-23T15:00:00.000Z");
+  const none = { broadcast_id: "b_1", sent: 0, delivered: 0, delivery_delayed: 0, bounced: 0 };
+
+  it("is yes once any email left, wherever it is now", async () => {
+    for (const some of ["sent", "delivered", "delivery_delayed", "bounced"]) {
+      r.get.mockResolvedValueOnce(r.ok({ data: [{ ...none, [some]: 1 }] }));
+      expect(await reachedAnyone("b_1", since)).toBe(true);
+    }
+    const { searchParams } = new URL(r.get.mock.calls[0][0], "https://example.com");
+    expect(Object.fromEntries(searchParams)).toEqual({
+      broadcast_id: "b_1",
+      dimensions: "broadcast",
+      metrics: "sent,delivered,delivery_delayed,bounced",
+      start_date: "2026-12-23T15:00:00.000Z",
+    });
+  });
+
+  it("is no when none did, or Resend has no row for it; an odd answer is neither", async () => {
+    r.get.mockResolvedValueOnce(r.ok({ data: [none] }));
+    expect(await reachedAnyone("b_1", since)).toBe(false);
+    r.get.mockResolvedValueOnce(r.ok({ data: [] }));
+    expect(await reachedAnyone("b_1", since)).toBe(false);
+    r.get.mockResolvedValueOnce(r.ok({}));
+    await expect(reachedAnyone("b_1", since)).rejects.toBeInstanceOf(ResendCallError);
   });
 });
 

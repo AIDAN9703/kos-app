@@ -12,7 +12,6 @@ import {
 import { isListOnly } from "@/features/customers/domain/list-only";
 import { isListOnlyCustomer, listOnlySql } from "@/features/customers/queries/list-only.reads";
 import { findOrCreateCustomer, recordConsent } from "@/features/customers/use-cases";
-import { AUDIENCE_ALL } from "@/features/marketing/domain/lists";
 import {
   hasUnsubscribed,
   resendAction,
@@ -22,7 +21,7 @@ import {
   type WhyNotMailed,
 } from "@/features/marketing/domain/mailable";
 import {
-  audienceSize,
+  audienceSizes,
   contactSummary,
   listContacts,
   leftOutByEmail,
@@ -183,15 +182,15 @@ describe("the rule in SQL and the rule in code", () => {
     expect(unsubscribed.rows.map((r) => r.id).sort()).toEqual(idsWhere("live", "UNSUBSCRIBED"));
     expect((await listContacts(db, page)).total).toBe(subscribed.total + unsubscribed.total);
 
-    expect(await audienceSize(db, LIST, false)).toBe(idsWhere("live", null).length);
-    expect(await audienceSize(db, LIST, true)).toBe(idsWhere("test", null).length);
+    expect((await audienceSizes(db, false, LIST)).all).toBe(idsWhere("live", null).length);
+    expect((await audienceSizes(db, true, LIST)).all).toBe(idsWhere("test", null).length);
     const summary = await contactSummary(db, false);
     expect(summary.allLists.find((l) => l.source === LIST)).toEqual({
       source: LIST,
       subscribed: subscribed.total,
       unsubscribed: unsubscribed.total,
     });
-    expect(summary.subscribed).toBe(await audienceSize(db, AUDIENCE_ALL, false));
+    expect(summary.subscribed).toBe((await audienceSizes(db, false)).all);
 
     const waiting = (await pendingForResend(db, { limit: 5000, testAddressesOnly: false })).filter(
       (r) => r.source === LIST

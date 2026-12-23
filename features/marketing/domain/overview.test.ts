@@ -31,6 +31,7 @@ const campaign = (id: string, c: Partial<CampaignListItem> = {}): CampaignListIt
   plannedFor: null,
   scheduledAt: null,
   sentAt: null,
+  failedSend: null,
   recipientCount: null,
   resendBroadcastId: null,
   results: null,
@@ -123,6 +124,17 @@ describe("campaignsOverview", () => {
     expect(overview(later, next, scheduled("going out", passed)).next?.id).toBe("going out");
     // Nobody will ever mark this one sent.
     expect(overview(later, next, scheduled("unanswered", passed, null)).next?.id).toBe("next");
+  });
+
+  it("names a draft Resend sent to nobody, until it's sent again or deleted", () => {
+    const failedSend = new Date("2026-12-23T15:00:00Z");
+    const [problem, ...more] = overview(campaign("Holiday offer", { failedSend })).notSent;
+    expect(more).toEqual([]);
+    expect(problem).toMatchObject({ kind: "not-sent", campaignId: "Holiday offer" });
+    expect(problem.message).toMatch(
+      /^“Holiday offer” wasn't sent\. Resend, the email service, couldn't send it on .*10:00/
+    );
+    expect(overview(campaign("Holiday offer")).notSent).toEqual([]);
   });
 
   it("warns of a campaign too many marked as spam", () => {

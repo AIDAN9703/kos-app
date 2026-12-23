@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SEE_THE_PRICE } from "@/features/trips/trip.validation";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 
 /**
@@ -88,10 +89,12 @@ describe("startMyCheckout (the trip page's Pay)", () => {
     });
   });
 
-  it("refuses without the amount on the button", async () => {
-    for (const shown of [undefined, "$500", -1]) {
-      await expect(startMyCheckout(TRIP, "DEPOSIT", shown, true)).rejects.toThrow();
+  it("refuses without the amount on the button, saying to refresh", async () => {
+    // Undefined: a page left open since before an update to the site.
+    for (const shown of [undefined, null, "$500"]) {
+      await expect(startMyCheckout(TRIP, "DEPOSIT", shown, true)).rejects.toThrow(SEE_THE_PRICE);
     }
+    await expect(startMyCheckout(TRIP, "DEPOSIT", -1, true)).rejects.toThrow();
     expect(mocks.startCheckoutFlow).not.toHaveBeenCalled();
   });
 
@@ -127,6 +130,14 @@ describe("startMyCheckout (the trip page's Pay)", () => {
 });
 
 describe("request to book and Instant Book", () => {
+  it("say to refresh when the page sends no price: it was open before an update", async () => {
+    const { expectedTotalCents: _, ...old } = BOOKING;
+    await expect(requestToBook(old)).rejects.toThrow(SEE_THE_PRICE);
+    await expect(startInstantBook(old)).rejects.toThrow(SEE_THE_PRICE);
+    expect(mocks.runUseCase).not.toHaveBeenCalled();
+    expect(mocks.startInstantBookFlow).not.toHaveBeenCalled();
+  });
+
   it("refuse a booking without the tick", async () => {
     const unticked = { ...BOOKING, termsAgreed: false };
     await expect(requestToBook(unticked)).rejects.toThrow();

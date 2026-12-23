@@ -86,6 +86,30 @@ export function pendingProblem(pendingRemovals: number): string | null {
   return `${who} to be removed from Resend, the email service, before this can be sent.`;
 }
 
+/** When the hourly marketing-sync job next runs: at half past (vercel.json). */
+export function nextSyncAt(now: Date): Date {
+  const at = new Date(now);
+  at.setUTCMinutes(30, 0, 0);
+  if (at <= now) at.setUTCHours(at.getUTCHours() + 1);
+  return at;
+}
+
+/**
+ * How many of an audience a campaign reaches: only the ones Resend has (`ready`) when it goes
+ * now, or before the hourly sync has run; everyone after that. Null `goesAt`: it goes now.
+ */
+export function reachable(
+  size: { all: number; ready: number },
+  goesAt: Date | null,
+  now: Date
+): number {
+  return goesAt !== null && nextSyncAt(now) < goesAt ? size.all : size.ready;
+}
+
+/** Nobody in the picked audience is in Resend yet, so the campaign would reach nobody. */
+export const NOT_SYNCED =
+  "Contacts in this audience aren't synced yet. Sync contacts before you send.";
+
 /**
  * Nobody in the picked audience would get it. Off the live site only test
  * addresses (…@resend.dev) get campaigns, so an audience with none says why.

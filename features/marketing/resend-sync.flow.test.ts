@@ -22,7 +22,7 @@ const m = vi.hoisted(() => {
     forgetInResendFlow: vi.fn(),
     findCustomerByEmail: vi.fn(),
     listEveryoneContacts: vi.fn(),
-    followScheduledCampaignsFlow: vi.fn(),
+    followCampaignsFlow: vi.fn(),
     runUseCase: vi.fn(),
     claimJobRun: vi.fn(),
     finishJobRun: vi.fn(),
@@ -57,7 +57,7 @@ vi.mock("@/features/customers/use-cases/forget-in-resend.flow", () => ({
   forgetInResendFlow: m.forgetInResendFlow,
 }));
 vi.mock("./campaigns.flow", () => ({
-  followScheduledCampaignsFlow: m.followScheduledCampaignsFlow,
+  followCampaignsFlow: m.followCampaignsFlow,
 }));
 vi.mock("./use-cases", () => ({
   recordOffLists: "recordOffLists",
@@ -112,7 +112,7 @@ beforeEach(() => {
   m.runUseCase.mockResolvedValue({ synced: true });
   m.claimJobRun.mockResolvedValue({ claimed: true, id: "run-1" });
   m.finishJobRun.mockResolvedValue(undefined);
-  m.followScheduledCampaignsFlow.mockResolvedValue({ ok: true, counts: NO_CAMPAIGNS });
+  m.followCampaignsFlow.mockResolvedValue({ ok: true, counts: NO_CAMPAIGNS });
 });
 
 describe("syncCustomersToResendFlow", () => {
@@ -236,16 +236,16 @@ describe("syncCustomersToResendFlow", () => {
     expect(result).toMatchObject({ ok: true, counts: { deleted: 1, failed: 0 } });
   });
 
-  it("also has scheduled campaigns follow Resend, and only this job does", async () => {
+  it("also has campaigns follow Resend, and only this job does", async () => {
     const now = new Date("2026-12-22T15:30:00.000Z");
     m.pendingForResend.mockResolvedValue([]);
-    m.followScheduledCampaignsFlow.mockResolvedValue({
+    m.followCampaignsFlow.mockResolvedValue({
       ok: false,
       counts: { checked: 2, sent: 1, backToDraft: 0, waiting: 0, failed: 1 },
       notes: ["Stopped checking campaigns: Too many requests. The next run carries on."],
     });
     const result = await syncCustomersToResendFlow(now);
-    expect(m.followScheduledCampaignsFlow).toHaveBeenCalledWith(now);
+    expect(m.followCampaignsFlow).toHaveBeenCalledWith(now);
     expect(result.ok).toBe(false);
     expect(result.counts).toMatchObject({
       waiting: 0,
@@ -257,20 +257,20 @@ describe("syncCustomersToResendFlow", () => {
       "Stopped checking campaigns: Too many requests. The next run carries on.",
     ]);
 
-    m.followScheduledCampaignsFlow.mockClear();
+    m.followCampaignsFlow.mockClear();
     await syncResendSliceFlow({ limit: 40 });
-    expect(m.followScheduledCampaignsFlow).not.toHaveBeenCalled();
+    expect(m.followCampaignsFlow).not.toHaveBeenCalled();
   });
 
   it("still syncs contacts when checking campaigns throws", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     m.pendingForResend.mockResolvedValue([row("a")]);
-    m.followScheduledCampaignsFlow.mockRejectedValue(new Error("database is down"));
+    m.followCampaignsFlow.mockRejectedValue(new Error("database is down"));
     const result = await syncCustomersToResendFlow();
     expect(m.pushContact).toHaveBeenCalledTimes(1);
     expect(result.ok).toBe(false);
     expect(result.counts).toMatchObject({ pushed: 1, campaignsFailed: 1 });
-    expect(result.notes).toEqual(["Checking scheduled campaigns failed: database is down"]);
+    expect(result.notes).toEqual(["Checking campaigns failed: database is down"]);
   });
 
   it("pushes only test addresses outside production", async () => {
@@ -387,7 +387,7 @@ describe("one sync at a time", () => {
       "resend-contacts",
     ]);
     expect(job).toMatchObject({ ok: true, notes: ["Another sync was running."] });
-    expect(m.followScheduledCampaignsFlow).toHaveBeenCalledTimes(1);
+    expect(m.followCampaignsFlow).toHaveBeenCalledTimes(1);
   });
 
   it("lets the next one go when it's done, and when it fails", async () => {

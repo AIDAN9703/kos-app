@@ -5,7 +5,7 @@ import type { JobResult } from "@/features/jobs/job.types";
 import { claimJobRun, finishJobRun } from "@/features/jobs/queries/job-runs.writes";
 import { requireActorCan, systemActor, type StaffActor } from "@/shared/lib/auth/actor";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
-import { followScheduledCampaignsFlow } from "./campaigns.flow";
+import { followCampaignsFlow } from "./campaigns.flow";
 import { maskEmail } from "./domain/lists";
 import { unsubscribedInScope, type UnsubscribeCheckResult } from "./domain/resend-check";
 import { marketingIsProduction, TEST_ADDRESS_DOMAIN } from "./marketing.config";
@@ -56,7 +56,7 @@ export const SYNC_FAILED = "Something went wrong. Try again in a minute.";
 export const SYNC_RUNNING = "A sync is already running. Try again in a few minutes.";
 
 /**
- * The hourly marketing-sync job. First, scheduled campaigns whose time has
+ * The hourly marketing-sync job. First, campaigns whose time has
  * passed follow what Resend says (followCampaigns; its counts are prefixed
  * "campaigns"). Then it brings Resend up to date with customers
  * (resendAction), up to `limit` of them, one transaction each, the ones
@@ -98,19 +98,19 @@ export async function syncCustomersToResendFlow(now: Date = new Date()): Promise
 }
 
 /**
- * The job's other half: scheduled campaigns whose time has passed follow
- * what Resend says (followScheduledCampaignsFlow). Only this job does it. A
+ * The job's other half: campaigns whose time has passed follow
+ * what Resend says (followCampaignsFlow). Only this job does it. A
  * failure here never stops the contact sync.
  */
 async function followCampaigns(now: Date): Promise<JobResult> {
   try {
-    return await followScheduledCampaignsFlow(now);
+    return await followCampaignsFlow(now);
   } catch (error) {
-    console.error("[marketing] Checking scheduled campaigns failed:", error);
+    console.error("[marketing] Checking campaigns failed:", error);
     return {
       ok: false,
       counts: { failed: 1 },
-      notes: [`Checking scheduled campaigns failed: ${messageOf(error)}`],
+      notes: [`Checking campaigns failed: ${messageOf(error)}`],
     };
   }
 }

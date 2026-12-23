@@ -37,8 +37,8 @@ checked in the code, not assumed. Update the date when you check again._
 - **It is live.** www.kosyachts.com runs the rebuilt app from `main` on the production
   database at 0107, since the switch-over night of 2026-12-22 (section 16.8).
 - **Discount codes are on the dev site, not live** (2026-12-23, sections 4, 5 and 11).
-  They need migration 0108: it goes to `main` and is applied before the code that needs
-  it (`WORKING-TOGETHER.md`).
+  They need migration 0108, applied before the code that needs it goes to `main`
+  (`WORKING-TOGETHER.md`).
 - **Marketing email for everyone who gives their email is on the dev site, not live** (2026-12-23,
   rule 14.2; sections 4, 8, 9 and 11). It needs no migration of its own. What to do
   before the first campaign is in BACKLOG section 7.
@@ -1034,7 +1034,7 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 | `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Since 2026-12-23, while it's switched on, sends the welcome email to new accounts (rule 14.6), up to 50 people a run. Since 2026-11-07, emails a trip's guest or team about a message unread for 10 minutes (at most hourly). Retries failed messages. Since 2026-11-18, right after closing trips, works out again the figures of any trip still marked (section 5). |
 | `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. Since wave 5, closes a New or Replied lead as No answer after 21 days with no activity, or once its fixed date has passed. Since 2026-11-18, last, checks every trip's figures against its money and fails when one was wrong without being marked; it fixes it and names the trip and the figures. |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
-| `marketing-sync` | Hourly, at :30 | Since 2026-12-22, first asks Resend about each campaign still Scheduled after its time (up to 50 a run): sent there becomes Sent, at Resend's time; cancelled or deleted there becomes a draft again, and so does one Resend calls a draft, but only an hour or more after its time (until then it may be a schedule Resend hasn't started); queued waits for the next run. A failure there never stops the rest. Then brings Resend's lists up to date, up to 1,000 people a run. Since 2026-12-23 everyone who gets marketing email goes on them, new guests included; whoever unsubscribed is unsubscribed there; and someone the rule now leaves out (a new captain, a broker's client) comes off, never marked unsubscribed. People coming off go first. Off the live site only …@resend.dev addresses go. Last, since 2026-12-23, its own step: asks Resend what became of each campaign sent in the last 30 days (delivered, opened, clicked, bounced, spam, unsubscribed) and keeps the counts on the campaign. An answer it can't read changes nothing and shows as a failed step. |
+| `marketing-sync` | Hourly, at :30 | Since 2026-12-22, first asks Resend about each campaign still Scheduled after its time (up to 50 a run): sent there becomes Sent, at Resend's time; deleted there becomes a draft again, and so does one Resend calls cancelled or a draft, but only an hour or more after its time (until then it may be a schedule Resend hasn't started); queued waits for the next run. Since 2026-12-23 it also asks about campaigns sent in the last 7 days with no results yet: one Resend took and then sent to nobody (its plan holds fewer contacts than KOS has) becomes a draft again after the same hour. The Overview's Needs attention, the Campaigns list ("Not sent") and its own page say so until it is sent again or deleted; the bell shows the job until its next good run, to admins only. One that failed or was cancelled after its first emails were out counts as sent, never a draft. A failure there never stops the rest. Then brings Resend's lists up to date, up to 1,000 people a run. Since 2026-12-23 everyone who gets marketing email goes on them, new guests included; whoever unsubscribed is unsubscribed there; and someone the rule now leaves out (a new captain, a broker's client) comes off, never marked unsubscribed. People coming off go first. Off the live site only …@resend.dev addresses go. Last, since 2026-12-23, its own step: asks Resend what became of each campaign sent in the last 30 days (delivered, opened, clicked, bounced, spam, unsubscribed) and keeps the counts on the campaign. An answer it can't read changes nothing and shows as a failed step. |
 | `owner-payouts` | 15:00 UTC | Releases owners' pay a super admin released, to an approved bank, from the local day after each trip (PORTALS 8.6), and makes up any gap |
 
 Vercel runs these only on production deployments. Locally and on `dev`, someone has
@@ -1673,7 +1673,11 @@ Financials replaced Report on 2026-11-18):
     staff member who did it (`campaign.sent`, `campaign.scheduled`,
     `campaign.unscheduled`, `campaign.deleted`), even when Resend didn't answer a send.
     No timeline lists them. Like any event a staff member made, they stop that login
-    being deleted (deactivate it instead). The hourly job's changes aren't logged.
+    being deleted (deactivate it instead). The hourly job's changes aren't logged, except a
+    campaign Resend sent to nobody (`campaign.failed`, on whoever sent it).
+  - "Send to N recipients" counts the people Resend already has when it goes now, or before
+    the next hourly sync, and the whole audience when it goes later (`reachable`). The page
+    names how many aren't synced yet, and stops a send that would reach none of them.
   - Off production, "Send to N recipients", the audiences' sizes and the stored recipient
     count count only the …@resend.dev subscribers, the only ones in the "[test]"
     segments. The numbers on the Overview and the Mailing list count everyone. A

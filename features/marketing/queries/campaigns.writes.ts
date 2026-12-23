@@ -157,6 +157,28 @@ export async function unschedule(
   return rows.length > 0;
 }
 
+/** A campaign Resend sent to nobody goes back to a draft. False once anyone is known to have it. */
+export async function undoFailedSend(
+  tx: Tx,
+  id: string,
+  broadcastId: string,
+  now: Date
+): Promise<boolean> {
+  const rows = await tx
+    .update(marketingCampaigns)
+    .set({ ...DRAFT_AGAIN, updatedAt: now })
+    .where(
+      and(
+        eq(marketingCampaigns.id, id),
+        inArray(marketingCampaigns.status, ["SENT", "SCHEDULED"]),
+        eq(marketingCampaigns.resendBroadcastId, broadcastId),
+        isNull(marketingCampaigns.deliveredCount)
+      )
+    )
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
+}
+
 /**
  * What Resend says a campaign's broadcast has done, all of it at once. It isn't an edit, so
  * updated_at stays. False when that broadcast isn't its any more.

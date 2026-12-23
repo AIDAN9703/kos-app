@@ -68,6 +68,7 @@ export function CampaignSendDialog({
   now,
   blockers,
   pending,
+  missing,
   onFix,
   onSend,
 }: {
@@ -84,6 +85,8 @@ export function CampaignSendDialog({
   blockers: SendBlocker[];
   /** Contact changes the email service doesn't have yet: the send goes without them. */
   pending: number;
+  /** People of its audience the email service doesn't have yet. */
+  missing: number;
   /** Once closed: takes them to what stops it. */
   onFix: (blocker: SendBlocker) => void;
   onSend: () => Promise<SendRefusal | null>;
@@ -150,7 +153,9 @@ export function CampaignSendDialog({
             {refusal.words}
           </Notice>
         ) : null}
-        {stopped ? null : <UnsyncedNotice pending={pending} />}
+        {stopped ? null : (
+          <UnsyncedNotice pending={pending} missing={missing} scheduled={goesAt !== null} />
+        )}
 
         <dl className="divide-y divide-border border-y border-border">
           <Row label="Audience" value={audience} sub={plural(recipients, "recipient")} />

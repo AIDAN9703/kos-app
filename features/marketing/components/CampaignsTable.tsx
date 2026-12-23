@@ -88,7 +88,9 @@ function columnsFor(now: Date) {
     columnHelper.accessor("status", {
       header: "Status",
       meta: columnClass(`${FROM_MD} w-24`),
-      cell: (info) => <CampaignStatusBadge status={info.getValue()} />,
+      cell: ({ row: { original: c } }) => (
+        <CampaignStatusBadge status={c.status} failed={c.failedSend !== null} />
+      ),
     }),
     columnHelper.display({
       id: "date",
@@ -183,7 +185,7 @@ export function CampaignsTable({ campaigns, now }: { campaigns: CampaignListItem
 function PhoneLines({ campaign: c, now }: { campaign: CampaignListItem; now: Date }) {
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs whitespace-normal text-muted-foreground md:hidden">
-      <CampaignStatusBadge status={c.status} />
+      <CampaignStatusBadge status={c.status} failed={c.failedSend !== null} />
       <span>{whenWords(c, now)}</span>
       {c.status === "SENT" ? (
         <span className="basis-full font-semibold text-foreground">{resultsWords(c.results)}</span>

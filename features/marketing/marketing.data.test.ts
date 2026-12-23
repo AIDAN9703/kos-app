@@ -343,14 +343,15 @@ describe("getCampaignEditor", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     m.audienceSizes.mockResolvedValue({
       all: 3,
-      lists: [{ source: "booking", subscribed: 3 }],
+      ready: 2,
+      lists: [{ source: "booking", subscribed: 3, ready: 2 }],
     });
     const editor = await data.getCampaignEditor(ID);
     expect(m.audienceSizes).toHaveBeenCalledWith({ name: "db" }, true);
     expect(editor?.audiences).toEqual([
-      { value: "ALL", label: "All subscribers", size: 3 },
-      { value: "booking", label: "Bookings", size: 3 },
-      { value: "import:Boat show", label: "Boat show", size: 0 },
+      { value: "ALL", label: "All subscribers", size: 3, ready: 2 },
+      { value: "booking", label: "Bookings", size: 3, ready: 2 },
+      { value: "import:Boat show", label: "Boat show", size: 0, ready: 0 },
     ]);
     expect(editor?.sentBy).toBeNull();
     expect(editor?.testAddressesOnly).toBe(true);
@@ -361,9 +362,10 @@ describe("getCampaignEditor", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     m.audienceSizes.mockResolvedValue({
       all: 30,
+      ready: 30,
       lists: [
-        { source: "booking", subscribed: 20 },
-        { source: "import:Boat show", subscribed: 10 },
+        { source: "booking", subscribed: 20, ready: 20 },
+        { source: "import:Boat show", subscribed: 10, ready: 10 },
       ],
     });
     const editor = await data.getCampaignEditor(ID);
@@ -373,7 +375,7 @@ describe("getCampaignEditor", () => {
   });
 
   it("says who sent or scheduled it", async () => {
-    m.audienceSizes.mockResolvedValue({ all: 0, lists: [] });
+    m.audienceSizes.mockResolvedValue({ all: 0, ready: 0, lists: [] });
     m.campaign = { id: ID, status: "SENT", audience: "ALL" };
     const sender = { how: "scheduled", name: "Robin", at: new Date("2026-12-20T15:00:00Z") };
     m.campaignSender.mockResolvedValue(sender);
@@ -382,7 +384,7 @@ describe("getCampaignEditor", () => {
   });
 
   it("shows a sent campaign's offer as its email did, and a draft's as it is now", async () => {
-    m.audienceSizes.mockResolvedValue({ all: 0, lists: [] });
+    m.audienceSizes.mockResolvedValue({ all: 0, ready: 0, lists: [] });
     const at = new Date("2026-12-20T15:00:00Z");
     m.campaignSender.mockResolvedValue({ how: "sent", name: "Robin", at });
     const offer = { id: "offer-1", endsAt: new Date("2027-01-11T04:59:59.999Z") };
@@ -397,7 +399,7 @@ describe("getCampaignEditor", () => {
 });
 
 describe("the trips booked with a sent campaign's code", () => {
-  beforeEach(() => m.audienceSizes.mockResolvedValue({ all: 0, lists: [] }));
+  beforeEach(() => m.audienceSizes.mockResolvedValue({ all: 0, ready: 0, lists: [] }));
 
   it("counts them, with how many campaigns share the code, and the money only for who may see it", async () => {
     m.campaign = { id: ID, status: "SENT", audience: "ALL", offerId: "offer-1" };

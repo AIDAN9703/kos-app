@@ -136,9 +136,22 @@ export function refusedWords(waiting: number, firstRefused: string | null): stri
   return `The email service rejected ${contacts(waiting)}${firstRefused ? first : ""}.`;
 }
 
-/** Contact changes a send would go without, other than people coming off (those block it). */
-export function unsyncedLine(waiting: number): string {
-  return `${plural(waiting, "recent change")} ${waiting === 1 ? "isn't" : "aren't"} included in this send.`;
+/**
+ * What a send would go without, other than people coming off (those block it): `missing` people of
+ * its audience whom the email service doesn't have yet, or else only the `waiting` changes.
+ */
+export function unsyncedLine(o: { waiting: number; missing: number; scheduled: boolean }): string {
+  const is = (n: number) => (n === 1 ? "isn't" : "aren't");
+  const what = `${plural(o.waiting, "recent change")} ${is(o.waiting)}`;
+  const who = `${contacts(o.missing)} in this audience ${is(o.missing)} synced yet`;
+  if (o.scheduled) {
+    return o.missing === 0
+      ? `${what} synced yet. Contacts sync every hour.`
+      : `${who}. Contacts not synced by the send time won't receive this campaign.`;
+  }
+  return o.missing === 0
+    ? `${what} included in this send.`
+    : `${who} and won't receive this campaign.`;
 }
 
 /** Where someone agreed to marketing email, for the places the app records. */
