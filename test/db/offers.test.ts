@@ -24,6 +24,7 @@ import {
 } from "@/features/offers/use-cases";
 import { lockPayment } from "@/features/payments/queries/payments.writes";
 import { closeSameCodeCheckoutsFlow } from "@/features/payments/use-cases/close-same-code-checkouts.flow";
+import { ensureStripeCustomerFlow } from "@/features/payments/use-cases/ensure-stripe-customer.flow";
 import { expireStaleCheckoutsFlow } from "@/features/payments/use-cases/expire-stale-checkouts.flow";
 import { fulfillCheckoutFlow } from "@/features/payments/use-cases/fulfill-checkout.flow";
 import { prepareCheckout } from "@/features/payments/use-cases/prepare-checkout";
@@ -587,6 +588,7 @@ describe("a code is for one booking", () => {
     const spent = { code, reason: "ALREADY_USED", tripRef: await refOf(first) };
     expect(await getSpentCode(db, second)).toEqual(spent);
 
+    const { actor: founder } = await makeStaff(["admin", "superadmin"]); // refunds are theirs
     await refundPaymentFlow(
       {
         paymentId,
@@ -596,7 +598,7 @@ describe("a code is for one booking", () => {
         notifyGuest: false,
         idempotencyKey: unique("refund"),
       },
-      staff
+      founder
     );
     expect(await getSpentCode(db, second)).toBeNull();
   });
@@ -708,6 +710,7 @@ describe("a code is for one booking", () => {
     const { guest, first, second } = await twoQuotes(staff, [one.code, two.code]);
     const checkouts: { tripId: string; paymentId: string }[] = [];
     for (const tripId of [first, second]) {
+      await ensureStripeCustomerFlow({ tripId });
       const input = { tripId, option: "FULL" as const, terms: TICKED };
       const { paymentId } = await runUseCase(prepareCheckout, input, guest);
       checkouts.push({ tripId, paymentId });
