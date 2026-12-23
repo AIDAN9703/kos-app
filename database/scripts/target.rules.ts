@@ -1,6 +1,6 @@
 /**
  * Which database a script here may write to: one rule for all of them (the migration
- * runner, db:figures, after-rebuild, the pre-drop fix and the super admin script). No
+ * runner, db:figures and the super admin script). No
  * database and no environment read here: each script passes its own in.
  */
 

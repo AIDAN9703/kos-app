@@ -86,13 +86,12 @@ database/
   schema/{columns.ts, enums/**, tables/**, index.ts}
   types.ts                  row and enum types inferred from the schema
   migrations/               0000 to the latest + meta (the rebuild's own start at 0084)
-  scripts/{migrate.ts, schema-sync.ts, rehearse-rebuild.ts, rebuild-fixtures.sql,
-           rebuild-fixtures-overlap.sql, rebuild-fixtures-expect.sql, rebuild-report.sql,
-           cutover-checks-0087.sql, cutover-checks-0107.sql,
-           after-rebuild.ts, cutover-stripe.ts, set-super-admin.ts, clear-trial-test-data.ts,
-           trip-figures.ts, pre-rebuild-fix.ts, pre-drop-fix.ts, migrate.rules.ts, target.rules.ts,
-           after-rebuild.rules.ts, set-super-admin.rules.ts, pre-rebuild-fix.rules.ts,
-           pre-drop-fix.rules.ts (+ *.test.ts)}
+  scripts/{migrate.ts, schema-sync.ts, set-super-admin.ts, clear-trial-test-data.ts,
+           trip-figures.ts, migrate.rules.ts, target.rules.ts, set-super-admin.rules.ts
+           (+ *.test.ts)}   the switch-over's one-time scripts (rehearsal, fixtures, report,
+                            checks, pre-rebuild and pre-drop fixes, after-rebuild,
+                            cutover-stripe) were removed after the night of 2026-12-22;
+                            they are in git history up to 4c18893d
 shared/
   domain/                   values.ts, policy.ts, local-time.ts, when-words.ts, trip-dates.ts, period.ts, csv.ts, contact.ts, trip-ref.ts, event-types.ts, terms.ts   (pure, client-safe)
   money/                    types, cents, lines, rates, paid, cash, schedule, refunds, refund-split, owner, revenue, commission, receipt, trip-money, figures, company, margin, money-card, method-words (+ *.test.ts)

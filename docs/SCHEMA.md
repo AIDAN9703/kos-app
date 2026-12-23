@@ -1856,6 +1856,10 @@ On the `dev` branch (2026-10-23), before 0088 dropped it, the log held only
 
 ## 11. Fixtures and rehearsal
 
+_History. The rehearsal script, the fixtures and the report were removed after the
+switch-over night of 2026-12-22 (every database is past 0088). They are in git history up
+to `4c18893d`._
+
 **Fixtures.** `database/scripts/rebuild-fixtures.sql` inserts synthetic legacy rows. The
 ids start with `f1f7…` (the rest is an md5, so each is a valid uuid) so they're easy to
 spot. It runs only on a throwaway branch from
@@ -2105,6 +2109,10 @@ own, so a refusal there leaves 0088 in place.
 ---
 
 ## 13. Running it on prod
+
+_History: done on 2026-12-22 (APP-STATE 16.8). The one-time scripts this section names
+(`after-rebuild.ts`, the pre-rebuild and pre-drop fixes, the checks, `cutover-stripe.ts`)
+were removed afterwards and are in git history up to `4c18893d`._
 
 One night, one release (rewritten 2026-12-13). APP-STATE section 16 is the checklist to
 follow, with what to expect at each step and what to do if it differs; the step numbers

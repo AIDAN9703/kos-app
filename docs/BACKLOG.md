@@ -23,9 +23,6 @@ is live (APP-STATE 16.8).** What it left open:
   Production, and point its incoming-message webhook at `/api/webhook/twilio` (POST).
 - The live site's `CRON_SECRET` is 11 characters. Vercel sends it to the crons itself,
   so a longer one can be set any time (then redeploy).
-- Owner-approved deletes of the leftovers (old deployments, the two maintenance
-  settings and the four nothing reads, the old trial database branches): the list in
-  APP-STATE 16.8.
 - The rest of step 3 below.
 
 1. **Before the night** (APP-STATE 16.3). What is left:

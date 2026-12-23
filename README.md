@@ -85,11 +85,11 @@ The tables are in `database/schema/` and the migrations in `database/migrations/
 `docs/SCHEMA.md` section 6 has the rules for adding one. In short: change the schema,
 generate the migration, read the SQL, apply it to the trial database, then run
 `npm run db:schema-check`. Never edit a migration that has been applied anywhere.
-Production is migrated only by the runbook.
+Production is migrated only by Aidan, with `npm run db:migrate:prod` from `main`.
 
-Applying a migration (`npm run db:migrate:dev`), `npm run db:figures` and
-`npm run db:rehearse` check that they are not on production before they run, and the
-trial settings file can't do that check on purpose. So for now Aidan applies migrations;
+Applying a migration (`npm run db:migrate:dev`) and `npm run db:figures` check that
+they are not on production before they run, and the trial settings file can't do that
+check on purpose. So for now Aidan applies migrations;
 on a second machine, ask him.
 
 ## Where things are written down

@@ -86,8 +86,8 @@ a different one. Finished work comes off the list in the same commit.
    there.
 3. `npm ci`
 4. Put the trial settings file in the folder as `.env.local`. It is sent privately and is
-   never committed. On purpose, `npm run db:migrate:dev`, `npm run db:figures`,
-   `npm run db:rehearse` and `npm run test:db` refuse to run with it: for now Aidan
+   never committed. On purpose, `npm run db:migrate:dev`, `npm run db:figures` and
+   `npm run test:db` refuse to run with it: for now Aidan
    applies the migrations.
 5. `npm run dev`, open `http://localhost:3000`, and sign in with a trial account
    (`docs/TRIAL-GUIDE.md` section 1 says how; Luke uses his password, not a code).

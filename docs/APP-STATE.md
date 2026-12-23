@@ -1807,7 +1807,10 @@ rebuild's log, to look things up in).
 
 ### 16.1 Where this stands (2026-12-18)
 
-_The switch-over ran on 2026-12-22 (16.8). What follows is the plan as it stood before it._
+_The switch-over ran on 2026-12-22 (16.8). What follows is the plan as it stood before it.
+Its one-time scripts (`npm run db:rehearse`, the two fixes, `after-rebuild.ts`,
+`cutover-stripe.ts`, the check files) were removed afterwards; they are in git history up
+to `4c18893d`._
 
 **Done**
 - The whole chain rehearses in one command and passes on the dev copy
@@ -2685,20 +2688,23 @@ folder. Outputs are in `~/kos-cutover-exports/` (`rehearsal-20261222*.txt`,
   - The boats with no region (off the site until they get one).
   - No owner's payout details were waiting, and nothing was stuck at Reserved.
 
-**Leftovers.** Each delete needs Aidan's OK; Vercel and Neon ask for it.
-- Keep: Neon `production`, `pre-rebuild-20261222`, `at-0087-20261222` and `dev` (the
-  dev site's database); Stripe test mode's one endpoint (the dev site's); the
-  exports.
-- Vercel deployments:
-  - Every production build of the old app (`clean-branch` or `main` at `e0f512b9` and
-    older). One promoted by mistake, or by Instant Rollback, would run the old code on
-    the new database.
-  - The old previews of `redesign` and `dev`.
-- Vercel Production settings:
-  - `MAINTENANCE` and `MAINTENANCE_WEBHOOKS` (both `0`).
-  - The four names no code reads: `NEXT_PUBLIC_API_URL`, `STRIPE_PUBLISHABLE_KEY`,
-    `STRIPE_LIVE_PUBLISHABLE_KEY`, `XAI_API_KEY`.
-- Neon: `development` (the old app's test database), `redesign-base` and
-  `redesign-pre-final-0087` (rehearsal material, not needed now).
-- On Aidan's Mac: `.env.local.old-app` in the folder (16.7). The worktree the night ran
-  from is removed when the session ends.
+**Leftovers, cleaned the same night** (Aidan's OK: "Delete leftovers", and "other old
+code or files ... we don't need anymore").
+- Vercel: 52 old deployments deleted. That is every build of the old app, so none can be
+  promoted or rolled back to over the new database, plus every old preview of `redesign`
+  and `dev`. Two are left: the live site's and the dev site's.
+- Vercel settings removed: `MAINTENANCE` and `MAINTENANCE_WEBHOOKS` (a missing switch is
+  off; 16.2 says how to add them back), and the four no code reads
+  (`NEXT_PUBLIC_API_URL`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_LIVE_PUBLISHABLE_KEY`,
+  `XAI_API_KEY`), from every environment.
+- Code: the one-time switch-over scripts and their npm commands are removed (16.1's
+  note).
+- On Aidan's Mac: `.env.local.old-app` and the folder `go-live-audit-2026-12-09/` went
+  to the Trash.
+- Kept:
+  - Neon `development`, `redesign-base` and `redesign-pre-final-0087`. The dev site's
+    database `dev` is built on them, and Neon deletes no branch that has another built
+    on it.
+  - Neon `production`, `pre-rebuild-20261222` and `at-0087-20261222`.
+  - Stripe test mode's one endpoint (the dev site's).
+  - The exports in `~/kos-cutover-exports/`.
