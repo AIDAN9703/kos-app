@@ -87,7 +87,7 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
       second guest. The boat page shows the day or time as busy, and a forced attempt is
       refused, not double-booked.
 
-**A5. With a discount code** (built 2026-12-23; needs migration 0108 on the trial database)
+**A5. With a discount code** (built 2026-12-23)
 - [ ] Yours: **Marketing → Offers → New offer**: HOLIDAY, 10%, anyone, a day to book by.
       Read the example at the bottom, then make it, and **Copy link**.
 - [ ] Guest: open the link. The boat search shows the line ("HOLIDAY: 10% off your charter.
@@ -163,7 +163,7 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
       day). One price, one payer; each boat has its own owner line and captain.
 - [ ] Drop one boat again: its price lines go.
 
-**C7. A discount code** (needs 0108, as A5)
+**C7. A discount code**
 - [ ] New trip: type a code in the **Code** box beside Discount. It says what it takes off;
       a wrong one stops the save. Send the quote: the code is its own line.
 - [ ] On the trip page, open the price editor: take the code off, then put it back. Record

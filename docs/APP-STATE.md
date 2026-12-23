@@ -36,15 +36,15 @@ checked in the code, not assumed. Update the date when you check again._
   code is deleted.
 - **It is live.** www.kosyachts.com runs the rebuilt app from `main` on the production
   database at 0107, since the switch-over night of 2026-12-22 (section 16.8).
-- **Discount codes are built, not live** (2026-12-23, sections 4, 5 and 11). They need
-  migration 0108, which no database has yet: it goes to `main` and is applied before
-  the code that needs it (`WORKING-TOGETHER.md`).
-- **Marketing email for everyone who gives their email is built, not live** (2026-12-23,
+- **Discount codes are on the dev site, not live** (2026-12-23, sections 4, 5 and 11).
+  They need migration 0108: it goes to `main` and is applied before the code that needs
+  it (`WORKING-TOGETHER.md`).
+- **Marketing email for everyone who gives their email is on the dev site, not live** (2026-12-23,
   rule 14.2; sections 4, 8, 9 and 11). It needs no migration of its own. What to do
   before the first campaign is in BACKLOG section 7.
-- **The welcome email is built, not live, and off** (2026-12-23, rule 14.6; sections 8
+- **The welcome email is on the dev site, not live, and off** (2026-12-23, rule 14.6; sections 8
   and 9). It needs migration 0109.
-- **Campaigns with a code, a calendar and results are built on the server, not live**
+- **Campaigns with a code, a calendar and results are on the dev site, not live**
   (2026-12-23, rule 14.7; section 11). They need migration 0109 too.
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
@@ -1894,7 +1894,7 @@ this repo (section 16.1).
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0107 are applied here, so the old tables are gone; 0108 (the offers) isn't yet. Before 0088
+Migrations 0084 to 0109 are applied here, so the old tables are gone. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.

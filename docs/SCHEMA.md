@@ -2,8 +2,8 @@
 
 _Status: **Built (rebuild complete on branch dev, 2026-10-23)**. 0084–0107 are
 applied to the Neon `dev` branch and, since the switch-over night (2026-12-22, section
-13), to prod. 0108 (the offers) and 0109 (campaigns) are written and not applied
-anywhere yet.
+13), to prod. 0108 (the offers) and 0109 (campaigns) are on `dev` since 2026-12-23,
+not on prod yet.
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
 records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
 constraints, the migration files, and the old-to-new mapping. When it and the code

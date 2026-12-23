@@ -55,8 +55,12 @@ with any future date and any CVC.
      it stops with "deadlock detected" or a lock timeout, nothing was changed: run it again.
   2. Once the database is migrated, `main` moves to the end of `dev`, with the code.
 
-  The live database is at 0107 (2026-12-22). 0108, the offers, is the next one. Its commit
-  on `dev` is "Migration 0108 on its own".
+  The live database is at 0107 (2026-12-22). Two wait for it, in this order, and `main`
+  moves three times:
+  1. to "Migration 0108 on its own" (the offers), then 0108 is applied;
+  2. to "Migration 0109 on its own" (the campaigns), which carries the offers' code and
+     0109's file, then 0109 is applied;
+  3. to the end of `dev`, with the campaigns' code.
 - **If the dev site is broken, the last person to push fixes it or undoes the change**
   (`git revert`) the same day.
 - **This repository is public.** No keys, passwords or database addresses, and no real
