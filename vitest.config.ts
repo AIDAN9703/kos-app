@@ -30,7 +30,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
-          exclude: [...configDefaults.exclude, ".next/**", "test/db/**"],
+          exclude: [...configDefaults.exclude, ".next/**", ".claude/**", "test/db/**"],
         },
       },
       {

@@ -114,9 +114,10 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   The section's `GlassHeader` is its name, and its gold **New …** sits in
   that header's `actions` (`SectionNewButton`: the words from sm, the round
   + on a phone); the toolbar under it holds search and filters (Mailing
-  list's Import CSV and Sync, which make nothing new, sit at the toolbar's
-  end). The editors (a post, a campaign) have no frame. A new section is
-  one entry in its area's list, with its `access`.
+  list's Import CSV, Sync and Check unsubscribes, which make nothing new,
+  sit at the toolbar's end, all glass `pill`). The editors (a post, a
+  campaign) have no frame. A new section is one entry in its area's list,
+  with its `access`.
 - **An access level** is its colored badge (`PersonRoleChip`, the
   Directory's role chip: Super admin gold, Admin indigo, Operations blue,
   Finance lime, Marketing fuchsia), the same everywhere it shows: a member's
@@ -413,6 +414,12 @@ instead of repeating classes:
   fill) until they move to `Badge`. Role chips are colored per role, and a
   workspace member's access level is its role chip. No emojis or icons on
   chips.
+- Marketing moved to `Badge` on 2026-12-22, with no ring chips left there. A
+  campaign's status (`CampaignStatusBadge`) and a blog post's
+  (`BlogStatusChip`) share one tone mapping: Sent and Published `success`,
+  Scheduled `info`, Draft and Archived `neutral`. The Mailing list's
+  Subscribed (`success`) and Unsubscribed (`neutral`), and the Sender's
+  "Needed to send" (`warning`), are `Badge` too.
 
 ## Menus and overlays
 

@@ -118,6 +118,15 @@ export const EVENT_TYPES = {
   COMPANY_ENTRY_ADDED: "company.entry_added",
   COMPANY_ENTRY_VOIDED: "company.entry_voided",
   COMPANY_RECURRING_CHANGED: "company.recurring_changed",
+  /**
+   * A marketing campaign was sent, scheduled, had its schedule cancelled, or (a draft) was
+   * deleted. On the staff member who did it (campaigns have no event column), with the
+   * campaign's id and name in data: the campaign page's "Sent by" reads them.
+   */
+  CAMPAIGN_SENT: "campaign.sent",
+  CAMPAIGN_SCHEDULED: "campaign.scheduled",
+  CAMPAIGN_UNSCHEDULED: "campaign.unscheduled",
+  CAMPAIGN_DELETED: "campaign.deleted",
 } as const;
 
 /**

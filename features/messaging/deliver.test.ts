@@ -133,6 +133,53 @@ describe("consent", () => {
     ).toBe("marketing");
   });
 
+  it("keeps the text agreement on every text to a guest or owner, whatever the caller asks", () => {
+    // A marketing text needs marketing consent on top of the text agreement, never instead.
+    expect(
+      requiredConsent({ channel: "SMS", audience: "guest", requireConsent: "marketing" })
+    ).toBe("sms_and_marketing");
+    expect(
+      requiredConsent({ channel: "SMS", audience: "owner", requireConsent: "marketing" })
+    ).toBe("sms_and_marketing");
+    expect(requiredConsent({ channel: "SMS", audience: "guest", requireConsent: "sms" })).toBe(
+      "sms"
+    );
+    // Not a text to a guest or owner: what was asked.
+    expect(requiredConsent({ channel: "SMS", audience: "crew", requireConsent: "marketing" })).toBe(
+      "marketing"
+    );
+  });
+
+  it("never texts marketing to someone who only agreed to marketing email", () => {
+    const required = requiredConsent({
+      channel: "SMS",
+      audience: "guest",
+      requireConsent: "marketing",
+    });
+    // Marketing email yes, no text agreement: skipped.
+    expect(consentSkipReason(required, facts({ marketingConsentAt: at }))).toBe("no_sms_consent");
+    // A STOP wins over both.
+    expect(
+      consentSkipReason(
+        required,
+        facts({ marketingConsentAt: at, smsConsentAt: at, smsOptedOutAt: later })
+      )
+    ).toBe("sms_opted_out");
+    // The text agreement without marketing consent: skipped too.
+    expect(consentSkipReason(required, facts({ smsConsentAt: at }))).toBe("no_marketing_consent");
+    expect(
+      consentSkipReason(
+        required,
+        facts({ smsConsentAt: at, marketingConsentAt: at, marketingUnsubscribedAt: later })
+      )
+    ).toBe("marketing_unsubscribed");
+    // Both: it goes.
+    expect(consentSkipReason(required, facts({ smsConsentAt: at, marketingConsentAt: at }))).toBe(
+      null
+    );
+    expect(consentSkipReason(required, null)).toBe("no_customer");
+  });
+
   it("needs SMS consent and no STOP (rule 14.1)", () => {
     expect(consentSkipReason(null, null)).toBe(null);
     expect(consentSkipReason("sms", null)).toBe("no_customer");

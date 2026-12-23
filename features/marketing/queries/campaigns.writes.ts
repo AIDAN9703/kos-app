@@ -9,13 +9,25 @@ import type { CampaignFields } from "../marketing.types";
  * edited, deleted or sent twice: the caller gets false.
  */
 
+/** A new draft: blank, or with `content` (a copy of another campaign). */
 export async function insertCampaign(
   tx: Tx,
-  row: { name: string; createdBy: string | null; now: Date }
+  row: {
+    name: string;
+    createdBy: string | null;
+    now: Date;
+    content?: Omit<CampaignFields, "name">;
+  }
 ): Promise<string> {
   const [created] = await tx
     .insert(marketingCampaigns)
-    .values({ name: row.name, createdBy: row.createdBy, createdAt: row.now, updatedAt: row.now })
+    .values({
+      ...row.content,
+      name: row.name,
+      createdBy: row.createdBy,
+      createdAt: row.now,
+      updatedAt: row.now,
+    })
     .returning({ id: marketingCampaigns.id });
   return created.id;
 }
@@ -116,6 +128,31 @@ export async function unschedule(
   const rows = await tx
     .update(marketingCampaigns)
     .set({ ...DRAFT_AGAIN, updatedAt: now })
+    .where(
+      and(
+        eq(marketingCampaigns.id, id),
+        eq(marketingCampaigns.status, "SCHEDULED"),
+        eq(marketingCampaigns.resendBroadcastId, broadcastId)
+      )
+    )
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
+}
+
+/**
+ * Resend sent a scheduled campaign: SENT, at Resend's time. False when it
+ * isn't that schedule (any more).
+ */
+export async function markScheduledSent(
+  tx: Tx,
+  id: string,
+  broadcastId: string,
+  sentAt: Date,
+  now: Date
+): Promise<boolean> {
+  const rows = await tx
+    .update(marketingCampaigns)
+    .set({ status: "SENT", sentAt, updatedAt: now })
     .where(
       and(
         eq(marketingCampaigns.id, id),

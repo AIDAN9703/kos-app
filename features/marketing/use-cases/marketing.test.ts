@@ -12,7 +12,13 @@ import type { Ctx } from "@/shared/lib/use-case";
  */
 const store = vi.hoisted(() => ({
   customers: [] as CustomerRow[],
-  campaigns: [] as { id: string; status: string; resendBroadcastId: string | null }[],
+  campaigns: [] as {
+    id: string;
+    status: string;
+    resendBroadcastId: string | null;
+    name?: string;
+    subject?: string;
+  }[],
   events: [] as Record<string, unknown>[],
   locks: [] as string[],
   nextId: 1,
@@ -88,6 +94,8 @@ const now = new Date("2026-10-22T15:00:00.000Z");
 const tx = { name: "tx" } as unknown as Tx;
 const admin: Actor = { kind: "STAFF", userId: "admin-1", roles: ["admin"] };
 const broker: Actor = { kind: "STAFF", userId: "broker-1", roles: ["broker"] };
+/** The Marketing staff level: marketing:send, no customer:edit. */
+const marketing: Actor = { kind: "STAFF", userId: "marketing-1", roles: ["marketing"] };
 const ctx = (actor: Actor = admin): Ctx => ({ tx, actor, now, after: () => {} });
 
 function blankCustomer(c: Partial<CustomerRow>): CustomerRow {
@@ -178,7 +186,9 @@ describe("importContacts", () => {
     expect(out.subscribed).toBe(1);
     expect(guest.source).toBe("booking");
     expect(guest.marketingConsentAt).toEqual(now);
-    expect(guest.marketingConsentSource).toBe("import:Boat show: Signed up at our booth (agreed Mar 2026)");
+    expect(guest.marketingConsentSource).toBe(
+      "import:Boat show: Signed up at our booth (agreed Mar 2026)"
+    );
   });
 
   it("never signs up again someone who unsubscribed, and leaves subscribers be", async () => {
@@ -226,6 +236,81 @@ describe("importContacts", () => {
     await expect(importContacts(ctx(broker), input([{ email: "a@x.com" }]))).rejects.toBeInstanceOf(
       AccessDenied
     );
+  });
+
+  it("lets the Marketing level import a batch that meets past guests and leads", async () => {
+    const guest = seed({
+      id: "c-guest",
+      name: "Robin Guest",
+      email: "robin@example.com",
+      phone: "+15555550123",
+      source: "booking",
+      smsConsentAt: new Date("2026-05-01"),
+      smsConsentSource: "booking_form",
+    });
+    const lead = seed({ id: "c-lead", email: "dana@example.com", source: "inquiry" });
+    const out = await importContacts(
+      ctx(marketing),
+      input([
+        { email: "robin@example.com", firstName: "Someone", lastName: "Else" },
+        { email: "dana@example.com" },
+        { email: "sam@example.com", firstName: "Sam" },
+      ])
+    );
+    expect(out).toMatchObject({ added: 1, subscribed: 2, skipped: 0 });
+    const consent = "import:Boat show: Signed up at our booth (agreed Mar 2026)";
+    // Only their marketing-email consent is recorded: name, list and texts stay as they were.
+    expect(guest).toMatchObject({
+      name: "Robin Guest",
+      source: "booking",
+      marketingConsentAt: now,
+      marketingConsentSource: consent,
+      smsConsentAt: new Date("2026-05-01"),
+      smsConsentSource: "booking_form",
+    });
+    expect(lead).toMatchObject({ source: "inquiry", marketingConsentSource: consent });
+    expect(store.events.map((e) => (e.data as { kind: string }).kind)).toEqual([
+      "MARKETING_EMAIL",
+      "MARKETING_EMAIL",
+      "MARKETING_EMAIL",
+    ]);
+  });
+});
+
+describe("the Marketing level's unsubscribe", () => {
+  it("records the unsubscribe as theirs", async () => {
+    const c = seed({
+      id: "c1",
+      email: "robin@example.com",
+      marketingConsentAt: new Date("2026-01-01"),
+      marketingConsentSource: "booking_form",
+    });
+    await recordConsent(ctx(marketing), {
+      customerId: "c1",
+      kind: "MARKETING_EMAIL",
+      given: false,
+      source: "staff:marketing-1",
+    });
+    expect(c.marketingUnsubscribedAt).toEqual(now);
+    expect(store.events).toEqual([
+      expect.objectContaining({
+        summary: "Marketing email: consent withdrawn",
+        data: { kind: "MARKETING_EMAIL", given: false, source: "staff:marketing-1" },
+      }),
+    ]);
+  });
+
+  it("can't change someone's text agreement", async () => {
+    seed({ id: "c1", email: "robin@example.com" });
+    await expect(
+      recordConsent(ctx(marketing), {
+        customerId: "c1",
+        kind: "SMS",
+        given: true,
+        source: "staff:marketing-1",
+      })
+    ).rejects.toBeInstanceOf(AccessDenied);
+    expect(store.customers[0].smsConsentAt).toBeNull();
   });
 });
 
@@ -298,6 +383,28 @@ describe("recordResendSync", () => {
     });
   });
 
+  it("leaves it waiting even when something marked it synced meanwhile", async () => {
+    // A webhook's unsubscribe Resend held, recorded while this push was on its way: the push
+    // may have landed after it, so the next sync tells Resend again.
+    const changed = new Date("2026-10-02T00:00:00Z");
+    const c = seed({
+      id: "c1",
+      email: "a@x.com",
+      resendContactId: "rc_1",
+      resendSyncedAt: changed,
+      marketingUnsubscribedAt: changed,
+      updatedAt: changed,
+    });
+    const out = await recordResendSync(ctx(systemActor("resend-sync")), {
+      customerId: "c1",
+      readUpdatedAt: read,
+      resendContactId: "rc_1",
+      unsubscribedInResend: false,
+    });
+    expect(out).toEqual({ synced: false });
+    expect(c).toMatchObject({ resendContactId: "rc_1", resendSyncedAt: null, updatedAt: changed });
+  });
+
   it("takes Resend's unsubscribe as the customer's", async () => {
     const c = seed({
       id: "c1",
@@ -354,6 +461,72 @@ describe("recordResendUnsubscribes", () => {
     });
     expect(c.marketingUnsubscribedAt).toBeNull();
   });
+
+  const synced = new Date("2026-10-10T00:00:00Z");
+  const at = new Date("2026-10-20T00:00:00Z");
+  const webhook = () => ctx(systemActor("resend-webhook"));
+  const subscriber = (over: Partial<CustomerRow> = {}) =>
+    seed({
+      id: "c1",
+      email: "a@x.com",
+      marketingConsentAt: new Date("2026-01-01"),
+      marketingConsentSource: "x",
+      resendContactId: "rc_1",
+      resendSyncedAt: synced,
+      ...over,
+    });
+
+  it("doesn't hold up a campaign for an unsubscribe Resend reported itself", async () => {
+    const c = subscriber();
+    await recordResendUnsubscribes(webhook(), {
+      emails: ["a@x.com"],
+      at,
+      inResend: { contactId: "rc_1", deleted: false },
+    });
+    expect(c).toMatchObject({ marketingUnsubscribedAt: at, resendSyncedAt: now });
+  });
+
+  it("doesn't mark a spam complaint or a bounce synced", async () => {
+    // Neither is in Resend's contact yet. updateCustomer's consent change puts the row back in
+    // the sync's queue (test/db/marketing-consent.test.ts); the fake leaves the old time.
+    for (const event of [
+      { emails: ["a@x.com"], at, inResend: null },
+      { emails: ["a@x.com"], at, bounced: true, inResend: null },
+    ]) {
+      store.customers = [];
+      const c = subscriber();
+      await recordResendUnsubscribes(webhook(), event);
+      expect(c.marketingUnsubscribedAt).toEqual(at);
+      expect(c.resendSyncedAt).toEqual(synced);
+    }
+  });
+
+  it("leaves an unsubscribe from before KOS's last push for the sync", async () => {
+    const c = subscriber();
+    const before = new Date("2026-10-09T00:00:00Z");
+    await recordResendUnsubscribes(webhook(), {
+      emails: ["a@x.com"],
+      at: before,
+      inResend: { contactId: "rc_1", deleted: false },
+    });
+    expect(c).toMatchObject({ marketingUnsubscribedAt: before, resendSyncedAt: synced });
+  });
+
+  it("records a campaign's hard bounce as an unsubscribe, once", async () => {
+    const c = subscriber();
+    const bounce = { emails: ["a@x.com"], at, bounced: true, inResend: null };
+    await recordResendUnsubscribes(webhook(), bounce);
+    expect(c.marketingUnsubscribedAt).toEqual(at);
+    expect(store.events).toEqual([
+      expect.objectContaining({
+        data: { kind: "MARKETING_EMAIL", given: false, source: "resend:bounced" },
+      }),
+    ]);
+    // Resend delivers it again: nothing changes.
+    await recordResendUnsubscribes(webhook(), { ...bounce, at: new Date("2026-10-21") });
+    expect(c.marketingUnsubscribedAt).toEqual(at);
+    expect(store.events).toHaveLength(1);
+  });
 });
 
 describe("campaign sending", () => {
@@ -377,7 +550,13 @@ describe("campaign sending", () => {
   });
 
   it("unschedules only the schedule it was given", async () => {
-    store.campaigns.push({ id: "camp-1", status: "SCHEDULED", resendBroadcastId: "b_1" });
+    store.campaigns.push({
+      id: "camp-1",
+      status: "SCHEDULED",
+      resendBroadcastId: "b_1",
+      name: "Fall",
+      subject: "Fall on the water",
+    });
     await expect(
       unscheduleCampaign(ctx(), { campaignId: "camp-1", resendBroadcastId: "b_2" })
     ).rejects.toBeInstanceOf(ConflictError);

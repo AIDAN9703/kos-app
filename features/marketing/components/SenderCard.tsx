@@ -1,6 +1,7 @@
 "use client";
 
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { Badge } from "@/shared/components/ui/badge";
 import { EditableField } from "@/shared/components/EditableField";
 import { updateMailingAddress } from "@/features/marketing/marketing.actions";
 
@@ -43,13 +44,7 @@ export function SenderCard({
         values={{ address: mailingAddress }}
         // The row shows the address on its lines.
         displayValue={mailingAddress ?? "Not set"}
-        aside={
-          mailingAddress ? null : (
-            <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full bg-warning-soft px-2.5 text-xs font-semibold text-warning ring-1 ring-inset ring-warning/40">
-              Needed to send
-            </span>
-          )
-        }
+        aside={mailingAddress ? null : <Badge tone="warning">Needed to send</Badge>}
         description="Printed in the footer of every campaign. US law requires a real postal address."
         readOnly={!canEdit}
         onSave={(v) => updateMailingAddress(v.address ?? "")}

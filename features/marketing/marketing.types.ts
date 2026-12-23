@@ -113,8 +113,8 @@ export interface SyncNowResult {
   read: number;
   /** The contacts Resend refused in this slice: the next call skips them. */
   failedIds: string[];
-  /** Why the first of them was refused, for the closing message. */
+  /** The first of them, masked ("ro…@example.com"), for the closing message. */
   refused: string | null;
-  /** The sync stopped (a rate limit, an outage): try again later. */
+  /** Why the sync stopped (a rate limit, an outage), in plain words: try again later. */
   error: string | null;
 }

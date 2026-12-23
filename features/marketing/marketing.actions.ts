@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import * as data from "@/features/marketing/marketing.data";
+import type { UnsubscribeCheckResult } from "@/features/marketing/domain/resend-check";
+import { people } from "@/features/marketing/components/screen-words";
 import type { CampaignDraftInput } from "@/features/marketing/marketing.validation";
 import type {
   ImportOutcome,
@@ -54,6 +56,22 @@ export async function syncContacts(skipIds: string[] = []): Promise<ActionRespon
   }
 }
 
+/**
+ * One call of "Check with Resend" (unsubscribes KOS missed). Pass back `next`
+ * until it is null; finished when `next` and `error` are both null.
+ */
+export async function checkUnsubscribesWithResend(
+  after: string | null = null
+): Promise<ActionResponse<UnsubscribeCheckResult>> {
+  try {
+    const result = await data.checkUnsubscribesWithResend({ after });
+    revalidateMarketing();
+    return { success: true, data: result };
+  } catch (error) {
+    return actionError(error, "Couldn't check unsubscribes");
+  }
+}
+
 export async function unsubscribeContact(customerId: string): Promise<ActionResponse<null>> {
   try {
     await data.unsubscribeContact(customerId);
@@ -81,6 +99,17 @@ export async function createCampaign(): Promise<ActionResponse<{ id: string }>> 
     return { success: true, data: { id } };
   } catch (error) {
     return actionError(error, "Couldn't start a campaign");
+  }
+}
+
+/** Copies any campaign into a new draft named "<name> (copy)"; returns the copy's id. */
+export async function duplicateCampaign(id: string): Promise<ActionResponse<{ id: string }>> {
+  try {
+    const copyId = await data.duplicateCampaign(id);
+    revalidateMarketing();
+    return { success: true, data: { id: copyId }, message: "Copied as a new draft" };
+  } catch (error) {
+    return actionError(error, "Couldn't copy the campaign");
   }
 }
 
@@ -127,8 +156,8 @@ export async function sendCampaign(
       success: true,
       data: null,
       message: result.scheduled
-        ? `Scheduled for ${result.recipients.toLocaleString("en-US")} people`
-        : `Sent to ${result.recipients.toLocaleString("en-US")} people`,
+        ? `Scheduled for ${people(result.recipients)}`
+        : `Sent to ${people(result.recipients)}`,
     };
   } catch (error) {
     return actionError(error, "Couldn't send the campaign");

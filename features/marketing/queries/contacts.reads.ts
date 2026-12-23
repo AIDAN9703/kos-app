@@ -181,8 +181,17 @@ export async function pendingCount(
   return Number(row?.n ?? 0);
 }
 
-/** Subscribed customers a campaign to this audience (ALL or a source) reaches. */
-export async function audienceSize(q: Queryable, audience: string): Promise<number> {
+/**
+ * Subscribed customers a campaign to this audience (ALL or a source) reaches.
+ * `testAddressesOnly` (outside production): only the …@resend.dev ones, the
+ * only ones the sync puts in the "[test]" segments, so the count is who
+ * really gets it.
+ */
+export async function audienceSize(
+  q: Queryable,
+  audience: string,
+  testAddressesOnly: boolean
+): Promise<number> {
   const [row] = await q
     .select({ n: count() })
     .from(c)
@@ -190,10 +199,67 @@ export async function audienceSize(q: Queryable, audience: string): Promise<numb
       and(
         isNotNull(c.email),
         SUBSCRIBED,
+        pushable(testAddressesOnly),
         audience === AUDIENCE_ALL ? undefined : eq(c.source, audience)
       )
     );
   return Number(row?.n ?? 0);
+}
+
+/**
+ * Every audience's size at once (the editor's list picker): everyone, and
+ * each list (customer.source) with subscribed customers. Counted as
+ * audienceSize counts.
+ */
+export async function audienceSizes(
+  q: Queryable,
+  testAddressesOnly: boolean
+): Promise<{ all: number; lists: { source: string; subscribed: number }[] }> {
+  const rows = await q
+    .select({ source: c.source, subscribed: count() })
+    .from(c)
+    .where(and(isNotNull(c.email), SUBSCRIBED, pushable(testAddressesOnly)))
+    .groupBy(c.source)
+    .orderBy(desc(count()), asc(c.source));
+  const lists = rows.map((r) => ({ source: r.source, subscribed: Number(r.subscribed) }));
+  return { all: lists.reduce((sum, l) => sum + l.subscribed, 0), lists };
+}
+
+export interface SyncedSubscriber {
+  id: string;
+  email: string;
+  resendContactId: string | null;
+  updatedAt: Date;
+}
+
+/**
+ * Of these (lower-case) addresses, the customers who are subscribed and have
+ * nothing waiting for Resend: the ones whose Resend unsubscribe KOS missed.
+ * One with a change still waiting is left to the sync, which reads Resend
+ * before it pushes (and knows who agreed again since).
+ */
+export async function syncedSubscribersByEmail(
+  q: Queryable,
+  emails: readonly string[],
+  testAddressesOnly: boolean
+): Promise<SyncedSubscriber[]> {
+  if (emails.length === 0) return [];
+  return q
+    .select({
+      id: c.id,
+      email: sql<string>`${c.email}`,
+      resendContactId: c.resendContactId,
+      updatedAt: c.updatedAt,
+    })
+    .from(c)
+    .where(
+      and(
+        inArray(c.email, [...emails]),
+        SUBSCRIBED,
+        isNotNull(c.resendSyncedAt),
+        pushable(testAddressesOnly)
+      )
+    );
 }
 
 export interface PendingContact {
@@ -218,28 +284,30 @@ export async function pendingForResend(
   q: Queryable,
   f: { limit: number; testAddressesOnly: boolean; skipIds?: readonly string[] }
 ): Promise<PendingContact[]> {
-  return q
-    .select({
-      id: c.id,
-      email: sql<string>`${c.email}`,
-      name: c.name,
-      source: c.source,
-      marketingConsentAt: c.marketingConsentAt,
-      marketingUnsubscribedAt: c.marketingUnsubscribedAt,
-      resendContactId: c.resendContactId,
-      reconsented: sql<boolean>`${RECONSENTED}`,
-      updatedAt: c.updatedAt,
-    })
-    .from(c)
-    .where(
-      and(
-        pending(f.testAddressesOnly),
-        f.skipIds?.length ? notInArray(c.id, [...f.skipIds]) : undefined
+  return (
+    q
+      .select({
+        id: c.id,
+        email: sql<string>`${c.email}`,
+        name: c.name,
+        source: c.source,
+        marketingConsentAt: c.marketingConsentAt,
+        marketingUnsubscribedAt: c.marketingUnsubscribedAt,
+        resendContactId: c.resendContactId,
+        reconsented: sql<boolean>`${RECONSENTED}`,
+        updatedAt: c.updatedAt,
+      })
+      .from(c)
+      .where(
+        and(
+          pending(f.testAddressesOnly),
+          f.skipIds?.length ? notInArray(c.id, [...f.skipIds]) : undefined
+        )
       )
-    )
-    // false sorts first: the unsubscribes.
-    .orderBy(sql`${SUBSCRIBED}`, asc(c.updatedAt), asc(c.id))
-    .limit(Math.max(1, Math.min(f.limit, 5000)));
+      // false sorts first: the unsubscribes.
+      .orderBy(sql`${SUBSCRIBED}`, asc(c.updatedAt), asc(c.id))
+      .limit(Math.max(1, Math.min(f.limit, 5000)))
+  );
 }
 
 /** The marketing record of each of these (normalized) addresses that is a customer. */

@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
 _Last checked: **2026-12-22** for the cutover, which ran that night (sections 1 and 16.8),
+**2026-12-22** for the marketing area (sections 8, 9, 10 and 11),
 **2026-12-19** for the boat and trip counts (sections 13 and 15),
 **2026-11-18** for Financials, Today's Business panel and the trip
 figures the reports read (sections 1, 5, 9, 11, 13 and 16), **2026-11-10** for money out waiting on a super admin (sections 1, 6, 10
@@ -885,9 +886,12 @@ review queue (3.4).
   send is retried, up to 5 times.
 - **Texts** go only to customers who agreed (14.1). Every text says "Reply STOP to opt
   out". STOP and START come back through the Twilio webhook, and Twilio's "opted out"
-  error counts as STOP too.
+  error counts as STOP too. Since 2026-12-22 every text to a guest or an owner needs the
+  text agreement whatever the sender asks for, and a marketing text (none is sent yet)
+  needs marketing consent as well, never instead.
 - **Marketing email** goes only to customers with recorded consent (14.2). Unsubscribing
-  in Resend turns it off.
+  in Resend, a spam complaint and, since 2026-12-22, a campaign email that bounced for
+  good turn it off (section 11, Marketing).
 - **Team alerts** go to the trip's or lead's assigned staff member, plus
   `ADMIN_ALERT_EMAIL`, never to whoever made it. A broker gets only a lead or request to
   answer and a late balance, and their copy links to the broker portal's pages.
@@ -953,7 +957,7 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 | `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Since 2026-11-07, emails a trip's guest or team about a message unread for 10 minutes (at most hourly). Retries failed messages. Since 2026-11-18, right after closing trips, works out again the figures of any trip still marked (section 5). |
 | `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. Since wave 5, closes a New or Replied lead as No answer after 21 days with no activity, or once its fixed date has passed. Since 2026-11-18, last, checks every trip's figures against its money and fails when one was wrong without being marked; it fixes it and names the trip and the figures. |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
-| `marketing-sync` | Hourly, at :30 | Sends consent changes to Resend. Nobody is added automatically. |
+| `marketing-sync` | Hourly, at :30 | Since 2026-12-22, first asks Resend about each campaign still Scheduled after its time (up to 50 a run): sent there becomes Sent, at Resend's time; cancelled or deleted there becomes a draft again, and so does one Resend calls a draft, but only an hour or more after its time (until then it may be a schedule Resend hasn't started); queued waits for the next run. A failure there never stops the rest. Then sends consent changes to Resend. Nobody is added automatically. |
 | `owner-payouts` | 15:00 UTC | Releases owners' pay a super admin released, to an approved bank, from the local day after each trip (PORTALS 8.6), and makes up any gap |
 
 Vercel runs these only on production deployments. Locally and on `dev`, someone has
@@ -1056,7 +1060,7 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
   alert address instead. Finance see every trip with all its money, Money's tabs, the
   CSV, the company's own figures and the assistant, read the team chat without writing
   there, and record and correct Zelle, cash and check payments; they change nothing else.
-  Marketing open Campaigns, the Mailing list and the Blog only (the broker portal sends them back there). None of them refunds, releases owner pay, changes what
+  Marketing open Campaigns, the Mailing list and the Blog only (the broker portal sends them back there); on the Mailing list they unsubscribe someone and import a list, which since 2026-12-22 reaches past guests and leads too, and changes only marketing-email consent, never texts. None of them refunds, releases owner pay, changes what
   sets the margin, moves boats between owners, changes who is on an owner's team,
   changes a login's email or roles, deletes a guest or changes settings. No migration:
   the role is a word on the login.
@@ -1521,14 +1525,111 @@ Financials replaced Report on 2026-11-18):
   admins, super admins and Marketing. The pill opens the viewer's first section
   (Campaigns) and lights on every Marketing page. The old Settings addresses redirect.
 - **Campaigns and Blog:** the old pages, moved (`/admin/marketing/campaigns`,
-  `/admin/marketing/blog`).
+  `/admin/marketing/blog`). Since 2026-12-22 Campaigns and the campaign page have
+  loading skeletons, and a campaign's status and a post's share one tag style: Sent and
+  Published green, Scheduled blue, Draft (and Archived) neutral.
+- **Campaigns since 2026-12-22:**
+  - **The status is the one stored.** A schedule whose time has passed stays Scheduled,
+    with "Its time has passed. It shows as sent once the hourly check sees it go out.",
+    until `marketing-sync` asks Resend (section 9). One Resend still calls "draft" goes
+    back to a draft only an hour after its time, since a schedule Resend hasn't started
+    may read "draft" too. The dev site runs no crons, so there it stays Scheduled unless
+    someone calls the job. A schedule Resend didn't answer has no broadcast, so nothing
+    ever moves it: it says "We couldn't confirm this was scheduled. Before you send a
+    copy (Duplicate), look for it under Broadcasts in Resend, the email service.", with
+    no Cancel schedule.
+  - **Saving.** A draft saves a moment after each change, one save at a time, always the
+    newest words; also when the tab is hidden, when the page closes (the browser asks
+    "Leave site?" while a save is due) and once more when you leave inside the app, with
+    a toast if that last one fails. Nothing counts as saved until the server says so, so
+    Send and Send test never go out with words it doesn't have. An unexpected failure is
+    tried again after 2, 4, 8 and 16 seconds, then every 30, with "Couldn't save,
+    retrying". A save refused for a reason (a link that isn't https://) isn't repeated:
+    "Not saved: …", with the field marked, until the next change. Send test and
+    Duplicate then say "Fix this first: …" and put the cursor in that field; "Try again
+    in a moment" is only for a save still being tried. A refusal no field can fix (the
+    campaign was sent or scheduled meanwhile, from another tab) gives its reason and
+    "Reload the page." instead, and Duplicate still copies it, as it was saved: the
+    copy's toast says the last changes made in that tab aren't in it.
+  - **Send** lists every blocker at once, each fixed where it shows. A missing subject,
+    message, button label or link, a refused save or an empty list puts the cursor in
+    that field. Unsubscribes waiting to sync (they hold every send) and new contacts not
+    yet synced get "Sync now". A missing mailing address is typed in right there by a
+    super admin (`settings:edit`); anyone else reads "A super admin needs to add the
+    mailing address." A time under 5 minutes or over 30 days away shows under the picker.
+  - **Duplicate**, a glass button on every campaign whatever its status, copies it into a
+    new draft by whoever copied it: subject, preview, heading, message, image, button and
+    list, named "… (copy)", with no schedule. A draft saves first.
+  - A sent or scheduled campaign says when it went or goes, to how many and which list,
+    and "Sent by" or "Scheduled by" whoever pressed Send (from the history log; an older
+    send has none). "See results" (it was "Results in Resend") opens it in Resend for
+    opens and clicks, with a Resend login.
+  - **Cancel schedule** asks first ("Cancel the schedule? It goes back to a draft.", Keep
+    it / Cancel schedule). It deletes the broadcast in Resend, which cancels it, and the
+    campaign is an editable draft again with no broadcast, time or count: the next Send
+    makes a new broadcast. If Resend has sent it or is sending it, the cancel is refused
+    ("It has already gone out, so it can't be cancelled." or "It has started going out,
+    so it can't be cancelled.") and nothing changes. There's no clock check of our own
+    any more: Resend decides.
+  - A new draft has no name; screens show "Untitled campaign" in grey, and Resend gets
+    the name, else the subject, else "Untitled campaign", as the broadcast's name.
+  - Sending, scheduling, cancelling a schedule and deleting a draft are logged on the
+    staff member who did it (`campaign.sent`, `campaign.scheduled`,
+    `campaign.unscheduled`, `campaign.deleted`), even when Resend didn't answer a send.
+    No timeline lists them. Like any event a staff member made, they stop that login
+    being deleted (deactivate it instead). The hourly job's changes aren't logged.
+  - Off production, "Send to N people", the list picker's sizes and the stored recipient
+    count count only the …@resend.dev subscribers, the only ones in the "[test]"
+    segments. The numbers beside Campaigns and on the Mailing list count everyone. Send
+    to says so under the picker, and a list with none is blocked with "Off the live site
+    only test addresses (…@resend.dev) get campaigns, and this list has none."
+  - A waiting unsubscribe blocks a send in the same words on the Send dialog and from
+    the server: "N unsubscribes are waiting to sync. Sync first, so nobody who
+    unsubscribed gets this." Toasts count one person or contact in the singular.
 - **Mailing list** (`/admin/marketing/mailing-list`; its own page since 2026-12-21, it
   was People's Mailing list view): everyone who agreed to marketing email or
   unsubscribed, with its own search, Subscribed / Unsubscribed / Waiting to sync, the
-  list filter, Import CSV and Sync. Admins, super admins and Marketing open it
-  (`marketing:send`, as Campaigns). A row opens the person for those who open person
-  pages; Marketing's rows don't open. Campaigns' Mailing list panel links to it ("Open
-  list").
+  list filter (each list with its subscribed count since 2026-12-22), Import CSV, Sync
+  (it was "Sync to Resend") and Check unsubscribes. Admins, super admins and Marketing
+  open it (`marketing:send`, as Campaigns). A row opens the person for those who open
+  person pages; Marketing's rows don't open. Campaigns' Mailing list panel links to it
+  ("Open list"). Since 2026-12-22:
+  - Unsubscribe (the row's ⋯) asks first: "They stop getting marketing email. The team
+    can't undo this: only they can sign up again." Dates are the team's ("Wed, Oct 28"),
+    and an empty list with no filter says "No one on the mailing list yet".
+  - Marketing staff can unsubscribe and import too. An import that meets a past guest or
+    lead records only their marketing-email consent: their name, list and text consent
+    stay as they were. Neither ever changes text consent.
+  - **Check unsubscribes**, once, finds unsubscribes KOS missed (a webhook that never
+    came). It reads Resend's "KOS · Everyone" segment 100 at a time ("[test] KOS ·
+    Everyone" and only …@resend.dev addresses off production), paced like the sync, and
+    records, as Resend's, each one Resend shows unsubscribed whom KOS still has
+    subscribed with nothing waiting to sync. They count as synced, so no campaign waits
+    for them; anyone with a change still waiting is left to the sync, which reads Resend
+    first. It shows "Checking…", then "Checking… N" once the first contacts are read,
+    then a line such as "Checked 4,790, 3 newly unsubscribed"; if it stops, why in plain
+    words ("The email service is busy. Wait a minute before you retry." or "The email
+    service refused the check.", Resend's own message in the server log), with Retry,
+    which carries on where it stopped. It never makes a segment.
+  - **Sync** (also "Sync now" in a campaign's Send dialog) speaks the same plain words:
+    "Sync stopped: The email service is busy. Wait a minute before you retry." (or
+    "Something went wrong on our side. Try again in a minute."), and for contacts the
+    email service won't take, "The email service refused it (ro…@example.com)." or
+    "refused them, starting with …", with the address masked. Resend's own message goes
+    to the server log and the hourly job's notes, never to the page.
+- **What Resend tells KOS** (`/api/webhook/resend`, signed with `RESEND_WEBHOOK_SECRET`).
+  Each of these unsubscribes the customer: an unsubscribe in Resend (`contact.updated`),
+  a contact deleted there (`contact.deleted`), a spam complaint (`email.complained`) and,
+  since 2026-12-22, a campaign email that bounced for good (`email.bounced` with the
+  broadcast's id and bounce type Permanent), logged as "Marketing email: unsubscribed,
+  their address bounced" (source `resend:bounced`). A booking email's bounce, or a soft
+  one, changes nothing. Since 2026-12-22 an unsubscribe or deletion Resend reports on the
+  contact KOS last synced, with nothing else waiting, counts as synced at once (a
+  deleted contact's id is forgotten), so it no longer holds a campaign until the hourly
+  sync, but only when it happened more than a minute after KOS last pushed that contact:
+  that push may have set them back to subscribed in Resend. A complaint, a bounce, an
+  unsubscribe from before the last push and anything else reach Resend with the next
+  sync, and a push that finds the row changed meanwhile leaves it waiting for the next.
 
 **Reports**
 - **Booked** means Reserved, Confirmed and Completed (6.8), counted by the month the
@@ -2303,7 +2404,9 @@ In order. C is the coding agent, A is Aidan, L is Luke.
         either, so make the endpoint and set the secret together, close to the night.
       - `RESEND_WEBHOOK_SECRET`. Without it `/api/webhook/resend` refuses Resend's
         events, so bounces and unsubscribes of marketing email aren't recorded. The
-        live site is in the same state today.
+        live site is in the same state today. When the endpoint is made in Resend, give
+        it `contact.updated`, `contact.deleted`, `email.complained` and `email.bounced`
+        (section 11, Marketing).
       - `RESEND_INBOUND_WEBHOOK_SECRET`. Without it `/api/inbound-email` refuses
         forwarded lead emails. The live site is in the same state today.
     - `BETTER_AUTH_SECRET`, `OWNER_LINK_SECRET`, `GUEST_REVIEW_URL`,

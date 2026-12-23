@@ -161,6 +161,11 @@ const EVENT_NEEDS: Record<EventTypeValue, Needs | null> = {
   [EVENT_TYPES.COMPANY_ENTRY_ADDED]: COMPANY,
   [EVENT_TYPES.COMPANY_ENTRY_VOIDED]: COMPANY,
   [EVENT_TYPES.COMPANY_RECURRING_CHANGED]: COMPANY,
+  // A campaign's name and audience size: no money. On the staff member, and no timeline lists them.
+  [EVENT_TYPES.CAMPAIGN_SENT]: NONE,
+  [EVENT_TYPES.CAMPAIGN_SCHEDULED]: NONE,
+  [EVENT_TYPES.CAMPAIGN_UNSCHEDULED]: NONE,
+  [EVENT_TYPES.CAMPAIGN_DELETED]: NONE,
 };
 
 /**

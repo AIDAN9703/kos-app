@@ -15,9 +15,15 @@ import { recordResendUnsubscribes } from "./use-cases";
  * An unsubscribe in Resend becomes one here (recordMarketingUnsubscribe):
  * - contact.updated with unsubscribed: true (their click, or the team in Resend)
  * - contact.deleted (taken off in Resend's dashboard)
+ *   Resend already has both, so they need no push back: the row counts as
+ *   synced when nothing else on it is waiting, and no campaign waits for it.
  * - email.complained (marked as spam), for each address it went to
- * Anything else is acknowledged and ignored; nothing here ever subscribes
- * anyone. A redelivery changes nothing the first delivery didn't.
+ * - email.bounced for good (bounce type "Permanent") of a campaign email (it
+ *   carries broadcast_id), recorded with the source "resend:bounced"
+ * A complaint and a bounce reach Resend with the next sync. Anything else (a
+ * soft bounce, a booking email's bounce) is acknowledged and ignored; nothing
+ * here ever subscribes anyone. A redelivery changes nothing the first
+ * delivery didn't.
  */
 
 const ACTOR = systemActor("resend-webhook");
@@ -68,12 +74,25 @@ export function signedByResend(
 const contactEvent = z.object({
   type: z.enum(["contact.updated", "contact.deleted"]),
   created_at: z.string().optional(),
-  data: z.object({ email: z.string(), unsubscribed: z.boolean().optional() }),
+  data: z.object({
+    id: z.string().optional(),
+    email: z.string(),
+    unsubscribed: z.boolean().optional(),
+  }),
 });
 const complaintEvent = z.object({
   type: z.literal("email.complained"),
   created_at: z.string().optional(),
   data: z.object({ to: z.union([z.array(z.string()), z.string()]) }),
+});
+const bounceEvent = z.object({
+  type: z.literal("email.bounced"),
+  created_at: z.string().optional(),
+  data: z.object({
+    to: z.union([z.array(z.string()), z.string()]),
+    broadcast_id: z.string().nullish(),
+    bounce: z.object({ type: z.string().nullish() }).nullish(),
+  }),
 });
 
 /** When it happened, by Resend's clock; now when that's missing or unreadable. */
@@ -82,18 +101,57 @@ function eventTime(createdAt: string | undefined): Date {
   return at && !Number.isNaN(at.getTime()) ? at : new Date();
 }
 
+const asList = (to: string | string[]): string[] => (Array.isArray(to) ? to : [to]);
+
+/** What one event unsubscribes (recordResendUnsubscribes' input). */
+export interface ResendUnsubscribes {
+  emails: string[];
+  at: Date;
+  /** A campaign email to them bounced for good (kept as the source "resend:bounced"). */
+  bounced: boolean;
+  /** Resend's own contact that already holds the unsubscribe: nothing to push back. */
+  inResend: { contactId: string; deleted: boolean } | null;
+}
+
+/**
+ * A bounce for good (Resend's bounce type "Permanent") of a campaign email
+ * (it carries the broadcast's id). A booking email that bounced, or a soft
+ * or undetermined bounce, says nothing about marketing.
+ */
+function isHardCampaignBounce(data: z.infer<typeof bounceEvent>["data"]): boolean {
+  return Boolean(data.broadcast_id) && data.bounce?.type?.trim().toLowerCase() === "permanent";
+}
+
 /** The addresses an event unsubscribes, and when; null for an event that changes nothing. */
-export function unsubscribesIn(event: unknown): { emails: string[]; at: Date } | null {
+export function unsubscribesIn(event: unknown): ResendUnsubscribes | null {
   const contact = contactEvent.safeParse(event);
   if (contact.success) {
     const { type, data, created_at } = contact.data;
     if (type === "contact.updated" && data.unsubscribed !== true) return null;
-    return { emails: [data.email], at: eventTime(created_at) };
+    return {
+      emails: [data.email],
+      at: eventTime(created_at),
+      bounced: false,
+      inResend: data.id ? { contactId: data.id, deleted: type === "contact.deleted" } : null,
+    };
   }
   const complaint = complaintEvent.safeParse(event);
   if (complaint.success) {
-    const to = complaint.data.data.to;
-    return { emails: Array.isArray(to) ? to : [to], at: eventTime(complaint.data.created_at) };
+    return {
+      emails: asList(complaint.data.data.to),
+      at: eventTime(complaint.data.created_at),
+      bounced: false,
+      inResend: null,
+    };
+  }
+  const bounce = bounceEvent.safeParse(event);
+  if (bounce.success && isHardCampaignBounce(bounce.data.data)) {
+    return {
+      emails: asList(bounce.data.data.to),
+      at: eventTime(bounce.data.created_at),
+      bounced: true,
+      inResend: null,
+    };
   }
   return null;
 }

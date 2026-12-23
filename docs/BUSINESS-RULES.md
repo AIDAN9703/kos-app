@@ -1,6 +1,6 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-12-19). Written from Aidan's answers in
+_Status: **For Luke's sign-off** (updated 2026-12-22). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and is being tested; it isn't
 live yet. Where a rule is still open, the app uses the default shown, and section 16
 lists every one for Luke to confirm or change._
@@ -437,7 +437,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | The Dashboard's money: cash position, owner payouts, performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
 | See the company's own income, overhead and take | | | ✓ | | | ✓ |
 | Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | | | | ✓ |
-| Campaigns (email broadcasts), the Mailing list (Marketing > Mailing list: who agreed, importing a list, unsubscribing someone) and the Blog | | | | ✓ | ✓ | ✓ |
+| Campaigns (email broadcasts), the Mailing list (Marketing > Mailing list: who agreed, importing a list, unsubscribing someone) and the Blog. Importing and unsubscribing change only marketing-email consent, for anyone on the list, a past guest or lead included; never someone's text consent (2026-12-22) | | | | ✓ | ✓ | ✓ |
 | Change the settings (the campaigns' mailing address too) | | | | | | ✓ |
 | See who is a workspace member, at what level, invited or deactivated (Settings > Workspace members, 13.13) | | ✓ | ✓ | | ✓ | ✓ |
 | Staff (Admin, Super admin, Operations, Finance, Marketing) and broker logins: access (Settings > Workspace members; Broker on the person's Access row), inviting one, withdrawing an invite, its email, the set-up or password email, deactivating | | | | | | ✓ |
@@ -584,7 +584,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
     boat's rates or the add-on catalog's costs.
   - **Marketing** have Campaigns, the Mailing list and the Blog, and nothing else. A
     Mailing list row doesn't open the person for them (person pages aren't theirs); for
-    admins and super admins it does.
+    admins and super admins it does. They unsubscribe someone and import a list, past
+    guests and leads included, but that changes only marketing-email consent, never
+    texts (2026-12-22).
   - Making someone a captain or crew, or stopping it, is for the team who add people
     and put captains and crew on trips: admins, super admins and Operations. It isn't
     Access: the role given is always captain or crew, and it's logged as a role change.
@@ -697,8 +699,17 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - A guest agrees themselves, by ticking the texts box on a booking or inquiry form. A
     guest that staff type in starts without it. There is no way yet for staff to record
     a guest's OK ❓.
+  - A marketing text (none is sent yet) needs both the text agreement and marketing
+    consent. Agreeing to marketing email never lets KOS text someone (2026-12-22).
 - **14.2** Marketing email goes only to people who agreed, recorded with when and how.
   Every email has an unsubscribe link ⚖️.
+  - These count as unsubscribing: the link in the email, turning it off in their
+    profile, being taken off the list in Resend, marking an email from KOS as spam, the
+    team's Unsubscribe on the Mailing list and, since 2026-12-22, a campaign email that
+    bounces for good (recorded as "resend:bounced"). A booking email that bounces, or a
+    bounce that isn't known to be for good (a full inbox, say), doesn't.
+  - Only the person can sign up again; the team can't undo an unsubscribe. An imported
+    list never signs anyone up again.
 - **14.3** Analytics load only after the visitor accepts cookies ⚖️.
 - **14.4** Every message sent is logged on the trip.
 - **14.5** The team is alerted about:

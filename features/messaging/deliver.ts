@@ -71,15 +71,24 @@ export interface ConsentFacts {
 }
 
 /**
+ * The consent a message needs. "sms_and_marketing": a marketing text, which
+ * needs both.
+ */
+export type RequiredConsent = "sms" | "marketing" | "sms_and_marketing";
+
+/**
  * The consent a message needs: the one asked for, and for every text to a
  * guest (rule 14.1) or an owner (PORTALS 7.3, the owner account's own
- * consent), SMS consent, whether or not the caller asked.
+ * consent), SMS consent, whatever the caller asked. A marketing text needs
+ * marketing consent on top of the text agreement, never instead of it, so
+ * someone who only agreed to marketing email is never texted.
  */
 export function requiredConsent(
   m: Pick<OutgoingMessage, "channel" | "audience" | "requireConsent">
-): "sms" | "marketing" | null {
-  if (m.requireConsent) return m.requireConsent;
-  return m.channel === "SMS" && (m.audience === "guest" || m.audience === "owner") ? "sms" : null;
+): RequiredConsent | null {
+  const textAgreement = m.channel === "SMS" && (m.audience === "guest" || m.audience === "owner");
+  if (!textAgreement) return m.requireConsent ?? null;
+  return m.requireConsent === "marketing" ? "sms_and_marketing" : "sms";
 }
 
 /**
@@ -87,17 +96,19 @@ export function requiredConsent(
  * - a text needs SMS consent and no STOP (rule 14.1). A STOP always wins:
  *   the carrier blocks the number until the guest texts START.
  * - marketing needs consent and no unsubscribe since it was given (14.2)
+ * - a marketing text needs both
  * With no customer to check, it doesn't go.
  */
 export function consentSkipReason(
-  required: "sms" | "marketing" | null,
+  required: RequiredConsent | null,
   facts: ConsentFacts | null
 ): string | null {
   if (!required) return null;
   if (!facts) return "no_customer";
-  if (required === "sms") {
+  if (required !== "marketing") {
     if (facts.smsOptedOutAt) return "sms_opted_out";
-    return facts.smsConsentAt ? null : "no_sms_consent";
+    if (!facts.smsConsentAt) return "no_sms_consent";
+    if (required === "sms") return null;
   }
   const consent = facts.marketingConsentAt;
   const unsubscribed = facts.marketingUnsubscribedAt;

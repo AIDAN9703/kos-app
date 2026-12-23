@@ -138,7 +138,7 @@ export function ImportContactsSheet() {
         `${sum.alreadySubscribed.toLocaleString()} were already subscribed.`,
       sum.keptUnsubscribed > 0 &&
         `${sum.keptUnsubscribed.toLocaleString()} had unsubscribed and stay that way.`,
-      "Sync to Resend before sending.",
+      "Sync before sending.",
     ].filter(Boolean);
     toast({
       title: `${joined.toLocaleString()} contacts subscribed`,
@@ -153,7 +153,8 @@ export function ImportContactsSheet() {
 
   return (
     <>
-      <Button variant="glass" className="border-0" onClick={() => setOpen(true)}>
+      {/* The toolbar's size, as Sync and Check unsubscribes beside it. */}
+      <Button variant="glass" size="pill" onClick={() => setOpen(true)}>
         <Upload />
         Import CSV
       </Button>
@@ -208,11 +209,11 @@ export function ImportContactsSheet() {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
+                  size="icon-round"
                   aria-label={`Remove ${f.fileName}`}
                   disabled={busy}
                   onClick={() => setFiles((prev) => prev.filter((p) => p.key !== f.key))}
-                  className="-my-1.5 size-9 shrink-0 rounded-full text-muted-foreground"
+                  className="-my-1.5"
                 >
                   <X className="size-4" />
                 </Button>

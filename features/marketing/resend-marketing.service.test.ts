@@ -16,9 +16,11 @@ const r = vi.hoisted(() => {
       update: vi.fn(),
       create: vi.fn(),
       remove: vi.fn(),
+      list: vi.fn(),
       segments: { add: vi.fn() },
     },
-    broadcasts: { create: vi.fn() },
+    broadcasts: { create: vi.fn(), remove: vi.fn(), get: vi.fn() },
+    production: true,
     segments: {
       list: vi.fn(async () =>
         ok({ data: [{ id: "seg-all", name: "KOS · Everyone" }], has_more: false })
@@ -34,12 +36,15 @@ vi.mock("@/shared/lib/services/resend.client", () => ({
 vi.mock("./marketing.config", () => ({
   MARKETING_FROM: "KOS Yachts <marketing@kosyachts.com>",
   MARKETING_REPLY_TO: "contact@kosyachts.com",
-  marketingIsProduction: () => true,
+  marketingIsProduction: () => r.production,
 }));
 
 import {
   BroadcastOutcomeUnknownError,
+  cancelBroadcast,
   createBroadcast,
+  getBroadcastState,
+  listEveryoneContacts,
   pushContact,
   ResendCallError,
 } from "./resend-marketing.service";
@@ -58,7 +63,11 @@ beforeEach(() => {
   r.contacts.create.mockReset();
   r.contacts.remove.mockReset();
   r.contacts.segments.add.mockReset();
+  r.contacts.list.mockReset();
   r.broadcasts.create.mockReset();
+  r.broadcasts.remove.mockReset();
+  r.broadcasts.get.mockReset();
+  r.production = true;
 });
 
 describe("pushContact", () => {
@@ -191,7 +200,9 @@ describe("pushContact", () => {
   });
 
   it("counts an unsubscribe of an address Resend won't hold as done", async () => {
-    r.contacts.update.mockResolvedValueOnce(r.err(422, "Invalid `email` field", "validation_error"));
+    r.contacts.update.mockResolvedValueOnce(
+      r.err(422, "Invalid `email` field", "validation_error")
+    );
     expect(await pushContact({ ...base, subscribed: false })).toEqual({
       resendContactId: null,
       unsubscribedInResend: false,
@@ -252,5 +263,121 @@ describe("createBroadcast", () => {
 
     r.broadcasts.create.mockResolvedValueOnce(r.err(500, "Internal", "internal_server_error"));
     await expect(createBroadcast(campaign)).rejects.toBeInstanceOf(BroadcastOutcomeUnknownError);
+  });
+});
+
+describe("cancelBroadcast", () => {
+  const broadcast = (status: string, sentAt: string | null = null) =>
+    r.ok({ id: "b_1", object: "broadcast", status, sent_at: sentAt });
+
+  it("deletes the broadcast, which cancels its schedule (no POST /cancel)", async () => {
+    r.broadcasts.remove.mockResolvedValue(r.ok({ id: "b_1", object: "broadcast", deleted: true }));
+    expect(await cancelBroadcast("b_1")).toBe("cancelled");
+    expect(r.broadcasts.remove).toHaveBeenCalledWith("b_1");
+    expect(r.broadcasts.get).not.toHaveBeenCalled();
+  });
+
+  it("counts a broadcast Resend no longer has as cancelled", async () => {
+    r.broadcasts.remove.mockResolvedValue(r.err(404, "Broadcast not found", "not_found"));
+    expect(await cancelBroadcast("b_1")).toBe("cancelled");
+  });
+
+  it("says so when Resend refuses because it has sent or is sending it", async () => {
+    r.broadcasts.remove.mockResolvedValue(r.err(422, "Can't delete a sent broadcast"));
+    r.broadcasts.get.mockResolvedValueOnce(broadcast("sent", "2026-12-22T14:00:00.000Z"));
+    expect(await cancelBroadcast("b_1")).toBe("sent");
+    r.broadcasts.get.mockResolvedValueOnce(broadcast("queued"));
+    expect(await cancelBroadcast("b_1")).toBe("queued");
+    expect(r.broadcasts.get).toHaveBeenCalledWith("b_1");
+  });
+
+  it("fails on any other refusal, and on a rate limit without asking again", async () => {
+    r.broadcasts.remove.mockResolvedValueOnce(r.err(422, "Something else"));
+    r.broadcasts.get.mockResolvedValueOnce(broadcast("scheduled"));
+    await expect(cancelBroadcast("b_1")).rejects.toBeInstanceOf(ResendCallError);
+
+    r.broadcasts.get.mockClear();
+    r.broadcasts.remove.mockResolvedValueOnce(
+      r.err(429, "Too many requests", "rate_limit_exceeded")
+    );
+    const limited = await cancelBroadcast("b_1").catch((e: unknown) => e);
+    expect((limited as ResendCallError).retryable).toBe(true);
+    expect(r.broadcasts.get).not.toHaveBeenCalled();
+  });
+
+  it("refuses when Resend kept it (deleted: false)", async () => {
+    r.broadcasts.remove.mockResolvedValue(r.ok({ id: "b_1", object: "broadcast", deleted: false }));
+    r.broadcasts.get.mockResolvedValue(broadcast("sent"));
+    expect(await cancelBroadcast("b_1")).toBe("sent");
+  });
+});
+
+describe("getBroadcastState", () => {
+  it("reads the status as text, with when it went", async () => {
+    r.broadcasts.get.mockResolvedValueOnce(
+      r.ok({ id: "b_1", status: "sent", sent_at: "2026-12-22T14:00:00.000Z" })
+    );
+    expect(await getBroadcastState("b_1")).toEqual({
+      status: "sent",
+      sentAt: new Date("2026-12-22T14:00:00.000Z"),
+    });
+    r.broadcasts.get.mockResolvedValueOnce(r.ok({ id: "b_1", status: "canceled", sent_at: null }));
+    expect(await getBroadcastState("b_1")).toEqual({ status: "canceled", sentAt: null });
+  });
+
+  it("is null when Resend has no such broadcast, and fails otherwise", async () => {
+    r.broadcasts.get.mockResolvedValueOnce(r.err(404, "Not found", "not_found"));
+    expect(await getBroadcastState("b_1")).toBeNull();
+    r.broadcasts.get.mockResolvedValueOnce(r.err(500, "Internal", "internal_server_error"));
+    const outage = await getBroadcastState("b_1").catch((e: unknown) => e);
+    expect((outage as ResendCallError).retryable).toBe(true);
+  });
+});
+
+describe("listEveryoneContacts", () => {
+  const contact = (id: string, unsubscribed = false) => ({
+    id,
+    email: `${id}@example.com`,
+    unsubscribed,
+    first_name: null,
+    last_name: null,
+    created_at: "2026-01-01",
+  });
+
+  it("outside production, reads nothing when there is no [test] segment, and never makes one", async () => {
+    r.production = false;
+    r.segments.create.mockClear();
+    expect(await listEveryoneContacts(null)).toEqual({ contacts: [], next: null });
+    expect(r.segments.create).not.toHaveBeenCalled();
+    expect(r.contacts.list).not.toHaveBeenCalled();
+  });
+
+  it("reads a page of the Everyone segment and says where the next starts", async () => {
+    r.contacts.list.mockResolvedValueOnce(
+      r.ok({ object: "list", data: [contact("a"), contact("b", true)], has_more: true })
+    );
+    expect(await listEveryoneContacts(null)).toEqual({
+      contacts: [
+        { id: "a", email: "a@example.com", unsubscribed: false },
+        { id: "b", email: "b@example.com", unsubscribed: true },
+      ],
+      next: "b",
+    });
+    expect(r.contacts.list).toHaveBeenCalledWith({ segmentId: "seg-all", limit: 100 });
+
+    r.contacts.list.mockResolvedValueOnce(
+      r.ok({ object: "list", data: [contact("c")], has_more: false })
+    );
+    expect((await listEveryoneContacts("b")).next).toBeNull();
+    expect(r.contacts.list).toHaveBeenLastCalledWith({
+      segmentId: "seg-all",
+      limit: 100,
+      after: "b",
+    });
+  });
+
+  it("fails as a ResendCallError when Resend can't list", async () => {
+    r.contacts.list.mockResolvedValueOnce(r.err(429, "Too many requests", "rate_limit_exceeded"));
+    await expect(listEveryoneContacts(null)).rejects.toBeInstanceOf(ResendCallError);
   });
 });

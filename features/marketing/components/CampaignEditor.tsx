@@ -1,12 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, ImagePlus, MoreHorizontal, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
-import { DateTimePicker } from "@/shared/components/ui/date-time-picker";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Field, FieldGroup } from "@/shared/components/ui/field";
 import {
@@ -35,21 +33,34 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { renderCampaignEmail } from "@/features/marketing/lib/campaign-email";
-import { campaignProblem } from "@/features/marketing/domain/campaign-rules";
+import {
+  UNTITLED_CAMPAIGN,
+  campaignLabel,
+  type CampaignSender,
+} from "@/features/marketing/domain/campaign-words";
 import type {
   Campaign,
   CampaignAudience,
   CampaignFields,
 } from "@/features/marketing/marketing.types";
 import {
-  cancelScheduledCampaign,
   deleteCampaignDraft,
-  saveCampaignDraft,
   sendCampaign,
   sendCampaignTest,
 } from "@/features/marketing/marketing.actions";
-import { CampaignStatusBadge, campaignTime, effectiveStatus } from "./campaign-status";
 import { GlassColumns, GlassHeader, GlassPanel } from "@/shared/admin/components/glass";
+import {
+  COPY_WITHOUT_LAST_CHANGES,
+  sentMeanwhile,
+  unsavedWords,
+  type AutosaveState,
+} from "./autosave";
+import { CampaignOutcomePanel } from "./CampaignOutcomePanel";
+import { CampaignSendDialog, focusField } from "./CampaignSendDialog";
+import { CampaignStatusBadge } from "./campaign-status";
+import { DuplicateCampaignButton, type BeforeCopy } from "./DuplicateCampaignButton";
+import { refusedInput, sendBlockers } from "./send-blockers";
+import { useCampaignAutosave } from "./use-campaign-autosave";
 
 type Fields = CampaignFields;
 
@@ -67,12 +78,33 @@ function fieldsOf(c: Campaign): Fields {
   };
 }
 
+/** The draft's save state, in the header: "Saved", "Saving…", or why it isn't. */
+function SaveLine({ state }: { state: AutosaveState }) {
+  const failed = state.phase === "retrying" || state.phase === "refused";
+  return (
+    <span role="status" className={cn(failed && "font-medium text-warning")}>
+      {state.phase === "saved"
+        ? "Saved"
+        : state.phase === "saving"
+          ? "Saving…"
+          : state.phase === "retrying"
+            ? "Couldn't save, retrying"
+            : `Not saved: ${state.error}`}
+    </span>
+  );
+}
+
 /**
  * Write a campaign, see it as recipients will, test it, send or schedule it.
- * Drafts save themselves a moment after each change. Once sent or scheduled
- * it's read-only, with the results a click away in Resend. The form on the
- * left, the preview beside it in view (GlassColumns' sticky side). A
- * scheduled time is on the team's clock (Eastern), as the picker says.
+ * A draft saves itself a moment after each change, when the tab is hidden
+ * and when the page closes, and tries again until the server has it
+ * (use-campaign-autosave). Once sent or scheduled it's read-only, with who
+ * sent it and the results a click away. Every campaign can be duplicated
+ * into a new draft. The form on the left, the preview beside it in view
+ * (GlassColumns' sticky side). A scheduled time is on the team's clock
+ * (Eastern), as the picker says. Off the live site only test addresses
+ * (…@resend.dev) get campaigns: the lists count only those, and Send to says
+ * so.
  */
 export function CampaignEditor({
   campaign,
@@ -80,7 +112,10 @@ export function CampaignEditor({
   pending,
   pendingUnsubscribes,
   mailingAddress,
+  canEditAddress,
   from,
+  sentBy,
+  testAddressesOnly,
   myEmail,
   myFirstName,
 }: {
@@ -89,58 +124,37 @@ export function CampaignEditor({
   pending: number;
   pendingUnsubscribes: number;
   mailingAddress: string | null;
+  /** May this person add the mailing address (settings:edit, as the server checks)? */
+  canEditAddress: boolean;
   from: string;
+  /** Who sent or scheduled it (the history log); null for a draft. */
+  sentBy: CampaignSender | null;
+  /** Off the live site: only test addresses (…@resend.dev) get campaigns, and only they count. */
+  testAddressesOnly: boolean;
   myEmail: string;
   myFirstName: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const editable = campaign.status === "DRAFT";
-  const [fields, setFields] = useState<Fields>(() => fieldsOf(campaign));
-  const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
+  const {
+    fields,
+    set,
+    state: save,
+    flush,
+    discard,
+    current: currentSave,
+  } = useCampaignAutosave(campaign.id, () => fieldsOf(campaign));
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [uploading, setUploading] = useState(false);
   const [testTo, setTestTo] = useState(myEmail);
   const [testing, setTesting] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
-  const [when, setWhen] = useState<"now" | "later">("now");
-  const [scheduleAt, setScheduleAt] = useState("");
-  const [sending, setSending] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const dirty = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const save = useCallback(async (): Promise<boolean> => {
-    if (!dirty.current) return true;
-    dirty.current = false;
-    setSaveState("saving");
-    const result = await saveCampaignDraft(campaign.id, {
-      ...fields,
-      imageUrl: fields.imageUrl ?? "",
-      buttonLabel: fields.buttonLabel ?? "",
-      buttonUrl: fields.buttonUrl ?? "",
-    });
-    setSaveState(result.success ? "saved" : "error");
-    if (!result.success)
-      toast({ title: "Draft not saved", description: result.error, variant: "destructive" });
-    return result.success;
-  }, [campaign.id, fields, toast]);
-
-  // Save a moment after the last change.
-  useEffect(() => {
-    if (!dirty.current) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void save(), 900);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [fields, save]);
-
-  function set<K extends keyof Fields>(key: K, value: Fields[K]) {
-    dirty.current = true;
-    setFields((f) => ({ ...f, [key]: value }));
-  }
+  // An address typed into the Send dialog, until the refreshed page brings it.
+  const [addedAddress, setAddedAddress] = useState<string | null>(null);
+  const address = mailingAddress ?? addedAddress;
 
   const preview = useMemo(
     () =>
@@ -153,21 +167,66 @@ export function CampaignEditor({
           buttonLabel: fields.buttonLabel,
           buttonUrl: fields.buttonUrl,
         },
-        { kind: "sample", mailingAddress: mailingAddress ?? "", firstName: myFirstName }
+        { kind: "sample", mailingAddress: address ?? "", firstName: myFirstName }
       ).html,
-    [fields, mailingAddress, myFirstName]
+    [fields, address, myFirstName]
   );
 
   const audience = audiences.find((a) => a.value === fields.audience) ?? audiences[0];
   const recipients = editable ? (audience?.size ?? 0) : (campaign.recipientCount ?? 0);
-  const blockers = [
-    mailingAddress
-      ? campaignProblem(fields, mailingAddress)
-      : "Add the company's mailing address on the Campaigns page.",
-    pendingUnsubscribes > 0 &&
-      `${pendingUnsubscribes.toLocaleString()} ${pendingUnsubscribes === 1 ? "unsubscribe is" : "unsubscribes are"} waiting to sync. Sync ${pendingUnsubscribes === 1 ? "it" : "them"} on the Mailing list first.`,
-    recipients === 0 && "Nobody on that list is subscribed.",
-  ].filter(Boolean) as string[];
+  const refused =
+    save.phase === "refused" && save.error
+      ? { error: save.error, fieldErrors: save.fieldErrors }
+      : null;
+  const blockers = sendBlockers({
+    fields,
+    mailingAddress: address,
+    canEditAddress,
+    pendingUnsubscribes,
+    recipients,
+    refused,
+    testAddressesOnly,
+  });
+  /** What the server said about this field when it refused the last save. */
+  const fieldError = (key: keyof Fields) =>
+    save.phase === "refused" ? (save.fieldErrors?.[key]?.[0] ?? null) : null;
+
+  /**
+   * Saves the latest words before a test, a send or a copy. When that doesn't
+   * land, a toast titled `title` says why (unsavedWords): a refused field's
+   * reason, with the cursor taken to it (`focus`; not from inside the Send
+   * dialog, which lists it with Fix it); a refusal nothing in the form can
+   * fix, with "Reload the page."; else try again in a moment.
+   */
+  async function savedFirst(title: string, focus: boolean): Promise<boolean> {
+    if (await flush()) return true;
+    unsaved(title, focus);
+    return false;
+  }
+
+  function unsaved(title: string, focus: boolean) {
+    const now = currentSave();
+    toast({ title, description: unsavedWords(now), variant: "destructive" });
+    if (focus && now.phase === "refused") {
+      const field = refusedInput({ error: now.error ?? "", fieldErrors: now.fieldErrors });
+      if (field) focusField(field);
+    }
+  }
+
+  /**
+   * Duplicate's save first. A campaign sent or scheduled meanwhile can still
+   * be copied: as it was saved, which the copy's toast says. Once copied,
+   * nothing more is tried here, so leaving brings no "wasn't saved" toast
+   * over the copy's.
+   */
+  const beforeCopy: BeforeCopy = async () => {
+    if (await flush()) return { go: true };
+    if (sentMeanwhile(currentSave())) {
+      return { go: true, note: COPY_WITHOUT_LAST_CHANGES, afterCopy: discard };
+    }
+    unsaved("Not copied", true);
+    return { go: false };
+  };
 
   async function uploadImage(file: File) {
     setUploading(true);
@@ -188,160 +247,156 @@ export function CampaignEditor({
 
   async function runTest() {
     setTesting(true);
-    if (!(await save())) return setTesting(false);
-    const result = await sendCampaignTest(campaign.id, testTo);
+    if (!(await savedFirst("Test not sent", true))) {
+      setTesting(false);
+      return;
+    }
+    const result = await sendCampaignTest(campaign.id, testTo).catch(() => null);
     setTesting(false);
     toast(
-      result.success
+      result?.success
         ? { title: result.message ?? "Test sent" }
-        : { title: "Test not sent", description: result.error, variant: "destructive" }
+        : {
+            title: "Test not sent",
+            description: result?.error ?? "Couldn't reach the server. Try again.",
+            variant: "destructive",
+          }
     );
   }
 
   async function runDelete() {
     setDeleting(true);
-    const result = await deleteCampaignDraft(campaign.id);
-    if (result.success) {
+    const result = await deleteCampaignDraft(campaign.id).catch(() => null);
+    if (result?.success) {
+      // Gone: nothing left to save on the way out.
+      discard();
       router.replace("/admin/marketing/campaigns");
       return;
     }
     setDeleting(false);
     setDeleteOpen(false);
-    toast({ title: "That didn't work", description: result.error, variant: "destructive" });
+    toast({
+      title: "That didn't work",
+      description: result?.error ?? "Couldn't reach the server. Try again.",
+      variant: "destructive",
+    });
   }
 
-  async function runSend() {
-    setSending(true);
-    if (!(await save())) return setSending(false);
-    // The picker's value is already an instant (ISO).
-    const at = when === "later" && scheduleAt ? scheduleAt : null;
-    const result = await sendCampaign(campaign.id, at);
-    setSending(false);
-    if (result.success) {
-      setSendOpen(false);
+  /** The Send dialog's Send or Schedule: the latest words saved first. True when it went. */
+  async function runSend(scheduledAt: string | null): Promise<boolean> {
+    if (!(await savedFirst("Not sent", false))) return false;
+    const result = await sendCampaign(campaign.id, scheduledAt).catch(() => null);
+    if (result?.success) {
       toast({ title: result.message ?? "Sent" });
       router.refresh();
-    } else {
-      toast({ title: "Not sent", description: result.error, variant: "destructive" });
+      return true;
     }
+    toast({
+      title: "Not sent",
+      description: result?.error ?? "Couldn't reach the server. Try again.",
+      variant: "destructive",
+    });
+    return false;
   }
 
-  const status = effectiveStatus(campaign);
   const audienceLabel = (value: string) => audiences.find((a) => a.value === value)?.label ?? value;
-  const title = (editable ? fields.name : campaign.name) || "Untitled campaign";
+  const name = (editable ? fields.name : campaign.name).trim();
+  const label = campaignLabel(editable ? fields : campaign);
 
   return (
     <div>
       <GlassHeader
         back="/admin/marketing/campaigns"
-        title={title}
+        title={
+          // No name yet: the placeholder, muted, so it doesn't read as one.
+          <span className={cn(!name && "text-muted-foreground")}>{name || UNTITLED_CAMPAIGN}</span>
+        }
         meta={
           <>
-            <CampaignStatusBadge campaign={campaign} />
-            {editable && (
-              <span>
-                {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}
-              </span>
-            )}
+            <CampaignStatusBadge status={campaign.status} />
+            {editable && <SaveLine state={save} />}
           </>
         }
         actions={
-          editable ? (
-            <>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="glass" size="pill">
-                    Send test
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="flex w-80 flex-col gap-3">
-                  <Field label="Send a test copy to" htmlFor="test-to">
-                    <Input
-                      id="test-to"
-                      type="email"
-                      value={testTo}
-                      onChange={(e) => setTestTo(e.target.value)}
-                    />
-                  </Field>
-                  <Button
-                    size="pill"
-                    className="w-full"
-                    disabled={testing || !testTo.trim()}
-                    onClick={() => void runTest()}
-                  >
-                    {testing ? "Sending…" : "Send test"}
-                  </Button>
-                </PopoverContent>
-              </Popover>
-              <Button size="pill" onClick={() => setSendOpen(true)}>
-                <Send />
-                Send
+          <>
+            <DuplicateCampaignButton
+              campaignId={campaign.id}
+              beforeCopy={editable ? beforeCopy : undefined}
+            />
+            {editable ? (
+              <>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="glass" size="pill">
+                      Send test
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="flex w-80 flex-col gap-3">
+                    <Field label="Send a test copy to" htmlFor="test-to">
+                      <Input
+                        id="test-to"
+                        type="email"
+                        value={testTo}
+                        onChange={(e) => setTestTo(e.target.value)}
+                      />
+                    </Field>
+                    <Button
+                      size="pill"
+                      className="w-full"
+                      disabled={testing || !testTo.trim()}
+                      onClick={() => void runTest()}
+                    >
+                      {testing ? "Sending…" : "Send test"}
+                    </Button>
+                  </PopoverContent>
+                </Popover>
+                <Button size="pill" onClick={() => setSendOpen(true)}>
+                  <Send />
+                  Send
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="glass" size="icon-round" aria-label="Campaign actions">
+                      <MoreHorizontal className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      className="text-destructive focus:text-destructive"
+                      onSelect={() => setDeleteOpen(true)}
+                    >
+                      <Trash2 className="size-4" />
+                      Delete draft
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            ) : campaign.resendBroadcastId ? (
+              <Button asChild variant="glass" size="pill">
+                <a
+                  href={`https://resend.com/broadcasts/${campaign.resendBroadcastId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Opens and clicks, in Resend (the email service)"
+                >
+                  <ExternalLink />
+                  See results
+                </a>
               </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="glass" size="icon-round" aria-label="Campaign actions">
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    className="text-destructive focus:text-destructive"
-                    onSelect={() => setDeleteOpen(true)}
-                  >
-                    <Trash2 className="size-4" />
-                    Delete draft
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
-          ) : campaign.resendBroadcastId ? (
-            <Button asChild variant="glass" size="pill">
-              <a
-                href={`https://resend.com/broadcasts/${campaign.resendBroadcastId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <ExternalLink />
-                Results in Resend
-              </a>
-            </Button>
-          ) : null
+            ) : null}
+          </>
         }
       />
 
       {/* GlassHeader brings its own space below. */}
       <div className="flex flex-col gap-5">
         {!editable && (
-          <GlassPanel className="sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <p className="text-sm text-foreground">
-              {status === "SCHEDULED" && campaign.scheduledAt
-                ? `Scheduled for ${campaignTime(campaign.scheduledAt)}`
-                : `Sent ${campaignTime(campaign.sentAt ?? campaign.scheduledAt ?? campaign.updatedAt)}`}
-              {` to ${recipients.toLocaleString()} ${recipients === 1 ? "person" : "people"} · ${audienceLabel(campaign.audience)}`}
-            </p>
-            {status === "SCHEDULED" && (
-              <Button
-                variant="glass"
-                size="pill"
-                className="self-start sm:self-auto"
-                onClick={async () => {
-                  const result = await cancelScheduledCampaign(campaign.id);
-                  toast(
-                    result.success
-                      ? { title: result.message ?? "Cancelled" }
-                      : {
-                          title: "That didn't work",
-                          description: result.error,
-                          variant: "destructive",
-                        }
-                  );
-                  router.refresh();
-                }}
-              >
-                Cancel schedule
-              </Button>
-            )}
-          </GlassPanel>
+          <CampaignOutcomePanel
+            campaign={campaign}
+            recipients={recipients}
+            listName={audienceLabel(campaign.audience)}
+            sentBy={sentBy}
+          />
         )}
 
         <GlassColumns
@@ -401,10 +456,13 @@ export function CampaignEditor({
                   label="Campaign name"
                   htmlFor="campaign-name"
                   hint="For the team. Recipients don't see it."
+                  error={fieldError("name")}
                 >
                   <Input
                     id="campaign-name"
                     value={fields.name}
+                    aria-invalid={!!fieldError("name")}
+                    aria-describedby="campaign-name-message"
                     onChange={(e) => set("name", e.target.value)}
                     placeholder="June open dates"
                   />
@@ -412,10 +470,12 @@ export function CampaignEditor({
               </FieldGroup>
 
               <FieldGroup title="Inbox">
-                <Field label="Subject" htmlFor="subject">
+                <Field label="Subject" htmlFor="subject" error={fieldError("subject")}>
                   <Input
                     id="subject"
                     value={fields.subject}
+                    aria-invalid={!!fieldError("subject")}
+                    aria-describedby={fieldError("subject") ? "subject-message" : undefined}
                     onChange={(e) => set("subject", e.target.value)}
                     placeholder="Summer on the water starts now"
                   />
@@ -424,20 +484,45 @@ export function CampaignEditor({
                   label="Preview text"
                   htmlFor="preview"
                   hint="Shown after the subject in the inbox."
+                  error={fieldError("previewText")}
                 >
                   <Input
                     id="preview"
                     value={fields.previewText}
+                    aria-invalid={!!fieldError("previewText")}
+                    aria-describedby="preview-message"
                     onChange={(e) => set("previewText", e.target.value)}
                     placeholder="Long days, calm water and open dates in June"
                   />
                 </Field>
-                <Field label="Send to" htmlFor="audience">
+                <Field
+                  label="Send to"
+                  htmlFor="audience"
+                  hint={
+                    editable && testAddressesOnly
+                      ? "Off the live site only test addresses (…@resend.dev) get campaigns, so only they're counted."
+                      : undefined
+                  }
+                  error={fieldError("audience")}
+                >
                   <Select value={fields.audience} onValueChange={(v) => set("audience", v)}>
-                    <SelectTrigger id="audience">
-                      {/* The label as children: Radix fills SelectValue only after hydration. */}
+                    <SelectTrigger
+                      id="audience"
+                      aria-invalid={!!fieldError("audience")}
+                      aria-describedby={
+                        fieldError("audience") || (editable && testAddressesOnly)
+                          ? "audience-message"
+                          : undefined
+                      }
+                    >
+                      {/* The label as children: Radix fills SelectValue only after hydration.
+                          Once sent, the count is the panel's (who it went to), not today's. */}
                       <SelectValue>
-                        {audience ? `${audience.label} · ${audience.size.toLocaleString()}` : null}
+                        {audience
+                          ? editable
+                            ? `${audience.label} · ${audience.size.toLocaleString()}`
+                            : audience.label
+                          : null}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -452,7 +537,7 @@ export function CampaignEditor({
               </FieldGroup>
 
               <FieldGroup title="Email">
-                <Field label="Image" optional>
+                <Field label="Image" optional error={fieldError("imageUrl")}>
                   {fields.imageUrl ? (
                     <div className="relative overflow-hidden rounded-xl ring-1 ring-glass-border">
                       {/* eslint-disable-next-line @next/next/no-img-element -- any uploaded URL, previewed as the email shows it */}
@@ -493,10 +578,12 @@ export function CampaignEditor({
                     </label>
                   )}
                 </Field>
-                <Field label="Heading" htmlFor="heading">
+                <Field label="Heading" htmlFor="heading" error={fieldError("heading")}>
                   <Input
                     id="heading"
                     value={fields.heading}
+                    aria-invalid={!!fieldError("heading")}
+                    aria-describedby={fieldError("heading") ? "heading-message" : undefined}
                     onChange={(e) => set("heading", e.target.value)}
                     placeholder="Your summer charter is waiting"
                   />
@@ -504,6 +591,7 @@ export function CampaignEditor({
                 <Field
                   label="Message"
                   htmlFor="body"
+                  error={fieldError("body")}
                   hint={
                     <>
                       Blank line for a new paragraph · **bold** · [link text](https://…) ·{" "}
@@ -515,24 +603,42 @@ export function CampaignEditor({
                     id="body"
                     rows={11}
                     value={fields.body}
+                    aria-invalid={!!fieldError("body")}
+                    aria-describedby="body-message"
                     onChange={(e) => set("body", e.target.value)}
                     placeholder={"Hi {{first_name}},\n\nWrite your message here."}
                     className="resize-y"
                   />
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-                  <Field label="Button" htmlFor="button-label" optional>
+                  <Field
+                    label="Button"
+                    htmlFor="button-label"
+                    optional
+                    error={fieldError("buttonLabel")}
+                  >
                     <Input
                       id="button-label"
                       value={fields.buttonLabel ?? ""}
+                      aria-invalid={!!fieldError("buttonLabel")}
+                      aria-describedby={
+                        fieldError("buttonLabel") ? "button-label-message" : undefined
+                      }
                       onChange={(e) => set("buttonLabel", e.target.value)}
                       placeholder="Book your trip"
                     />
                   </Field>
-                  <Field label="Button link" htmlFor="button-url" optional>
+                  <Field
+                    label="Button link"
+                    htmlFor="button-url"
+                    optional
+                    error={fieldError("buttonUrl")}
+                  >
                     <Input
                       id="button-url"
                       value={fields.buttonUrl ?? ""}
+                      aria-invalid={!!fieldError("buttonUrl")}
+                      aria-describedby={fieldError("buttonUrl") ? "button-url-message" : undefined}
                       onChange={(e) => set("buttonUrl", e.target.value)}
                       placeholder="https://www.kosyachts.com/boats/search"
                     />
@@ -544,90 +650,23 @@ export function CampaignEditor({
         </GlassColumns>
       </div>
 
-      <Dialog open={sendOpen} onOpenChange={(o) => !sending && setSendOpen(o)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Send “{fields.subject || fields.name}”</DialogTitle>
-            <DialogDescription>
-              To {audience?.label ?? "Everyone"} · {recipients.toLocaleString()}{" "}
-              {recipients === 1 ? "person" : "people"}. People who unsubscribed are skipped.
-            </DialogDescription>
-          </DialogHeader>
-
-          {blockers.length > 0 ? (
-            <ul className="space-y-1.5 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning ring-1 ring-inset ring-warning/40">
-              {blockers.map((b) => (
-                <li key={b}>{b}</li>
-              ))}
-              <li className="pt-1">
-                <Link
-                  href={
-                    pendingUnsubscribes > 0
-                      ? "/admin/marketing/mailing-list"
-                      : "/admin/marketing/campaigns"
-                  }
-                  className="font-medium underline"
-                >
-                  Go there
-                </Link>
-              </li>
-            </ul>
-          ) : (
-            <div className="flex flex-col gap-4">
-              {pending > pendingUnsubscribes && (
-                <p className="text-sm text-muted-foreground">
-                  {(pending - pendingUnsubscribes).toLocaleString()} new or changed contacts
-                  haven&apos;t reached Resend yet. New ones won&apos;t get this unless you sync them
-                  on the Mailing list first.
-                </p>
-              )}
-              <SegmentedPills
-                label="When"
-                value={when}
-                onChange={setWhen}
-                className="self-start"
-                options={[
-                  { value: "now", label: "Send now" },
-                  { value: "later", label: "Schedule" },
-                ]}
-              />
-              {when === "later" && (
-                <Field label="Send at" htmlFor="send-at">
-                  {/* No timeZone: the team's clock (Eastern), named in the field. */}
-                  <DateTimePicker id="send-at" value={scheduleAt} onChange={setScheduleAt} />
-                </Field>
-              )}
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button
-              variant="glass"
-              size="pill"
-              onClick={() => setSendOpen(false)}
-              disabled={sending}
-            >
-              Cancel
-            </Button>
-            <Button
-              size="pill"
-              disabled={sending || blockers.length > 0 || (when === "later" && !scheduleAt)}
-              onClick={() => void runSend()}
-            >
-              {sending
-                ? "Sending…"
-                : when === "later"
-                  ? "Schedule"
-                  : `Send to ${recipients.toLocaleString()} ${recipients === 1 ? "person" : "people"}`}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CampaignSendDialog
+        open={sendOpen}
+        onOpenChange={setSendOpen}
+        title={fields.subject.trim() || label}
+        audienceLabel={audience?.label ?? "Everyone"}
+        recipients={recipients}
+        blockers={blockers}
+        pending={pending}
+        pendingUnsubscribes={pendingUnsubscribes}
+        onAddressSaved={setAddedAddress}
+        onSend={runSend}
+      />
 
       <Dialog open={deleteOpen} onOpenChange={(o) => !deleting && setDeleteOpen(o)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete “{title}”?</DialogTitle>
+            <DialogTitle>Delete “{label}”?</DialogTitle>
             <DialogDescription>
               The draft is removed for good. Nothing has been sent.
             </DialogDescription>

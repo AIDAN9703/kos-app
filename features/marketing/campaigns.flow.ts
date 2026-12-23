@@ -2,24 +2,34 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { resolveDelivery } from "@/features/messaging/deliver";
 import { messagingEnv } from "@/features/messaging/env";
-import { requireActorCan, type StaffActor } from "@/shared/lib/auth/actor";
+import type { JobResult } from "@/features/jobs/job.types";
+import { requireActorCan, systemActor, type StaffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { campaignProblem, pendingProblem, scheduleProblem } from "./domain/campaign-rules";
+import {
+  campaignProblem,
+  emptyAudienceProblem,
+  pendingProblem,
+  scheduleProblem,
+} from "./domain/campaign-rules";
+import { campaignLabel, scheduledOutcome, UNCONFIRMED_SCHEDULE } from "./domain/campaign-words";
 import { renderCampaignEmail } from "./lib/campaign-email";
 import { marketingIsProduction } from "./marketing.config";
 import type { Campaign } from "./marketing.types";
-import { getCampaign } from "./queries/campaigns.reads";
+import { getCampaign, scheduledCampaignsDue } from "./queries/campaigns.reads";
 import { audienceSize, pendingCount } from "./queries/contacts.reads";
 import {
   BroadcastOutcomeUnknownError,
   cancelBroadcast,
   createBroadcast,
+  getBroadcastState,
+  ResendCallError,
   sendTestEmail,
 } from "./resend-marketing.service";
 import {
   claimCampaignSend,
   recordCampaignBroadcast,
+  recordScheduledOutcome,
   releaseCampaignSend,
   unscheduleCampaign,
 } from "./use-cases";
@@ -72,8 +82,10 @@ export async function sendCampaignFlow(
     pendingProblem(pending) ??
     (input.scheduledAt ? scheduleProblem(input.scheduledAt, now) : null);
   if (problem) throw new UserFacingError(problem);
-  const recipients = await audienceSize(db, campaign.audience);
-  if (recipients === 0) throw new UserFacingError("Nobody on that list is subscribed.");
+  // Outside production only test addresses are in the "[test]" segments: count only those.
+  const testAddressesOnly = !marketingIsProduction();
+  const recipients = await audienceSize(db, campaign.audience, testAddressesOnly);
+  if (recipients === 0) throw new UserFacingError(emptyAudienceProblem(testAddressesOnly));
 
   const email = renderCampaignEmail(contentOf(campaign), {
     kind: "broadcast",
@@ -88,7 +100,7 @@ export async function sendCampaignFlow(
   let broadcastId: string;
   try {
     broadcastId = await createBroadcast({
-      name: campaign.name,
+      name: campaignLabel(campaign),
       subject: campaign.subject,
       previewText: campaign.previewText,
       ...email,
@@ -98,6 +110,12 @@ export async function sendCampaignFlow(
   } catch (error) {
     if (error instanceof BroadcastOutcomeUnknownError) {
       console.error(`[marketing] Campaign ${campaign.id}: no answer from Resend:`, error);
+      // Who pressed Send still goes in the history, noting Resend didn't answer.
+      await runUseCase(
+        recordCampaignBroadcast,
+        { campaignId: campaign.id, resendBroadcastId: null },
+        actor
+      ).catch((log: unknown) => console.error("[marketing] Couldn't log the send:", log));
       throw new UserFacingError(
         "Resend didn't answer, so this campaign may already be going out. Check Broadcasts in Resend; if it isn't there, send it again as a new campaign."
       );
@@ -143,23 +161,103 @@ export async function sendCampaignTestFlow(
   await sendTestEmail(delivery.deliverTo, { subject: campaign.subject, ...email });
 }
 
-/** Cancels a schedule before it goes out: Resend first, then the campaign is a draft again. */
+/**
+ * Cancels a schedule before it goes out: Resend first (the broadcast is
+ * deleted, which cancels its delivery), then the campaign is an editable
+ * draft again, with no broadcast and no time: the next Send makes a new
+ * broadcast. Resend decides whether it is too late; if it has sent or is
+ * sending it, the campaign is left as it is (the hourly job marks it sent).
+ * A schedule Resend never confirmed has no broadcast to cancel: refused, with
+ * the words the campaign page shows for it.
+ */
 export async function cancelScheduledCampaignFlow(
   input: { campaignId: string },
   actor: StaffActor
 ): Promise<void> {
   requireActorCan(actor, { marketing: ["send"] });
   const campaign = await campaignOr404(input.campaignId);
-  if (campaign.status !== "SCHEDULED" || !campaign.resendBroadcastId) {
+  if (campaign.status !== "SCHEDULED") {
     throw new ConflictError("Only a scheduled campaign can be cancelled.");
   }
-  if (campaign.scheduledAt && campaign.scheduledAt.getTime() <= Date.now()) {
-    throw new ConflictError("It's already gone out.");
+  if (!campaign.resendBroadcastId) {
+    // Resend didn't answer the Schedule: there's no broadcast here to cancel.
+    throw new ConflictError(UNCONFIRMED_SCHEDULE);
   }
-  await cancelBroadcast(campaign.resendBroadcastId);
+  const outcome = await cancelBroadcast(campaign.resendBroadcastId);
+  if (outcome === "sent")
+    throw new ConflictError("It has already gone out, so it can't be cancelled.");
+  if (outcome === "queued") {
+    throw new ConflictError("It has started going out, so it can't be cancelled.");
+  }
   await runUseCase(
     unscheduleCampaign,
     { campaignId: campaign.id, resendBroadcastId: campaign.resendBroadcastId },
     actor
   );
+}
+
+const FOLLOW_ACTOR = systemActor("campaign-status");
+
+/** Scheduled campaigns one run asks Resend about. A run is hourly; more wait for the next. */
+const FOLLOW_LIMIT = 50;
+
+/**
+ * The hourly job's check on scheduled campaigns whose time has passed: each
+ * is asked of Resend (its broadcast), and the campaign follows what Resend
+ * says (scheduledOutcome): sent becomes SENT with Resend's time, cancelled
+ * there becomes a DRAFT again (one Resend calls "draft" only an hour after
+ * its time, since a schedule not yet started may read so too), queued or
+ * still scheduled stays as it is.
+ * Nothing on screen guesses from the clock: a campaign shows what this
+ * records. A refusal for one campaign is noted and the rest carry on; a rate
+ * limit or an outage stops the check, and the next run carries on.
+ */
+export async function followScheduledCampaignsFlow(now: Date): Promise<JobResult> {
+  const due = await scheduledCampaignsDue(db, now, FOLLOW_LIMIT);
+  const counts = { checked: 0, sent: 0, backToDraft: 0, waiting: 0, failed: 0 };
+  const notes: string[] = [];
+  let stopped = false;
+
+  for (const campaign of due) {
+    let state: Awaited<ReturnType<typeof getBroadcastState>>;
+    try {
+      state = await getBroadcastState(campaign.resendBroadcastId);
+    } catch (error) {
+      counts.failed += 1;
+      const message = error instanceof Error ? error.message : String(error);
+      if (error instanceof ResendCallError && !error.retryable) {
+        notes.push(`Campaign ${campaign.id}: ${message}`);
+        continue;
+      }
+      notes.push(`Stopped checking campaigns: ${message}. The next run carries on.`);
+      stopped = true;
+      break;
+    }
+    counts.checked += 1;
+    const outcome = scheduledOutcome(state?.status ?? null, campaign.scheduledAt, now);
+    if (outcome === "WAIT") {
+      counts.waiting += 1;
+      continue;
+    }
+    const { changed } = await runUseCase(
+      recordScheduledOutcome,
+      {
+        campaignId: campaign.id,
+        resendBroadcastId: campaign.resendBroadcastId,
+        outcome,
+        sentAt: state?.sentAt ?? campaign.scheduledAt,
+      },
+      FOLLOW_ACTOR,
+      { now }
+    );
+    if (!changed) continue;
+    if (outcome === "SENT") counts.sent += 1;
+    else counts.backToDraft += 1;
+  }
+
+  return {
+    ok: counts.failed === 0 && !stopped,
+    counts,
+    ...(notes.length > 0 ? { notes } : {}),
+  };
 }

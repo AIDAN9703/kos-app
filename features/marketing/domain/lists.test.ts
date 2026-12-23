@@ -11,7 +11,12 @@ import {
   resendNameParts,
   segmentName,
 } from "./lists";
-import { campaignProblem, pendingProblem, scheduleProblem } from "./campaign-rules";
+import {
+  campaignProblem,
+  emptyAudienceProblem,
+  pendingProblem,
+  scheduleProblem,
+} from "./campaign-rules";
 
 describe("listLabel and segmentName", () => {
   it("names lists on screen in the app's words", () => {
@@ -145,9 +150,16 @@ describe("campaign rules", () => {
     expect(scheduleProblem(new Date("nope"), now)).toMatch(/5 minutes/);
   });
 
-  it("waits for every change to reach Resend", () => {
+  it("waits for every unsubscribe to sync, in the Send dialog's words", () => {
     expect(pendingProblem(0)).toBeNull();
-    expect(pendingProblem(1)).toMatch(/^1 unsubscribe hasn't/);
-    expect(pendingProblem(1200)).toMatch(/^1,200 unsubscribes haven't/);
+    expect(pendingProblem(1)).toBe(
+      "1 unsubscribe is waiting to sync. Sync first, so nobody who unsubscribed gets this."
+    );
+    expect(pendingProblem(1200)).toMatch(/^1,200 unsubscribes are waiting to sync\./);
+  });
+
+  it("says why a list is empty off the live site", () => {
+    expect(emptyAudienceProblem(false)).toBe("Nobody on that list is subscribed.");
+    expect(emptyAudienceProblem(true)).toMatch(/only test addresses \(…@resend\.dev\)/);
   });
 });

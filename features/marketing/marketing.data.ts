@@ -15,6 +15,7 @@ import {
   sendCampaignFlow,
   sendCampaignTestFlow,
 } from "./campaigns.flow";
+import type { CampaignSender } from "./domain/campaign-words";
 import {
   AUDIENCE_ALL,
   checkImportListName,
@@ -22,6 +23,7 @@ import {
   marketingStatus,
   staffConsentSource,
 } from "./domain/lists";
+import type { UnsubscribeCheckResult } from "./domain/resend-check";
 import { cleanEmail } from "./lib/contact-import";
 import { MARKETING_FROM, marketingIsProduction } from "./marketing.config";
 import type {
@@ -44,10 +46,11 @@ import {
   sendCampaignSchema,
   syncNowSchema,
   testSendSchema,
+  unsubscribeCheckSchema,
 } from "./marketing.validation";
-import { getCampaign, listCampaigns } from "./queries/campaigns.reads";
+import { campaignSender, getCampaign, listCampaigns } from "./queries/campaigns.reads";
 import * as contactReads from "./queries/contacts.reads";
-import { syncResendSliceFlow } from "./resend-sync.flow";
+import { checkUnsubscribesWithResendFlow, syncResendSliceFlow } from "./resend-sync.flow";
 import * as marketingUseCases from "./use-cases";
 
 /**
@@ -212,22 +215,41 @@ const SYNC_NOW_LIMIT = 40;
 /**
  * "Sync to Resend": the marketing-sync job's work, a slice at a time. The
  * page passes back the contacts Resend refused so far, so the next slice
- * moves on to the rest.
+ * moves on to the rest. The page gets plain words (the flow's `page`);
+ * Resend's own messages go to the server log.
  */
 export async function syncContactsNow(raw: unknown): Promise<SyncNowResult> {
   await assertMarketing();
   const { skipIds } = parse(syncNowSchema, raw ?? {});
-  const { result, failedIds } = await syncResendSliceFlow({ limit: SYNC_NOW_LIMIT, skipIds });
+  const { result, failedIds, page } = await syncResendSliceFlow({
+    limit: SYNC_NOW_LIMIT,
+    skipIds,
+  });
+  if (result.counts.failed) {
+    console.error("[marketing] Sync to Resend:", (result.notes ?? []).join(" | "));
+  }
   const remaining = await contactReads.pendingCount(db, testAddressesOnly());
-  const notes = result.notes ?? [];
   return {
     pushed: (result.counts.pushed ?? 0) + (result.counts.unsubscribedInResend ?? 0),
     remaining,
     read: result.counts.waiting ?? 0,
     failedIds,
-    refused: failedIds.length > 0 ? (notes.find((n) => !n.startsWith("Stopped")) ?? null) : null,
-    error: notes.find((n) => n.startsWith("Stopped at")) ?? null,
+    refused: page.refused,
+    error: page.stopped,
   };
+}
+
+/**
+ * "Check with Resend", once, for unsubscribes KOS missed: one call reads
+ * about 20 seconds of Resend's contacts and records each one Resend shows
+ * unsubscribed whom KOS still has subscribed. The page calls again with
+ * `next` until it is null; it is finished when `next` and `error` are both
+ * null. Outside production only test addresses.
+ */
+export async function checkUnsubscribesWithResend(raw: unknown): Promise<UnsubscribeCheckResult> {
+  const user = await assertMarketing();
+  const { after } = parse(unsubscribeCheckSchema, raw ?? {});
+  return checkUnsubscribesWithResendFlow({ after }, staffActor(user));
 }
 
 /* ── Mailing address ────────────────────────────────────────────────── */
@@ -241,11 +263,23 @@ export async function updateMailingAddress(raw: unknown): Promise<void> {
 
 /* ── Campaigns ──────────────────────────────────────────────────────── */
 
+/** A new, empty draft (its name too: the screens show "Untitled campaign"). Returns its id. */
 export async function createCampaign(): Promise<string> {
   const user = await assertMarketing();
   const { campaignId } = await runUseCase(
     marketingUseCases.createCampaign,
-    { name: "Untitled campaign" },
+    { name: "" },
+    staffActor(user)
+  );
+  return campaignId;
+}
+
+/** A copy of any campaign as a new draft, "<name> (copy)", by the caller. Returns the copy's id. */
+export async function duplicateCampaign(rawId: unknown): Promise<string> {
+  const user = await assertMarketing();
+  const { campaignId } = await runUseCase(
+    marketingUseCases.duplicateCampaign,
+    { campaignId: parse(idSchema, rawId) },
     staffActor(user)
   );
   return campaignId;
@@ -254,6 +288,10 @@ export async function createCampaign(): Promise<string> {
 /** The editor: the campaign, who it can go to, and what still blocks sending. Null when it doesn't exist. */
 export async function getCampaignEditor(rawId: unknown): Promise<{
   campaign: Campaign;
+  /**
+   * Each list and how many it reaches. Outside production only test
+   * addresses (…@resend.dev) count: the only ones in the "[test]" segments.
+   */
   audiences: CampaignAudience[];
   /** Every change still on its way to Resend. */
   pending: number;
@@ -261,24 +299,35 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
   pendingUnsubscribes: number;
   mailingAddress: string | null;
   from: string;
+  /** Who sent or scheduled it, from the history log; null for a draft or an older send. */
+  sentBy: CampaignSender | null;
+  /** Off the live site: only test addresses (…@resend.dev) get campaigns, so the editor says so. */
+  testAddressesOnly: boolean;
 } | null> {
   await assertMarketing();
   const id = idSchema.safeParse(rawId);
   if (!id.success) return null;
-  const [campaign, summary, policy, pendingUnsubscribes] = await Promise.all([
+  const [campaign, summary, sizes, policy, pendingUnsubscribes] = await Promise.all([
     getCampaign(db, id.data),
     summaryOf(),
+    contactReads.audienceSizes(db, testAddressesOnly()),
     getPolicy(db),
     contactReads.pendingCount(db, testAddressesOnly(), { unsubscribesOnly: true }),
   ]);
   if (!campaign) return null;
+  const sizeOf = new Map(sizes.lists.map((l) => [l.source, l.subscribed]));
   const audiences: CampaignAudience[] = [
-    { value: AUDIENCE_ALL, label: listLabel(AUDIENCE_ALL), size: summary.subscribed },
-    ...summary.lists.map((l) => ({ value: l.source, label: l.label, size: l.subscribed })),
+    { value: AUDIENCE_ALL, label: listLabel(AUDIENCE_ALL), size: sizes.all },
+    ...summary.lists.map((l) => ({
+      value: l.source,
+      label: l.label,
+      size: sizeOf.get(l.source) ?? 0,
+    })),
   ];
   if (!audiences.some((a) => a.value === campaign.audience)) {
     audiences.push({ value: campaign.audience, label: listLabel(campaign.audience), size: 0 });
   }
+  const sentBy = campaign.status === "DRAFT" ? null : await campaignSender(db, campaign.id);
   return {
     campaign,
     audiences,
@@ -286,6 +335,8 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
     pendingUnsubscribes,
     mailingAddress: policy.mailingAddress,
     from: MARKETING_FROM,
+    sentBy,
+    testAddressesOnly: testAddressesOnly(),
   };
 }
 
@@ -330,6 +381,11 @@ export async function sendCampaign(
   return sendCampaignFlow(input, staffActor(user));
 }
 
+/**
+ * Cancels a schedule: Resend deletes the broadcast and the campaign is an
+ * editable draft again. Refused, and left as it is, when Resend has already
+ * sent it or is sending it.
+ */
 export async function cancelScheduledCampaign(rawId: unknown): Promise<void> {
   const user = await assertMarketing();
   await cancelScheduledCampaignFlow({ campaignId: parse(idSchema, rawId) }, staffActor(user));

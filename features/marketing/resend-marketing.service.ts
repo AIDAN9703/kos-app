@@ -70,9 +70,8 @@ async function pace(): Promise<void> {
 
 const segmentIds = new Map<string, string>();
 
-/** The Resend segment for an audience (ALL or a source), created the first time it's needed. */
-async function segmentFor(audience: string): Promise<string> {
-  const name = segmentName(audience, marketingIsProduction());
+/** The id of the Resend segment with this name, or null when Resend has none. */
+async function findSegment(name: string): Promise<string | null> {
   const known = segmentIds.get(name);
   if (known) return known;
   let after: string | undefined;
@@ -85,13 +84,19 @@ async function segmentFor(audience: string): Promise<string> {
     data.data.forEach((s) => segmentIds.set(s.name, s.id));
     after = data.has_more ? data.data[data.data.length - 1]?.id : undefined;
   } while (after && !segmentIds.has(name));
-  if (!segmentIds.has(name)) {
-    await pace();
-    const { data, error } = await getResend().segments.create({ name });
-    if (!data) fail("creating a segment", error);
-    segmentIds.set(name, data.id);
-  }
-  return segmentIds.get(name)!;
+  return segmentIds.get(name) ?? null;
+}
+
+/** The Resend segment for an audience (ALL or a source), created the first time it's needed. */
+async function segmentFor(audience: string): Promise<string> {
+  const name = segmentName(audience, marketingIsProduction());
+  const found = await findSegment(name);
+  if (found) return found;
+  await pace();
+  const { data, error } = await getResend().segments.create({ name });
+  if (!data) fail("creating a segment", error);
+  segmentIds.set(name, data.id);
+  return data.id;
 }
 
 interface FoundContact {
@@ -284,23 +289,79 @@ export async function createBroadcast(campaign: {
   return data.id;
 }
 
-/** Cancel a scheduled broadcast (Resend returns it to a draft on its side). The SDK has no method for it. */
-export async function cancelBroadcast(id: string): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) throw new Error("RESEND_API_KEY is not configured");
+/**
+ * A broadcast as Resend has it now: its status ("draft", "scheduled",
+ * "queued", "sent", "canceled") and when it went, or null when Resend has no
+ * such broadcast (deleted there: deleting a scheduled broadcast cancels it).
+ */
+export async function getBroadcastState(
+  id: string
+): Promise<{ status: string; sentAt: Date | null } | null> {
   await pace();
-  const res = await fetch(`https://api.resend.com/broadcasts/${encodeURIComponent(id)}/cancel`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}` },
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new ResendCallError(
-      "cancelling the campaign",
-      res.status,
-      body?.message ?? String(res.status)
-    );
+  const { data, error } = await getResend().broadcasts.get(id);
+  if (data) {
+    // The SDK's type lists fewer statuses than Resend sends: read it as text.
+    const status = String(data.status);
+    const sentAt = data.sent_at ? new Date(data.sent_at) : null;
+    return { status, sentAt: sentAt && !Number.isNaN(sentAt.getTime()) ? sentAt : null };
   }
+  if (isNotFound(error)) return null;
+  fail("reading a campaign", error);
+}
+
+/** What cancelling a schedule did: cancelled, or too late because Resend has sent or is sending it. */
+export type CancelOutcome = "cancelled" | "sent" | "queued";
+
+/**
+ * Cancels a scheduled broadcast by deleting it (DELETE /broadcasts/{id}):
+ * Resend cancels a scheduled broadcast's delivery when it is deleted, and
+ * only drafts and schedules can be. A broadcast Resend no longer has can't go
+ * out either, so that counts as cancelled. If Resend refuses, it is asked
+ * what the broadcast is now: "sent" or "queued" means it is too late, which
+ * the flow tells the team; any other refusal is a ResendCallError.
+ */
+export async function cancelBroadcast(id: string): Promise<CancelOutcome> {
+  await pace();
+  const { data, error } = await getResend().broadcasts.remove(id);
+  if (data ? data.deleted !== false : isNotFound(error)) return "cancelled";
+  const refused = data
+    ? new ResendCallError("cancelling the campaign", 409, "Resend kept the broadcast")
+    : new ResendCallError(
+        "cancelling the campaign",
+        error?.statusCode ?? null,
+        error?.message ?? "no response"
+      );
+  if (refused.retryable) throw refused;
+  const state = await getBroadcastState(id);
+  if (state?.status === "sent" || state?.status === "queued") return state.status;
+  throw refused;
+}
+
+/** One page of the contacts in a segment, and where the next page starts (null: the last page). */
+export interface ContactPage {
+  contacts: { id: string; email: string; unsubscribed: boolean }[];
+  next: string | null;
+}
+
+/**
+ * One page (up to 100) of the contacts in this deployment's Everyone segment
+ * ("KOS · Everyone"; "[test] KOS · Everyone" outside production), from
+ * `after` on. No segment yet means nobody to read: it isn't created here.
+ */
+export async function listEveryoneContacts(after: string | null): Promise<ContactPage> {
+  const segmentId = await findSegment(segmentName(AUDIENCE_ALL, marketingIsProduction()));
+  if (!segmentId) return { contacts: [], next: null };
+  await pace();
+  const { data, error } = await getResend().contacts.list(
+    after ? { segmentId, limit: 100, after } : { segmentId, limit: 100 }
+  );
+  if (!data) fail("listing contacts", error);
+  const contacts = data.data.map((c) => ({
+    id: c.id,
+    email: c.email,
+    unsubscribed: c.unsubscribed,
+  }));
+  return { contacts, next: data.has_more ? (contacts.at(-1)?.id ?? null) : null };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CAMPAIGN_NAME_MAX } from "./domain/campaign-words";
 import { MAX_CONSENT_HOW, MAX_CONSENT_WHEN } from "./domain/lists";
 import { safeUrl } from "./lib/campaign-email";
 
@@ -49,6 +50,16 @@ export const syncNowSchema = z.object({
   skipIds: z.array(idSchema).max(SYNC_SKIP_MAX).default([]),
 });
 
+/** "Check with Resend": where the last call got to (none: from the start). */
+export const unsubscribeCheckSchema = z.object({
+  after: z
+    .string()
+    .trim()
+    .max(200)
+    .nullish()
+    .transform((v) => v || null),
+});
+
 export const previewEmailsSchema = z.array(z.string().max(320)).max(20000);
 
 export const mailingAddressSchema = z.string().max(600);
@@ -61,7 +72,11 @@ const optionalUrl = z
   .refine((v) => v === null || safeUrl(v) !== null, "Links must start with https://");
 
 export const campaignDraftSchema = z.object({
-  name: z.string().trim().min(1, "Give the campaign a name.").max(120),
+  /** May be empty: the screens show "Untitled campaign". */
+  name: z
+    .string()
+    .trim()
+    .max(CAMPAIGN_NAME_MAX, `Keep the name under ${CAMPAIGN_NAME_MAX} characters.`),
   subject: z.string().trim().max(150),
   previewText: z.string().trim().max(200),
   heading: z.string().trim().max(150),

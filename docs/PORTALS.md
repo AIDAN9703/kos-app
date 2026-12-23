@@ -155,12 +155,19 @@ role) has nothing else.
   group): the pill opens the viewer's first section, Campaigns, and lights on every page
   under `/admin/marketing`.
   - **Campaigns** (`/admin/marketing/campaigns`): email broadcasts, with the list's
-    numbers ("Open list") and the sender.
+    numbers ("Open list") and the sender. A campaign (since 2026-12-22) saves as you
+    type, lists every blocker in its Send dialog with the fix beside it, has Duplicate
+    whatever its status, says who sent or scheduled it, and asks before Cancel
+    schedule. Its status is the stored one: the hourly sync moves a schedule to Sent
+    once Resend says it went (APP-STATE 11, Marketing).
   - **Mailing list** (`/admin/marketing/mailing-list`; it was People's Mailing list
     view): everyone who agreed to marketing email or unsubscribed, with its own search
     ("Search name or email"), Subscribed / Unsubscribed / Waiting to sync, the list under
-    Filters, Import CSV and Sync. A row opens the person in the Directory only for a role
-    that opens person pages; Marketing's rows don't open.
+    Filters (each with its subscribed count), then Import CSV, Sync and Check
+    unsubscribes at the toolbar's end (since 2026-12-22). Unsubscribe, in a row's ⋯,
+    asks first ("The team can't undo this: only they can sign up again."). A row opens
+    the person in the Directory only for a role that opens person pages; Marketing's
+    rows don't open.
   - **Blog** (`/admin/marketing/blog`), with its New post.
 - **+** opens a menu: **New trip or lead · New boat · New owner · New person**. "New blog
   post" is Marketing > Blog's New post.

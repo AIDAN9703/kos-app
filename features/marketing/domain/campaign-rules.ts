@@ -44,10 +44,21 @@ export function scheduleProblem(scheduledAt: Date, now: Date): string | null {
 /**
  * The sync guard: an unsubscribe still on its way to Resend. A campaign waits
  * for those, so nobody who unsubscribed gets it. (New subscribers still on
- * their way only miss this one.)
+ * their way only miss this one.) The Send dialog says the same, with Sync
+ * beside it.
  */
 export function pendingProblem(pendingUnsubscribes: number): string | null {
   if (pendingUnsubscribes <= 0) return null;
   const n = pendingUnsubscribes.toLocaleString("en-US");
-  return `${n} ${pendingUnsubscribes === 1 ? "unsubscribe hasn't" : "unsubscribes haven't"} reached Resend yet. Sync contacts first, so nobody who unsubscribed gets this.`;
+  return `${n} ${pendingUnsubscribes === 1 ? "unsubscribe is" : "unsubscribes are"} waiting to sync. Sync first, so nobody who unsubscribed gets this.`;
+}
+
+/**
+ * Nobody on the picked list would get it. Off the live site only test
+ * addresses (…@resend.dev) get campaigns, so a list with none says why.
+ */
+export function emptyAudienceProblem(testAddressesOnly: boolean): string {
+  return testAddressesOnly
+    ? "Off the live site only test addresses (…@resend.dev) get campaigns, and this list has none."
+    : "Nobody on that list is subscribed.";
 }

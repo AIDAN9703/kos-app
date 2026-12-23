@@ -850,6 +850,46 @@ describe("recordConsent", () => {
     await recordConsent(ctx({ kind: "GUEST", userId: "u-1" }), change);
     expect(store.customers[0].smsConsentSource).toBe("profile");
   });
+
+  it("lets the Marketing level change marketing email, never texts", async () => {
+    const marketing: Actor = { kind: "STAFF", userId: "marketing-1", roles: ["marketing"] };
+    seed({ id: "c-1", smsConsentAt: now, smsConsentSource: "booking_form" });
+    await recordConsent(ctx(marketing), {
+      customerId: "c-1",
+      kind: "MARKETING_EMAIL",
+      given: true,
+      source: "import:Boat show: Signed up at our booth (agreed Mar 2026)",
+    });
+    await recordConsent(ctx(marketing), {
+      customerId: "c-1",
+      kind: "MARKETING_EMAIL",
+      given: false,
+      source: "staff:marketing-1",
+    });
+    expect(store.customers[0]).toMatchObject({
+      marketingConsentAt: now,
+      marketingUnsubscribedAt: now,
+    });
+    for (const given of [true, false]) {
+      await expect(
+        recordConsent(ctx(marketing), { customerId: "c-1", kind: "SMS", given, source: "x" })
+      ).rejects.toMatchObject({ status: 403 });
+    }
+    expect(store.customers[0]).toMatchObject({
+      smsConsentAt: now,
+      smsConsentSource: "booking_form",
+    });
+    // Finance has neither customer:edit nor marketing:send.
+    const finance: Actor = { kind: "STAFF", userId: "finance-1", roles: ["finance"] };
+    await expect(
+      recordConsent(ctx(finance), {
+        customerId: "c-1",
+        kind: "MARKETING_EMAIL",
+        given: true,
+        source: "x",
+      })
+    ).rejects.toBeInstanceOf(AccessDenied);
+  });
 });
 
 describe("updateCustomerDetails", () => {
@@ -1116,6 +1156,108 @@ describe("recordMarketingUnsubscribe", () => {
     await recordMarketingUnsubscribe(ctx(), { email: "a@example.com", at: new Date("2026-10-06") });
     expect(store.events).toHaveLength(1);
     await recordMarketingUnsubscribe(ctx(), { email: "nobody@example.com", at: now });
+  });
+
+  const synced = new Date("2026-10-10T00:00:00Z");
+  const subscriber = (over: Partial<CustomerRow> = {}) =>
+    seed({
+      id: "c-1",
+      email: "a@example.com",
+      marketingConsentAt: new Date("2026-10-01"),
+      marketingConsentSource: "x",
+      resendContactId: "rc_1",
+      resendSyncedAt: synced,
+      ...over,
+    });
+  const at = new Date("2026-10-20T00:00:00Z");
+
+  it("counts an unsubscribe Resend already holds as synced, when nothing else waits", async () => {
+    subscriber();
+    await recordMarketingUnsubscribe(ctx(), {
+      email: "a@example.com",
+      at,
+      inResend: { contactId: "rc_1", deleted: false },
+    });
+    expect(store.customers[0]).toMatchObject({
+      marketingUnsubscribedAt: at,
+      resendSyncedAt: now,
+      resendContactId: "rc_1",
+    });
+    expect(store.events[0]).toMatchObject({ data: { source: "resend" } });
+  });
+
+  it("forgets a contact deleted in Resend, synced", async () => {
+    subscriber();
+    await recordMarketingUnsubscribe(ctx(), {
+      email: "a@example.com",
+      at,
+      inResend: { contactId: "rc_1", deleted: true },
+    });
+    expect(store.customers[0]).toMatchObject({
+      marketingUnsubscribedAt: at,
+      resendSyncedAt: now,
+      resendContactId: null,
+    });
+  });
+
+  it("leaves it for the sync when something else waits, or it's another contact", async () => {
+    // A name change still waiting for Resend.
+    subscriber({ resendSyncedAt: null });
+    await recordMarketingUnsubscribe(ctx(), {
+      email: "a@example.com",
+      at,
+      inResend: { contactId: "rc_1", deleted: false },
+    });
+    expect(store.customers[0]).toMatchObject({ marketingUnsubscribedAt: at, resendSyncedAt: null });
+
+    // Resend unsubscribed a contact that isn't the one KOS synced: KOS's own still has to be told.
+    store.customers = [];
+    subscriber({ resendContactId: "rc_2" });
+    await recordMarketingUnsubscribe(ctx(), {
+      email: "a@example.com",
+      at,
+      inResend: { contactId: "rc_1", deleted: false },
+    });
+    // Not marked synced: updateCustomer queues the row for the sync on a consent change (the
+    // fake here leaves resend_synced_at as it was).
+    expect(store.customers[0]).toMatchObject({
+      marketingUnsubscribedAt: at,
+      resendSyncedAt: synced,
+    });
+    expect(store.customers[0].resendContactId).toBe("rc_2");
+  });
+
+  it("leaves an unsubscribe from before KOS's last push for the sync", async () => {
+    // KOS pushed "subscribed" at `synced`, after (or just around) the click: Resend may have
+    // the person subscribed again, so the next sync tells it.
+    for (const clicked of [new Date("2026-10-09T00:00:00Z"), new Date(synced.getTime() + 30_000)]) {
+      store.customers = [];
+      store.events = [];
+      subscriber();
+      await recordMarketingUnsubscribe(ctx(), {
+        email: "a@example.com",
+        at: clicked,
+        inResend: { contactId: "rc_1", deleted: false },
+      });
+      // The fake leaves resend_synced_at as it was; updateCustomer's consent change nulls it.
+      expect(store.customers[0]).toMatchObject({
+        marketingUnsubscribedAt: clicked,
+        resendSyncedAt: synced,
+        resendContactId: "rc_1",
+      });
+    }
+  });
+
+  it("records a bounce with its own source", async () => {
+    subscriber();
+    await recordMarketingUnsubscribe(ctx(), { email: "a@example.com", at, bounced: true });
+    expect(store.customers[0].marketingUnsubscribedAt).toEqual(at);
+    expect(store.events).toEqual([
+      expect.objectContaining({
+        summary: "Marketing email: unsubscribed, their address bounced",
+        data: { kind: "MARKETING_EMAIL", given: false, source: "resend:bounced" },
+      }),
+    ]);
   });
 });
 

@@ -1,7 +1,8 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-12-20 (brokers and other
+work; this file is what we've decided to do later. Last updated 2026-12-22 (the
+marketing pass, section 7; 2026-12-20: brokers and other
 trips' numbers, done; 2026-12-19: the road from here, the go-live items, the boat counts
 and the 2026-12-18 sweep's findings; the rest is as of 2026-11-18), after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
@@ -95,7 +96,8 @@ is live (APP-STATE 16.8).** What it left open:
 - **Automations.** Settings > Automations shows them, but they can't be tested, changed
   or switched off from there.
 - **A marketing area: done 2026-12-22.** Marketing is its own pill at the end of the top
-  bar (Campaigns, Mailing list, Blog; PORTALS 3.3), no longer in Settings.
+  bar (Campaigns, Mailing list, Blog; PORTALS 3.3), no longer in Settings. The pass on
+  its campaigns and list that followed is done too; what's left is section 7.
 
 Added 2026-12-22, in the order Aidan wants to take them:
 
@@ -870,8 +872,10 @@ What's left to build or do:
   widths and the old one wins. Pickers use `w-[var(--…)]` until it's upgraded to v3 in
   a change of its own.
 - **Marketing contacts keep their ⋯ column,** against the list rule, because it's the
-  only place to unsubscribe someone. Add Unsubscribe to the person page's Marketing
-  email row, then drop the column.
+  only place to unsubscribe someone (since 2026-12-22 it asks first). Add Unsubscribe to
+  the person page's Marketing email row, then drop the column, but only with another way
+  in for the Marketing level: their Mailing list rows don't open person pages, so the
+  column is their only Unsubscribe.
 - **Make a captain:** "USCG licensed" sits in its own bordered box, the notes use their
   placeholder as a label, and both Make dialogs say "ACTIVE" in capitals. (License
   expiry is a `DatePicker` with "Leave blank" since 2026-10-30.)
@@ -1209,16 +1213,65 @@ variables.
   does. A clash check inside the confirm step would close both.
 
 ## 7. Marketing email
-- **Ask at sign-up.** Nobody is added to the list automatically any more, so a new
-  account joins only if it's asked. The "Send me offers and news" box, or everyone on
-  the list by default, waits for "Messaging and marketing: talk with Aidan" (Waiting on
-  Aidan).
-- **Results in admin.** Opens and clicks live in Resend today ("Results in Resend" on a
-  sent campaign). Resend's API can list a broadcast's recipients and clicked links if we
-  want them on the campaign page.
+
+**Done 2026-12-22** (on `dev`, APP-STATE 11, Marketing; no migration):
+- Campaigns save as you type, retry a failed save and never send words the server
+  doesn't have; the Send dialog lists every blocker with its fix beside it.
+- Duplicate on every campaign; "Sent by" or "Scheduled by" on a sent or scheduled one,
+  from the new `campaign.*` history lines; loading skeletons; an unnamed campaign reads
+  "Untitled campaign".
+- Cancel schedule asks first and goes through Resend's own delete (the hand-written
+  cancel call is gone); Resend decides whether it is too late.
+- A campaign's status follows Resend, not the clock: the hourly sync marks a schedule
+  Sent once Resend says it went, or a draft again if it was cancelled there.
+- A campaign email that bounces for good unsubscribes the person; an unsubscribe Resend
+  reports on its own contact no longer holds a campaign until the hourly sync; Check
+  unsubscribes, once, catches any KOS missed.
+- The Marketing level can unsubscribe someone and import a list that meets past guests
+  and leads (marketing-email consent only).
+- Off production, "Send to N people" counts only the test addresses that really get it.
+- Every text to a guest or owner needs the text agreement; a marketing text would need
+  marketing consent as well.
+- One tag style for campaign and blog statuses; "Sync" and "See results" for the
+  buttons.
+
+**Still to do.** Each waits for after the switch-over or a later phase. Most need a
+migration, and a new one before the night means its rehearsal is run again (AGENTS.md).
+- **Ask at sign-up (the website signup).** Nobody is added to the list automatically
+  any more, so a new account joins only if it's asked. The "Send me offers and news"
+  box, or everyone on the list by default, waits for "Messaging and marketing: talk
+  with Aidan" (Waiting on Aidan).
+- **Results in KOS.** Opens and clicks live in Resend today ("See results" on a sent
+  campaign, which needs a Resend login). Resend's API can list a broadcast's recipients
+  and clicked links if we want them on the campaign page.
+- **Failed and Cancelled statuses.** A campaign is Draft, Scheduled or Sent. A cancelled
+  schedule goes back to Draft, and a status from Resend KOS doesn't know keeps it
+  Scheduled while the hourly job asks again. Their own statuses need a migration.
+- **Bounced apart from unsubscribed.** A hard bounce of a campaign email is recorded as
+  an unsubscribe (source "resend:bounced"), so the Mailing list shows Unsubscribed and
+  only the person can sign up again, even after a typo is fixed. A booking email's
+  bounce changes nothing, and Resend's `email.suppressed` and `email.failed` are
+  ignored. A Bounced state of its own needs a migration.
 - **A contact in several lists.** A customer belongs to the list they first came from.
   Someone who is both a guest and a waiver signer is only in the first list's segment
   (everyone is always in "Everyone").
+- **Templates.** Duplicate copies a campaign; there are no saved templates.
+- **The brand look** of the campaign email, to match the site.
+- **Marketing texts with their own consent.** No marketing text is sent. The guard is
+  built (one needs the text agreement and marketing consent), but offers by text need
+  their own clear yes (rule 14.1), recorded with when and how: a migration, and part of
+  the talk with Aidan.
+- **A late unsubscribe after agreeing again (small, pre-existing).** Resend sends
+  `contact.updated` for any change to a contact. If someone agreed again in KOS after
+  unsubscribing in Resend, and the team edits that contact in Resend (a name, say)
+  before the sync has subscribed it again there, the webhook records a fresh
+  unsubscribe. It errs toward not emailing them; the event doesn't say when the
+  unsubscribe itself happened.
+- **Small things in the screens.** If the import preview call fails, that file's counts
+  read "…" and never fill in. A sent campaign's form is greyed only lightly, so it
+  looks almost editable. The editor retries a save only when the action answers its
+  generic "Couldn't save the draft" (a unit test holds the two together); a retryable
+  flag from the action would be cleaner.
 - **Clean up the "[dev]" segments in Resend.** An early sync from local dev, before the
   test-only rule, put 192 dev-database users (copies of real accounts) into "[dev] KOS ·
   Everyone" and "[dev] KOS · Accounts". No email went to them. Delete both segments, and

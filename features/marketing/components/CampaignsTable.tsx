@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
 import type { CampaignListItem } from "@/features/marketing/marketing.types";
 import { listLabel } from "@/features/marketing/domain/lists";
+import { UNTITLED_CAMPAIGN } from "@/features/marketing/domain/campaign-words";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
-import { CampaignStatusBadge, campaignDay, effectiveStatus } from "./campaign-status";
+import { cn } from "@/shared/lib/utils/general-utils";
+import { CampaignStatusBadge } from "./campaign-status";
+import { campaignRowDate, teamDay } from "./screen-words";
 
 const columnHelper = createColumnHelper<CampaignListItem>();
 
@@ -19,6 +22,7 @@ const PHONE_HIDDEN = {
 /**
  * Every campaign, newest first. A row opens it. Subject and Recipients show
  * once a campaign has one (drafts have neither), not as a column of dashes.
+ * A campaign with no name reads "Untitled campaign", muted, as a placeholder.
  */
 export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] }) {
   const router = useRouter();
@@ -34,8 +38,13 @@ export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] })
       columnHelper.accessor("name", {
         header: "Campaign",
         cell: (info) => (
-          <span className="block max-w-[18rem] truncate text-sm font-medium text-foreground">
-            {info.getValue()}
+          <span
+            className={cn(
+              "block max-w-[18rem] truncate text-sm font-medium",
+              info.getValue().trim() ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            {info.getValue().trim() || UNTITLED_CAMPAIGN}
           </span>
         ),
       }),
@@ -59,7 +68,7 @@ export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] })
       }),
       columnHelper.accessor("status", {
         header: "Status",
-        cell: ({ row }) => <CampaignStatusBadge campaign={row.original} />,
+        cell: (info) => <CampaignStatusBadge status={info.getValue()} />,
       }),
       columnHelper.display({
         id: "date",
@@ -67,16 +76,10 @@ export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] })
         // The last column on a phone (Recipients is hidden), so it takes the table's end padding there.
         meta: { headerClassName: "pr-5 md:pr-2", cellClassName: "pr-5 md:pr-2" },
         cell: ({ row }) => {
-          const c = row.original;
-          const date =
-            effectiveStatus(c) === "SENT"
-              ? (c.sentAt ?? c.scheduledAt)
-              : c.status === "SCHEDULED"
-                ? c.scheduledAt
-                : c.updatedAt;
+          const date = campaignRowDate(row.original);
           return (
             <span className="whitespace-nowrap text-sm text-muted-foreground">
-              {date ? campaignDay(date) : "—"}
+              {date ? teamDay(date) : "—"}
             </span>
           );
         },

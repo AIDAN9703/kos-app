@@ -357,8 +357,9 @@ const eslintConfig = [
     ),
   },
   {
-    // Generated output: coverage/ is written by `npm test`.
-    ignores: [".next/**", "node_modules/**", "public/**", "coverage/**"],
+    // Generated output: coverage/ is written by `npm test`. .claude/ holds other
+    // sessions' worktrees, each a whole copy of the app.
+    ignores: [".next/**", "node_modules/**", "public/**", "coverage/**", ".claude/**"],
   },
 ];
 

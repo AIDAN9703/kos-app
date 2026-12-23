@@ -25,7 +25,10 @@ interface ImportContactsInput {
  * - A new address becomes a customer from `import:<list>`, subscribed, with
  *   the consent's how and when in the team's words (the source). Its time is
  *   the import's, so an unsubscribe recorded before it stays older.
- * - A customer with no marketing record gets that consent recorded.
+ * - A customer with no marketing record (a past guest, a lead) gets that
+ *   marketing-email consent recorded, and nothing else about them changes.
+ *   marketing:send is enough for it (recordConsent), so the Marketing level's
+ *   batch doesn't stop at someone KOS already knows.
  * - A customer who unsubscribed stays unsubscribed: an import never signs
  *   anyone up again. One already subscribed is left as they are.
  * People already in KOS keep their list (customer.source): only new ones join

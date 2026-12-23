@@ -1,6 +1,6 @@
 import { logEvent } from "@/features/history/log";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { requireActorCan } from "@/shared/lib/auth/actor";
+import { actorCan, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { CustomerRow, NewCustomer } from "../customer.types";
@@ -11,10 +11,14 @@ type ConsentKind = "MARKETING_EMAIL" | "SMS";
 /**
  * Who may change a customer's consent: staff with customer:edit, the guest for
  * their own customer, and Stripe, cron and the system (the door checked them).
+ * Marketing email is the mailing list's too: staff with marketing:send (the
+ * Marketing level) may change it, for an unsubscribe or an import. Texts stay
+ * with customer:edit.
  */
-function assertMayChangeCustomer(ctx: Ctx, customer: CustomerRow): void {
+function assertMayChangeCustomer(ctx: Ctx, customer: CustomerRow, kind: ConsentKind): void {
   switch (ctx.actor.kind) {
     case "STAFF":
+      if (kind === "MARKETING_EMAIL" && actorCan(ctx.actor, { marketing: ["send"] })) return;
       requireActorCan(ctx.actor, { customer: ["edit"] });
       return;
     case "GUEST":
@@ -110,6 +114,6 @@ export const recordConsent: UseCase<
   void
 > = async (ctx, input) => {
   const customer = await customerWrites.lockCustomer(ctx.tx, input.customerId);
-  assertMayChangeCustomer(ctx, customer);
+  assertMayChangeCustomer(ctx, customer, input.kind);
   await applyConsent(ctx, customer, input);
 };

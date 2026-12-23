@@ -7,7 +7,10 @@ import type { UseCase } from "@/shared/lib/use-case";
  * Records what a push to Resend found (syncCustomersToResendFlow). The push
  * counts only if the customer hasn't changed since it was read: a change made
  * meanwhile waits for the next sync, with Resend's id kept so that push
- * updates the contact rather than creating it.
+ * updates the contact rather than creating it. It waits even when something
+ * marked the row synced meanwhile (a webhook's unsubscribe that Resend
+ * already held): this push went out after that and may have overwritten it,
+ * so the next sync tells Resend again.
  *
  * `unsubscribedInResend`: the customer is subscribed here, but Resend has them
  * unsubscribed (a click in an email sent from Resend's dashboard, a missed
@@ -26,9 +29,12 @@ export const recordResendSync: UseCase<
 > = async (ctx, input) => {
   const customer = await customerWrites.lockCustomer(ctx.tx, input.customerId);
   if (customer.updatedAt.getTime() !== input.readUpdatedAt.getTime()) {
-    if (input.resendContactId && customer.resendContactId !== input.resendContactId) {
+    const newId =
+      input.resendContactId !== null && customer.resendContactId !== input.resendContactId;
+    if (newId || customer.resendSyncedAt !== null) {
       await customerWrites.updateCustomer(ctx.tx, customer.id, {
-        resendContactId: input.resendContactId,
+        ...(newId ? { resendContactId: input.resendContactId } : {}),
+        resendSyncedAt: null,
         updatedAt: customer.updatedAt,
       });
     }
@@ -49,19 +55,34 @@ export const recordResendSync: UseCase<
 
 /**
  * Resend's webhook said these addresses unsubscribed (their own click, a spam
- * complaint, or a contact deleted in Resend) at `at`. Each customer with one
- * stops getting marketing; a newer consent, or an address KOS doesn't know,
- * changes nothing. Safe to repeat on a redelivery.
+ * complaint, a contact deleted in Resend, or a campaign email that bounced for
+ * good) at `at`. Each customer with one stops getting marketing; a newer
+ * consent, or an address KOS doesn't know, changes nothing. Safe to repeat on
+ * a redelivery.
+ * - `bounced`: kept as the source "resend:bounced".
+ * - `inResend`: Resend's own contact already holds the unsubscribe, so the
+ *   row counts as synced when nothing else on it waits and it came after
+ *   KOS's last push (recordMarketingUnsubscribe).
  */
 export const recordResendUnsubscribes: UseCase<
-  { emails: string[]; at: Date },
+  {
+    emails: string[];
+    at: Date;
+    bounced?: boolean;
+    inResend?: { contactId: string; deleted: boolean } | null;
+  },
   { emails: number }
 > = async (ctx, input) => {
   const emails = [
     ...new Set(input.emails.map((e) => normalizeEmail(e)).filter((e): e is string => e !== null)),
   ];
   for (const email of emails) {
-    await recordMarketingUnsubscribe(ctx, { email, at: input.at });
+    await recordMarketingUnsubscribe(ctx, {
+      email,
+      at: input.at,
+      bounced: input.bounced ?? false,
+      inResend: input.inResend ?? null,
+    });
   }
   return { emails: emails.length };
 };

@@ -10,7 +10,16 @@ import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { useAdminCan } from "@/shared/admin/components/AdminAccess";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
+import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,22 +27,20 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { mayAny } from "@/shared/lib/constants/navigation-data";
-import { cn, formatDate } from "@/shared/lib/utils/general-utils";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { unsubscribeContact } from "@/features/marketing/marketing.actions";
+import { consentLine } from "./screen-words";
 
 const columnHelper = createColumnHelper<MarketingContactRow>();
 
-const CHIP =
-  "inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset ring-glass-border";
-
+/** Subscribed or not, as a tag in the Marketing area's chip style (campaign-status.tsx). */
 function Status({ contact }: { contact: MarketingContactRow }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {contact.status === "SUBSCRIBED" ? (
-        <span className={cn(CHIP, "bg-glass-inset text-foreground/85")}>Subscribed</span>
+        <Badge tone="success">Subscribed</Badge>
       ) : (
-        <span className={cn(CHIP, "text-muted-foreground")}>Unsubscribed</span>
+        <Badge tone="neutral">Unsubscribed</Badge>
       )}
       {!contact.synced && <span className="text-xs text-muted-foreground">Waiting to sync</span>}
     </div>
@@ -41,35 +48,51 @@ function Status({ contact }: { contact: MarketingContactRow }) {
 }
 
 /**
- * When and how they agreed (rule 14.2), in a line: "Oct 22, 2026 · Signed the
- * waiver". For someone who unsubscribed since, when they did.
- */
-function consentLine(c: MarketingContactRow): string {
-  if (c.status === "UNSUBSCRIBED") {
-    return c.unsubscribedAt ? `Unsubscribed ${formatDate(c.unsubscribedAt)}` : "—";
-  }
-  if (!c.consentAt) return "—";
-  const how = c.consentHow
-    ?.replace(/^import:[^:]*:\s*/, "")
-    .replace(/^legacy:/, "From the old list: ");
-  return [formatDate(c.consentAt), how].filter(Boolean).join(" · ");
-}
-
-/**
  * The marketing list: customers who agreed, or unsubscribed. A row opens the
  * person in the Directory, for a viewer whose role opens person pages;
  * Marketing's rows don't open (that page isn't theirs). Unsubscribing
- * someone here (they asked) is recorded as the team's, and reaches Resend
- * with the next sync. On a phone only Email and Status show.
+ * someone here (they asked) asks first, since the team can't undo it (an
+ * import never signs anyone up again; only they can), is recorded as the
+ * team's, and reaches Resend with the next sync. On a phone only Email and
+ * Status show. `filtered`: a search, view or list is set, so an empty table
+ * says nothing matches rather than that the list is empty.
  *
  * The ⋯ column stays until the person page's Marketing email row can
  * unsubscribe; then Unsubscribe moves there and the column goes.
  */
-export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] }) {
+export function ContactsTable({
+  contacts,
+  filtered,
+}: {
+  contacts: MarketingContactRow[];
+  filtered: boolean;
+}) {
   const router = useRouter();
   const { toast } = useToast();
-  const [busyId, setBusyId] = useState<string | null>(null);
+  // The contact being asked about stays while the dialog closes, so its words don't jump.
+  const [asking, setAsking] = useState<{ contact: MarketingContactRow; open: boolean } | null>(
+    null
+  );
+  const [busy, setBusy] = useState(false);
+  const close = () => setAsking((a) => (a ? { ...a, open: false } : a));
   const opensPerson = mayAny(useAdminCan(), ADMIN_PAGE_ACCESS.person);
+
+  async function unsubscribe(contact: MarketingContactRow) {
+    setBusy(true);
+    const result = await unsubscribeContact(contact.customerId).catch(() => null);
+    setBusy(false);
+    close();
+    toast(
+      result?.success
+        ? { title: `${contact.email} unsubscribed` }
+        : {
+            title: "That didn't work",
+            description: result?.error ?? "Couldn't reach the server. Try again.",
+            variant: "destructive",
+          }
+    );
+    router.refresh();
+  }
 
   const columns = useMemo(
     () => [
@@ -129,32 +152,16 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="size-9 rounded-full"
+                    size="icon-round"
                     aria-label={`Actions for ${row.original.email}`}
-                    disabled={busyId === row.original.customerId}
                   >
                     <MoreHorizontal className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    className="text-destructive"
-                    onSelect={async () => {
-                      setBusyId(row.original.customerId);
-                      const result = await unsubscribeContact(row.original.customerId);
-                      setBusyId(null);
-                      toast(
-                        result.success
-                          ? { title: `${row.original.email} unsubscribed` }
-                          : {
-                              title: "That didn't work",
-                              description: result.error,
-                              variant: "destructive",
-                            }
-                      );
-                      router.refresh();
-                    }}
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() => setAsking({ contact: row.original, open: true })}
                   >
                     <UserX className="size-4" />
                     Unsubscribe
@@ -165,16 +172,50 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
           ) : null,
       }),
     ],
-    [busyId, router, toast]
+    []
   );
 
   return (
-    <AdminDataTable
-      data={contacts}
-      columns={columns}
-      onRowClick={opensPerson ? (c) => router.push(`/admin/directory/${c.customerId}`) : undefined}
-      emptyTitle="No contacts match"
-      emptyDescription="People join the list when they agree to marketing email, or when you import a list they agreed to."
-    />
+    <>
+      <AdminDataTable
+        data={contacts}
+        columns={columns}
+        onRowClick={
+          opensPerson ? (c) => router.push(`/admin/directory/${c.customerId}`) : undefined
+        }
+        emptyTitle={filtered ? "No contacts match" : "No one on the mailing list yet"}
+        emptyDescription={
+          filtered
+            ? "Try a different search, view or list."
+            : "People join when they agree to marketing email, or when you import a list they agreed to."
+        }
+      />
+
+      {/* Outside the table, so a click in the dialog never reaches a row. */}
+      <Dialog open={asking?.open ?? false} onOpenChange={(o) => !busy && !o && close()}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="break-words">Unsubscribe {asking?.contact.email}?</DialogTitle>
+            <DialogDescription>
+              They stop getting marketing email. The team can&apos;t undo this: only they can sign
+              up again.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="glass" size="pill" disabled={busy} onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="pill"
+              disabled={busy || !asking}
+              onClick={() => asking && void unsubscribe(asking.contact)}
+            >
+              {busy ? "Unsubscribing…" : "Unsubscribe"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

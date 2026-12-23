@@ -904,7 +904,15 @@ off their upcoming trips, sets the profile `INACTIVE` and removes the role, so n
   captain or crew (`user.roles_changed` "removed Captain", plus each trip's own captain
   or crew line). Since 2026-11-18: other income and overhead added, removed or changed
   (`company.entry_added`, `company.entry_voided`, `company.recurring_changed`), each on
-  the super admin who did it.
+  the super admin who did it. Since 2026-12-22: a campaign sent, scheduled, its schedule
+  cancelled, or a draft deleted (`campaign.sent`, `campaign.scheduled`,
+  `campaign.unscheduled`, `campaign.deleted`), each on the staff member who did it
+  (`subject_user_id`; campaigns have no event column), with `data.campaignId` and
+  `data.name`. A send Resend didn't answer is still logged, with `resendAnswered: false`.
+  The campaign page's "Sent by" reads the latest send or schedule (`campaignSender`); the
+  hourly job's own status changes aren't logged. No timeline lists them, and
+  `EVENT_NEEDS` gives them no money. Like any event on a login, they stop it being
+  deleted.
 - **Deletes** (`person.deleted`, since 2026-11-06). Deleting a guest record, a login or
   a broker record with no login writes one event on whoever did it (`subject_user_id`
   is the admin; `data` holds the kind, the ids and the name, never an email or phone).
@@ -947,6 +955,10 @@ and never throws.
 2. **Check consent.**
    - A text needs `customer.sms_consent_at` and no `sms_opted_out_at` (rule 14.1).
    - Marketing needs consent and no unsubscribe (14.2).
+   - Since 2026-12-22 (`requiredConsent`, `deliver.ts`), a text to a guest or an owner
+     always needs the text agreement and no STOP, whatever `requireConsent` says; a
+     marketing text needs marketing consent as well (`sms_and_marketing`), never
+     instead. A text to crew or the team is checked as before.
    - Otherwise the row becomes `SKIPPED` with the reason.
 3. **Render.** `renderEmail` and `renderSms` are pure.
 4. **Deliver.**
@@ -1290,7 +1302,7 @@ doors would be the same `getThread`, `getInbox` and `sendMessage` on the guest's
 | `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`trip-figures`: every trip whose `trip_figures` row is behind (stamped, missing, or from older rules) is worked out again, 100 per transaction. Not ok while a trip can't be worked out; `left` counts what is still behind (section 2)</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`owner-asks`: every open ask to an owner on a trip that hasn't started: the text held through quiet hours, the reminder from halfway through the window, and "no answer" with a team alert at the deadline (PORTALS 7.7)</li><li>`owner-declines`: an owner's no that nobody has acted on within 4 working hours goes to every admin, once per no (PORTALS 7.7.6)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li></ol> |
 | `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on day 1 of the month, last month's trips, owner pay and payouts per owner (11.6). Not the house account.</li><li>`captain-tomorrow`: the captain of each captained boat on a booked trip that starts tomorrow, local, gets the trip sheet, once per boat, captain and start</li><li>`close-stale-leads`: `NEW` and `REPLIED` leads with nothing on them for 21 days, or whose fixed date has passed, are closed as `NO_ANSWER`</li><li>`clear-old-sessions`: sessions that expired more than 30 days ago are deleted, at most 1,000 a run</li><li>`trip-figures-audit`: every trip's stored figures compared with its facts under its lock, 200 per transaction. A trip that wasn't stamped but had no row or one that differed is drift: it is repaired, named with its columns, and the step fails (section 2). Last, after `stripe-reconcile` has filled late Stripe fees</li></ol> |
 | `calendar-sync` | `0 * * * *` | iCal import, then `flagImportClashes` |
-| `marketing-sync` | `30 * * * *` | Push customer consent changes to Resend (`resend_synced_at IS NULL`). Nothing is added automatically. |
+| `marketing-sync` | `30 * * * *` | Since 2026-12-22, first `followScheduledCampaignsFlow`: up to 50 `SCHEDULED` campaigns with a broadcast whose time has passed, each asked of Resend (`broadcasts.get`, `scheduledOutcome`): `sent` → `SENT` at Resend's `sent_at`; `canceled` or no broadcast → `DRAFT` with the broadcast cleared; `draft` → `DRAFT` only an hour or more after its time (`DRAFT_GRACE_MS`: Resend may call a schedule it hasn't started "draft" too, and the job runs the moment a :30 schedule falls due); `queued`, `scheduled`, a `draft` within the hour, or anything new waits. A rate limit or outage stops that check, one refusal is noted and the rest go on, and its failure never stops the contact sync; its counts are prefixed `campaigns` (`campaignsChecked`, `campaignsSent`, `campaignsBackToDraft`, `campaignsWaiting`, `campaignsFailed`). Then push customer consent changes to Resend (`resend_synced_at IS NULL`). Nothing is added automatically. |
 | `owner-payouts` | `0 15 * * *` | `runDailyPayoutsFlow` (route `maxDuration = 300`) |
 
 Every-15-minute crons need Vercel Pro. The project already runs hourly crons, which
@@ -1627,7 +1639,10 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   `PORTAL_ROLES` (staff, never brokers who earn) and `isTeamLogin`; `ops` holds
   `trip:claim`, so it is in `TRIP_CLAIM_ROLES` (given and claims trips, "every admin"
   in the team's emails). With `trip:view-all`, Operations and Finance see every trip's
-  team chat (`chatViewer`) and may post there; Marketing doesn't.
+  team chat (`chatViewer`) and may post there; Marketing doesn't. Since 2026-12-22
+  `recordConsent` takes `marketing:send` for `MARKETING_EMAIL`, so Marketing unsubscribe
+  and import on the Mailing list (a past guest or lead included); `SMS` still needs
+  `customer:edit`.
 - One per login: `departmentClash` (`features/users/user-roles.constants.ts`) refuses
   two of them, or one with any other assignable role, in `assignableRolesSchema` (every
   door that sets roles checks it again), "Operations, Finance and Marketing each stand
@@ -3000,9 +3015,18 @@ export const customerForGuest: UseCase<{ userId: string }, CustomerRow>;
   // by user_id; else link by verified email; else create with the user's email when no customer has it;
   // RuleError "Verify your email to book" when an unlinked customer has that email and it isn't verified.
 export const recordConsent: UseCase<{ customerId: string; kind: "MARKETING_EMAIL" | "SMS"; given: boolean; source: string }, void>;
+  // staff: customer:edit; since 2026-12-22 marketing:send is enough for MARKETING_EMAIL (the Mailing list's
+  // Unsubscribe and an import that meets a past guest or lead); SMS stays customer:edit
 export const setStripeCustomerId: UseCase<{ customerId: string; stripeCustomerId: string }, void>;   // only when empty
 export const recordSmsKeyword: UseCase<{ phone: string; keyword: "STOP" | "START" }, { customers: number }>;
-export const recordMarketingUnsubscribe: UseCase<{ email: string; at: Date }, void>;
+export const recordMarketingUnsubscribe: UseCase<{ email: string; at: Date; bounced?: boolean;
+  inResend?: { contactId: string; deleted: boolean } | null }, void>;
+  // an older unsubscribe, a newer consent, an unknown email or someone already out changes nothing.
+  // bounced (2026-12-22): logged with source "resend:bounced". inResend (2026-12-22): Resend's own contact already
+  // holds it; when that is the customer's resend_contact_id, the row was synced, and the unsubscribe (Resend's
+  // clock) is more than a minute after resend_synced_at (KOS's last push, which may have overwritten it with
+  // "subscribed"), it stays synced (resend_synced_at = now, and a deleted contact's id is cleared); anything
+  // else waits for the hourly sync
 export const addClient: UseCase<{ name: string; email: string | null; phone: string | null }, { customerId: string; created: boolean }>;
   // a broker whose outside record is active; findOrCreateCustomer does the rest (their own client is found, not added twice)
 export const setClientBroker: UseCase<{ customerId: string; brokerId: string | null }, { changed: boolean }>;
@@ -3480,6 +3504,10 @@ export function alertTeam(a: TeamAlert): Promise<SendResult[]>;             // n
 // deliver.ts (pure)
 export function resolveDelivery(address: string, channel: MessageChannel, audience: OutgoingMessage["audience"], env: { production: boolean;
   allowRealEmail: boolean; allowRealSms: boolean; adminAlertEmail: string | null }): { deliverTo: string | null; redirected: boolean; skippedReason: string | null };
+export type RequiredConsent = "sms" | "marketing" | "sms_and_marketing";   // 2026-12-22
+export function requiredConsent(m: Pick<OutgoingMessage, "channel" | "audience" | "requireConsent">): RequiredConsent | null;
+  // a text to a guest or owner: "sms", or "sms_and_marketing" when it asks for "marketing"; anything else: what it asks
+export function consentSkipReason(required: RequiredConsent | null, facts: ConsentFacts | null): string | null;
 // recipients.ts
 export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }, o?: { brokers?: boolean; except?: string | null; needs?: PermissionRequest }): Promise<string[]>;
   // a broker-only staff owner only with brokers; one whose roles lack `needs` never (alertTeam's ALERT_NEEDS:
@@ -3657,8 +3685,48 @@ export function thankYouEmails(now: Date): Promise<JobResult>;
 export function insuranceReminders(now: Date): Promise<JobResult>;
 export function monthlyStatements(now: Date): Promise<JobResult>;
 // features/marketing/resend-sync.flow.ts (W3-10)
-export function syncCustomersToResendFlow(): Promise<JobResult>;
+export function syncCustomersToResendFlow(now?: Date): Promise<JobResult>;
+  // since 2026-12-22 followScheduledCampaignsFlow first (its counts prefixed "campaigns"; its failure never stops
+  // the rest), then the consent push. The Mailing list's Sync calls syncResendSliceFlow alone: it returns
+  // { result, failedIds, page }, where result.notes keep Resend's own messages for the job and `page` is the
+  // Sync button's plain words ({ refused: the first refused address, masked; stopped: EMAIL_SERVICE_BUSY or
+  // SYNC_FAILED }). syncContactsNow sends the notes to the server log and only `page` to the screen.
+export function checkUnsubscribesWithResendFlow(input: { after: string | null }, actor: StaffActor): Promise<UnsubscribeCheckResult>;
+  // 2026-12-22, the Mailing list's Check unsubscribes; marketing:send. Pages through the Everyone segment
+  // (listEveryoneContacts, 100 a page, paced; "[test]" and …@resend.dev only off production) for about 20 s, and
+  // records each contact unsubscribed there whose customer is subscribed with nothing waiting
+  // (syncedSubscribersByEmail) through recordResendSync({ unsubscribedInResend: true }). Returns { checked,
+  // newlyUnsubscribed, next, error }: call again with `next` until it is null; a rate limit, outage or refusal
+  // returns the failed page's cursor and a plain error ("The email service is busy. Wait a minute before you
+  // retry." or "The email service refused the check."); Resend's own message goes to the server log. Never
+  // creates a segment. recordResendSync (both flows): a row changed since it was read waits for the next sync
+  // (resend_synced_at back to null, even if something marked it synced meanwhile: the push may have landed after).
+// features/marketing/campaigns.flow.ts (2026-12-22 changes)
+export function followScheduledCampaignsFlow(now: Date): Promise<JobResult>;   // the marketing-sync step above (section 8)
+export function cancelScheduledCampaignFlow(input: { campaignId: string }, actor: StaffActor): Promise<void>;
+  // cancelBroadcast deletes the broadcast (the SDK's broadcasts.remove; gone already counts as cancelled), then
+  // unscheduleCampaign: an editable DRAFT with no broadcast, schedule, sent time or count. Resend "sent" or "queued"
+  // → ConflictError, the campaign left as it is. No clock check of its own. A SCHEDULED campaign with no broadcast
+  // (Resend didn't answer the Schedule) → ConflictError UNCONFIRMED_SCHEDULE; the page offers no Cancel for it.
+// features/marketing/resend-marketing.service.ts (2026-12-22)
+export function getBroadcastState(id: string): Promise<{ status: string; sentAt: Date | null } | null>;   // null: no such broadcast
+export function cancelBroadcast(id: string): Promise<"cancelled" | "sent" | "queued">;
+export function listEveryoneContacts(after: string | null): Promise<{ contacts: { id: string; email: string; unsubscribed: boolean }[]; next: string | null }>;
+  // the SDK types a broadcast's status as draft | sent | queued only; it is read as text to cover scheduled and canceled
 ```
+
+**Campaigns (2026-12-22).** `marketing.data.ts` adds `duplicateCampaign(id)` (any status →
+a new draft by the caller, "<name> (copy)" cut to 120 characters, `copyName`; an unnamed
+campaign's copy stays unnamed) and `checkUnsubscribesWithResend({ after })`; both
+`marketing:send`. `createCampaign()` saves an empty name, and `campaignLabel` (name,
+else subject, else "Untitled campaign") names the broadcast in Resend and the history
+lines. `getCampaignEditor` adds `sentBy` (`campaignSender`, the latest `campaign.sent` or
+`campaign.scheduled` event; null for a draft) and sizes its audiences with
+`audienceSizes`. `audienceSize(q, audience, testAddressesOnly)` counts only
+…@resend.dev subscribers off production, so `sendCampaignFlow`'s "Send to N" and stored
+recipient count match who gets it. The wording and the Resend status rule are
+`features/marketing/domain/campaign-words.ts`; the check's result type and scope filter
+`domain/resend-check.ts`.
 
 ### 11.15 Doors (W2-0 stubs them, the wave 3 owner fills them)
 
@@ -4109,7 +4177,7 @@ is gone, and the gate and `test:db` are green.
 | **W3-7 Routes and webhooks** | <ul><li>`app/api/webhook/stripe/route.ts`</li><li>`app/api/stripe/verify/route.ts` (delete)</li><li>`app/api/cron/[job]/route.ts` (new); delete `app/api/cron/{calendar-sync,marketing-sync,owner-payouts}/route.ts`</li><li>`vercel.json`</li><li>`app/api/inbound-email/route.ts`</li><li>`app/api/webhook/twilio/route.ts` (new)</li><li>`features/payments/stripe-webhook.data.ts`, `features/inquiries/inbound-email.data.ts`, `features/customers/sms-webhook.data.ts`, `features/jobs/jobs.data.ts`</li><li>`proxy.ts` (public paths: `/bookings/proposal`, `/bookings/draft`, `/bookings/payment-success`; drop the old checkout exemptions that no longer exist)</li></ul> | Stripe → `receiveStripeWebhookFlow`. Cron → `runJob`. Marketplace email → `ingestMarketplaceEmailFlow`. Twilio → `recordSmsKeyword`. |
 | **W3-8 Email and text templates** | `features/messaging/templates/**` (except `index.ts` types) | Branded HTML for every template in section 7. The layout is copied from `email.service.ts`, with "Service fee" wording. |
 | **W3-9 Admin two-factor** (removed 2026-11-02, section 9) | `app/(protected)/admin/two-factor/page.tsx`, `features/auth/two-factor.data.ts`, `features/auth/two-factor.actions.ts`, `features/auth/components/two-factor/**`, `shared/lib/utils/auth-utils.ts`, `database/scripts/reset-admin-2fa.ts` | Enroll (QR, backup codes) and verify. The step-up in `requireAdmin` and `assertCan` (section 9). |
-| **W3-10 Marketing on customers** | `features/marketing/**`, `app/(protected)/admin/marketing/**`, `app/api/webhook/resend/route.ts` | Contacts read and write `customer`. `resend-sync.flow.ts`. The Resend unsubscribe webhook → `recordMarketingUnsubscribe`. Nothing is added automatically. Imports set `source = 'import:<name>'`, with consent "when and how". |
+| **W3-10 Marketing on customers** | `features/marketing/**`, `app/(protected)/admin/marketing/**`, `app/api/webhook/resend/route.ts` | Contacts read and write `customer`. `resend-sync.flow.ts`. The Resend unsubscribe webhook → `recordMarketingUnsubscribe`. Nothing is added automatically. Imports set `source = 'import:<name>'`, with consent "when and how". Since 2026-12-22 the webhook (`unsubscribesIn`, `resend-webhook.data.ts`) also takes `email.bounced` as an unsubscribe, only for a campaign email (`data.broadcast_id` set) with `data.bounce.type` "Permanent" (any case); a `contact.updated` (unsubscribed) or `contact.deleted` passes the contact's id as `inResend`, so it no longer waits for the sync (when it came after KOS last pushed that contact). |
 
 **Smoke pass** (the lead, once, at the end of W3), in Stripe test mode on `dev`:
 1. A quote from creation to paid and confirmed.
