@@ -39,9 +39,11 @@ const preview = (check: Parameters<typeof FilePreview>[0]["check"]) =>
 describe("FilePreview", () => {
   it("says it's checking, then what the file will do", () => {
     expect(preview({ state: "checking" })).toContain("Checking 790 people…");
-    expect(preview({ state: "ready", would: { unchanged: 88, leftOut: 0 } })).toContain(
-      "Add 702 new people. 88 are already in KOS and stay as they were. 2 rows skipped (2 repeated in the file)."
-    );
+    const words = preview({ state: "ready", would: { unchanged: 88, leftOut: 0 } })
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ");
+    expect(words).toContain("702 new people to add 88 already in KOS, not changed 2 rows skipped");
+    expect(words).toContain("2 repeated in the file");
     expect(preview({ state: "checking" })).toContain("792 rows read from this file.");
   });
 
@@ -57,6 +59,21 @@ describe("FilePreview", () => {
       );
     expect(unsubscribing(["john smith@guests.test"])).toContain("john smith@guests.test");
     expect(unsubscribing([])).not.toContain("couldn&#x27;t read");
+  });
+
+  it("warns that unsubscribing can't be undone, only when it would unsubscribe someone", () => {
+    const asked = (unchanged: number) =>
+      renderToStaticMarkup(
+        <FilePreview
+          mode="OPT_OUT"
+          read={read}
+          check={{ state: "ready", would: { unchanged, leftOut: 0 } }}
+          onRetry={() => {}}
+        />
+      );
+    expect(asked(0)).toContain("You can&#x27;t undo this");
+    expect(asked(790)).not.toContain("You can&#x27;t undo this");
+    expect(preview({ state: "ready", would: { unchanged: 0, leftOut: 0 } })).not.toContain("undo");
   });
 
   it("names the column it read, and who it couldn't, while it's checking and after", () => {
@@ -90,7 +107,8 @@ describe("FilePreview", () => {
     );
     expect(html).toContain('role="alert"');
     expect(html).toContain("the column &quot;Email in/out&quot;, so nobody");
-    expect(html).not.toContain("Nobody new to add");
+    expect(html).toContain("KOS can&#x27;t use this file yet");
+    expect(html).not.toContain("to add");
     expect(html).not.toContain("rows read");
   });
 

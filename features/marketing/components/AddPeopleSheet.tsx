@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { FormSheet } from "@/shared/components/FormSheet";
+import { Notice } from "@/shared/components/blocks/notice";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { SectionNewButton } from "@/shared/admin/components/section-frame/SectionNewButton";
-import { useFileForm } from "./use-file-form";
+import { ToCheck, useFileForm } from "./use-file-form";
 import { usePersonForm } from "./use-person-form";
 
 type Way = "file" | "person";
@@ -38,9 +39,10 @@ function AddPeople({ open, onClose }: { open: boolean; onClose: () => void }) {
       onSubmit={form.submit}
     >
       {form.done ? (
-        <p role="status" className="text-sm leading-relaxed text-foreground">
-          {form.done}
-        </p>
+        <>
+          <Notice tone="success" role="status" title={form.done.did} />
+          <ToCheck lines={form.done.toCheck} />
+        </>
       ) : (
         <>
           <SegmentedPills

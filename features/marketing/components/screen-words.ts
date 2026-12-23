@@ -215,62 +215,71 @@ const SKIP_WORDS: Readonly<Record<SkipReason, string>> = {
   repeat: "repeated in the file",
 };
 
-/** "27 rows skipped (12 with no email, 15 repeated in the file)." Null when none were. */
-export function skippedLine(skipped: Record<SkipReason, number>): string | null {
-  const why = SKIP_REASONS.filter((r) => skipped[r] > 0);
-  const total = why.reduce((n, r) => n + skipped[r], 0);
-  if (total === 0) return null;
-  const reasons = why.map((r) => `${skipped[r].toLocaleString("en-US")} ${SKIP_WORDS[r]}`);
-  return `${total.toLocaleString("en-US")} ${total === 1 ? "row" : "rows"} skipped (${reasons.join(", ")}).`;
-}
-
-const newPeople = (n: number) =>
-  `${n.toLocaleString("en-US")} new ${n === 1 ? "person" : "people"}`;
-
-/** The people in a file the rule leaves out: "6 work with KOS or have a deactivated login, so they aren't added." */
-function leftOutLine(leftOut: number, added: "aren't added" | "weren't added"): string | null {
+/** The people in a file the rule left out: "6 work with KOS or have a deactivated login, so they weren't added." */
+function leftOutLine(leftOut: number): string | null {
   if (leftOut === 0) return null;
   const who =
     leftOut === 1
       ? "works with KOS or has a deactivated login"
       : "work with KOS or have a deactivated login";
-  return `${leftOut.toLocaleString("en-US")} ${who}, so they ${added}.`;
+  return `${leftOut.toLocaleString("en-US")} ${who}, so they weren't added.`;
 }
 
-/**
- * What a file will do, before anything is saved: "Add 4,102 new people. 688
- * are already in KOS and stay as they were. 27 rows skipped (…)." or
- * "Unsubscribe 212 people. 40 already were." When a file to add marks people
- * as unsubscribed, it says how to have KOS keep that.
- */
-export function filePreviewLine(
+/** One count of what a file will do: "4,102 new people to add", and under it why, when there's a why. */
+export interface PreviewCount {
+  n: number;
+  words: string;
+  why?: string;
+}
+
+/** The rows of a file KOS passes over, and why: 27 "rows skipped", "12 with no email, 15 repeated in the file". */
+export function skippedCount(skipped: Record<SkipReason, number>): PreviewCount | null {
+  const why = SKIP_REASONS.filter((r) => skipped[r] > 0);
+  const n = why.reduce((sum, r) => sum + skipped[r], 0);
+  if (n === 0) return null;
+  return {
+    n,
+    words: `${n === 1 ? "row" : "rows"} skipped`,
+    why: why.map((r) => `${skipped[r].toLocaleString("en-US")} ${SKIP_WORDS[r]}`).join(", "),
+  };
+}
+
+/** What a file will do, before anything is saved: a count to a line, what the button does first. */
+export function filePreviewCounts(
   mode: ImportMode,
   file: Pick<FilePeople, "people" | "skipped">,
   would: ImportPreview
-): string {
-  const { unchanged } = would;
-  const n = unchanged.toLocaleString("en-US");
-  const changing = file.people.length - unchanged - would.leftOut;
-  const lines =
-    mode === "ADD"
-      ? [
-          changing > 0 ? `Add ${newPeople(changing)}.` : "Nobody new to add.",
-          unchanged > 0 &&
-            `${n} ${unchanged === 1 ? "is already in KOS and stays as they were" : "are already in KOS and stay as they were"}.`,
-          leftOutLine(would.leftOut, "aren't added"),
-        ]
-      : [
-          changing > 0 ? `Unsubscribe ${people(changing)}.` : "Nobody left to unsubscribe.",
-          unchanged > 0 && `${n} already ${unchanged === 1 ? "was" : "were"}.`,
-        ];
+): PreviewCount[] {
+  const { unchanged, leftOut } = would;
+  const changing = file.people.length - unchanged - leftOut;
+  const adding = mode === "ADD";
+  const noun = changing === 1 ? "person" : "people";
+  const skipped = skippedCount(file.skipped);
   return [
-    ...lines,
-    skippedLine(file.skipped),
-    file.skipped.askedOut > 0 &&
-      "To unsubscribe the marked ones in KOS too, add this file again with the box ticked.",
-  ]
-    .filter(Boolean)
-    .join(" ");
+    { n: changing, words: adding ? `new ${noun} to add` : `${noun} to unsubscribe` },
+    ...(unchanged > 0
+      ? [{ n: unchanged, words: adding ? "already in KOS, not changed" : "already unsubscribed" }]
+      : []),
+    ...(leftOut > 0
+      ? [
+          {
+            n: leftOut,
+            words: "not added",
+            why: "They work with KOS, or their login is deactivated",
+          },
+        ]
+      : []),
+    ...(skipped ? [skipped] : []),
+  ];
+}
+
+/** A file to add that marks people as unsubscribed: how to have KOS keep that too. Null when it marks none. */
+export function keepTheirNoLine(
+  mode: ImportMode,
+  file: Pick<FilePeople, "skipped">
+): string | null {
+  if (mode !== "ADD" || file.skipped.askedOut === 0) return null;
+  return "To unsubscribe the marked ones in KOS too, add this file again with the box ticked.";
 }
 
 /** "4,817 rows read from this file.": a number to check against the spreadsheet. */
@@ -305,7 +314,7 @@ export function fileDoneLine(mode: ImportMode, list: string, did: ImportOutcome)
       ? [
           did.changed > 0 ? `${people(did.changed)} added to ${list}.` : "Nobody new to add.",
           did.unchanged > 0 && `${n} ${was} already in KOS and stayed as they were.`,
-          leftOutLine(did.leftOut, "weren't added"),
+          leftOutLine(did.leftOut),
         ]
       : [
           did.changed > 0 ? `${people(did.changed)} unsubscribed.` : "Nobody left to unsubscribe.",

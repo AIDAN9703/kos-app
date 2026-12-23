@@ -17,8 +17,8 @@ export interface AddPeopleForm {
   submitDisabled: boolean;
   error: string | null;
   notice: string | null;
-  /** What it did, once it's finished: the sheet shows only this and Close. */
-  done: string | null;
+  /** What it did, once it's finished: the sheet shows only this and Close, and what's left to look at. */
+  done: { did: string; toCheck: string[] } | null;
   submit: () => void;
   fields: ReactNode;
 }

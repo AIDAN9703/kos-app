@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { FileSpreadsheet } from "lucide-react";
+import { Notice } from "@/shared/components/blocks/notice";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { checkImportListName } from "@/features/marketing/domain/lists";
 import { sourceFromFileName } from "@/features/marketing/lib/contact-import";
 import {
@@ -21,8 +23,9 @@ import { ONLY_ADD, type AddPeopleForm } from "./add-people-form";
 import { checkFile, NOT_STARTED, runFile, type FileProgress } from "./file-run";
 import {
   fileDoneLine,
-  filePreviewLine,
+  filePreviewCounts,
   fileStoppedLine,
+  keepTheirNoLine,
   people,
   rowsReadLine,
   toCheckLine,
@@ -86,6 +89,22 @@ function holdEnter(e: KeyboardEvent<HTMLInputElement>) {
   if (e.key === "Enter") e.preventDefault();
 }
 
+/** What to look at in the file, each a row of one orange block. `title` is what the button can't take back. */
+export function ToCheck({ lines, title }: { lines: string[]; title?: string }) {
+  if (lines.length === 0 && !title) return null;
+  return (
+    <Notice tone="warning" role="status" title={title ?? "Look at this in your file"}>
+      <ul className="divide-y divide-border text-meta">
+        {lines.map((line) => (
+          <li key={line} className="break-words py-2 first:pt-1 last:pb-0">
+            {line}
+          </li>
+        ))}
+      </ul>
+    </Notice>
+  );
+}
+
 /** What the chosen file will do, while it's checked, once it is, and why it can't be used. */
 export function FilePreview({
   mode,
@@ -101,9 +120,9 @@ export function FilePreview({
   const held = heldLine(read.unreadColumns);
   if (held) {
     return (
-      <p role="alert" className="break-words text-sm leading-relaxed text-destructive">
-        {held}
-      </p>
+      <Notice tone="warning" role="alert" title="KOS can't use this file yet">
+        <p className="mt-1 break-words text-meta">{held}</p>
+      </Notice>
     );
   }
   if (check.state === "failed") {
@@ -116,20 +135,44 @@ export function FilePreview({
       </div>
     );
   }
+  const counts = check.state === "ready" ? filePreviewCounts(mode, read, check.would) : [];
+  const undoable = mode === "ADD" || counts.length === 0 || counts[0].n === 0;
   return (
-    <div className="flex flex-col gap-1 text-sm leading-relaxed">
-      <p role="status" className="text-foreground">
-        {check.state === "checking"
-          ? `Checking ${people(read.people.length)}…`
-          : filePreviewLine(mode, read, check.would)}
-      </p>
-      {linesToCheck(read).map((line) => (
-        <p key={line} className="break-words text-foreground">
-          {line}
-        </p>
-      ))}
-      <p className="break-words text-muted-foreground">
-        {[rowsReadLine(read.rows), readFromLine(read.readFrom)].filter(Boolean).join(" ")}
+    <div className="flex flex-col gap-4">
+      <div role="status">
+        {check.state === "checking" ? (
+          <p>{`Checking ${people(read.people.length)}…`}</p>
+        ) : (
+          <ul className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2.5">
+            {counts.map(({ n, words, why }, i) => (
+              <li key={words} className="col-span-2 grid grid-cols-subgrid items-baseline">
+                <span
+                  className={cn(
+                    "text-right font-semibold tabular-nums",
+                    i === 0 ? "text-heading" : "text-lead text-muted-foreground"
+                  )}
+                >
+                  {n.toLocaleString("en-US")}
+                </span>
+                <span className={i === 0 ? "font-semibold" : undefined}>
+                  {words}
+                  {why ? (
+                    <span className="block text-meta text-muted-foreground">{why}</span>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <ToCheck
+        lines={[...(undoable ? [] : ["Only they can sign up again."]), ...linesToCheck(read)]}
+        title={undoable ? undefined : "You can't undo this"}
+      />
+      <p className="break-words text-meta text-muted-foreground">
+        {[rowsReadLine(read.rows), readFromLine(read.readFrom), keepTheirNoLine(mode, read)]
+          .filter(Boolean)
+          .join(" ")}
       </p>
     </div>
   );
@@ -154,7 +197,7 @@ export function useFileForm(): AddPeopleForm {
   const [progress, setProgress] = useState<FileProgress>(NOT_STARTED);
   const [running, setRunning] = useState(false);
   const [stopped, setStopped] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<AddPeopleForm["done"]>(null);
 
   const read = useMemo(() => (file ? peopleIn(file.rows, mode) : null), [file, mode]);
   // An answer counts only for the people it was asked about: another file, or the box, asks again.
@@ -204,7 +247,10 @@ export function useFileForm(): AddPeopleForm {
     setRunning(false);
     if (out.progress.sent > 0) router.refresh();
     if (out.error === null) {
-      setDone([fileDoneLine(mode, listName.name, out.progress), ...linesToCheck(read)].join(" "));
+      setDone({
+        did: fileDoneLine(mode, listName.name, out.progress),
+        toCheck: linesToCheck(read),
+      });
     } else setStopped(fileStoppedLine(out.progress.sent, read.people.length, out.error));
   }
 
@@ -219,7 +265,7 @@ export function useFileForm(): AddPeopleForm {
   const doing = optOut ? "Unsubscribing" : "Adding";
 
   return {
-    description: optOut ? "You can't undo this: only they can sign up again." : ONLY_ADD,
+    description: optOut ? "KOS unsubscribes them and keeps it that way." : ONLY_ADD,
     submitLabel: started
       ? "Carry on"
       : file && changing > 0

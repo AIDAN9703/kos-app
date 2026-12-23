@@ -8,7 +8,8 @@ import {
   consentHowWords,
   contacts,
   fileDoneLine,
-  filePreviewLine,
+  filePreviewCounts,
+  keepTheirNoLine,
   fileStoppedLine,
   listOptionLabel,
   newContactsLine,
@@ -21,7 +22,7 @@ import {
   scheduleNote,
   senderLine,
   sinceLine,
-  skippedLine,
+  skippedCount,
   teamDay,
   teamTime,
   toCheckLine,
@@ -261,50 +262,67 @@ describe("a file's words", () => {
     skipped: { ...none, ...skipped },
   });
 
-  it("says what adding will do", () => {
+  it("counts what adding will do, the people it adds first", () => {
     expect(
-      filePreviewLine("ADD", file(4790, { noEmail: 12, repeat: 15 }), { ...would, unchanged: 688 })
-    ).toBe(
-      "Add 4,102 new people. 688 are already in KOS and stay as they were. 27 rows skipped (12 with no email, 15 repeated in the file)."
-    );
-    expect(filePreviewLine("ADD", file(2), { ...would, unchanged: 1 })).toBe(
-      "Add 1 new person. 1 is already in KOS and stays as they were."
-    );
-    expect(filePreviewLine("ADD", file(688), { ...would, unchanged: 688 })).toBe(
-      "Nobody new to add. 688 are already in KOS and stay as they were."
-    );
+      filePreviewCounts("ADD", file(4790, { noEmail: 12, repeat: 15 }), {
+        ...would,
+        unchanged: 688,
+      })
+    ).toEqual([
+      { n: 4102, words: "new people to add" },
+      { n: 688, words: "already in KOS, not changed" },
+      { n: 27, words: "rows skipped", why: "12 with no email, 15 repeated in the file" },
+    ]);
+    expect(filePreviewCounts("ADD", file(2), { ...would, unchanged: 1 })).toEqual([
+      { n: 1, words: "new person to add" },
+      { n: 1, words: "already in KOS, not changed" },
+    ]);
+    expect(filePreviewCounts("ADD", file(688), { ...would, unchanged: 688 })[0]).toEqual({
+      n: 0,
+      words: "new people to add",
+    });
   });
 
   it("counts the people the rule leaves out apart from the ones it adds", () => {
-    expect(filePreviewLine("ADD", file(10), { unchanged: 3, leftOut: 6 })).toBe(
-      "Add 1 new person. 3 are already in KOS and stay as they were. 6 work with KOS or have a deactivated login, so they aren't added."
-    );
+    expect(filePreviewCounts("ADD", file(10), { unchanged: 3, leftOut: 6 })).toEqual([
+      { n: 1, words: "new person to add" },
+      { n: 3, words: "already in KOS, not changed" },
+      { n: 6, words: "not added", why: "They work with KOS, or their login is deactivated" },
+    ]);
     expect(fileDoneLine("ADD", "QuickBooks", { changed: 4096, unchanged: 0, leftOut: 1 })).toBe(
       "4,096 people added to QuickBooks. 1 works with KOS or has a deactivated login, so they weren't added."
     );
   });
 
   it("says who the file marks as unsubscribed, and how KOS can keep that", () => {
-    expect(filePreviewLine("ADD", file(2, { askedOut: 12 }), would)).toBe(
-      "Add 2 new people. 12 rows skipped (12 marked unsubscribed or not to be emailed). To unsubscribe the marked ones in KOS too, add this file again with the box ticked."
-    );
-    expect(filePreviewLine("OPT_OUT", file(12, { notMarkedOut: 2 }), would)).toBe(
-      "Unsubscribe 12 people. 2 rows skipped (2 not marked as unsubscribed)."
-    );
+    const marked = file(2, { askedOut: 12 });
+    expect(filePreviewCounts("ADD", marked, would)[1]).toEqual({
+      n: 12,
+      words: "rows skipped",
+      why: "12 marked unsubscribed or not to be emailed",
+    });
+    expect(keepTheirNoLine("ADD", marked)).toContain("add this file again with the box ticked");
+    expect(keepTheirNoLine("ADD", file(2))).toBeNull();
+    expect(keepTheirNoLine("OPT_OUT", marked)).toBeNull();
   });
 
-  it("says what unsubscribing will do", () => {
-    expect(filePreviewLine("OPT_OUT", file(252, { broken: 3 }), { ...would, unchanged: 40 })).toBe(
-      "Unsubscribe 212 people. 40 already were. 3 rows skipped (3 with a broken address)."
-    );
-    expect(filePreviewLine("OPT_OUT", file(1), { ...would, unchanged: 1 })).toBe(
-      "Nobody left to unsubscribe. 1 already was."
-    );
+  it("counts what unsubscribing will do", () => {
+    expect(
+      filePreviewCounts("OPT_OUT", file(252, { notMarkedOut: 3 }), { ...would, unchanged: 40 })
+    ).toEqual([
+      { n: 212, words: "people to unsubscribe" },
+      { n: 40, words: "already unsubscribed" },
+      { n: 3, words: "rows skipped", why: "3 not marked as unsubscribed" },
+    ]);
   });
 
-  it("counts one skipped row in the singular, and says nothing for none", () => {
-    expect(skippedLine({ ...none, minor: 1 })).toBe("1 row skipped (1 under 18).");
-    expect(skippedLine(none)).toBeNull();
+  it("counts one skipped row in the singular, and nothing for none", () => {
+    expect(skippedCount({ ...none, minor: 1 })).toEqual({
+      n: 1,
+      words: "row skipped",
+      why: "1 under 18",
+    });
+    expect(skippedCount(none)).toBeNull();
   });
 
   it("writes out the addresses it couldn't read, the first few of many", () => {

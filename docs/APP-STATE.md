@@ -1697,11 +1697,11 @@ Financials replaced Report on 2026-11-18):
   - **Add people** (gold, by the title) starts with "Only add people who said yes to
     hearing from KOS." and nobody is asked how or when they agreed.
     - **A file:** a CSV of up to 20,000 rows, with a list name taken from the file's name.
-      The sheet says what it will do before anything is saved ("Add 4,102 new people. 688
-      are already in KOS and stay as they were.") and which rows it skips and why: no
+      The sheet counts what it will do before anything is saved, a number to a line ("4,102
+      new people to add", "688 already in KOS, not changed", "27 rows skipped") and why: no
       email, a broken or throwaway address, a booking site's, under 18, marked
-      unsubscribed in the file, or repeated. What it can't read for certain it lists, for
-      staff to fix. People who work with KOS or have a deactivated login aren't added. It
+      unsubscribed in the file, or repeated. What it can't read for certain it lists in an
+      orange block, for staff to fix. People who work with KOS or have a deactivated login aren't added. It
       goes in batches, and Carry on picks up where a stopped one left off. Adding the same
       file twice does no harm. A title above the headings is left out.
     - **Who said no.** A column about marketing email ("Email Marketing", "Subscribed",
@@ -1714,7 +1714,9 @@ Financials replaced Report on 2026-11-18):
     - **"These people asked not to be emailed"**, ticked, makes the file unsubscribe
       people instead. With a column that marks who is out, that's only the ones it marks.
       With none, or one that marks nobody, it's everyone in the file. An address that looks
-      mistyped is unsubscribed as it stands, and the sheet lists it. Someone new goes in
+      mistyped is unsubscribed as it stands, and the sheet lists it. The orange block says
+      "You can't undo this" first. A tag ("boat show, unsubscribed") marks only who has it.
+      Someone new goes in
       already unsubscribed, so no later list or booking puts them back on.
     - **One person:** an email, and a name if there is one. Someone KOS already has is left
       as they are, and the sheet says where they stand ("They unsubscribed on Wed, Oct 28.
