@@ -153,8 +153,8 @@ export interface FileAnswers {
   /** What this row has where a yes or a no should be ("Unknown"), or null when its answer can be read. */
   unreadable(row: string[]): string | null;
   /**
-   * The file has a column for it and marks some of its people, or may: the
-   * rest didn't ask. False for a plain list of addresses.
+   * The file marks some of its people, in a column for it or with a tag, or
+   * may: the rest didn't ask. False for a plain list of addresses.
    */
   marksWho: boolean;
   /** The headings it read who is out from: its columns that answer it, and any other that marks someone. */
@@ -196,7 +196,9 @@ export function answersIn(headings: string[], rows: string[][]): FileAnswers {
       const at = columns.findIndex((_, i) => reading(row, i) === "UNREADABLE");
       return at < 0 ? null : row[at];
     },
-    marksWho: rows.some((row) => columns.some((column, i) => column && reading(row, i) !== "IN")),
+    marksWho: rows.some(
+      (row) => columns.some((column, i) => column && reading(row, i) !== "IN") || row.some(tagged)
+    ),
     readFrom: headings.filter(
       (heading, i) => heading.trim() !== "" && rows.some((row) => says(row, i) || tagged(row[i], i))
     ),

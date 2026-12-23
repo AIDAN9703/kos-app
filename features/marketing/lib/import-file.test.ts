@@ -155,8 +155,12 @@ describe("a file that says who unsubscribed", () => {
       people: [{ email: "dana@guests.test" }],
       skipped: { askedOut: 2, repeat: 0 },
     });
-    // A tag alone doesn't make it a list of who asked and who didn't: everyone in it goes.
-    expect(emails(csv, "OPT_OUT")).toEqual(["robin@guests.test", "dana@guests.test"]);
+    // Among people who asked to stop, only the tagged one did: an unsubscribe can't be undone here.
+    expect(read(csv, "OPT_OUT")).toMatchObject({
+      people: [{ email: "robin@guests.test" }],
+      skipped: { notMarkedOut: 2 },
+      readFrom: ["Tags"],
+    });
   });
 
   it("takes everyone in a plain list of people who asked, whatever else it says", () => {
