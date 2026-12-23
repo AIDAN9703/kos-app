@@ -260,8 +260,9 @@ export const customers = pgTable("customer", {
   source: text("source").notNull(),
   stripeCustomerId: text("stripe_customer_id").unique(),
   // Their last yes to marketing email, if there is one on record. Nobody needs one: it only counts against an
-  // older unsubscribe, and for someone who works with KOS. How: 'profile settings' | 'news form' (the person's own
-  // act, the only two that lift an unsubscribe); older ones: 'legacy:<list>' | 'booking_form' | 'import:…' | …
+  // older unsubscribe, and for someone who works with KOS. How: 'profile settings' (the person's own act, signed in,
+  // the only one that counts in either case) | 'news form' (anyone can type an address there, so it's only a note of
+  // when and how); older ones: 'legacy:<list>' | 'booking_form' | 'import:…' | …
   marketingConsentAt: ts("marketing_consent_at"),
   marketingConsentSource: text("marketing_consent_source"),
   marketingUnsubscribedAt: ts("marketing_unsubscribed_at"),   // no marketing email from here on, until a newer yes of their own

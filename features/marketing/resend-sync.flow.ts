@@ -2,8 +2,9 @@ import { db } from "@/database/client";
 import { findCustomerByEmail } from "@/features/customers/queries/customers.reads";
 import { forgetInResendFlow } from "@/features/customers/use-cases/forget-in-resend.flow";
 import type { JobResult } from "@/features/jobs/job.types";
+import { claimJobRun, finishJobRun } from "@/features/jobs/queries/job-runs.writes";
 import { requireActorCan, systemActor, type StaffActor } from "@/shared/lib/auth/actor";
-import { runUseCase } from "@/shared/lib/use-case";
+import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 import { followScheduledCampaignsFlow } from "./campaigns.flow";
 import { maskEmail } from "./domain/lists";
 import { unsubscribedInScope, type UnsubscribeCheckResult } from "./domain/resend-check";
@@ -28,6 +29,15 @@ const ACTOR = systemActor("resend-sync");
 const DEFAULT_LIMIT = 1000;
 const TIME_BUDGET_MS = 240_000;
 
+/**
+ * What a contact sync claims in job_run, so the hourly job and "Sync now" never push the same
+ * people at once: one would find a contact the other had just replaced, and read that as the
+ * person's own unsubscribe. Its row says only that a sync ran: what went wrong is in the job's own.
+ */
+const SYNC_CLAIM = "resend-contacts";
+/** A sync stops itself well before this, and its function is cut off: one still open died. */
+const STALE_SYNC_MS = 6 * 60_000;
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -41,6 +51,9 @@ export const EMAIL_SERVICE_BUSY = "The email service is busy. Wait a minute befo
 
 /** What staff read when a sync stopped on our side (the database, say); the cause is in the server log. */
 export const SYNC_FAILED = "Something went wrong on our side. Try again in a minute.";
+
+/** What staff read when the hourly sync, or someone else's, is going. */
+export const SYNC_RUNNING = "A sync is already running. Try again in a few minutes.";
 
 /**
  * The hourly marketing-sync job. First, scheduled campaigns whose time has
@@ -159,8 +172,16 @@ async function syncOne(
 const nameInLog = (row: PendingContact) =>
   row.email ? maskEmail(row.email) : `contact ${row.resendContactId}`;
 
+interface SyncSlice {
+  result: JobResult;
+  failedIds: string[];
+  page: { refused: string | null; stopped: string | null };
+}
+
 /**
- * One slice of the sync ("Sync to Resend" calls it until nothing is left).
+ * One slice of the sync ("Sync to Resend" calls it until nothing is left),
+ * one at a time (SYNC_CLAIM): while another is going it does nothing, and
+ * `page.stopped` says so.
  * `skipIds` are the contacts Resend refused earlier in the same round, so
  * they don't fill every slice; `failedIds` are this slice's refusals.
  * `result.notes` keep Resend's own messages for the job's record; `page` says
@@ -170,11 +191,33 @@ const nameInLog = (row: PendingContact) =>
 export async function syncResendSliceFlow(o: {
   limit: number;
   skipIds?: readonly string[];
-}): Promise<{
-  result: JobResult;
-  failedIds: string[];
-  page: { refused: string | null; stopped: string | null };
-}> {
+}): Promise<SyncSlice> {
+  const now = new Date();
+  const claim = await inTransaction((tx) =>
+    claimJobRun(tx, {
+      job: SYNC_CLAIM,
+      now,
+      staleBefore: new Date(now.getTime() - STALE_SYNC_MS),
+    })
+  );
+  if (!claim.claimed) {
+    return {
+      result: { ok: true, counts: {}, notes: ["Another sync was running."] },
+      failedIds: [],
+      page: { refused: null, stopped: SYNC_RUNNING },
+    };
+  }
+  try {
+    return await syncSlice(o);
+  } finally {
+    const done = { ok: true, result: null, error: null, finishedAt: new Date() };
+    await inTransaction((tx) => finishJobRun(tx, claim.id, done)).catch((error: unknown) =>
+      console.error("[marketing] Couldn't close the sync's claim:", error)
+    );
+  }
+}
+
+async function syncSlice(o: { limit: number; skipIds?: readonly string[] }): Promise<SyncSlice> {
   const stopAt = Date.now() + TIME_BUDGET_MS;
   const rows = await pendingForResend(db, {
     limit: o.limit,
@@ -193,10 +236,7 @@ export async function syncResendSliceFlow(o: {
   };
   const notes: string[] = [];
   const failedIds: string[] = [];
-  const page: { refused: string | null; stopped: string | null } = {
-    refused: null,
-    stopped: null,
-  };
+  const page: SyncSlice["page"] = { refused: null, stopped: null };
 
   for (const [i, row] of rows.entries()) {
     if (Date.now() >= stopAt) {

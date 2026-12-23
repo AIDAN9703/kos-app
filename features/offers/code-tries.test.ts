@@ -7,13 +7,20 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": m.ip }),
 }));
 
-const { BOOK_WITHOUT_IT, countWrongCode, mayTryCode, withCodeTry } = await import("./code-tries");
+const { BOOK_WITHOUT_IT, codeTried, mayTryCode, withCodeTry } = await import("./code-tries");
 
 let address = 0;
 beforeEach(() => {
   address += 1;
   m.ip = `203.0.113.${address}`;
 });
+
+/** One code asked, as a price does. */
+const ask = async (code: string, real: boolean) => {
+  const allowed = await mayTryCode();
+  if (allowed) await codeTried(code, real);
+  return allowed;
+};
 
 const refusedFor = (code: string) => async () => {
   throw new RuleError([{ code, message: "No.", hard: true }]);
@@ -22,29 +29,29 @@ const refusedFor = (code: string) => async () => {
 describe("trying codes", () => {
   it("allows ten wrong ones, then none", async () => {
     for (let n = 1; n <= 10; n += 1) {
-      expect(await mayTryCode(), `try ${n}`).toBe(true);
-      await countWrongCode(`WRONG${n}`);
+      expect(await ask(`WRONG${n}`, false), `try ${n}`).toBe(true);
     }
     expect(await mayTryCode()).toBe(false);
+  });
+
+  it("allows no more than ten when they're all sent at once", async () => {
+    const asked = await Promise.all(Array.from({ length: 200 }, () => mayTryCode()));
+    expect(asked.filter(Boolean)).toHaveLength(10);
   });
 
   it("counts the same wrong code once, however often a price is asked with it", async () => {
     for (let n = 1; n <= 50; n += 1) {
-      expect(await mayTryCode(), `ask ${n}`).toBe(true);
-      await countWrongCode(n % 2 ? "HOLIDAYS" : " holidays ");
+      expect(await ask(n % 2 ? "HOLIDAYS" : " holidays ", false), `ask ${n}`).toBe(true);
     }
   });
 
   it("lets a code that works be asked again at every change", async () => {
-    for (let n = 1; n <= 200; n += 1) expect(await mayTryCode(), `ask ${n}`).toBe(true);
+    for (let n = 1; n <= 181; n += 1) expect(await ask("HOLIDAY", true), `ask ${n}`).toBe(true);
     expect(await mayTryCode()).toBe(false);
   });
 
   it("counts each address on its own", async () => {
-    for (let n = 1; n <= 11; n += 1) {
-      await mayTryCode();
-      await countWrongCode(`WRONG${n}`);
-    }
+    for (let n = 1; n <= 11; n += 1) await ask(`WRONG${n}`, false);
     expect(await mayTryCode()).toBe(false);
     m.ip = "198.51.100.9";
     expect(await mayTryCode()).toBe(true);
@@ -69,7 +76,7 @@ describe("withCodeTry", () => {
   });
 
   it("never holds up a booking without a code", async () => {
-    for (let n = 1; n <= 11; n += 1) await countWrongCode(`WRONG${n}`);
+    for (let n = 1; n <= 11; n += 1) await ask(`WRONG${n}`, false);
     expect(await mayTryCode()).toBe(false);
     expect(await withCodeTry(null, async () => "booked")).toBe("booked");
     expect(await withCodeTry(undefined, async () => "booked")).toBe("booked");

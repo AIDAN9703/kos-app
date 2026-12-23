@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
-import { customers, events, inquiries } from "@/database/schema";
+import { customers, events, inquiries, offerGuests, offers } from "@/database/schema";
 import { searchPeople } from "@/features/admin/queries/admin-search.reads";
 import { searchCustomers } from "@/features/customers/queries/customers.reads";
 import {
@@ -31,9 +31,9 @@ import {
  * person) against real rows: out of the Directory and its counts, last and
  * marked in the guest picker and the admin search bar, a badge on their own
  * page, and an ordinary guest from their first lead or trip with nothing to
- * press, joined to the record of a guest who turns out to be them. And the
- * person page's Marketing email row: why someone gets none,
- * and Unsubscribe, the team's alone.
+ * press, joined to the record of a guest who turns out to be them, with the
+ * offers they were picked for. And the person page's Marketing email row: why
+ * someone gets none, and Unsubscribe, the team's alone.
  */
 
 const request = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -239,6 +239,47 @@ describe("A guest who turns out to be on the mailing list", () => {
     const guestId = await guestWith({ email: `${newTag()}@people.test`, userId: login.userId });
     await runUseCase(linkCustomerToUser, { userId: login.userId }, systemActor("test"));
     await expectJoined(guestId, listId, login.email);
+  });
+
+  it("keeps the offers they were picked for on the list, however the two are joined", async () => {
+    /** An offer for these people alone. Gives back who it's for now. */
+    const offerFor = async (...picked: string[]) => {
+      const code = newTag().toUpperCase();
+      const row = { name: "For a few", code, percentBps: 1000, openTo: "PICKED" as const };
+      const id = await inTransaction(async (tx) => {
+        const [offer] = await tx
+          .insert(offers)
+          .values({ ...row, startsAt: new Date() })
+          .returning({ id: offers.id });
+        await tx
+          .insert(offerGuests)
+          .values(picked.map((customerId) => ({ offerId: offer.id, customerId })));
+        return offer.id;
+      });
+      return async () => {
+        const picks = await db.select().from(offerGuests).where(eq(offerGuests.offerId, id));
+        return picks.map((p) => p.customerId).sort();
+      };
+    };
+    // One will confirm the address as their login's, the other staff will say is the same person.
+    const login = await makeGuest();
+    const confirms = await guestWith({ email: `${newTag()}@people.test`, userId: login.userId });
+    const confirmed = await listed(login.email);
+    const email = `${newTag()}@people.test`;
+    const byPhone = await guestWith({ phone: newPhone() });
+    const typed = await listed(email);
+    const offerForBoth = await offerFor(confirmed, typed);
+    // Picked on both records already: still one pick.
+    const pickedTwice = await offerFor(typed, byPhone);
+
+    await runUseCase(linkCustomerToUser, { userId: login.userId }, systemActor("test"));
+    await runUseCase(
+      updateCustomerDetails,
+      { customerId: byPhone, patch: { email }, samePersonAs: typed },
+      staff.actor
+    );
+    expect(await offerForBoth()).toEqual([confirms, byPhone].sort());
+    expect(await pickedTwice()).toEqual([byPhone]);
   });
 });
 

@@ -3,9 +3,10 @@ import {
   offerMinimumWarning,
   offerProblem,
   overLimitNote,
+  spentCodeNote,
   tripTakesCodes,
 } from "@/features/offers/domain/offer-rules";
-import type { OfferTerms, OfferUse } from "@/features/offers/offer.types";
+import type { OfferTerms, OfferUse, SpentCode } from "@/features/offers/offer.types";
 import type { BookingSource, TripStage } from "@/shared/domain/values";
 import type { RuleViolation } from "@/shared/lib/errors";
 import type { Cents } from "@/shared/money";
@@ -28,7 +29,10 @@ export interface TripCodeView {
   offer: {
     /** What the price editor's live total passes to draftLines (PriceInput.offer). */
     terms: OfferTerms;
-    /** What staff should know while it's on: under its minimum, past its limit, now a broker's trip. */
+    /**
+     * What staff should know while it's on: the guest used it up on another trip, it's under its
+     * minimum or past its limit, or this is a broker's trip now.
+     */
     warnings: string[];
   } | null;
   /** Why no code can be put on, changed or taken off now; null when one can. */
@@ -43,6 +47,8 @@ export function tripCodeView(t: {
   terms: OfferTerms | null;
   /** Its uses, for staff who may see them; null says nothing about the limit. */
   use: OfferUse | null;
+  /** Its guest used it up on another trip, for staff who may see that one (getSpentCode). */
+  spent: SpentCode | null;
   /** The CHARTER lines added up; null while no boat has a price. */
   charterCents: Cents | null;
   stage: TripStage;
@@ -68,6 +74,7 @@ export function tripCodeView(t: {
   const minimum =
     t.charterCents === null ? null : offerMinimumWarning(t.terms, t.charterCents)?.message;
   const warnings = [
+    t.spent && `${spentCodeNote(t.spent)} It comes off if they pay online.`,
     minimum,
     t.use && overLimitNote(t.use),
     takesCodes ? null : wrongKindWords(t.terms.code),

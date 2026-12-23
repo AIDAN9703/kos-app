@@ -110,17 +110,25 @@ const when = z.coerce.date({ error: wrongType("Pick a date and time.") });
 /**
  * Opens Stripe Checkout for one of the guest's own trips: the deposit or the
  * full price before the due date, then the balance (rule 8.1). The amount is
- * the money module's, never the browser's. `agreed` is the terms tick, which
- * the trip page shows until the trip has one. Returns Stripe's page.
+ * the money module's, never the browser's: `shownCents`, the one on the button
+ * they pressed, only stops a payment whose price has changed since. `agreed`
+ * is the terms tick, which the trip page shows until the trip has one. Returns
+ * Stripe's page.
  */
 export async function startMyCheckout(
   tripId: string,
   option: unknown,
+  shownCents: unknown,
   agreed: unknown
 ): Promise<{ url: string }> {
   const input = parseOrThrow(
-    z.object({ tripId: id, option: z.enum(CHECKOUT_OPTIONS), agreed: z.boolean().optional() }),
-    { tripId, option, agreed }
+    z.object({
+      tripId: id,
+      option: z.enum(CHECKOUT_OPTIONS),
+      shownCents: z.number().int().min(0),
+      agreed: z.boolean().optional(),
+    }),
+    { tripId, option, shownCents, agreed }
   );
   const { user } = await assertMyTrip(input.tripId);
   requireVerifiedEmail(user);
@@ -128,6 +136,7 @@ export async function startMyCheckout(
     {
       tripId: input.tripId,
       option: input.option,
+      shownCents: input.shownCents,
       terms: input.agreed === true ? await termsAgreed() : null,
     },
     guestActor(user)
@@ -424,6 +433,14 @@ export async function quoteBoatPrice(raw: unknown): Promise<BoatQuote> {
   return { ...base, priced: true, lines, totalCents: tripTotalCents(lines) };
 }
 
+/** What refused a booking or a payment, when it was its price or its code; else null. */
+export function priceRefusal(error: unknown): RuleViolation | null {
+  if (!(error instanceof RuleError)) return null;
+  return (
+    error.violations.find((v) => v.code === PRICE_CHANGED || v.code.startsWith("OFFER_")) ?? null
+  );
+}
+
 /**
  * After a booking that was refused for its price or its code: the price as it is now, asked the
  * same way, and what to tell the guest. Null when it was refused for anything else, or the boat
@@ -433,8 +450,7 @@ export async function requoteBooking(
   raw: unknown,
   error: unknown
 ): Promise<{ quote: BoatQuote; message: string } | null> {
-  if (!(error instanceof RuleError)) return null;
-  const why = error.violations.find((v) => v.code === PRICE_CHANGED || v.code.startsWith("OFFER_"));
+  const why = priceRefusal(error);
   const input = guestTripSchema.safeParse(raw);
   if (!why || !input.success) return null;
   const { boat, addOns, offerCode } = input.data;

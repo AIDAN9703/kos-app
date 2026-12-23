@@ -21,12 +21,14 @@ import { customers, offerGuests, offers, payments, trips, users } from "@/databa
 import { getCustomer } from "@/features/customers/queries/customers.reads";
 import { brokerAssignees } from "@/features/pipeline/queries/assignee.reads";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
+import { formatTripRef } from "@/shared/domain/trip-ref";
 import { BOOKED_STAGES, type BookingSource, type TripStage } from "@/shared/domain/values";
 import { isUuid } from "@/shared/lib/utils/general-utils";
-import { clearingCents, receivedCents } from "@/shared/money";
+import { clearingCents, paidCents, receivedCents } from "@/shared/money";
 import {
   cleanOfferCode,
   OFFER_CODE,
+  offerChangeRefusal,
   offerNote,
   offerProblem,
   offerStatus,
@@ -44,6 +46,7 @@ import type {
   OfferRow,
   OfferTerms,
   OfferUse,
+  SpentCode,
 } from "../offer.types";
 
 /**
@@ -58,7 +61,8 @@ const usesIt = notInArray(trips.stage, ["LOST", "CANCELLED"]);
 /** "Booked": the ones that are Reserved, Confirmed or Completed. */
 const bookedIt = inArray(trips.stage, [...BOOKED_STAGES]);
 /** An open request, a quote, or a checkout nobody paid yet. */
-const notBookedYet = inArray(trips.stage, ["REQUESTED", "QUOTED"]);
+const NOT_BOOKED_YET: TripStage[] = ["REQUESTED", "QUOTED"];
+const notBookedYet = inArray(trips.stage, NOT_BOOKED_YET);
 
 const countWhere = (where: SQL) => sql<number>`count(*) filter (where ${where})`.mapWith(Number);
 
@@ -121,18 +125,46 @@ export async function offerIsOnATrip(q: Queryable, offerId: string): Promise<boo
   return rows.length > 0;
 }
 
-/** What the guest has done with this offer and before it. Someone with no customer record yet: nothing. */
-async function offerGuestFacts(
+/**
+ * Of these trips, the ones with money on them now: a bank payment still clearing, or a payment not
+ * given back in full.
+ */
+async function tripsWithMoney(q: Queryable, tripIds: string[]): Promise<Set<string>> {
+  if (tripIds.length === 0) return new Set();
+  const some = await q
+    .selectDistinct({ tripId: payments.tripId })
+    .from(payments)
+    .where(
+      and(inArray(payments.tripId, tripIds), inArray(payments.state, ["SUCCEEDED", "PROCESSING"]))
+    );
+  const facts = await loadTripMoneyFacts(
+    q,
+    some.map((p) => p.tripId)
+  );
+  return new Set(
+    [...facts].flatMap(([id, f]) => (paidCents(f) > 0 || clearingCents(f.payments) > 0 ? [id] : []))
+  );
+}
+
+/**
+ * The guest's other trip (its number) that used this offer, and the one they booked first, or null.
+ * A request or quote with money on it counts as booked too: a bank payment still clearing, or one
+ * whose dates were taken before the money landed. It keeps its code and its price, and it's booked
+ * with them later.
+ */
+async function guestsOtherTrips(
   q: Queryable,
   offerId: string,
-  customerId: string | null,
+  customerId: string,
   exceptTripId: string | null
-): Promise<OfferGuestFacts> {
-  if (customerId === null) return { usedIt: false, bookedBefore: false, picked: false };
-  const [past] = await q
+): Promise<{ usedOn: number | null; bookedOn: number | null }> {
+  const others = await q
     .select({
-      usedIt: sql<boolean>`coalesce(bool_or(${eq(trips.offerId, offerId)} and ${bookedIt}), false)`,
-      bookedBefore: sql<boolean>`coalesce(bool_or(${isNotNull(trips.bookedAt)}), false)`,
+      id: trips.id,
+      number: trips.number,
+      offerId: trips.offerId,
+      stage: trips.stage,
+      bookedAt: trips.bookedAt,
     })
     .from(trips)
     .where(
@@ -140,13 +172,39 @@ async function offerGuestFacts(
         eq(trips.customerId, customerId),
         exceptTripId === null ? undefined : ne(trips.id, exceptTripId)
       )
-    );
+    )
+    .orderBy(asc(trips.bookedAt), asc(trips.number));
+  const withMoney = await tripsWithMoney(
+    q,
+    others.filter((t) => NOT_BOOKED_YET.includes(t.stage)).map((t) => t.id)
+  );
+  const used = others.find(
+    (t) => t.offerId === offerId && (BOOKED_STAGES.includes(t.stage) || withMoney.has(t.id))
+  );
+  const booked = others.find((t) => t.bookedAt !== null || withMoney.has(t.id));
+  return { usedOn: used?.number ?? null, bookedOn: booked?.number ?? null };
+}
+
+/** What the guest has done with this offer and before it. Someone with no customer record yet: nothing. */
+async function offerGuestFacts(
+  q: Queryable,
+  offerId: string,
+  { customerId, joins }: NonNullable<CheckOfferInput["guest"]>,
+  exceptTripId: string | null
+): Promise<OfferGuestFacts> {
+  if (customerId === null) return { usedIt: false, bookedBefore: false, picked: false };
+  const { usedOn, bookedOn } = await guestsOtherTrips(q, offerId, customerId, exceptTripId);
   const picks = await q
     .select({ customerId: offerGuests.customerId })
     .from(offerGuests)
-    .where(and(eq(offerGuests.offerId, offerId), eq(offerGuests.customerId, customerId)))
+    .where(
+      and(
+        eq(offerGuests.offerId, offerId),
+        inArray(offerGuests.customerId, joins ? [customerId, joins] : [customerId])
+      )
+    )
     .limit(1);
-  return { ...past, picked: picks.length > 0 };
+  return { usedIt: usedOn !== null, bookedBefore: bookedOn !== null, picked: picks.length > 0 };
 }
 
 /** Who a code is for and the trip it's on: what offerFacts gathers for. */
@@ -182,7 +240,7 @@ export async function offerFacts(
         ? null
         : offer === null
           ? { usedIt: false, bookedBefore: false, picked: false }
-          : await offerGuestFacts(q, offer.id, guest.customerId, trip.id),
+          : await offerGuestFacts(q, offer.id, guest, trip.id),
     takesCodes,
     charterCents,
     now,
@@ -294,6 +352,27 @@ async function offerOfTrip(q: Queryable, tripId: string): Promise<OfferRow | nul
 export async function getTripOfferTerms(q: Queryable, tripId: string): Promise<OfferTerms | null> {
   const offer = await offerOfTrip(q, tripId);
   return offer && termsOf(offer);
+}
+
+/**
+ * The code on this trip when its guest can't have it any more: they've used it on another trip
+ * since, or it's for a first booking and they've booked. Asked again before the trip's first money
+ * comes in online. Only the guest's rules: the use was counted when the code went on, so the
+ * offer's end, its limit and being turned off since don't matter. Null when the code stands, and
+ * once the trip is booked or has money on it (offerChangeRefusal): then it keeps its code.
+ */
+export async function getSpentCode(q: Queryable, tripId: string): Promise<SpentCode | null> {
+  const offer = await offerOfTrip(q, tripId);
+  const trip = offer === null ? null : await getOfferTrip(q, tripId);
+  if (offer === null || trip === null || offerChangeRefusal(trip) !== null) return null;
+  const { usedOn, bookedOn } = await guestsOtherTrips(q, offer.id, trip.customerId, trip.id);
+  if (usedOn !== null) {
+    return { code: offer.code, reason: "ALREADY_USED", tripRef: formatTripRef(usedOn) };
+  }
+  if (offer.openTo === "FIRST_BOOKING" && bookedOn !== null) {
+    return { code: offer.code, reason: "NOT_FIRST_BOOKING", tripRef: formatTripRef(bookedOn) };
+  }
+  return null;
 }
 
 /**

@@ -113,6 +113,16 @@ describe("expireCheckout", () => {
     expect(m.closePayment).not.toHaveBeenCalled();
   });
 
+  it("leaves the trip when Stripe reports a session we closed ourselves", async () => {
+    m.lockTrip.mockResolvedValue({ id: "trip1", stage: "QUOTED", hiddenUntilPaid: true });
+    m.lockPayment.mockResolvedValue({ id: "pay1", tripId: "trip1", state: "CANCELLED" });
+    const { ctx } = harness();
+    expect(await expireCheckout(ctx, { sessionId: "cs_1" })).toEqual({ tripDeleted: false });
+    expect(m.deleteAbandonedInstantBook).not.toHaveBeenCalled();
+    // The clean-up, which asks by the payment, still clears the trip.
+    expect(await expireCheckout(ctx, { paymentId: "pay1" })).toEqual({ tripDeleted: true });
+  });
+
   it("keeps a booked trip's TRIP row", async () => {
     m.lockTrip.mockResolvedValue({ id: "trip1", stage: "RESERVED", hiddenUntilPaid: false });
     const { ctx } = harness();

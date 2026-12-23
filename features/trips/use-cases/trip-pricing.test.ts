@@ -386,7 +386,7 @@ describe("the code a reprice leaves on the trip", () => {
   });
 
   it("claims a new one against the new charter, in place of the old", async () => {
-    const { ctx } = harness(BROKER);
+    const { ctx } = harness(ADMIN);
     expect(await changeTripOffer(ctx, has, "sail200", charter)).toMatchObject({
       offer: { offerId: "offer-2" },
       change: { added: "SAIL200", removed: "HOLIDAY" },
@@ -405,6 +405,24 @@ describe("the code a reprice leaves on the trip", () => {
       change: { added: null, removed: "HOLIDAY" },
     });
     expect(m.removeOffer).toHaveBeenCalledWith(ctx, { tripId: "trip-1" });
+  });
+
+  it("lets a broker reprice around the code, and never change it", async () => {
+    const { ctx } = harness(BROKER);
+    for (const typed of [undefined, "holiday"]) {
+      expect(await changeTripOffer(ctx, has, typed, charter)).toEqual({
+        offer: HOLIDAY,
+        change: null,
+      });
+    }
+    expect(await changeTripOffer(ctx, none, null, charter)).toEqual({ offer: null, change: null });
+    for (const typed of [null, "SAIL200"]) {
+      const refused = changeTripOffer(ctx, has, typed, charter);
+      await expect(refused).rejects.toBeInstanceOf(AccessDenied);
+      await expect(refused).rejects.toThrow("Only the KOS team can change a trip's code.");
+    }
+    expect(m.removeOffer).not.toHaveBeenCalled();
+    expect(m.claimOffer).not.toHaveBeenCalled();
   });
 
   it("stops rather than quietly drop a code whose terms can't be read", async () => {

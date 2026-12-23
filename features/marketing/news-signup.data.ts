@@ -13,9 +13,10 @@ import { NEWS_HIDDEN_FIELD } from "./domain/email-words";
 import { isRealEmail, NEWS_FORM_CONSENT_SOURCE } from "./domain/mailable";
 
 /**
- * The news page's "Stay in the loop" form: someone joins the mailing list
- * themselves (rule 14.2). Nobody is signed in, so it acts as the website, as
- * the inquiry forms do (features/inquiries/public-inquiry.data.ts).
+ * The news page's "Stay in the loop" form: an address joins the mailing list
+ * (rule 14.2). Nobody is signed in, so it acts as the website, as the inquiry
+ * forms do (features/inquiries/public-inquiry.data.ts), and it can't tell
+ * whose address was typed.
  */
 
 const newsSignupSchema = z.object({
@@ -35,10 +36,12 @@ function isBot(raw: unknown): boolean {
 }
 
 /**
- * Puts an address on the mailing list, with the yes on record as their own:
- * a new address becomes a list-only customer, a known one keeps everything it
- * has, and an earlier unsubscribe is lifted (isOwnYes). It returns nothing,
- * whatever it found, so the form's answer says nothing about any address; a
+ * Puts an address on the mailing list, with how it came on record: a new
+ * address becomes a list-only customer, and a known one keeps everything it
+ * has. An unsubscribe stays, whatever put it there: anyone can type an
+ * address, so only the News switch in the person's profile lifts one
+ * (isOwnYes), and the form's answer says so to everyone. It returns nothing,
+ * whatever it found, so that answer says nothing about any address; a
  * bot and a booking site's relay address get that answer too, and nothing is
  * saved. Five sends per connection every ten minutes; past that the sender is
  * asked to wait. There is no limit per address: it would answer differently

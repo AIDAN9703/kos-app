@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
-import { disputes, payments, refunds, tripLines } from "@/database/schema";
+import { disputes, offers, payments, refunds, tripLines, trips } from "@/database/schema";
 import type {
   CheckoutOption,
   ManualPaymentMethod,
@@ -136,6 +136,73 @@ export async function cancelOpenCheckouts(tx: Tx, tripId: string): Promise<strin
     .where(and(eq(payments.tripId, tripId), eq(payments.state, "PENDING")))
     .returning({ sessionId: payments.stripeCheckoutSessionId });
   return rows.flatMap((r) => (r.sessionId ? [r.sessionId] : []));
+}
+
+/**
+ * The PENDING checkouts of this guest's other quotes with this code become CANCELLED; for a
+ * first-booking offer, those with any first-booking code. Returns the session ids to close after
+ * commit: theirs, and those of ones cancelled earlier whose time isn't up, since Stripe may not
+ * have closed them then. Null, with nothing done, when this checkout isn't PENDING itself.
+ *
+ * This checkout's row and theirs are locked in one statement, in id order: two of the guest's
+ * checkouts opening at once, on two first-booking codes too, wait for each other and never
+ * deadlock. Their trips aren't locked: a payment being recorded on one holds its row, and a row it
+ * has settled is no longer PENDING.
+ */
+export async function cancelCheckoutsWithCode(
+  tx: Tx,
+  o: {
+    paymentId: string;
+    tripId: string;
+    customerId: string;
+    offerId: string;
+    firstBooking: boolean;
+    now: Date;
+  }
+): Promise<string[] | null> {
+  const theirs = tx
+    .select({ id: trips.id })
+    .from(trips)
+    .innerJoin(offers, eq(offers.id, trips.offerId))
+    .where(
+      and(
+        eq(trips.customerId, o.customerId),
+        ne(trips.id, o.tripId),
+        eq(trips.stage, "QUOTED"),
+        o.firstBooking ? eq(offers.openTo, "FIRST_BOOKING") : eq(offers.id, o.offerId)
+      )
+    );
+  const open = await tx
+    .select({ id: payments.id, state: payments.state })
+    .from(payments)
+    .where(
+      or(
+        eq(payments.id, o.paymentId),
+        and(eq(payments.state, "PENDING"), inArray(payments.tripId, theirs))
+      )
+    )
+    .orderBy(asc(payments.id))
+    .for("update");
+  if (open.find((p) => p.id === o.paymentId)?.state !== "PENDING") return null;
+  const others = open.map((p) => p.id).filter((id) => id !== o.paymentId);
+  await tx
+    .update(payments)
+    .set({ state: "CANCELLED", updatedAt: sql`now()` })
+    .where(inArray(payments.id, others));
+  const closed = await tx
+    .select({ sessionId: payments.stripeCheckoutSessionId })
+    .from(payments)
+    .where(
+      or(
+        inArray(payments.id, others),
+        and(
+          eq(payments.state, "CANCELLED"),
+          gt(payments.checkoutExpiresAt, o.now),
+          inArray(payments.tripId, theirs)
+        )
+      )
+    );
+  return closed.flatMap((r) => (r.sessionId ? [r.sessionId] : []));
 }
 
 /**
@@ -450,7 +517,11 @@ export async function relinkLegacyDispute(
  * with the day it went out. Only a refund with no Stripe id moves here.
  * Returns false when it wasn't pending any more (a double click).
  */
-export async function settleHandRefund(tx: Tx, refundId: string, refundedAt: Date): Promise<boolean> {
+export async function settleHandRefund(
+  tx: Tx,
+  refundId: string,
+  refundedAt: Date
+): Promise<boolean> {
   const rows = await tx
     .update(refunds)
     .set({ status: "SUCCEEDED", refundedAt, updatedAt: sql`now()` })

@@ -49,6 +49,12 @@ export function checkRateLimit(
   return { allowed: true, retryAfterSeconds: 0 };
 }
 
+/** Gives some of a key's tries back: for a caller that takes its highest cost up front (code-tries.ts). */
+export function giveBackTries(key: string, tries: number): void {
+  const entry = buckets.get(key);
+  if (entry) entry.count = Math.max(0, entry.count - tries);
+}
+
 /** Best-effort client IP for rate-limit keys (proxy-aware). */
 export async function getClientIp(): Promise<string> {
   const headerList = await headers();

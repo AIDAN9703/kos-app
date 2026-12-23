@@ -148,6 +148,19 @@ describe("a trip's timeline for a viewer who sees only their own trips", () => {
     );
   });
 
+  it("leaves out the trip a guest used their code up on", () => {
+    expect(
+      hideTripRefsInText(
+        "Price: $936 → $1,040 · HOLIDAY taken off: This guest already used HOLIDAY on KOS-1042."
+      )
+    ).toBe(
+      "Price: $936 → $1,040 · HOLIDAY taken off: This guest already used HOLIDAY on another trip."
+    );
+    expect(
+      hideTripRefsInText("SAIL200 is for a first booking, and this guest already booked KOS-1042.")
+    ).toBe("SAIL200 is for a first booking, and this guest already booked another trip.");
+  });
+
   it("leaves out an imported event's title", () => {
     expect(
       hideTripRefsInText(

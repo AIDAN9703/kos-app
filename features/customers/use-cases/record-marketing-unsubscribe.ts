@@ -16,8 +16,8 @@ const CLOCK_MARGIN_MS = 60_000;
 /**
  * A Resend unsubscribe (rule 14.2): the customer with that email stops getting
  * marketing from `at`, whether or not they ever had a yes on record. One that
- * reaches KOS after the person's own newer yes (the News switch, the news
- * form) changes nothing; a newer yes that wasn't their act (an import, a
+ * reaches KOS after the person's own newer yes (the News switch) changes
+ * nothing; a newer yes that may not be theirs (the news form, an import, a
  * booking) doesn't stand in its way, and it counts from now so it is the
  * newer of the two. An unknown email is ignored. A redelivery finds them
  * already out and changes nothing.

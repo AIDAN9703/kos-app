@@ -16,7 +16,9 @@ import type { UseCase } from "@/shared/lib/use-case";
  *
  * Both only when no other checkout on the trip is still open: a guest who
  * started again holds the dates through the newer one. A payment that was
- * paid in the meantime is left as it is.
+ * paid in the meantime is left as it is, and so is the trip when Stripe says a
+ * session ended (sessionId) that we closed ourselves: whatever cancelled its
+ * payment saw to the trip, which the guest may be about to pay at a new price.
  */
 export const expireCheckout: UseCase<
   { sessionId: string } | { paymentId: string },
@@ -30,6 +32,7 @@ export const expireCheckout: UseCase<
   const trip = await lockTrip(ctx.tx, found.tripId);
   const payment = await lockPayment(ctx.tx, found.id);
   if (payment.state !== "PENDING" && payment.state !== "CANCELLED") return { tripDeleted: false };
+  if ("sessionId" in input && payment.state === "CANCELLED") return { tripDeleted: false };
   await closePayment(ctx.tx, payment.id, "CANCELLED");
 
   // A row whose session isn't attached yet counts as open for the hold's 30 minutes.

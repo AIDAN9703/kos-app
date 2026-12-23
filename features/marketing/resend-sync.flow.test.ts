@@ -24,12 +24,21 @@ const m = vi.hoisted(() => {
     listEveryoneContacts: vi.fn(),
     followScheduledCampaignsFlow: vi.fn(),
     runUseCase: vi.fn(),
+    claimJobRun: vi.fn(),
+    finishJobRun: vi.fn(),
     production: true,
   };
 });
 
 vi.mock("@/database/client", () => ({ db: { name: "db" } }));
-vi.mock("@/shared/lib/use-case", () => ({ runUseCase: m.runUseCase }));
+vi.mock("@/shared/lib/use-case", () => ({
+  runUseCase: m.runUseCase,
+  inTransaction: (work: (tx: unknown) => Promise<unknown>) => work({ name: "tx" }),
+}));
+vi.mock("@/features/jobs/queries/job-runs.writes", () => ({
+  claimJobRun: m.claimJobRun,
+  finishJobRun: m.finishJobRun,
+}));
 vi.mock("./queries/contacts.reads", () => ({
   pendingForResend: m.pendingForResend,
   syncedSubscribersByEmail: m.syncedSubscribersByEmail,
@@ -64,6 +73,7 @@ import {
   checkUnsubscribesWithResendFlow,
   EMAIL_SERVICE_BUSY,
   SYNC_FAILED,
+  SYNC_RUNNING,
   syncCustomersToResendFlow,
   syncResendSliceFlow,
 } from "./resend-sync.flow";
@@ -100,6 +110,8 @@ beforeEach(() => {
   m.forgetInResendFlow.mockResolvedValue(undefined);
   m.findCustomerByEmail.mockResolvedValue(null);
   m.runUseCase.mockResolvedValue({ synced: true });
+  m.claimJobRun.mockResolvedValue({ claimed: true, id: "run-1" });
+  m.finishJobRun.mockResolvedValue(undefined);
   m.followScheduledCampaignsFlow.mockResolvedValue({ ok: true, counts: NO_CAMPAIGNS });
 });
 
@@ -353,6 +365,47 @@ describe("syncCustomersToResendFlow", () => {
     m.runUseCase.mockResolvedValue({ synced: false });
     const result = await syncCustomersToResendFlow();
     expect(result).toMatchObject({ ok: true, counts: { changedMeanwhile: 1, pushed: 0 } });
+  });
+});
+
+describe("one sync at a time", () => {
+  it("does nothing while another is going, and says so on the page", async () => {
+    m.claimJobRun.mockResolvedValue({ claimed: false, id: "run-2", runningId: "run-1" });
+    const { result, failedIds, page } = await syncResendSliceFlow({ limit: 40 });
+    expect(m.pendingForResend).not.toHaveBeenCalled();
+    expect(m.finishJobRun).not.toHaveBeenCalled();
+    expect({ failedIds, page }).toEqual({
+      failedIds: [],
+      page: { refused: null, stopped: SYNC_RUNNING },
+    });
+    expect(result).toEqual({ ok: true, counts: {}, notes: ["Another sync was running."] });
+
+    // The hourly job asks for the same claim, and still follows the campaigns.
+    const job = await syncCustomersToResendFlow();
+    expect(m.claimJobRun.mock.calls.map(([, claim]) => claim.job)).toEqual([
+      "resend-contacts",
+      "resend-contacts",
+    ]);
+    expect(job).toMatchObject({ ok: true, notes: ["Another sync was running."] });
+    expect(m.followScheduledCampaignsFlow).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the next one go when it's done, and when it fails", async () => {
+    const closed = [{ name: "tx" }, "run-1", expect.objectContaining({ ok: true, error: null })];
+    m.pendingForResend.mockResolvedValue([row("a")]);
+    await syncResendSliceFlow({ limit: 40 });
+    expect(m.finishJobRun.mock.calls).toEqual([closed]);
+    m.pendingForResend.mockRejectedValue(new Error("connection reset"));
+    await expect(syncResendSliceFlow({ limit: 40 })).rejects.toThrow("connection reset");
+    expect(m.finishJobRun.mock.calls).toEqual([closed, closed]);
+  });
+
+  it("keeps what the sync did when its claim can't be closed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    m.pendingForResend.mockResolvedValue([row("a")]);
+    m.finishJobRun.mockRejectedValue(new Error("connection reset"));
+    const { result } = await syncResendSliceFlow({ limit: 40 });
+    expect(result).toMatchObject({ ok: true, counts: { pushed: 1 } });
   });
 });
 

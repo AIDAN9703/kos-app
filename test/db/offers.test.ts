@@ -7,11 +7,13 @@ import { listOfferTrips, offerMoney } from "@/features/offers/queries/offer-resu
 import {
   checkOffer,
   getOfferSummary,
+  getSpentCode,
   getTripOfferTerms,
   getTripOfferUse,
   listOfferGuests,
   siteOfferFor,
 } from "@/features/offers/queries/offers.reads";
+import { moveOfferPicks } from "@/features/offers/queries/offers.writes";
 import {
   changeOffer,
   claimOffer,
@@ -20,33 +22,47 @@ import {
   removeOffer,
   turnOffer,
 } from "@/features/offers/use-cases";
+import { lockPayment } from "@/features/payments/queries/payments.writes";
+import { closeSameCodeCheckoutsFlow } from "@/features/payments/use-cases/close-same-code-checkouts.flow";
 import { expireStaleCheckoutsFlow } from "@/features/payments/use-cases/expire-stale-checkouts.flow";
+import { fulfillCheckoutFlow } from "@/features/payments/use-cases/fulfill-checkout.flow";
+import { prepareCheckout } from "@/features/payments/use-cases/prepare-checkout";
 import { recordManualPayment } from "@/features/payments/use-cases/record-manual-payment";
+import { refundPaymentFlow } from "@/features/payments/use-cases/refund-payment.flow";
+import { startCheckoutFlow } from "@/features/payments/use-cases/start-checkout.flow";
 import { startInstantBookFlow } from "@/features/payments/use-cases/start-instant-book.flow";
 import { lockTrip } from "@/features/trips/queries/trips.writes";
 import { cancelTrip } from "@/features/trips/use-cases/cancel-trip";
+import { changeTripCode } from "@/features/trips/use-cases/change-trip-code";
 import { createTrip } from "@/features/trips/use-cases/create-trip";
 import { markTripLost } from "@/features/trips/use-cases/mark-trip-lost";
 import { priceTrip } from "@/features/trips/use-cases/price-trip";
 import { reopenTrip } from "@/features/trips/use-cases/reopen-trip";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { addDays, teamToday } from "@/shared/domain/local-time";
+import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { BookingSource } from "@/shared/domain/values";
 import type { GuestActor, StaffActor } from "@/shared/lib/auth/actor";
 import { ConflictError, InvalidFields, RuleError } from "@/shared/lib/errors";
-import { runUseCase, type UseCase } from "@/shared/lib/use-case";
-import { tripTotalCents } from "@/shared/money";
+import { inTransaction, runUseCase, type UseCase } from "@/shared/lib/use-case";
+import { formatCents, tripTotalCents } from "@/shared/money";
 import {
   assignToBroker,
+  busyRowsOf,
+  eventsOf,
   linkClient,
   makeBoat,
   makeBroker,
   makeClient,
   makeGuest,
   makeStaff,
+  openCheckout,
+  outside,
+  payCheckoutSession,
   paymentsOf,
   RATE,
   TICKED,
+  TOTAL_CENTS,
   tripRow,
   tripWindow,
   unique,
@@ -112,20 +128,26 @@ async function makeRequest(
   return tripId;
 }
 
-/** Books it: quoted, then paid in full at whatever it costs. */
-async function book(staff: StaffActor, tripId: string): Promise<void> {
+/** Quoted: from here it can be paid. */
+async function sendIt(staff: StaffActor, tripId: string): Promise<void> {
   const { sendQuote } = await import("@/features/trips/use-cases/send-quote");
   await runUseCase(
     sendQuote,
     { tripId, email: false, sms: false, ownerOk: { via: "PHONE" }, acknowledgeWarnings: true },
     staff
   );
-  const lines = await db.select().from(tripLines).where(eq(tripLines.tripId, tripId));
+}
+
+const totalOf = async (tripId: string) =>
+  tripTotalCents(await db.select().from(tripLines).where(eq(tripLines.tripId, tripId)));
+
+/** Paid in full at whatever it costs, by Zelle: staff record it, and it's booked. */
+async function payByHand(staff: StaffActor, tripId: string): Promise<void> {
   await runUseCase(
     recordManualPayment,
     {
       tripId,
-      amountCents: tripTotalCents(lines),
+      amountCents: await totalOf(tripId),
       method: "ZELLE",
       receivedAt: new Date(),
       reference: unique("zelle"),
@@ -134,6 +156,12 @@ async function book(staff: StaffActor, tripId: string): Promise<void> {
     staff
   );
   expect((await tripRow(tripId))!.bookedAt).not.toBeNull();
+}
+
+/** Books it: quoted, then paid in full. */
+async function book(staff: StaffActor, tripId: string): Promise<void> {
+  await sendIt(staff, tripId);
+  await payByHand(staff, tripId);
 }
 
 /** The claim as a booking runs it: the trip is held first, then the code is claimed. */
@@ -451,6 +479,339 @@ describe("who can use it", () => {
     const without = await makeRequest(staff, await newGuest());
     await book(staff, without);
     await expectRefused(claim(staff, without, code), "STAGE");
+  });
+});
+
+describe("a code is for one booking", () => {
+  /** Two quotes of one guest, each with its code on, and the guest who pays them. */
+  async function twoQuotes(staff: StaffActor, codes: [string, string]) {
+    const { actor: guest } = await makeGuest();
+    const robin = await newGuest();
+    const first = await makeRequest(staff, robin, { offerCode: codes[0] });
+    const second = await makeRequest(staff, robin, { offerCode: codes[1] });
+    await sendIt(staff, first);
+    await sendIt(staff, second);
+    return { guest, first, second };
+  }
+
+  const refOf = async (tripId: string) => formatTripRef((await tripRow(tripId))!.number);
+  const stripeSays = (sessionId: string) => outside.sessions.get(sessionId)!.status;
+  const pay = (tripId: string, guest: GuestActor) =>
+    startCheckoutFlow({ tripId, option: "FULL", terms: TICKED }, guest);
+
+  /** The checkout was refused in these words, with no code left on the trip and nothing to pay open. */
+  async function expectCodeOff(
+    run: Promise<unknown>,
+    tripId: string,
+    o: { reason: OfferProblemReason; because: string }
+  ): Promise<void> {
+    const [result] = await Promise.allSettled([run]);
+    const error = result.status === "rejected" ? result.reason : null;
+    expectRefusal(error, o.reason);
+    expect((error as RuleError).violations[0].message).toBe(
+      `${o.because} Nothing was charged. It's now ${formatCents(TOTAL_CENTS)}: check the price, then press again.`
+    );
+    expect((await tripRow(tripId))!.offerId).toBeNull();
+    expect(await totalOf(tripId)).toBe(TOTAL_CENTS);
+    const states = (await paymentsOf(tripId)).map((p) => p.state);
+    expect(states.filter((state) => state !== "CANCELLED")).toEqual([]);
+  }
+
+  it.each([
+    ["anyone's", {}],
+    ["a first booking's", { openTo: "FIRST_BOOKING" }],
+    ["the last use", { maxUses: 1 }],
+  ] as const)("comes off the second trip once the first is paid: %s", async (_, over) => {
+    const { actor: staff } = await makeStaff();
+    const { offerId, code } = await makeOffer(staff, over);
+    const { guest, first, second } = await twoQuotes(staff, [code, code]);
+
+    const { sessionId } = await openCheckout(first, guest, "FULL");
+    payCheckoutSession(sessionId);
+    await fulfillCheckoutFlow(sessionId, "webhook");
+    expect((await tripRow(first))!.bookedAt).not.toBeNull();
+
+    await expectCodeOff(pay(second, guest), second, {
+      reason: "ALREADY_USED",
+      because: `You've already used ${code}, so it came off.`,
+    });
+    // Logged as any change of code is, with why; and the use is given back.
+    const [logged] = (await eventsOf(second, EVENT_TYPES.PRICED)).slice(-1);
+    expect(logged.summary).toContain(
+      `${code} taken off: This guest already used ${code} on ${await refOf(first)}.`
+    );
+    expect(await counts(offerId)).toEqual({ used: 1, booked: 1 });
+
+    // They press again: the price they've now seen.
+    const again = await openCheckout(second, guest, "FULL");
+    expect(outside.sessions.get(again.sessionId)!.amount_total).toBe(TOTAL_CENTS);
+    // The first keeps its deal.
+    expect(await totalOf(first)).toBe(WITH_TEN_PERCENT);
+  });
+
+  it("comes off a first booking's other code too, and while the first's bank payment clears", async () => {
+    const { actor: staff } = await makeStaff();
+    const one = await makeOffer(staff, { openTo: "FIRST_BOOKING" });
+    const two = await makeOffer(staff, { openTo: "FIRST_BOOKING" });
+    const { guest, first, second } = await twoQuotes(staff, [one.code, two.code]);
+    const { sessionId } = await openCheckout(first, guest, "FULL");
+    payCheckoutSession(sessionId, { bankDebit: "clearing" });
+    await fulfillCheckoutFlow(sessionId, "webhook");
+    expect((await tripRow(first))!.stage).toBe("QUOTED");
+    await expectCodeOff(pay(second, guest), second, {
+      reason: "NOT_FIRST_BOOKING",
+      because: `${two.code} is for a first booking, so it came off.`,
+    });
+  });
+
+  it("counts as used on a trip that's paid but not booked, until the money is given back", async () => {
+    const { actor: staff } = await makeStaff();
+    const { code } = await makeOffer(staff);
+    const { first, second } = await twoQuotes(staff, [code, code]);
+    // Money that doesn't book it, as a payment that lands after its dates were taken.
+    const amountCents = 10_000;
+    const { paymentId, reserve } = await runUseCase(
+      recordManualPayment,
+      {
+        tripId: first,
+        amountCents,
+        method: "ZELLE",
+        receivedAt: new Date(),
+        reference: unique("zelle"),
+        idempotencyKey: unique("pay"),
+      },
+      staff
+    );
+    expect(reserve).toBe("not_enough");
+    expect((await tripRow(first))!.stage).toBe("QUOTED");
+    const spent = { code, reason: "ALREADY_USED", tripRef: await refOf(first) };
+    expect(await getSpentCode(db, second)).toEqual(spent);
+
+    await refundPaymentFlow(
+      {
+        paymentId,
+        amountCents,
+        reason: "CANCELLATION",
+        creditCents: 0,
+        notifyGuest: false,
+        idempotencyKey: unique("refund"),
+      },
+      staff
+    );
+    expect(await getSpentCode(db, second)).toBeNull();
+  });
+
+  it("stays on a trip that had it before the offer was turned off", async () => {
+    const { actor: staff } = await makeStaff();
+    const { offerId, code } = await makeOffer(staff);
+    const { guest, first } = await twoQuotes(staff, [code, code]);
+    await runUseCase(turnOffer, { offerId, on: false }, staff);
+    const { sessionId } = await openCheckout(first, guest, "FULL");
+    expect(outside.sessions.get(sessionId)!.amount_total).toBe(WITH_TEN_PERCENT);
+  });
+
+  it("has one open checkout: the last one opened, whichever trip that is", async () => {
+    const { actor: staff } = await makeStaff();
+    const { code } = await makeOffer(staff);
+    const { guest, first, second } = await twoQuotes(staff, [code, code]);
+    const a = await openCheckout(first, guest, "FULL");
+    const b = await openCheckout(second, guest, "FULL");
+    expect([stripeSays(a.sessionId), stripeSays(b.sessionId)]).toEqual(["expired", "open"]);
+    expect((await paymentsOf(first)).map((p) => p.state)).toEqual(["CANCELLED"]);
+
+    // Back to the first: nothing says the code is used, and the second is the one that closes.
+    const c = await openCheckout(first, guest, "FULL");
+    expect([stripeSays(b.sessionId), stripeSays(c.sessionId)]).toEqual(["expired", "open"]);
+    expect(outside.sessions.get(c.sessionId)!.amount_total).toBe(WITH_TEN_PERCENT);
+
+    // Another code's checkout is no business of this one's.
+    const other = await makeOffer(staff);
+    await runUseCase(changeTripCode, { tripId: second, offerCode: other.code }, staff);
+    await openCheckout(second, guest, "FULL");
+    expect(stripeSays(c.sessionId)).toBe("open");
+  });
+
+  it("closes a first booking's checkout with another first-booking code", async () => {
+    const { actor: staff } = await makeStaff();
+    const one = await makeOffer(staff, { openTo: "FIRST_BOOKING" });
+    const two = await makeOffer(staff, { openTo: "FIRST_BOOKING" });
+    const { guest, first, second } = await twoQuotes(staff, [one.code, two.code]);
+    const a = await openCheckout(first, guest, "FULL");
+    const b = await openCheckout(second, guest, "FULL");
+    expect([stripeSays(a.sessionId), stripeSays(b.sessionId)]).toEqual(["expired", "open"]);
+  });
+
+  it("opens no second checkout, however often they press, until Stripe closes the first", async () => {
+    const { actor: staff } = await makeStaff();
+    const { code } = await makeOffer(staff);
+    const { guest, first, second } = await twoQuotes(staff, [code, code]);
+    const { sessionId } = await openCheckout(first, guest, "FULL");
+    const session = outside.sessions.get(sessionId)!;
+    const status = { enumerable: true, configurable: true };
+    // Stripe can't close it: it stays open whatever we ask.
+    Object.defineProperty(session, "status", { ...status, get: () => "open", set: () => {} });
+    for (let press = 1; press <= 2; press++) {
+      await expect(pay(second, guest)).rejects.toThrow("couldn't be closed");
+      const opened = (await paymentsOf(second)).filter((p) => p.stripeCheckoutSessionId !== null);
+      expect(opened).toEqual([]);
+    }
+
+    Object.defineProperty(session, "status", { ...status, value: "open", writable: true });
+    const b = await openCheckout(second, guest, "FULL");
+    expect([stripeSays(sessionId), stripeSays(b.sessionId)]).toEqual(["expired", "open"]);
+  });
+
+  it("is kept by someone who backs out of one boat's checkout and picks another", async () => {
+    const { actor: staff } = await makeStaff();
+    const { offerId, code } = await makeOffer(staff, { maxUses: 1 });
+    const { actor: guest } = await makeGuest();
+    const boats = [await makeBoat({ instantBook: true }), await makeBoat({ instantBook: true })];
+    const left = await instantBook(guest, boats[0].boatId, code);
+    const [abandoned] = await paymentsOf(left.tripId);
+
+    const picked = await instantBook(guest, boats[1].boatId, code);
+    expect((await tripRow(picked.tripId))!.offerId).toBe(offerId);
+    expect(await totalOf(picked.tripId)).toBe(WITH_TEN_PERCENT);
+    // The boat they left is free again, and its page at Stripe is closed.
+    expect(stripeSays(abandoned.stripeCheckoutSessionId!)).toBe("expired");
+    expect(await tripRow(left.tripId)).toBeNull();
+    expect(await busyRowsOf(boats[0].boatId)).toEqual([]);
+
+    const [{ stripeCheckoutSessionId }] = await paymentsOf(picked.tripId);
+    payCheckoutSession(stripeCheckoutSessionId!);
+    await fulfillCheckoutFlow(stripeCheckoutSessionId!, "return");
+    expect(await counts(offerId)).toEqual({ used: 1, booked: 1 });
+  });
+
+  it.each([
+    ["with one code", false],
+    ["with two first-booking codes", true],
+  ])("lets one of two opened at the same moment through, %s", async (_, twoCodes) => {
+    const { actor: staff } = await makeStaff();
+    const over: Partial<OfferFields> = twoCodes ? { openTo: "FIRST_BOOKING" } : {};
+    const { code } = await makeOffer(staff, over);
+    const other = twoCodes ? await makeOffer(staff, over) : { code };
+    const { guest, first, second } = await twoQuotes(staff, [code, other.code]);
+    await Promise.allSettled([pay(first, guest), pay(second, guest)]);
+    const all = [...(await paymentsOf(first)), ...(await paymentsOf(second))];
+    const payable = all.filter(
+      (p) => p.stripeCheckoutSessionId && stripeSays(p.stripeCheckoutSessionId) === "open"
+    );
+    expect(payable).toHaveLength(1);
+    expect(all.filter((p) => p.state === "PENDING").map((p) => p.id)).toEqual([payable[0].id]);
+  });
+
+  it("never deadlocks two at once with two first-booking codes: one waits, then finds itself closed", async () => {
+    const { actor: staff } = await makeStaff();
+    const one = await makeOffer(staff, { openTo: "FIRST_BOOKING" });
+    const two = await makeOffer(staff, { openTo: "FIRST_BOOKING" });
+    const { guest, first, second } = await twoQuotes(staff, [one.code, two.code]);
+    const checkouts: { tripId: string; paymentId: string }[] = [];
+    for (const tripId of [first, second]) {
+      const input = { tripId, option: "FULL" as const, terms: TICKED };
+      const { paymentId } = await runUseCase(prepareCheckout, input, guest);
+      checkouts.push({ tripId, paymentId });
+    }
+
+    // Each has locked its own offer and waits for the payments when they're let go.
+    const both = await whileHeld(
+      (done) =>
+        inTransaction(async (tx) => {
+          for (const { paymentId } of checkouts) await lockPayment(tx, paymentId);
+          await done();
+        }),
+      () => Promise.allSettled(checkouts.map(closeSameCodeCheckoutsFlow))
+    );
+    const results = both.status === "fulfilled" ? (both.value as PromiseSettledResult<void>[]) : [];
+    const refused = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+    expect(results).toHaveLength(2);
+    expect(refused).toEqual([expect.any(ConflictError)]);
+    const states = [...(await paymentsOf(first)), ...(await paymentsOf(second))].map(
+      (p) => p.state
+    );
+    expect(states.sort()).toEqual(["CANCELLED", "PENDING"]);
+  });
+
+  it("finds the other one paid a moment ago: that is booked, and this one's code comes off", async () => {
+    const { actor: staff } = await makeStaff();
+    const { code } = await makeOffer(staff);
+    const { guest, first, second } = await twoQuotes(staff, [code, code]);
+    const { sessionId } = await openCheckout(first, guest, "FULL");
+    payCheckoutSession(sessionId); // and Stripe hasn't told us yet
+    await expectCodeOff(pay(second, guest), second, {
+      reason: "ALREADY_USED",
+      because: `You've already used ${code}, so it came off.`,
+    });
+    expect((await tripRow(first))!.bookedAt).not.toBeNull();
+    expect(await eventsOf(first, EVENT_TYPES.NOTE_ADDED)).toEqual([]);
+  });
+
+  it("warns staff and doesn't stop them; a payment that lands anyway is kept, with a note", async () => {
+    const { actor: staff } = await makeStaff();
+    const { offerId, code } = await makeOffer(staff);
+    const { guest, first, second } = await twoQuotes(staff, [code, code]);
+    const third = await makeRequest(staff, (await tripRow(first))!.customerId, {
+      offerCode: code,
+    });
+    await sendIt(staff, third);
+    const { sessionId } = await openCheckout(second, guest, "FULL");
+
+    expect(await getSpentCode(db, second)).toBeNull();
+    await payByHand(staff, first);
+    const spent = { code, reason: "ALREADY_USED", tripRef: await refOf(first) };
+    expect(await getSpentCode(db, second)).toEqual(spent);
+    expect(await getSpentCode(db, third)).toEqual(spent);
+    expect(await getSpentCode(db, first)).toBeNull(); // booked: it keeps its code
+
+    // The guest pays the page they had open: booked as they paid it, and staff are told.
+    payCheckoutSession(sessionId);
+    await fulfillCheckoutFlow(sessionId, "webhook");
+    expect(await tripRow(second)).toMatchObject({ bookedAt: expect.any(Date), offerId });
+    expect(await totalOf(second)).toBe(WITH_TEN_PERCENT);
+    expect(await eventsOf(second, EVENT_TYPES.NOTE_ADDED)).toMatchObject([
+      { summary: `This guest already used ${code} on ${spent.tripRef}.` },
+    ]);
+
+    // Staff may take the money by hand at the price with the code.
+    await payByHand(staff, third);
+    expect((await tripRow(third))!.offerId).toBe(offerId);
+  });
+
+  it("never charges an amount the button didn't show", async () => {
+    const { actor: staff } = await makeStaff();
+    const { code } = await makeOffer(staff);
+    const { guest, first } = await twoQuotes(staff, [code, code]);
+    const press = (shownCents: number) =>
+      startCheckoutFlow({ tripId: first, option: "FULL", terms: TICKED, shownCents }, guest);
+    await expect(press(TOTAL_CENTS)).rejects.toMatchObject({
+      violations: [{ code: "PRICE_CHANGED" }],
+    });
+    expect(await paymentsOf(first)).toEqual([]);
+    await press(WITH_TEN_PERCENT);
+    expect(await paymentsOf(first)).toMatchObject([{ amountCents: WITH_TEN_PERCENT }]);
+  });
+});
+
+describe("two records of one person", () => {
+  it("keeps the offers either was picked for", async () => {
+    const { actor: staff } = await makeStaff();
+    const [list, robin] = [await newGuest(), await newGuest()];
+    const both = await makeOffer(staff, { openTo: "PICKED", pickedCustomerIds: [list, robin] });
+    const one = await makeOffer(staff, { openTo: "PICKED", pickedCustomerIds: [list] });
+
+    // Before the two are joined, the composer's price counts the one it would join.
+    const ask = (guest: { customerId: string; joins?: string }) =>
+      checkOffer(db, { code: one.code, charterCents: null, guest, now: new Date() });
+    expect(await ask({ customerId: robin })).toMatchObject({ ok: false, reason: "NOT_VALID" });
+    expect(await ask({ customerId: robin, joins: list })).toMatchObject({ ok: true });
+
+    await inTransaction((tx) => moveOfferPicks(tx, list, robin));
+    await inTransaction((tx) => moveOfferPicks(tx, list, robin)); // again changes nothing
+    for (const { offerId } of [both, one]) {
+      const picked = (await listOfferGuests(db, offerId)).map((g) => g.customerId);
+      expect(picked.sort()).toEqual([list, robin].sort());
+    }
+    expect(await ask({ customerId: robin })).toMatchObject({ ok: true });
   });
 });
 

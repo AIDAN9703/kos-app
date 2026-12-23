@@ -65,19 +65,20 @@ export function hasUnsubscribed(c: MarketingAnswer): boolean {
   );
 }
 
-/** customer.marketing_consent_source when they switched News on in their profile. */
+/** customer.marketing_consent_source when they switched News on in their profile, signed in. */
 export const PROFILE_CONSENT_SOURCE = "profile settings";
 
-/** customer.marketing_consent_source when they joined with the news page's form. */
+/** customer.marketing_consent_source when their address was typed into the news page's form. */
 export const NEWS_FORM_CONSENT_SOURCE = "news form";
 
 /**
- * A yes that is the person's own act: the News switch or the news form. Only
- * these lift an unsubscribe (recordConsent). An import, a booking, a lead
- * form, staff, and what the old site wrote ("legacy:…") never do.
+ * A yes that is surely the person's own act: the News switch, which they turn
+ * on signed in. Only that lifts an unsubscribe (recordConsent). The news form
+ * takes any address from anyone, so it never does; nor do an import, a
+ * booking, a lead form, staff, or what the old site wrote ("legacy:…").
  */
 export function isOwnYes(source: string | null): boolean {
-  return source === PROFILE_CONSENT_SOURCE || source === NEWS_FORM_CONSENT_SOURCE;
+  return source === PROFILE_CONSENT_SOURCE;
 }
 
 /* ── People who work with KOS ───────────────────────────────────────── */

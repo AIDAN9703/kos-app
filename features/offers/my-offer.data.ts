@@ -8,7 +8,7 @@ import {
 } from "@/features/customers/queries/customers.reads";
 import { parseOrThrow } from "@/shared/lib/errors";
 import { getSession } from "@/shared/lib/utils/auth-utils";
-import { countWrongCode, mayTryCode, TRIED_TOO_OFTEN } from "./code-tries";
+import { codeTried, mayTryCode, TRIED_TOO_OFTEN } from "./code-tries";
 import { offerSiteWords } from "./domain/offer-rules";
 import type { CheckOfferInput, OfferCheck, OfferProblemReason, OfferSiteLine } from "./offer.types";
 import { checkOffer, siteOfferFor } from "./queries/offers.reads";
@@ -58,8 +58,8 @@ async function lookUp(
   { guest, unconfirmed }: Asking
 ): Promise<OfferCheck> {
   const check = await checkOffer(db, { ...input, guest });
+  await codeTried(input.code, check.ok || check.reason !== "NOT_VALID");
   if (check.ok) return check;
-  if (check.reason === "NOT_VALID") await countWrongCode(input.code);
   return check.reason === "SIGN_IN" && unconfirmed ? { ...check, message: CONFIRM_EMAIL } : check;
 }
 

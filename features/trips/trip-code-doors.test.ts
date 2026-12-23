@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   assertTripAccess: vi.fn(),
   byEmail: vi.fn(),
   byPhone: vi.fn(),
+  listOnly: vi.fn(),
 }));
 
 vi.mock("@/database/client", () => ({ db: {} }));
@@ -27,6 +28,11 @@ vi.mock("@/features/availability/queries/busy-time.reads", () => ({
 vi.mock("@/features/customers/queries/customers.reads", () => ({
   findCustomerByEmail: m.byEmail,
   findCustomersByPhone: m.byPhone,
+  getClientBroker: async () => ({ userId: "broker-1", name: "Sam", rateBps: null }),
+  clientBrokerOption: (b: unknown) => b,
+}));
+vi.mock("@/features/customers/queries/list-only.reads", () => ({
+  isListOnlyCustomer: m.listOnly,
 }));
 vi.mock("@/features/customers/use-cases/broker-clients", () => ({
   reachesCustomer: m.reachesCustomer,
@@ -61,7 +67,7 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
   };
 });
 
-const { checkTripOffer, previewPrice } = await import("./trip.data");
+const { checkTripOffer, findTypedGuest, previewPrice } = await import("./trip.data");
 
 const uuid = (n: number) => `5b0f3a2e-8f9c-4d1a-9a57-00000000000${n}`;
 const FACTS = {
@@ -129,6 +135,7 @@ beforeEach(() => {
   m.reachesCustomer.mockResolvedValue(true);
   m.byEmail.mockResolvedValue(null);
   m.byPhone.mockResolvedValue([]);
+  m.listOnly.mockResolvedValue(false);
   m.getTripOfferTerms.mockResolvedValue(null);
   m.getTrip.mockResolvedValue({
     id: uuid(9),
@@ -222,6 +229,58 @@ describe("the composer's live price", () => {
     m.byEmail.mockResolvedValue({ id: uuid(2), email: "robin@example.com", source: "website" });
     await preview({ offerCode: "HOLIDAY", contact: { email: "robin@example.com", phone: "" } });
     expect(m.checkOffer.mock.calls[1][1].guest).toEqual({ customerId: null });
+  });
+});
+
+describe("a guest typed by hand, on file already", () => {
+  const person = (n: number, o: object) => ({
+    id: uuid(n),
+    name: "Robin",
+    email: null,
+    phone: null,
+    source: "website",
+    smsConsentAt: null,
+    smsOptedOutAt: null,
+    ...o,
+  });
+  const onList = person(3, { email: "robin@example.com", source: "news" });
+  const noEmail = person(2, { phone: "+13055550143" });
+  const typed = { email: "robin@example.com", phone: "(305) 555-0143" };
+
+  it("names whoever the save would put on the trip, and what says so", async () => {
+    expect(await findTypedGuest(typed)).toBeNull();
+    m.byEmail.mockResolvedValue(person(2, { email: "robin@example.com" }));
+    expect(await findTypedGuest(typed)).toMatchObject({
+      by: "email",
+      guest: { id: uuid(2), name: "Robin", broker: { name: "Sam" }, listOnly: false },
+    });
+  });
+
+  it("names the guest with that phone and no email over the list's record of the email", async () => {
+    m.byEmail.mockResolvedValue(onList);
+    m.listOnly.mockImplementation(async (_: unknown, id: string) => id === uuid(3));
+    expect(await findTypedGuest(typed)).toMatchObject({
+      by: "email",
+      guest: { id: uuid(3), listOnly: true },
+    });
+    m.byPhone.mockResolvedValue([noEmail]);
+    expect(await findTypedGuest(typed)).toMatchObject({
+      by: "phone",
+      guest: { id: uuid(2), listOnly: false },
+    });
+    // The save makes the two one, so an offer either is picked for counts.
+    await preview({ offerCode: "HOLIDAY", contact: typed });
+    expect(m.checkOffer.mock.calls[0][1].guest).toEqual({ customerId: uuid(2), joins: uuid(3) });
+  });
+
+  it("tells a broker of their own clients only, and nothing of whose they are", async () => {
+    m.user = { id: "broker-1", roles: ["broker"], isStaff: false, isBroker: true };
+    m.byPhone.mockResolvedValue([noEmail]);
+    const found = await findTypedGuest({ email: "", phone: typed.phone });
+    expect(found?.guest).not.toHaveProperty("broker");
+    expect(found?.guest).not.toHaveProperty("listOnly");
+    m.reachesCustomer.mockResolvedValue(false);
+    expect(await findTypedGuest({ email: "", phone: typed.phone })).toBeNull();
   });
 });
 

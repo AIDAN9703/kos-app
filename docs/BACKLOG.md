@@ -1304,6 +1304,11 @@ migration, not live yet):
   only the person can sign up again, even after a typo is fixed. A booking email's
   bounce changes nothing, and Resend's `email.suppressed` and `email.failed` are
   ignored. A Bounced state of its own needs a migration.
+- **An unsubscribe doesn't stay with the old address.** It's kept on the person, so when
+  their email changes it goes with them and KOS forgets the old address. A later list, Add
+  person or the news page can then add that address as someone new, who gets campaigns. A
+  small do-not-email list of addresses, checked by all three, would close it. Needs a
+  migration.
 - **A contact in several lists.** A customer belongs to the list they first came from.
   Someone who is both a guest and a waiver signer is only in the first list's segment
   (everyone is always in "Everyone").

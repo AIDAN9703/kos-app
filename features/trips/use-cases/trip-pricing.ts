@@ -166,13 +166,20 @@ export async function tripOffer(
 export interface OfferChange {
   added: string | null;
   removed: string | null;
+  /** Why it came off, when it wasn't staff who took it off (takeOffSpentCode). */
+  why?: string;
 }
+
+const CODE_REFUSED = "Only the KOS team can change a trip's code.";
 
 /**
  * The code a reprice leaves on the trip, from what staff sent (PriceTripInput.offerCode). Left out,
  * or the code it already has: kept as it is, never checked again. Null: taken off. Another code:
  * claimed in its place, against `charterCents` (the new charter before any discount, null while no
  * boat has a price). The claim and the removal refuse a trip that's booked or has a payment on it.
+ *
+ * Changing it takes trip:edit, which the KOS team has and an outside broker doesn't: a broker
+ * prices their client's trip, but can't take KOS's discount off it.
  */
 export async function changeTripOffer(
   ctx: Ctx,
@@ -182,12 +189,14 @@ export async function changeTripOffer(
 ): Promise<{ offer: OfferTerms | null; change: OfferChange | null }> {
   const now = await tripOffer(ctx, trip);
   if (typed === undefined) return { offer: now, change: null };
-  if (typed === null) {
-    if (now === null) return { offer: null, change: null };
-    await removeOffer(ctx, { tripId: trip.id });
-    return { offer: null, change: { added: null, removed: now.code } };
+  if ((typed === null ? null : cleanOfferCode(typed)) === (now?.code ?? null)) {
+    return { offer: now, change: null };
   }
-  if (now !== null && cleanOfferCode(typed) === now.code) return { offer: now, change: null };
+  requireActorCan(ctx.actor, { trip: ["edit"] }, CODE_REFUSED);
+  if (typed === null) {
+    await removeOffer(ctx, { tripId: trip.id });
+    return { offer: null, change: { added: null, removed: now!.code } };
+  }
   const offer = await claimOffer(ctx, {
     tripId: trip.id,
     code: typed,
@@ -196,9 +205,9 @@ export async function changeTripOffer(
   return { offer, change: { added: offer.code, removed: now?.code ?? null } };
 }
 
-/** "HOLIDAY added", "HOLIDAY taken off", "SAIL200 instead of HOLIDAY". */
+/** "HOLIDAY added", "HOLIDAY taken off", "SAIL200 instead of HOLIDAY"; with why, when there's one. */
 function offerChangeWords(c: OfferChange): string {
-  if (c.added === null) return `${c.removed} taken off`;
+  if (c.added === null) return `${c.removed} taken off${c.why ? `: ${c.why}` : ""}`;
   return c.removed === null ? `${c.added} added` : `${c.added} instead of ${c.removed}`;
 }
 

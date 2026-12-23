@@ -26,6 +26,7 @@ const r = vi.hoisted(() => {
         ok({ data: [{ id: "seg-all", name: "KOS · Everyone" }], has_more: false })
       ),
       create: vi.fn(async ({ name }: { name: string }) => ok({ id: `seg:${name}` })),
+      get: vi.fn(),
     },
   };
 });
@@ -72,6 +73,7 @@ beforeEach(() => {
   r.broadcasts.create.mockReset();
   r.broadcasts.remove.mockReset();
   r.broadcasts.get.mockReset();
+  r.segments.get.mockReset();
   r.production = true;
 });
 
@@ -104,6 +106,7 @@ describe("pushContact", () => {
 
   it("counts a contact deleted in Resend as unsubscribed", async () => {
     r.contacts.get.mockResolvedValue(r.err(404, "Contact not found", "not_found"));
+    r.contacts.update.mockResolvedValue(r.err(404, "Contact not found", "not_found"));
     expect(await pushContact({ ...base, resendContactId: "rc_gone" })).toEqual({
       resendContactId: null,
       unsubscribedInResend: true,
@@ -180,16 +183,68 @@ describe("pushContact", () => {
     );
   });
 
-  it("keeps an unsubscribe made under the old address", async () => {
+  it("never reads a move it didn't finish as the person's own unsubscribe", async () => {
+    // Two records joined: the new address has a contact already, and the old one goes.
+    const held = new Map([
+      ["rc_old", { id: "rc_old", email: "ana@old.com", unsubscribed: false }],
+      ["rc_new", { id: "rc_new", email: "ana@x.com", unsubscribed: false }],
+    ]);
+    const gone = r.err(404, "Contact not found", "not_found");
+    r.contacts.get.mockImplementation(async (o: { id?: string; email?: string }) => {
+      const found = [...held.values()].find((c) => c.id === o.id || c.email === o.email);
+      return found ? r.ok(found) : gone;
+    });
+    r.contacts.update.mockImplementation(async (o: { id: string }) => r.ok({ id: o.id }));
+    r.contacts.remove.mockImplementation(async ({ id }: { id: string }) => {
+      held.delete(id);
+      return r.ok({ deleted: true });
+    });
+    const push = () => pushContact({ ...base, resendContactId: "rc_old" });
+
+    // Any call can be the one that fails, and the next push carries on from the contact KOS kept.
+    const busy = r.err(429, "Too many requests", "rate_limit_exceeded");
+    for (const call of [r.contacts.update, r.contacts.segments.add, r.contacts.remove]) {
+      call.mockResolvedValueOnce(busy);
+      await expect(push()).rejects.toBeInstanceOf(ResendCallError);
+      expect([...held.keys()]).toEqual(["rc_old", "rc_new"]);
+    }
+    expect(await push()).toEqual({ resendContactId: "rc_new", unsubscribedInResend: false });
+    expect([...held.keys()]).toEqual(["rc_new"]);
+    expect(r.contacts.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ unsubscribed: true })
+    );
+  });
+
+  it("keeps an unsubscribe made under the old address, and adds nobody to say it", async () => {
     r.contacts.get.mockResolvedValue(
       r.ok({ id: "rc_old", email: "ana@gmial.co", unsubscribed: true })
     );
+    r.contacts.update.mockResolvedValue(r.err(404, "Contact not found", "not_found"));
     expect(await pushContact({ ...base, resendContactId: "rc_old" })).toEqual({
       resendContactId: "rc_old",
       unsubscribedInResend: true,
     });
     expect(r.contacts.remove).not.toHaveBeenCalled();
     expect(r.contacts.create).not.toHaveBeenCalled();
+  });
+
+  it("unsubscribes the address they have now too, before they count as done", async () => {
+    // Two records joined: the guest's old contact was unsubscribed (or deleted) in Resend, and the
+    // mailing list's record had a contact of its own for the address they have now.
+    const push = () => pushContact({ ...base, resendContactId: "rc_old" });
+    const old = [
+      r.ok({ id: "rc_old", email: "ana@old.com", unsubscribed: true }),
+      r.err(404, "Contact not found", "not_found"),
+    ];
+    for (const found of old) {
+      r.contacts.get.mockResolvedValue(found);
+      r.contacts.update.mockReset().mockResolvedValue(r.ok({ id: "rc_new" }));
+      expect(await push()).toEqual({ resendContactId: "rc_new", unsubscribedInResend: true });
+      expect(r.contacts.update.mock.calls).toEqual([[{ email: "ana@x.com", unsubscribed: true }]]);
+    }
+    // Resend didn't take it: the push fails, so they stay waiting and no campaign goes out.
+    r.contacts.update.mockResolvedValue(r.err(429, "Too many requests", "rate_limit_exceeded"));
+    await expect(push()).rejects.toBeInstanceOf(ResendCallError);
   });
 
   it("says whether a failure is worth retrying", async () => {
@@ -287,6 +342,9 @@ describe("takeOffLists", () => {
 
   it("touches only the test lists off the live site", async () => {
     r.production = false;
+    r.contacts.get.mockResolvedValue(
+      r.ok({ id: "rc_1", email: "delivered@resend.dev", unsubscribed: false })
+    );
     r.contacts.segments.list.mockResolvedValue(
       r.ok({ data: lists("KOS · Everyone", "[test] KOS · Everyone"), has_more: false })
     );
@@ -388,6 +446,46 @@ describe("cancelBroadcast", () => {
   });
 });
 
+/** The same shared account: a copied database's scheduled campaign may be the live site's. */
+describe("cancelBroadcast off the live site", () => {
+  const goesTo = (segment_id: string | null) =>
+    r.broadcasts.get.mockResolvedValue(r.ok({ id: "b_1", status: "scheduled", segment_id }));
+
+  beforeEach(() => {
+    r.production = false;
+    r.broadcasts.remove.mockResolvedValue(r.ok({ id: "b_1", deleted: true }));
+  });
+
+  it("cancels one that goes to a test list", async () => {
+    goesTo("seg-t");
+    r.segments.get.mockResolvedValue(r.ok({ id: "seg-t", name: "[test] KOS · Everyone" }));
+    expect(await cancelBroadcast("b_1")).toBe("cancelled");
+    expect(r.segments.get).toHaveBeenCalledWith("seg-t");
+    expect(r.broadcasts.remove).toHaveBeenCalledWith("b_1");
+  });
+
+  it("never touches one that goes to a real list, or to a list Resend doesn't give", async () => {
+    goesTo("seg-all");
+    r.segments.get.mockResolvedValueOnce(r.ok({ id: "seg-all", name: "KOS · Everyone" }));
+    expect(await cancelBroadcast("b_1")).toBe("not_ours");
+    r.segments.get.mockResolvedValueOnce(r.err(404, "Segment not found", "not_found"));
+    expect(await cancelBroadcast("b_1")).toBe("not_ours");
+    goesTo(null);
+    expect(await cancelBroadcast("b_1")).toBe("not_ours");
+    // Nor while Resend can't say.
+    r.broadcasts.get.mockResolvedValue(r.err(429, "Too many requests", "rate_limit_exceeded"));
+    await expect(cancelBroadcast("b_1")).rejects.toBeInstanceOf(ResendCallError);
+    expect(r.broadcasts.remove).not.toHaveBeenCalled();
+  });
+
+  it("counts one that's gone as cancelled", async () => {
+    const gone = r.err(404, "Broadcast not found", "not_found");
+    r.broadcasts.get.mockResolvedValue(gone);
+    r.broadcasts.remove.mockResolvedValue(gone);
+    expect(await cancelBroadcast("b_1")).toBe("cancelled");
+  });
+});
+
 describe("getBroadcastState", () => {
   it("reads the status as text, with when it went", async () => {
     r.broadcasts.get.mockResolvedValueOnce(
@@ -455,5 +553,88 @@ describe("listEveryoneContacts", () => {
   it("fails as a ResendCallError when Resend can't list", async () => {
     r.contacts.list.mockResolvedValueOnce(r.err(429, "Too many requests", "rate_limit_exceeded"));
     await expect(listEveryoneContacts(null)).rejects.toBeInstanceOf(ResendCallError);
+  });
+});
+
+/**
+ * A database copied from the live one keeps the ids of real people's
+ * contacts, and Resend is shared: off the live site a kept id counts only
+ * when the contact's own address is a test one.
+ */
+describe("off the live site, a contact id KOS keeps", () => {
+  const TEST = "delivered+ana@resend.dev";
+  const REAL = { id: "rc_live", email: "ana@example.com" };
+  const OLD_TEST = { id: "rc_test", email: "Delivered+Old@Resend.dev" };
+
+  /** Resend as it stands: every read answers from it, and every write says whose contact it named. */
+  function resendHas(...held: { id: string; email: string; unsubscribed?: boolean }[]) {
+    const written: string[] = [];
+    const find = (o: { id?: string; contactId?: string; email?: string }) =>
+      held.find((c) => c.id === (o.id ?? o.contactId) || c.email === o.email);
+    const gone = r.err(404, "Contact not found", "not_found");
+    const write = async (o: { id?: string; contactId?: string; email?: string }) => {
+      const contact = find(o);
+      if (!contact) return gone;
+      written.push(contact.email);
+      return r.ok({ id: contact.id });
+    };
+    r.contacts.get.mockImplementation(async (o) => {
+      const contact = find(o);
+      return contact ? r.ok({ unsubscribed: false, ...contact }) : gone;
+    });
+    r.contacts.update.mockImplementation(write);
+    r.contacts.remove.mockImplementation(write);
+    r.contacts.segments.add.mockImplementation(write);
+    r.contacts.segments.remove.mockImplementation(write);
+    r.contacts.segments.list.mockImplementation(async (o) =>
+      find(o)
+        ? r.ok({ data: [{ id: "seg-t", name: "[test] KOS · Everyone" }], has_more: false })
+        : gone
+    );
+    r.contacts.create.mockResolvedValue(r.ok({ id: "rc_made" }));
+    return written;
+  }
+
+  beforeEach(() => {
+    r.production = false;
+  });
+
+  it("is none when it's a real person's: a push starts from the test address", async () => {
+    for (const unsubscribed of [false, true]) {
+      const written = resendHas({ ...REAL, unsubscribed });
+      expect(await pushContact({ ...base, email: TEST, resendContactId: REAL.id })).toEqual({
+        resendContactId: "rc_made",
+        unsubscribedInResend: false,
+      });
+      expect(written).toEqual([]);
+    }
+  });
+
+  it("is none when it's a real person's: they're never unsubscribed or taken off a list", async () => {
+    const written = resendHas(REAL, { id: "rc_mine", email: TEST });
+    const leaver = { resendContactId: REAL.id, email: TEST };
+    expect(await unsubscribeContact(leaver)).toBe("rc_mine");
+    await takeOffLists(leaver);
+    expect(written).toEqual([TEST, TEST]);
+    expect(await unsubscribeContact({ resendContactId: REAL.id, email: null })).toBeNull();
+    await takeOffLists({ resendContactId: REAL.id, email: null });
+    expect(written).toHaveLength(2);
+  });
+
+  it("works as on the live site when it's a test address's", async () => {
+    const written = resendHas(OLD_TEST);
+    await pushContact({ ...base, email: TEST, resendContactId: OLD_TEST.id });
+    expect(r.contacts.remove.mock.calls).toEqual([[{ id: OLD_TEST.id }]]);
+    expect(await unsubscribeContact({ resendContactId: OLD_TEST.id, email: null })).toBe("rc_test");
+    await takeOffLists({ resendContactId: OLD_TEST.id, email: null });
+    expect(written).toEqual([OLD_TEST.email, OLD_TEST.email, OLD_TEST.email]);
+  });
+
+  it("isn't read first on the live site, where every id is KOS's own", async () => {
+    r.production = true;
+    const written = resendHas(REAL);
+    await unsubscribeContact({ resendContactId: REAL.id, email: null });
+    expect(r.contacts.get).not.toHaveBeenCalled();
+    expect(written).toEqual([REAL.email]);
   });
 });

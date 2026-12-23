@@ -31,9 +31,12 @@ export interface OfferTerms {
 
 /** What's known about the guest a code is for. */
 export interface OfferGuestFacts {
-  /** One of their BOOKED trips has this offer (this trip aside). An open request or checkout doesn't count. */
+  /**
+   * One of their BOOKED trips has this offer (this trip aside), or a request or quote with money on
+   * it: a bank payment clearing, or dates taken before the money landed. One nobody paid doesn't count.
+   */
   usedIt: boolean;
-  /** Any other trip of theirs was ever booked (booked_at is set). */
+  /** Any other trip of theirs was ever booked (booked_at is set), or is a request or quote with money on it. */
   bookedBefore: boolean;
   /** They're one of the offer's picked guests. */
   picked: boolean;
@@ -96,12 +99,21 @@ export interface CheckOfferInput {
   charterCents: Cents | null;
   /**
    * Null: nobody we know yet (signed out, or an email that isn't confirmed). A null customerId is a
-   * login or a new guest with no customer record yet.
+   * login or a new guest with no customer record yet. `joins`: the mailing list's record of the same
+   * person, which saving the trip makes one with theirs: an offer that one is picked for counts.
    */
-  guest: { customerId: string | null } | null;
+  guest: { customerId: string | null; joins?: string } | null;
   /** The trip it's for, when it isn't a guest's own booking on the site. Its own use isn't counted. */
   trip?: { id: string | null; source: BookingSource; staffUserId: string | null };
   now: Date;
+}
+
+/** A trip's code its guest can't have any more: another trip of theirs used it up since it went on. */
+export interface SpentCode {
+  code: string;
+  reason: Extract<OfferProblemReason, "ALREADY_USED" | "NOT_FIRST_BOOKING">;
+  /** That other trip: "KOS-1042". For staff. */
+  tripRef: string;
 }
 
 export interface ClaimOfferInput {

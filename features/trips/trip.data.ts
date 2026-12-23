@@ -8,12 +8,15 @@ import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { busyWindow } from "@/features/availability/domain/busy-window";
 import { findBusyConflicts } from "@/features/availability/queries/busy-time.reads";
 import { brokerCommission } from "@/features/commissions/domain/brought";
+import type { CustomerOption, CustomerRow } from "@/features/customers/customer.types";
 import { NOT_YOUR_CLIENT } from "@/features/customers/domain/guest-box";
 import {
   clientBrokerOption,
+  findCustomerByEmail,
   getClientBroker,
   getCustomer,
 } from "@/features/customers/queries/customers.reads";
+import { isListOnlyCustomer } from "@/features/customers/queries/list-only.reads";
 import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
 import {
   cleanContact,
@@ -31,9 +34,10 @@ import {
 import { nextFor } from "@/features/pipeline/domain/next-move";
 import { keepsLeadTrip } from "@/features/pipeline/queries/assignee.reads";
 import { cleanOfferCode, offerCents } from "@/features/offers/domain/offer-rules";
-import type { OfferTerms, OfferUse, QuotedOffer } from "@/features/offers/offer.types";
+import type { OfferTerms, OfferUse, QuotedOffer, SpentCode } from "@/features/offers/offer.types";
 import {
   checkOffer,
+  getSpentCode,
   getTripOfferTerms,
   getTripOfferUse,
 } from "@/features/offers/queries/offers.reads";
@@ -116,6 +120,7 @@ import type {
   PricePreview,
   RateCharter,
   TripOfferCheck,
+  TypedGuest,
   TripPageVM,
 } from "./trip-page.types";
 import type { ReserveOutcome } from "./trip.types";
@@ -250,8 +255,8 @@ function buildTripPage(
   otherBrokers: readonly string[],
   /** The money the viewer may see in this portal: the timeline's lens (timelineForViewer). */
   lens: MoneyLens,
-  /** The trip's code: its terms, and how much it's been used (the team's: null for a broker). */
-  code: { terms: OfferTerms | null; use: OfferUse | null }
+  /** The trip's code: its terms, and the team's (null for a broker): its uses, and where it was used up. */
+  code: { terms: OfferTerms | null; use: OfferUse | null; spent: SpentCode | null }
 ): TripPageVM {
   const { trip, moneyFacts: facts } = data;
   const econ = viewer.canSeeEconomics;
@@ -438,6 +443,7 @@ function buildTripPage(
   const { offer, offerLocked } = tripCodeView({
     terms: code.terms,
     use: code.use,
+    spent: code.spent,
     charterCents: data.lines.some((l) => l.kind === "CHARTER") ? charterCentsOf(data.lines) : null,
     stage: trip.stage,
     paid: money.receivedCents > 0 || money.clearingCents > 0,
@@ -680,8 +686,9 @@ async function readTripPage(id: string, portal: StaffPortal = "admin"): Promise<
     ? {
         terms: await getTripOfferTerms(db, id),
         use: seesOwners ? await getTripOfferUse(db, id) : null,
+        spent: seesOwners ? await getSpentCode(db, id) : null,
       }
-    : { terms: null, use: null };
+    : { terms: null, use: null, spent: null };
   return buildTripPage(
     data,
     extras,
@@ -750,6 +757,9 @@ const composerQuerySchema = z.object({
     }, "Pick a date.")
     .optional(),
 });
+
+/** A guest typed by hand, as far as they're typed. */
+const typedContactSchema = z.object({ email: z.string().max(320), phone: z.string().max(60) });
 
 /** A new trip starts at 10:00 on the day asked for, for four hours: staff change it. */
 const DEFAULT_START_MINUTES = 10 * 60;
@@ -853,15 +863,7 @@ export async function getComposerData(
     date = date ?? row.preferredDate;
   } else if (input.customerId) {
     const row = await getCustomer(db, input.customerId);
-    if (row && (await reachesCustomer(db, staffActor(user), row.id))) {
-      customer = {
-        id: row.id,
-        name: row.name,
-        email: row.email,
-        phone: row.phone,
-        canText: canTextGuest(row),
-      };
-    }
+    if (row && (await reachesCustomer(db, staffActor(user), row.id))) customer = optionOf(row);
   }
   // The team's composer names the guest's broker (Assigned to, the commission estimate);
   // a broker's, or an admin's in the broker portal, never does.
@@ -935,7 +937,7 @@ const previewSchema = z.object({
   offerCode: z.string().trim().max(40, "That code isn't valid.").nullish(),
   customerId: uuid.nullish(),
   /** A guest typed by hand, as far as they're typed: they may be on file already. */
-  contact: z.object({ email: z.string().max(320), phone: z.string().max(60) }).nullish(),
+  contact: typedContactSchema.nullish(),
   staffUserId: uuid.nullish(),
   discountCents: cents.optional(),
   other: z
@@ -1171,14 +1173,15 @@ export async function previewPrice(
   const code = input.offerCode ? cleanOfferCode(input.offerCode) : null;
   // The guest the save will put on the trip, so the code answers here as it will there. A broker's
   // own client only (reachesCustomer): for anyone else it answers as for a new guest.
-  const guestId = code ? (input.customerId ?? (await typedGuestId(input.contact))) : null;
+  const typed = code && !input.customerId ? await typedGuest(input.contact) : null;
+  const guestId = code ? (input.customerId ?? typed?.customer.id ?? null) : null;
   const customerId =
     guestId && (await reachesCustomer(db, staffActor(user), guestId)) ? guestId : null;
   const checked = code
     ? await checkOffer(db, {
         code,
         charterCents: priced.length > 0 ? charterCents : null,
-        guest: { customerId },
+        guest: { customerId, joins: typed?.joins },
         trip: {
           id: null,
           source: input.source,
@@ -1247,13 +1250,47 @@ export async function previewPrice(
   };
 }
 
-/** The guest on file a typed email or phone already is, matched as the save matches them. */
-async function typedGuestId(
-  typed: { email: string; phone: string } | null | undefined
-): Promise<string | null> {
+const optionOf = (c: CustomerRow): CustomerOption => ({
+  id: c.id,
+  name: c.name,
+  email: c.email,
+  phone: c.phone,
+  canText: canTextGuest(c),
+});
+
+/**
+ * The guest on file a typed email and phone already are, matched as the save matches them. Found
+ * by the phone, they have no email yet: the save gives them the one typed, and the mailing list's
+ * record of it, if there is one, becomes theirs (`joins`, joinListRecord).
+ */
+async function typedGuest(typed: { email: string; phone: string } | null | undefined) {
   if (!typed) return null;
   const contact = cleanContact({ name: "", ...typed, source: "staff" });
-  return (await matchCustomer(db, contact))?.customer.id ?? null;
+  const match = await matchCustomer(db, contact);
+  if (!match) return null;
+  const onList =
+    match.matchedBy === "PHONE" && contact.email
+      ? await findCustomerByEmail(db, contact.email)
+      : null;
+  return { ...match, joins: onList?.id };
+}
+
+/**
+ * Who on file a guest typed into the composer already is, for "Use that person": the one the save
+ * would put on the trip. A broker hears of their own clients only; the save refuses them anyone
+ * else's. The team learns whose client they are, and whether they're only on the mailing list.
+ */
+export async function findTypedGuest(raw: unknown): Promise<TypedGuest | null> {
+  const user = await assertCan({ customer: ["view"] });
+  const match = await typedGuest(parseOrThrow(typedContactSchema, raw));
+  if (!match) return null;
+  const { id } = match.customer;
+  if (!(await reachesCustomer(db, staffActor(user), id))) return null;
+  const by = match.matchedBy === "EMAIL" ? "email" : "phone";
+  const guest = optionOf(match.customer);
+  if (!can(user, { customer: ["view-all"] })) return { by, guest };
+  const broker = clientBrokerOption(await getClientBroker(db, id));
+  return { by, guest: { ...guest, broker, listOnly: await isListOnlyCustomer(db, id) } };
 }
 
 /**

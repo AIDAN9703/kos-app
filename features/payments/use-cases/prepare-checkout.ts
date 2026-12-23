@@ -11,6 +11,7 @@ import {
 } from "@/features/payments/queries/payments.writes";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { lockTrip, recordTermsAccepted } from "@/features/trips/queries/trips.writes";
+import { priceChanged } from "@/features/trips/domain/pricing";
 import type { TermsAgreed } from "@/features/trips/trip.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { localDate } from "@/shared/domain/local-time";
@@ -48,6 +49,8 @@ export interface PreparedCheckout {
  * staff price it (a boat added after the quote). A trip whose guest hasn't
  * agreed to the terms yet (one staff made) needs the tick now
  * (TERMS_NOT_AGREED), and records it; after that the trip page doesn't ask.
+ * `shownCents` is the amount on the button they pressed: when it isn't what
+ * this would charge, nothing opens (PRICE_CHANGED).
  *
  * One checkout at a time per trip: an open one for the same option and amount
  * with more than 5 minutes left is reused, and every other open one is
@@ -55,7 +58,7 @@ export interface PreparedCheckout {
  * customer must exist already (ensureStripeCustomerFlow runs first).
  */
 export const prepareCheckout: UseCase<
-  { tripId: string; option: CheckoutOption; terms: TermsAgreed | null },
+  { tripId: string; option: CheckoutOption; terms: TermsAgreed | null; shownCents?: number },
   PreparedCheckout
 > = async (ctx, input) => {
   if (ctx.actor.kind !== "GUEST") throw new AccessDenied("Sign in to pay.", 401);
@@ -102,6 +105,10 @@ export const prepareCheckout: UseCase<
   const offer = money.options.find((o) => o.option === input.option);
   if (!offer) {
     throw new ConflictError("That payment option isn't available any more. Reload the page.");
+  }
+  if (input.shownCents !== undefined) {
+    const changed = priceChanged(input.shownCents, offer.amountCents, "charged");
+    if (changed.length > 0) throw new RuleError(changed);
   }
   const stripeCustomerId = context.customer.stripeCustomerId;
   if (!stripeCustomerId) {

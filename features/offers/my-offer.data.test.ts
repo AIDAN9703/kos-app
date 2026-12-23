@@ -13,7 +13,7 @@ const m = vi.hoisted(() => ({
   jar: new Map<string, string>(),
   jarOptions: null as unknown,
   mayTry: true,
-  countWrongCode: vi.fn(),
+  codeTried: vi.fn(),
 }));
 
 vi.mock("@/database/client", () => ({ db: { name: "db" } }));
@@ -36,7 +36,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("./code-tries", () => ({
   mayTryCode: async () => m.mayTry,
-  countWrongCode: m.countWrongCode,
+  codeTried: m.codeTried,
   TRIED_TOO_OFTEN: { reason: "NOT_VALID", message: "Too many tries." },
 }));
 vi.mock("./queries/offers.reads", () => ({
@@ -126,7 +126,7 @@ describe("checkMyCode", () => {
       message: "Confirm your email to use this code.",
     });
     expect(askedWith().guest).toBeNull();
-    expect(m.countWrongCode).not.toHaveBeenCalled();
+    expect(m.codeTried).toHaveBeenCalledWith("holiday", true);
 
     // Their account's own customer needs no email to be known.
     m.checkOffer.mockClear();
@@ -138,10 +138,10 @@ describe("checkMyCode", () => {
   it("counts a code that isn't valid as a wrong try, and no other problem", async () => {
     m.check = problem("ENDED");
     await check();
-    expect(m.countWrongCode).not.toHaveBeenCalled();
+    expect(m.codeTried).toHaveBeenLastCalledWith("holiday", true);
     m.check = problem("NOT_VALID");
     await check();
-    expect(m.countWrongCode).toHaveBeenCalledTimes(1);
+    expect(m.codeTried).toHaveBeenLastCalledWith("holiday", false);
   });
 
   it("doesn't look the code up once the address is out of tries", async () => {

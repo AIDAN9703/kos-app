@@ -269,26 +269,34 @@ export function charterUnderRate(
 export const PRICE_CHANGED = "PRICE_CHANGED";
 
 /**
- * Said when a guest's booking stopped because its price isn't the one they saw (or its code no
- * longer works): what it costs now, and that they press again. Null: no rate covers it now, so
- * staff price it after the request.
+ * Said when a guest's booking or payment stopped because its price isn't the one they saw (or its
+ * code no longer works): what it costs now, and that they press again. Null: no rate covers it
+ * now, so staff price it after the request.
  */
-export function newPriceWords(totalCents: Cents | null): string {
+export function newPriceWords(
+  totalCents: Cents | null,
+  stopped: "booked" | "charged" = "booked"
+): string {
   return totalCents === null
     ? "Nothing was booked. We'll price this length for you: press again to send your request."
-    : `Nothing was booked. It's now ${formatCents(totalCents)}: check the price, then press again.`;
+    : `Nothing was ${stopped}. It's now ${formatCents(totalCents)}: check the price, then press again.`;
 }
 
 /**
  * A guest is never charged a total they weren't shown: the total on their screen
- * (expectedTotalCents, 0 while the page showed no price) against the one the server worked out.
+ * (expectedTotalCents, 0 while the page showed no price; or the amount on the trip page's Pay
+ * button) against the one the server worked out.
  */
-export function priceChanged(shownCents: Cents, totalCents: Cents | null): RuleViolation[] {
+export function priceChanged(
+  shownCents: Cents,
+  totalCents: Cents | null,
+  stopped?: "booked" | "charged"
+): RuleViolation[] {
   if (shownCents === (totalCents ?? 0)) return [];
   return [
     {
       code: PRICE_CHANGED,
-      message: `The price changed. ${newPriceWords(totalCents)}`,
+      message: `The price changed. ${newPriceWords(totalCents, stopped)}`,
       hard: true,
     },
   ];

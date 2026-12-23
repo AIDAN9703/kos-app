@@ -45,15 +45,22 @@ async function bookingFailed(
   return { success: false, error: again.message, quote: again.quote };
 }
 
-/** Pay for one of the guest's trips (`agreed`: the terms tick, when shown): returns Stripe's checkout page. */
+/**
+ * Pay for one of the guest's trips (`shownCents`: the amount on the button; `agreed`: the terms
+ * tick, when shown): returns Stripe's checkout page. When the price changed, or their code came
+ * off, nothing was charged and the page shows the new one.
+ */
 export async function startMyCheckoutAction(
   tripId: string,
   option: unknown,
+  shownCents: number,
   agreed?: boolean
 ): Promise<CheckoutActionResult<{ url: string }>> {
   try {
-    return { success: true, data: await checkout.startMyCheckout(tripId, option, agreed) };
+    const data = await checkout.startMyCheckout(tripId, option, shownCents, agreed);
+    return { success: true, data };
   } catch (error) {
+    if (checkout.priceRefusal(error)) revalidatePath("/profile", "layout");
     return failed(error, "We couldn't open checkout. Please try again, or contact us.");
   }
 }

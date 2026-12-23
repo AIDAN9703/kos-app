@@ -8,7 +8,10 @@ vi.mock("@/shared/lib/services/resend.client", () => ({ getResend: () => ({ cont
 const { forgetInResendFlow } = await import("./forget-in-resend.flow");
 
 const robin = { resendContactId: "rc_1", email: "robin@example.com" };
-const found = (unsubscribed: boolean) => ({ data: { id: "rc_1", unsubscribed }, error: null });
+const found = (unsubscribed: boolean, email = "robin@example.com") => ({
+  data: { id: "rc_1", email, unsubscribed },
+  error: null,
+});
 const failed = (name: string, statusCode: number) => ({
   data: null,
   error: { name, statusCode, message: `${name}.` },
@@ -40,10 +43,18 @@ describe("forgetInResendFlow", () => {
       await forgetInResendFlow({ ...robin, email: null });
     }
     expect(contacts.get).not.toHaveBeenCalled();
+
+    // Given a test address here, but the id is still the live contact's: a real person's.
+    const tester = { ...robin, email: "delivered+robin@resend.dev" };
+    await forgetInResendFlow(tester);
+    expect(contacts.get).toHaveBeenCalledTimes(1);
     expect(contacts.remove).not.toHaveBeenCalled();
 
-    await forgetInResendFlow({ ...robin, email: "delivered+robin@resend.dev" });
-    expect(contacts.remove).toHaveBeenCalledTimes(1);
+    contacts.get.mockResolvedValue(found(false, tester.email));
+    const work = forgetInResendFlow(tester);
+    await vi.runAllTimersAsync();
+    await work;
+    expect(contacts.remove.mock.calls).toEqual([[{ id: "rc_1" }]]);
   });
 
   it("leaves one Resend has as unsubscribed, which keeps them from being emailed", async () => {

@@ -35,7 +35,7 @@ function assertCronCaller(authorization: string | null): void {
 
 /**
  * app/api/cron/[job] (ARCHITECTURE 8): checks CRON_SECRET, then runJob(name,
- * now). runJob is the one writer of job_run, so this door writes nothing of
+ * now). runJob writes the job's job_run rows, so this door writes nothing of
  * its own. The caller is checked before the name, so a stranger learns
  * nothing about which jobs exist.
  * - Unknown job: 404.

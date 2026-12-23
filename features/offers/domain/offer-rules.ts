@@ -21,6 +21,7 @@ import type {
   OfferRow,
   OfferStatus,
   OfferTerms,
+  SpentCode,
 } from "../offer.types";
 
 /**
@@ -253,6 +254,20 @@ export function offerChangeRefusal(t: {
     };
   }
   return null;
+}
+
+/** To the guest, when their code comes off as they go to pay. The new price is said after it. */
+export function spentCodeWords(s: SpentCode): string {
+  return s.reason === "ALREADY_USED"
+    ? `You've already used ${s.code}, so it came off.`
+    : `${s.code} is for a first booking, so it came off.`;
+}
+
+/** The same to staff, with the trip that used it up. */
+export function spentCodeNote(s: SpentCode): string {
+  return s.reason === "ALREADY_USED"
+    ? `This guest already used ${s.code} on ${s.tripRef}.`
+    : `${s.code} is for a first booking, and this guest already booked ${s.tripRef}.`;
 }
 
 /**

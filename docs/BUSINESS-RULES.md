@@ -163,7 +163,9 @@ Every trip's price is a list of lines:
 - **4.5** **Who can use a code:** anyone, a guest's first booking (they have never booked
   a trip, a cancelled one included), or guests KOS picks. Always once per guest, and only
   a booked trip counts (Reserved, Confirmed, Completed), so a checkout they left or a
-  request nobody answered never locks them out. Codes don't work for a broker's client, on
+  request nobody answered never locks them out. A bank payment still clearing counts as
+  booked, and so does a trip they've paid for that isn't booked yet (its dates were taken
+  first), until they get the money back. Codes don't work for a broker's client, on
   a broker's trip (assigned to one, or its source is Broker), or on a trip from
   Boatsetter, GetMyBoat or Bach.
 - **4.6** **Its days and its limit.** A code starts on a day, and can have a last day to
@@ -173,14 +175,21 @@ Every trip's price is a list of lines:
 - **4.7** **When a trip's code can change:** only while it's Requested or Quoted, and
   never after money came in. A trip has one code at most, beside any discount an admin
   gives. From then on every new price works the code out again (more hours, another boat,
-  another source), even after the offer ended or was turned off. Reopening a lost trip
+  another source), even after the offer ended or was turned off. Only the KOS team can put
+  one on or take it off; a broker can still price a trip that has one. Reopening a lost trip
   keeps its code; if that goes past the limit, staff see a note, not a refusal.
 - **4.8** **A request with no price yet keeps its code,** and it comes off when staff
   price the trip. If the charter is then under the code's smallest one, the code still
   comes off and staff are warned.
 - **4.9** **A guest is never charged a total they weren't shown.** The booking sends the
   total on screen. If ours differs, or the code stopped working, nothing is booked and the
-  page shows the new price and asks them to press again.
+  page shows the new price and asks them to press again. Paying a quote works the same way.
+  Before a trip takes its first money online, the guest's own part of the code is asked
+  again: if they used it on another trip meanwhile, or have booked one and it's for a first
+  booking, it comes off and they see the new price. Its days and limit aren't asked again.
+  They can have one checkout open with a code: the last one they opened. Staff can still
+  record a payment by hand, and the trip page warns them. A payment that lands anyway is
+  kept as it was paid, with a note on the trip.
 - **4.10** **Changing an offer.** While any trip has it, its code, what it takes off, its
   smallest charter and who it's for are fixed, and it can't be deleted. Its name, days,
   limit, picked guests, place on the website and on or off can change; a trip that has the
@@ -765,8 +774,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
       email that bounces, or a bounce that isn't known to be for good (a full inbox,
       say), doesn't count.
   - **Only the person's own act lifts one:** switching News and offers back on in their
-    profile, or joining on the news page. The team can't undo it, and neither does a
-    list they're on, or a booking or question they send later.
+    profile, signed in. The team can't undo it, and neither does a list they're on, a
+    booking or question they send later, or joining on the news page: anyone can type an
+    address there.
   - **List only.** Someone KOS has only as an address on the mailing list (from a list,
     the news page or added by hand, with no login, trip or lead) gets marketing email
     like anyone, but isn't a guest yet: the Directory doesn't list or count them. The

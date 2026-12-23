@@ -1,5 +1,5 @@
 import { and, eq, notInArray, sql } from "drizzle-orm";
-import type { Tx } from "@/database/client";
+import type { Queryable, Tx } from "@/database/client";
 import { offerGuests, offers } from "@/database/schema";
 import { AccessDenied, InvalidFields, isUniqueViolation } from "@/shared/lib/errors";
 import { cleanOfferCode, OFFER_CODE } from "../domain/offer-rules";
@@ -96,4 +96,21 @@ export async function setOfferGuests(
           .onConflictDoNothing()
           .returning({ customerId: offerGuests.customerId });
   return { added: added.map((r) => r.customerId), removed: gone.map((r) => r.customerId) };
+}
+
+/**
+ * Every offer the first is picked for, the second is too: for when two records of one person are
+ * joined, before the first is deleted and takes its picks with it.
+ */
+export async function moveOfferPicks(
+  q: Queryable,
+  fromCustomerId: string,
+  toCustomerId: string
+): Promise<void> {
+  await q.execute(sql`
+    insert into marketing.offer_guest (offer_id, customer_id)
+    select offer_id, ${toCustomerId}::uuid
+    from marketing.offer_guest
+    where customer_id = ${fromCustomerId}::uuid
+    on conflict do nothing`);
 }

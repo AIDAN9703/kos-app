@@ -1,5 +1,6 @@
 import { logEvent } from "@/features/history/log";
 import { hasUnsubscribed } from "@/features/marketing/domain/mailable";
+import { moveOfferPicks } from "@/features/offers/queries/offers.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { Ctx } from "@/shared/lib/use-case";
 import type { CustomerRow, NewCustomer } from "../customer.types";
@@ -80,8 +81,9 @@ export async function whoHasAddress(
  * Makes one person of a guest and the mailing list's record of them (from
  * whoHasAddress): the list's record goes, and what it knew comes back as a
  * patch for the guest's own record, which the caller writes together with the
- * email. An unsubscribe on either one stands. The guest's Activity keeps what
- * the list's record said, its address included.
+ * email. An unsubscribe on either one stands, and an offer it was picked for
+ * is the guest's. The guest's Activity keeps what the list's record said, its
+ * address included.
  */
 export async function joinListed(
   ctx: Ctx,
@@ -100,7 +102,9 @@ export async function joinListed(
     patch.resendContactId = listed.resendContactId;
   }
 
-  // First, so the address is free: it's unique. Its Activity goes with it, so the guest's says why.
+  // The delete takes the list record's offer picks with it: an offer it was picked for is the guest's.
+  await moveOfferPicks(ctx.tx, listed.id, guest.id);
+  // Before the guest gets the address: it's unique. Its Activity goes with it, so the guest's says why.
   await customerWrites.deleteCustomer(ctx.tx, listed.id);
   await logEvent(ctx, {
     customerId: guest.id,

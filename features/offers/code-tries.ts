@@ -1,7 +1,12 @@
 import "server-only";
 
 import { RuleError, UserFacingError } from "@/shared/lib/errors";
-import { checkRateLimit, getClientIp, TEN_MINUTES } from "@/shared/lib/utils/rate-limit";
+import {
+  checkRateLimit,
+  getClientIp,
+  giveBackTries,
+  TEN_MINUTES,
+} from "@/shared/lib/utils/rate-limit";
 import { cleanOfferCode } from "./domain/offer-rules";
 import type { OfferProblem } from "./offer.types";
 
@@ -9,7 +14,8 @@ import type { OfferProblem } from "./offer.types";
  * Codes can't be guessed: a code that isn't one costs an address twenty tries of its two hundred
  * in ten minutes, so ten wrong ones and it has to wait. A code that works costs one, and so does
  * the same wrong one asked again, so a guest whose price is asked again at each change never gets
- * near it. Per server, as every checkRateLimit.
+ * near it. The twenty are taken before the code is looked up and the rest given back after, so
+ * many sent at once are no way round it. Per server, as every checkRateLimit.
  */
 const TRIES = 200;
 const WRONG_CODE_TRIES = 20;
@@ -24,25 +30,31 @@ export const TRIED_TOO_OFTEN: OfferProblem = { reason: "NOT_VALID", message: TOO
 
 const keyOf = async () => `offer-code:ip:${await getClientIp()}`;
 
-async function spend(tries: number): Promise<boolean> {
+/**
+ * Ask before looking a code up: it takes what a wrong one costs, and codeTried gives back what a
+ * real one doesn't. False: say TOO_MANY_TRIES, and don't look.
+ */
+export async function mayTryCode(): Promise<boolean> {
   const key = await keyOf();
   let allowed = true;
-  for (let n = 0; n < tries; n += 1) {
+  for (let n = 0; n < WRONG_CODE_TRIES; n += 1) {
     allowed = checkRateLimit(key, { limit: TRIES, windowMs: TEN_MINUTES }).allowed;
   }
+  if (!allowed) giveBackTries(key, WRONG_CODE_TRIES);
   return allowed;
 }
 
-/** Ask before looking a code up. False: say TOO_MANY_TRIES, and don't look. */
-export function mayTryCode(): Promise<boolean> {
-  return spend(1);
-}
-
-/** The code just looked up isn't valid (NOT_VALID). Any other problem means it's a real one. */
-export async function countWrongCode(typed: string): Promise<void> {
-  const key = `${await keyOf()}:${cleanOfferCode(typed).slice(0, 20)}`;
-  const first = checkRateLimit(key, { limit: 1, windowMs: TEN_MINUTES }).allowed;
-  if (first) await spend(WRONG_CODE_TRIES - 1);
+/**
+ * After the look mayTryCode allowed. `real`: the answer was anything but NOT_VALID, since any other
+ * problem means there is such a code. A wrong one keeps its whole cost the first time it's asked.
+ */
+export async function codeTried(typed: string, real: boolean): Promise<void> {
+  const key = await keyOf();
+  const first = () => {
+    const thisCode = `${key}:${cleanOfferCode(typed).slice(0, 20)}`;
+    return checkRateLimit(thisCode, { limit: 1, windowMs: TEN_MINUTES }).allowed;
+  };
+  if (real || !first()) giveBackTries(key, WRONG_CODE_TRIES - 1);
 }
 
 /**
@@ -55,12 +67,15 @@ export async function withCodeTry<T>(
 ): Promise<T> {
   if (!code) return book();
   if (!(await mayTryCode())) throw new UserFacingError(BOOK_WITHOUT_IT, 409);
+  let real = true;
   try {
     return await book();
   } catch (error) {
-    const wrong =
-      error instanceof RuleError && error.violations.some((v) => v.code === "OFFER_NOT_VALID");
-    if (wrong) await countWrongCode(code);
+    real = !(
+      error instanceof RuleError && error.violations.some((v) => v.code === "OFFER_NOT_VALID")
+    );
     throw error;
+  } finally {
+    await codeTried(code, real);
   }
 }

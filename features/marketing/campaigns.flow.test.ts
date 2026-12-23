@@ -269,6 +269,17 @@ describe("cancelScheduledCampaignFlow", () => {
     expect(m.runUseCase).not.toHaveBeenCalled();
   });
 
+  it("leaves a campaign the live site scheduled to the live site", async () => {
+    m.campaign = scheduled;
+    m.cancelBroadcast.mockResolvedValue("not_ours");
+    const refused = await cancel().catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ConflictError);
+    expect((refused as Error).message).toBe(
+      "This was scheduled on the live site. Cancel it there."
+    );
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
   it("refuses a campaign that isn't scheduled, without asking Resend", async () => {
     await expect(cancel()).rejects.toThrow("Only a scheduled campaign can be cancelled.");
     // Resend never answered the Schedule: no broadcast to cancel, and the page's own words.

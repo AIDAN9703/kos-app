@@ -1,6 +1,7 @@
 import type { ErrorResponse } from "resend";
 import { TEST_ADDRESS_DOMAIN } from "@/features/marketing/domain/mailable";
 import { marketingIsProduction } from "@/features/marketing/marketing.config";
+import { usableContactId } from "@/features/marketing/resend-marketing.service";
 import { getResend } from "@/shared/lib/services/resend.client";
 
 const TRIES = 3;
@@ -17,8 +18,9 @@ const isGone = (error: ErrorResponse) => error.statusCode === 404 || error.name 
  * heard of): it isn't emailed, and it stops the next import from writing to
  * them.
  *
- * Off the live site only a test address's contact is touched: a copy of the
- * live database holds the ids of real ones. A failed call is tried again,
+ * Off the live site only a guest with a test address is looked at, and only a
+ * contact whose own address is one is touched (usableContactId): a copy of
+ * the live database holds the ids of real ones. A failed call is tried again,
  * then thrown, so the server log has the contact to remove by hand.
  */
 export async function forgetInResendFlow(guest: {
@@ -26,8 +28,9 @@ export async function forgetInResendFlow(guest: {
   email: string | null;
 }): Promise<void> {
   if (!marketingIsProduction() && !guest.email?.endsWith(TEST_ADDRESS_DOMAIN)) return;
+  const id = await usableContactId(guest.resendContactId);
+  if (!id) return;
   const contacts = getResend().contacts;
-  const id = guest.resendContactId;
   let why = "";
   for (let attempt = 1; attempt <= TRIES; attempt += 1) {
     if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, WAIT_MS));

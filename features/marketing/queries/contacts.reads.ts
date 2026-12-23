@@ -18,7 +18,12 @@ import type { Queryable } from "@/database/client";
 import { customers } from "@/database/schema";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { AUDIENCE_ALL } from "../domain/lists";
-import { TEST_ADDRESS_DOMAIN, type ResendAction, type WhyNotMailed } from "../domain/mailable";
+import {
+  PROFILE_CONSENT_SOURCE,
+  TEST_ADDRESS_DOMAIN,
+  type ResendAction,
+  type WhyNotMailed,
+} from "../domain/mailable";
 import {
   hasUnsubscribedSql,
   mailableSql,
@@ -58,10 +63,11 @@ const notLiftedSince = (yes: SQL) => sql`NOT EXISTS (SELECT 1 FROM event mk_l
 /**
  * Said yes again after an unsubscribe KOS recorded, and Resend hasn't heard
  * of it yet: the sign that its copy of that old unsubscribe may be lifted
- * (pushContact's `reconsented`). Only the person's own yes ever replaces an
- * unsubscribe (recordConsent). Either is enough:
- * - a yes newer than an unsubscribe the row still keeps;
- * - a consent event that replaced an unsubscribe. A new yes clears
+ * (pushContact's `reconsented`). Only the person's own yes counts, the News
+ * switch in their profile (isOwnYes): after any other (the news form, a
+ * booking, the old site's) Resend's unsubscribe stands. Either is enough:
+ * - that yes on the row, newer than an unsubscribe it still keeps;
+ * - a consent event where it replaced an unsubscribe. A new yes clears
  *   marketing_unsubscribed_at and keeps the old value in the event's
  *   `before`, a migrated unsubscribe too.
  *
@@ -70,12 +76,15 @@ const notLiftedSince = (yes: SQL) => sql`NOT EXISTS (SELECT 1 FROM event mk_l
  * newer one, which wins.
  */
 const RECONSENTED: SQL = sql`(NOT ${hasUnsubscribedSql()} AND (
-  (${c.marketingUnsubscribedAt} IS NOT NULL AND ${notLiftedSince(sql`${c.marketingConsentAt}`)})
+  (${c.marketingUnsubscribedAt} IS NOT NULL
+    AND ${c.marketingConsentSource} IS NOT DISTINCT FROM ${PROFILE_CONSENT_SOURCE}
+    AND ${notLiftedSince(sql`${c.marketingConsentAt}`)})
   OR EXISTS (SELECT 1 FROM event mk_y
     WHERE mk_y.customer_id = ${c.id}
       AND mk_y.type = ${EVENT_TYPES.CONSENT_CHANGED}
       AND mk_y.data ->> 'kind' = 'MARKETING_EMAIL'
       AND mk_y.data ->> 'given' = 'true'
+      AND mk_y.data ->> 'source' = ${PROFILE_CONSENT_SOURCE}
       AND mk_y."before" ->> 'marketingUnsubscribedAt' IS NOT NULL
       AND ${notLiftedSince(sql`mk_y.created_at`)})
 ))`;

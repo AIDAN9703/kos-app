@@ -24,9 +24,10 @@ export interface FindOrCreateCustomerInput extends ContactInput {
   userId?: string | null;
   smsConsent?: { given: boolean; source: string };
   /**
-   * A yes to marketing email that was the person's own act: the news form
-   * (NEWS_FORM_CONSENT_SOURCE). A booking or a lead form passes none: giving
-   * an email there needs no yes, and must never lift an unsubscribe.
+   * A yes to marketing email from the news form (NEWS_FORM_CONSENT_SOURCE),
+   * the only one that passes it. It's a note of when and how, and never lifts
+   * an unsubscribe: anyone can type an address there. A booking or a lead form
+   * passes none, since giving an email there needs no yes.
    */
   marketingConsent?: { given: boolean; source: string };
 }

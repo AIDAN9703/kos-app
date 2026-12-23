@@ -151,7 +151,7 @@ features/<area>/
 | history | `event` |
 | messaging | `message` |
 | chat | `chat_conversation`, `chat_message` |
-| jobs | `job_run`, written only by `runJob` (section 8) |
+| jobs | `job_run`, written only by `runJob` (section 8) and the Resend sync, which claims one so only one runs at a time |
 | boats | `boat` (other columns), `boat_rate`, `boat_add_on` |
 | app-settings | `app_setting` |
 | settings | `region.is_active`, only through `features/settings/queries/regions.writes.ts` (Settings > Regions) |
@@ -362,12 +362,14 @@ export const recordManualPayment: UseCase<RecordManualPaymentInput, { paymentId:
 ```ts
 // features/payments/use-cases/start-checkout.flow.ts
 export async function startCheckoutFlow(input: { tripId: string; option: CheckoutOption; terms: TermsAgreed | null }, actor: GuestActor) {
+  await refuseSpentCode(input.tripId, actor);                                // its own tx: a code used meanwhile comes off, and nothing opens (rule 4.9)
   await ensureStripeCustomerFlow({ tripId: input.tripId });                  // Stripe customer created once, stored by its own tx
   const prep = await runUseCase(prepareCheckout, input, actor);              // tx1: lock, hold, PENDING row
+  await expireSessions(prep.expireSessionIds);                               // never throws
+  await closeSameCodeCheckoutsFlow(prep);                                    // the guest's other checkouts with this code; one paid meanwhile refuses this one
   if (prep.reuseUrl) return { url: prep.reuseUrl };
   const session = await createCheckoutSession(prep);                         // Stripe, idempotencyKey checkout-<paymentId>
   await runUseCase(attachCheckoutSession, { paymentId: prep.paymentId, sessionId: session.id, url: session.url }, actor); // tx2
-  await expireSessions(prep.expireSessionIds);                               // never throws
   return { url: session.url };
 }
 ```
@@ -404,8 +406,9 @@ they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
    This is what serializes every money event on a trip.
 
    **A discount code's offer** is locked between steps 2 and 3, and only when the code goes
-   on a trip (`claimOffer`). Its uses are counted in the next statement, so two people never
-   both take the last one. A new booking claims before it writes `busy_time`. The lock is
+   on a trip (`claimOffer`) or a checkout with it opens (`closeSameCodeCheckoutsFlow`, which
+   then locks payments, in id order, and no trip). Its uses are counted in the next statement, so
+   two people never both take the last one. A new booking claims before it writes `busy_time`. The lock is
    `FOR NO KEY UPDATE`, not `FOR UPDATE`: writing a code's line checks its foreign key with a
    `KEY SHARE` lock on the offer, and adding, swapping or moving a boat writes that line after
    the dates. With `FOR UPDATE`, that edit and a guest booking the same boat with the same
@@ -613,6 +616,7 @@ either paid ≥ needed to reserve or pay later is set. Then:
     (`deleteAbandonedInstantBook`).
   - Otherwise `revertCheckoutHold` sets `CHECKOUT_HOLD` back to `QUOTE_HOLD` if
     `expires_at` is still ahead, or deletes it.
+  - Stripe's event for a session whose payment we had already cancelled changes nothing.
 
 ### 4.4 Instant Book
 `startInstantBookFlow`:
@@ -1308,7 +1312,7 @@ doors would be the same `getThread`, `getInbox` and `sendMessage` on the guest's
     local build runs jobs unasked, so they can be tried by hand.
   - An unknown name is a 404. Then it calls `runJob(name, now)`.
   - The door writes nothing of its own.
-- **`runJob` is the only writer of `job_run`.**
+- **`runJob` is the only writer of a job's `job_run` rows.**
   - It claims the run first, in its own small transaction. If another run of the same
     job is still going (started less than 14 minutes ago and not finished), this run is
     recorded as skipped, does nothing, and returns `skipped: "already_running"`.
@@ -2953,7 +2957,7 @@ export function draftLines(i: PriceInput): DraftLine[];   // every priced line +
 export function charterCentsOf(lines): Cents;            // the CHARTER lines before any discount: what a code is worked out on
 export function isHandDiscount(l: { kind: LineKind; offerId: string | null }): boolean;
 export function assertOfferLine(lines, tripOfferId: string | null): void;   // the lines carry trip.offer_id's code and no other, else it throws: a bug
-export function priceChanged(shownCents: Cents, totalCents: Cents | null): RuleViolation[];   // PRICE_CHANGED (rule 4.9); newPriceWords says the new price
+export function priceChanged(shownCents: Cents, totalCents: Cents | null, stopped?: "booked" | "charged"): RuleViolation[];   // PRICE_CHANGED (rule 4.9); newPriceWords says the new price
 export const DISCOUNT_REFUSED: string;                   // "Only an admin can give a discount." (since 2026-12-22)
 export const MARKETPLACE_REFUSED: string;                // "Only an admin can log a marketplace trip."
 export function underListPrice(what: string, cents: Cents | null, listCents: Cents | null): RuleViolation[];   // UNDER_LIST_PRICE: "…: only an admin can price it lower."
@@ -3055,6 +3059,7 @@ export async function matchCustomer(q: Queryable, c: Pick<CleanContact, "email" 
 // use-cases/join-list-record.ts (2026-12-23): a guest and the mailing list's record of the same person become one
 export async function joinListRecord(ctx: Ctx, guest: CustomerRow, email: string): Promise<{ address: "FREE" | "TAKEN" } | { address: "JOINED"; patch: Joined }>;
   // the list's record is deleted; its phone, company, handle, notes, Resend contact and yes fill the guest's blanks;
+  // offers it was picked for are the guest's (moveOfferPicks);
   // an unsubscribe on either stands; logged customer.list_record_joined. The caller holds the email's lock and saves
   // `patch` with the email. A broker always gets TAKEN. Called by findOrCreateCustomer and linkCustomerToUser.
   // whoHasAddress (FREE, TAKEN or LISTED) and joinListed are its two halves, for updateCustomerDetails.
@@ -3078,7 +3083,7 @@ export const recordConsent: UseCase<{ customerId: string; kind: "MARKETING_EMAIL
   // staff: customer:edit; since 2026-12-22 marketing:send is enough for MARKETING_EMAIL (the Mailing list's
   // Unsubscribe and a file of people who asked not to be emailed); SMS stays customer:edit.
   // Since 2026-12-23 a yes to marketing lifts an unsubscribe only when it's the person's own act (isOwnYes: the
-  // News switch or the news form), never from staff
+  // News switch, signed in), never from staff or a form on the website, the news page's included
 export const setStripeCustomerId: UseCase<{ customerId: string; stripeCustomerId: string }, void>;   // only when empty
 export const recordSmsKeyword: UseCase<{ phone: string; keyword: "STOP" | "START" }, { customers: number }>;
 export const recordMarketingUnsubscribe: UseCase<{ email: string; at: Date; bounced?: boolean;
@@ -3248,7 +3253,10 @@ export const priceTrip: UseCase<PriceTripInput, { totalCents: number; balanceCen
   // smallest) here and when a boat is swapped or a trip moved; OFFER_SOURCE when updateTripDetails gives it a broker's
   // or a booking site's source.
 export const changeTripCode: UseCase<{ tripId: string; offerCode: string | null }, void>;   // trip:price; the code alone, every other amount
-  // as it was: a request whose length has no rate can gain or lose one (logged as trip.details_changed)
+  // as it was: a request whose length has no rate can gain or lose one (logged as trip.details_changed).
+  // Here and in priceTrip a different code, or none, needs trip:edit: a broker keeps the one it has
+export const takeOffSpentCode: UseCase<{ tripId: string }, { spent: SpentCode; totalCents: Cents } | null>;   // internal (startCheckoutFlow): before a
+  // quote's first money online, a code the guest used up elsewhere (getSpentCode) comes off and the price is redrafted; null when it stays
 export const updateTripDetails: UseCase<{ tripId: string; boats?: { tripBoatId: string; startsAt?: Date; endsAt?: Date; guestCount?: number; pickupLocation?: string | null }[];
   occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null; source?: BookingSource; acknowledgeWarnings?: boolean }, { backToReserved: boolean }>;
 export const addTripBoat: UseCase<{ tripId: string; boat: TripBoatInput; acknowledgeWarnings?: boolean }, { tripBoatId: string }>;
@@ -3412,13 +3420,15 @@ export function verifyWebhookSignature(body: string, signature: string): Stripe.
 // use-cases
 export interface PreparedCheckout { paymentId: string; tripId: string; tripRef: string; option: CheckoutOption; amountCents: number;
   label: string; description: string; stripeCustomerId: string; expiresAt: Date; reuseUrl: string | null; expireSessionIds: string[] }
-export const prepareCheckout: UseCase<{ tripId: string; option: CheckoutOption; terms: TermsAgreed | null }, PreparedCheckout>;   // GUEST; TERMS_NOT_AGREED
+export const prepareCheckout: UseCase<{ tripId: string; option: CheckoutOption; terms: TermsAgreed | null; shownCents?: number }, PreparedCheckout>;
+  // GUEST; TERMS_NOT_AGREED; PRICE_CHANGED when the button showed another amount
 export const attachCheckoutSession: UseCase<{ paymentId: string; sessionId: string; url: string; expiresAt: Date }, void>;
 export function ensureStripeCustomerFlow(i: { tripId: string } | { customerId: string }): Promise<string>;   // Stripe call, then setStripeCustomerId
 export function expireCheckoutSessionsFlow(sessionIds: string[]): Promise<void>;                        // never throws; for ctx.after
 export function updateStripeCustomerEmailFlow(i: { customerId: string; stripeCustomerId: string; email: string }): Promise<void>;
   // for ctx.after (linkCustomerToUser, when the customer's email followed their login's); never throws; logs ids, never the address
-export function startCheckoutFlow(i: { tripId: string; option: CheckoutOption; terms: TermsAgreed | null }, actor: GuestActor): Promise<{ url: string }>;
+export function startCheckoutFlow(i: { tripId: string; option: CheckoutOption; terms: TermsAgreed | null; shownCents?: number }, actor: GuestActor): Promise<{ url: string }>;
+export function closeSameCodeCheckoutsFlow(checkout: { tripId: string; paymentId: string }): Promise<void>;   // at most one checkout with a code can be paid (rule 4.9)
 export function startInstantBookFlow(i: GuestTripInput & { option: CheckoutOption }, actor: GuestActor): Promise<{ url: string; tripId: string }>;
 export const recordCheckoutPayment: UseCase<{ paymentId: string; facts: StripeFacts }, FulfillOutcome>;
 export function fulfillCheckoutFlow(sessionOrId: Stripe.Checkout.Session | string, source: FulfillSource): Promise<FulfillOutcome>;
@@ -3748,7 +3758,7 @@ export interface JobResult { ok: boolean; counts: Record<string, number>; notes?
 export interface JobStep { name: string; run: (now: Date) => Promise<JobResult> }
 export const JOBS: Record<JobName, JobStep[]>;                                    // registry.ts, the order in section 8
 export interface JobRunOutcome { ok: boolean; steps: Record<string, JobResult | { error: string }>; skipped?: "already_running" }
-export function runJob(name: JobName, now: Date): Promise<JobRunOutcome>;   // run-job.ts; the only writer of job_run (section 8)
+export function runJob(name: JobName, now: Date): Promise<JobRunOutcome>;   // run-job.ts; the only writer of a job's job_run rows (section 8)
 // jobs/*.ts — the cross-domain steps (the others call domain flows/use cases):
 export function notConfirmedAlerts(now: Date): Promise<JobResult>;
 export function tripDetailsEmails(now: Date): Promise<JobResult>;
@@ -3762,7 +3772,9 @@ export function syncCustomersToResendFlow(now?: Date): Promise<JobResult>;
   // the rest), then the people (resendAction, "The mailing list" below). Sync now in a campaign's Send dialog calls
   // syncResendSliceFlow alone: it returns { result, failedIds, page }, where result.notes keep Resend's own messages
   // for the job and `page` is that button's plain words ({ refused: the first refused address, masked; stopped:
-  // EMAIL_SERVICE_BUSY or SYNC_FAILED }). syncContactsNow sends the notes to the server log and only `page` to the screen.
+  // EMAIL_SERVICE_BUSY, SYNC_FAILED or SYNC_RUNNING }). syncContactsNow sends the notes to the server log and only
+  // `page` to the screen. One sync at a time (2026-12-23): each claims a job_run row named "resend-contacts", and one
+  // that finds another going does nothing and says so.
 export function checkUnsubscribesWithResendFlow(input: { after: string | null }, actor: StaffActor): Promise<UnsubscribeCheckResult>;
   // 2026-12-22, the Mailing list's Check unsubscribes; marketing:send. Pages through the Everyone segment
   // (listEveryoneContacts, 100 a page, paced; "[test]" and …@resend.dev only off production) for about 20 s, and
@@ -3778,19 +3790,26 @@ export function followScheduledCampaignsFlow(now: Date): Promise<JobResult>;   /
 export function cancelScheduledCampaignFlow(input: { campaignId: string }, actor: StaffActor): Promise<void>;
   // cancelBroadcast deletes the broadcast (the SDK's broadcasts.remove; gone already counts as cancelled), then
   // unscheduleCampaign: an editable DRAFT with no broadcast, schedule, sent time or count. Resend "sent" or "queued"
-  // → ConflictError, the campaign left as it is. No clock check of its own. A SCHEDULED campaign with no broadcast
+  // → ConflictError, the campaign left as it is; so is, off the live site, one the live site scheduled ("not_ours").
+  // No clock check of its own. A SCHEDULED campaign with no broadcast
   // (Resend didn't answer the Schedule) → ConflictError UNCONFIRMED_SCHEDULE; the page offers no Cancel for it.
 // features/marketing/resend-marketing.service.ts (2026-12-22)
 export function getBroadcastState(id: string): Promise<{ status: string; sentAt: Date | null } | null>;   // null: no such broadcast
-export function cancelBroadcast(id: string): Promise<"cancelled" | "sent" | "queued">;
+export function cancelBroadcast(id: string): Promise<"cancelled" | "sent" | "queued" | "not_ours">;
+  // off the live site it deletes only a broadcast that goes to one of our "[test]" segments (2026-12-23)
 export function listEveryoneContacts(after: string | null): Promise<{ contacts: { id: string; email: string; unsubscribed: boolean }[]; next: string | null }>;
   // the SDK types a broadcast's status as draft | sent | queued only; it is read as text to cover scheduled and canceled
 // 2026-12-23, one per resendAction ("The mailing list" below)
 export function pushContact(c: { email: string; name: string; source: string; resendContactId: string | null; reconsented: boolean }): Promise<PushOutcome>;
   // on Everyone and their own list's segment, new or already in Resend. Resend's unsubscribe wins (unsubscribedInResend)
-  // unless they said yes again after one KOS recorded (`reconsented`)
+  // unless they said yes again after one KOS recorded (`reconsented`). One found on the contact KOS keeps, when
+  // their address has changed since, goes to the contact with the new address too. The old address's contact is
+  // deleted last, so a push that stops halfway is picked up by the next one
 export function unsubscribeContact(c: { resendContactId: string | null; email: string | null }): Promise<string | null>;
 export function takeOffLists(c: { resendContactId: string | null; email: string | null }): Promise<void>;   // off our segments, never marked unsubscribed
+export function usableContactId(id: string | null): Promise<string | null>;
+  // these three and forgetInResendFlow ask it before they act on customer.resend_contact_id. Off the live site the id
+  // may be a real person's contact (a copied database): it counts only when that contact's own address is …@resend.dev
 // features/marketing/news-signup.data.ts (2026-12-23)
 export async function joinNews(raw: unknown): Promise<void>;   // the news page's form, no session
 ```
@@ -3870,13 +3889,13 @@ Each door has a matching `*.actions.ts`.
 | `features/profiles/profiles.data.ts` | `promoteToCaptain(userId, raw, setUpEmail?)` and `promoteToCrew(…)` (notes only since 2026-11-06), `endJob(raw)` (Stop being a captain or crew; `CREW_JOBS` and `assertMayGiveJobs`: Operations not on their own, a staff or broker login, or an owner's team's), `updateCaptainDetails(userId, raw)` (the usual trip cost needs `trip:edit` and `trip:view-economics`), `getCrewOptions()` |
 | `features/users/user.data.ts` | `createUser(raw)` (Add person > Captain, Crew), `updateUserDetails(id, input)`, `inviteToTeam(raw)`, `setTeamAccess(id, level \| null)` and `withdrawTeamInvite(id)` (Settings > Workspace members, since 2026-12-21; `setUserAccess` went), `setBrokerAccess(id, on)` (the Access row), `sendUserPasswordEmail(id)`, `setUserDeactivated(id, deactivated)`, `deleteUser(id)` (with their guest record and empty broker record, in one transaction; section 9), and `assertMayDeleteLogin`, which `deleteGuest` shares |
 | `features/customers/clients.data.ts` (2026-11-05) | `showsClients()` (the Clients pill), `getMyClients()` (`ClientsVM`), `addClient(raw)`: a broker's Clients, `customer:view` to read and `customer:edit` to add |
-| `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)` (a code in `offerCode`, for `customerId` or a typed `contact` and `staffUserId`, is answered in `offer`), `checkTripOffer(raw)` (a code typed in the price editor, without taking a use), `createTrip(raw)`, `priceTrip(raw)`, `changeTripCode(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)` (`{ note }`), `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |
+| `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `findTypedGuest(raw)` (who the save would match a typed email and phone to, for "Use that person"), `previewPrice(raw)` (a code in `offerCode`, for `customerId` or a typed `contact` and `staffUserId`, is answered in `offer`), `checkTripOffer(raw)` (a code typed in the price editor, without taking a use), `createTrip(raw)`, `priceTrip(raw)`, `changeTripCode(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)` (`{ note }`), `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |
 | `features/payments/staff-payments.data.ts` (W3-2) | `recordManualPayment(raw)`, `correctPayment(raw)`, `refundPayment(raw)`, `getRefundSuggestion(raw)`, `classifyRefund(raw)` |
 | `features/trips/my-trips.data.ts` (W3-3) | `listMyTrips()`, `getMyTrip(id)`, `resolveLegacyQuoteLink(token)`, `returnFromCheckout(tripId, sessionId)` |
 | `features/offers/offers.data.ts`, `features/offers/my-offer.data.ts` (2026-12-23) | Marketing > Offers, and a guest's own code (11.20) |
 | `features/marketing/marketing.data.ts` (Mailing list, 2026-12-23) | `listMarketingContacts(raw)`, `getContactSummary()`, `previewImport(raw)`, `importContacts(raw)`, `addPersonToList(raw)`, `exportMarketingContacts(raw)` (behind `/admin/marketing/mailing-list/export`), `unsubscribeContact(id)`, `syncContactsNow(raw)`, `checkUnsubscribesWithResend(raw)`; every one `marketing:send`. On a person's page: `unsubscribePerson(raw)` in `features/people/people.data.ts` |
 | `features/marketing/news-signup.data.ts` (2026-12-23) | `joinNews(raw)`: the news page's form, no session, 5 sends a connection per 10 minutes. It returns nothing, so the answer never says whether KOS knows an address |
-| `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option, agreed)`, `startInstantBook(raw)`, `requestToBook(raw)` (both need `termsAgreed: true`; the door adds the request's IP and user agent; one with a code runs under `withCodeTry`), `quoteBoatPrice(raw)` (what it says about `offerCode` is in `offer`, never in `problems`), `requoteBooking(raw, error)` (the price now, after a booking refused for its price or its code), `verifyLegacyCheckout(sessionId)` |
+| `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option, shownCents, agreed)` (`shownCents`: the amount on the button), `startInstantBook(raw)`, `requestToBook(raw)` (both need `termsAgreed: true`; the door adds the request's IP and user agent; one with a code runs under `withCodeTry`), `quoteBoatPrice(raw)` (what it says about `offerCode` is in `offer`, never in `problems`), `requoteBooking(raw, error)` (the price now, after a booking refused for its price or its code), `verifyLegacyCheckout(sessionId)` |
 | `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (rate-limited, no account) |
 | `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
 | `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)`; since PORTALS wave 4: `getMyRequests()`, `getMyCharterView(tripBoatId)`, `answerMyRequest(raw)`, `getMyBoatMonth(boatId, month)`, `getMyOutlookBusy()`, `listMyCalendars(boatId)`, `connectMyCalendar(raw)`, `syncMyCalendar(id)`, `setMyCalendarEnabled(id, enabled)`, `removeMyCalendar(id)`, `setMyBoatApproval(raw)`, `updateMyBoatListing(boatId, raw)` |
@@ -4198,9 +4217,10 @@ export function offerMinimumWarning(terms: OfferTerms, charterCents: Cents): Rul
 export function overLimitNote(u): string | null; export const LOCKED_TERMS;     // fixed while a trip has it (rule 4.10)
 export function offerStatus(offer, used: number, now: Date): OfferStatus;       // LIVE, COMING_UP, ENDED, USED_UP, TURNED_OFF
 export function offerExample(deal, serviceFeeBps: Bps): OfferExample;           // Make an offer's worked example; shows KOS's margin
-// queries/offers.reads.ts: checkOffer (asks without taking a use), offerFacts, countOfferUses, siteOfferFor, getTripOfferTerms, getTripOfferUse, listOffers…
+// queries/offers.reads.ts: checkOffer (asks without taking a use), getSpentCode (rule 4.9: the guest used the trip's code up elsewhere), offerFacts, countOfferUses, siteOfferFor, getTripOfferTerms, getTripOfferUse, listOffers…
 // queries/offer-results.reads.ts: offerMoney, listOfferTrips. Apart because it reads trip_figures: nothing that books, prices or claims imports it
-// queries/offers.writes.ts: the only writer of the two tables; lockOffer and lockOfferByCode are FOR NO KEY UPDATE (section 2)
+// queries/offers.writes.ts: the only writer of the two tables; lockOffer and lockOfferByCode are FOR NO KEY UPDATE (section 2).
+//   moveOfferPicks(q, from, to): every offer one record is picked for, the other is too (two records of one person)
 // use-cases
 export const claimOffer: UseCase<{ tripId: string; code: string; charterCents: Cents | null }, OfferTerms>;
   // inside the caller's transaction, which holds the trip and writes the lines. Locks the offer, counts its uses in the
@@ -4211,7 +4231,8 @@ export const createOffer, changeOffer, turnOffer, deleteOffer;                  
 // offers.data.ts (staff): getOffersPage, getOfferPage(id), getOfferFormFacts, createOffer, changeOffer, turnOffer, deleteOffer
 // my-offer.data.ts (public): checkMyCode (the booking page's price), getMyOffer (the booking page's line, read only),
 //   takeMyOfferLine (the slim line on cached pages, through myOfferLine in my-offer.actions.ts)
-// code-tries.ts: a code that isn't one costs an address 20 of its 200 tries in ten minutes; withCodeTry puts bookings under it
+// code-tries.ts: a code that isn't one costs an address 20 of its 200 tries in ten minutes, taken before the look and given back when it
+//   is one; withCodeTry puts bookings under it
 // remembered-code.ts: the cookie kos_offer (httpOnly, 30 days), set by app/(root)/offer/[code]/route.ts. Not a use of the code.
 ```
 

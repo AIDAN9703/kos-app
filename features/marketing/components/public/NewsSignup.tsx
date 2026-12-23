@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
+import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
 import { NEWS_HIDDEN_FIELD, ON_THE_LIST } from "@/features/marketing/domain/email-words";
@@ -23,22 +24,36 @@ async function join(previous: Answer, form: FormData): Promise<Answer> {
 }
 
 /**
- * Joining the mailing list from the website (rule 14.2): an email and Join.
- * The answer is the same for every address, and takes the form's place.
+ * The answer, in the form's place: the same for every address, so it tells
+ * nobody who KOS knows. The form can't undo an unsubscribe, since anyone can
+ * type an address, so everyone reads how to: the News switch, signed in.
  */
+export function NewsJoined({ className }: { className?: string }) {
+  return (
+    <div role="status" className={cn("space-y-2", className)}>
+      <p className="text-lead font-semibold text-primary">{ON_THE_LIST}</p>
+      <p className="text-meta text-muted-foreground">
+        Unsubscribed before?{" "}
+        <Link
+          href="/profile/settings#notifications"
+          className="font-medium text-primary underline underline-offset-2"
+        >
+          Sign in
+        </Link>{" "}
+        and turn on News and offers in your profile.
+      </p>
+    </div>
+  );
+}
+
+/** Joining the mailing list from the website (rule 14.2): an email and Join. */
 export function NewsSignup({ className }: { className?: string }) {
   const id = useId();
   const [answer, send, busy] = useActionState<Answer, FormData>(join, null);
   // Kept here, so a refused email is still in the box to correct.
   const [email, setEmail] = useState("");
 
-  if (answer?.success) {
-    return (
-      <p role="status" className={cn("text-lead font-semibold text-primary", className)}>
-        {ON_THE_LIST}
-      </p>
-    );
-  }
+  if (answer?.success) return <NewsJoined className={className} />;
 
   const error = answer ? (answer.fieldErrors?.email?.[0] ?? answer.error) : null;
   return (

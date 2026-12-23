@@ -172,7 +172,8 @@ export async function sendCampaignTestFlow(
  * broadcast. Resend decides whether it is too late; if it has sent or is
  * sending it, the campaign is left as it is (the hourly job marks it sent).
  * A schedule Resend never confirmed has no broadcast to cancel: refused, with
- * the words the campaign page shows for it.
+ * the words the campaign page shows for it. So is, off the live site, one the
+ * live site scheduled: a copied database has its broadcast's id.
  */
 export async function cancelScheduledCampaignFlow(
   input: { campaignId: string },
@@ -188,6 +189,9 @@ export async function cancelScheduledCampaignFlow(
     throw new ConflictError(UNCONFIRMED_SCHEDULE);
   }
   const outcome = await cancelBroadcast(campaign.resendBroadcastId);
+  if (outcome === "not_ours") {
+    throw new ConflictError("This was scheduled on the live site. Cancel it there.");
+  }
   if (outcome === "sent")
     throw new ConflictError("It has already gone out, so it can't be cancelled.");
   if (outcome === "queued") {

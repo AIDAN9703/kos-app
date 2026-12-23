@@ -12,7 +12,7 @@ import { revalidateTrip } from "./revalidate";
 import { parsePortal } from "./staff-portal";
 import * as boardDoor from "./trips-board.data";
 import * as tripDoor from "./trip.data";
-import type { PricePreview, TripActionResult, TripOfferCheck } from "./trip-page.types";
+import type { PricePreview, TripActionResult, TripOfferCheck, TypedGuest } from "./trip-page.types";
 import type { ReserveOutcome } from "./trip.types";
 import type { AnswerOutcome } from "./use-cases/answer-owner";
 
@@ -82,6 +82,13 @@ export async function searchCustomersAction(
   return run(() => customerDoor.searchCustomersForComposer(text), {
     fallback: "Couldn't search customers.",
   });
+}
+
+/** Whether a guest typed by hand is on file already: { email, phone }, as far as they're typed. */
+export async function findTypedGuestAction(
+  raw: unknown
+): Promise<TripActionResult<TypedGuest | null>> {
+  return run(() => tripDoor.findTypedGuest(raw), { fallback: "Couldn't look for that guest." });
 }
 
 export async function createTripAction(

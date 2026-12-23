@@ -62,7 +62,7 @@ function PayNow({ tripId, bar }: { tripId: string; bar: Extract<TripBar, { kind:
           type="button"
           size="lg"
           disabled={busy}
-          onClick={() => bar.option && start(bar.option)}
+          onClick={() => bar.option && start(bar.option, bar.amountCents)}
         >
           {busy ? <Loader2 className="animate-spin" /> : null}
           Pay now
@@ -89,7 +89,7 @@ function Words({
     <div className="min-w-0">
       <p className="truncate text-body font-semibold tabular-nums">{main}</p>
       {error ? (
-        <p role="alert" className="line-clamp-2 text-meta text-destructive">
+        <p role="alert" className="line-clamp-3 text-meta text-destructive">
           {error}
         </p>
       ) : note ? (

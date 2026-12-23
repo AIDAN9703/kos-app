@@ -19,7 +19,7 @@ const { findOrCreateCustomer } = await import("@/features/customers/use-cases");
 const { joinNewsAction } = await import("./news-signup.actions");
 
 const ran = vi.mocked(runUseCase);
-const ON_IT = { success: true, data: null, message: "You're on the list." };
+const ON_IT = { success: true, data: null, message: "Thanks. You're on the list." };
 
 let n = 0;
 const join = (fields: Record<string, string>) => {
@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 
 describe("the news page's form", () => {
-  it("records a yes that is the person's own, as the website", async () => {
+  it("records the address and where it came from, as the website", async () => {
     expect(await join({ email: "  Robin@Example.COM ", website: "" })).toEqual(ON_IT);
     expect(ran).toHaveBeenCalledTimes(1);
     const [useCase, input, actor] = ran.mock.calls[0]!;

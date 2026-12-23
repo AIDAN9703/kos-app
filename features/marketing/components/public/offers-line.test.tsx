@@ -31,7 +31,7 @@ const { SignInPanel } = await import("@/features/auth/components/SignInPanel");
 const { BoatQuestionForm } = await import("@/features/boat-page/components/BoatQuestionForm");
 const { InviteSignIn } = await import("@/features/owner-accounts/components/InviteAccept");
 const { EmailOffersLine } = await import("./EmailOffersLine");
-const { NewsSignup } = await import("./NewsSignup");
+const { NewsJoined, NewsSignup } = await import("./NewsSignup");
 
 const AGREE =
   "By continuing you agree to our Terms and Privacy Policy, and to offers and news by email. Unsubscribe anytime.";
@@ -143,6 +143,14 @@ describe("the forms", () => {
     expect(words(html)).toContain(
       "JoinYou'll get offers and news by email. Unsubscribe anytime. See our Privacy Policy."
     );
+  });
+
+  it("the news form's answer tells everyone how to undo an unsubscribe, which it can't", () => {
+    const html = renderToStaticMarkup(<NewsJoined />);
+    expect(words(html)).toBe(
+      "Thanks. You're on the list.Unsubscribed before? Sign in and turn on News and offers in your profile."
+    );
+    expect(html).toContain('href="/profile/settings#notifications"');
   });
 });
 

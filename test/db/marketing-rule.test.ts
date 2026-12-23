@@ -285,6 +285,7 @@ describe("an unsubscribe", () => {
     expect(await why()).toBe("UNSUBSCRIBED");
 
     await runUseCase(recordConsent, change(true, `staff:${staff.userId}`), staff.actor);
+    await runUseCase(recordConsent, change(true, "news form"), systemActor("test"));
     await runUseCase(
       findOrCreateCustomer,
       { name: "Robin", email: guest.email, source: "booking" },

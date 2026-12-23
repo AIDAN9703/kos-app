@@ -4,17 +4,19 @@ import { db } from "@/database/client";
 import { customers, events } from "@/database/schema";
 import { isListOnlyCustomer } from "@/features/customers/queries/list-only.reads";
 import { linkCustomerToUser, recordConsent } from "@/features/customers/use-cases";
+import { PROFILE_CONSENT_SOURCE } from "@/features/marketing/domain/mailable";
 import { joinNews } from "@/features/marketing/news-signup.data";
 import { marketingStanding } from "@/features/marketing/queries/contacts.reads";
+import { recordResendUnsubscribes } from "@/features/marketing/use-cases";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { runUseCase } from "@/shared/lib/use-case";
-import { makeGuest, unique } from "./setup";
+import { makeGuest, makeStaff, unique } from "./setup";
 
 /**
  * The news page's form on a real database (rule 14.2): it makes one list-only
- * person per address, joining again changes nothing, it lifts that person's
- * own unsubscribe, and signing up later finds the same person.
+ * person per address, joining again changes nothing, it never lifts an
+ * unsubscribe, and signing up later finds the same person.
  */
 
 const request = vi.hoisted(() => ({ n: 0 }));
@@ -32,7 +34,7 @@ const consentEvents = (customerId: string) =>
     .where(and(eq(events.customerId, customerId), eq(events.type, EVENT_TYPES.CONSENT_CHANGED)));
 
 describe("the news page's form", () => {
-  it("puts a new address on the list once, with their own yes on record", async () => {
+  it("puts a new address on the list once, with how it came on record", async () => {
     const email = `${unique("dana")}@example.test`;
     await joinNews({ email: ` ${email.toUpperCase()} ` });
     await joinNews({ email });
@@ -53,20 +55,42 @@ describe("the news page's form", () => {
     expect(await consentEvents(people[0].id)).toHaveLength(1);
   });
 
-  it("lifts an unsubscribe, and leaves the rest of a known guest alone", async () => {
-    const email = `${unique("robin")}@example.test`;
-    await joinNews({ email });
-    const [person] = await byEmail(email);
-    await runUseCase(
-      recordConsent,
-      { customerId: person.id, kind: "MARKETING_EMAIL", given: false, source: "resend" },
-      systemActor("test")
-    );
+  it("never lifts an unsubscribe, whatever put it there, and changes nothing else", async () => {
+    const inResend = { contactId: unique("rc"), deleted: false };
+    // The link in an email, a spam complaint, and a campaign that bounced for good.
+    for (const how of [{ inResend }, { inResend: null }, { inResend: null, bounced: true }]) {
+      const email = `${unique("robin")}@example.test`;
+      await joinNews({ email });
+      await runUseCase(
+        recordResendUnsubscribes,
+        { emails: [email], at: new Date(), ...how },
+        systemActor("test")
+      );
+      const before = await byEmail(email);
+      expect(await marketingStanding(db, before[0].id)).toMatchObject({ whyNot: "UNSUBSCRIBED" });
+
+      await joinNews({ email });
+      expect(await byEmail(email)).toEqual(before);
+      expect(await marketingStanding(db, before[0].id)).toMatchObject({ whyNot: "UNSUBSCRIBED" });
+    }
+  });
+
+  it("leaves it to the person: News in their profile, signed in, puts them back on", async () => {
+    const guest = await makeGuest();
+    await joinNews({ email: guest.email });
+    const [person] = await byEmail(guest.email);
+    const staff = await makeStaff(["marketing"]);
+    const change = { customerId: person.id, kind: "MARKETING_EMAIL" as const };
+    await runUseCase(recordConsent, { ...change, given: false, source: "staff" }, staff.actor);
+    await joinNews({ email: guest.email });
     expect(await marketingStanding(db, person.id)).toMatchObject({ whyNot: "UNSUBSCRIBED" });
 
-    await joinNews({ email });
-    const [after] = await byEmail(email);
-    expect(after).toMatchObject({ id: person.id, name: person.name, source: "news" });
+    await runUseCase(linkCustomerToUser, { userId: guest.userId }, systemActor("test"));
+    await runUseCase(
+      recordConsent,
+      { ...change, given: true, source: PROFILE_CONSENT_SOURCE },
+      guest.actor
+    );
     expect(await marketingStanding(db, person.id)).toMatchObject({ whyNot: null });
   });
 

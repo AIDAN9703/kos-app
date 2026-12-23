@@ -521,6 +521,9 @@ trips (PORTALS 9.2).
   ours differs, or the code stopped working, nothing is booked, the page shows the new
   price and they press again. A request with no price yet keeps its code, and the trip's
   page says so.
+- **A code is for one booking** (rule 4.9). Pay on a trip asks again whether the guest has
+  used its code on another trip: if so it comes off, nothing is charged, and they see why
+  and the new price. Opening a checkout with a code closes their other one with it.
 - **The link and the slim line.** `/offer/HOLIDAY` remembers the code on that browser for
   30 days and opens the boat search. One line ("HOLIDAY: 10% off your charter. Book by
   Jan 4.") shows on the boat search, a boat page, sign-up and the booking page while the
@@ -557,10 +560,11 @@ trips (PORTALS 9.2).
   works with KOS it's off until they turn it on, a broker's own client doesn't see it, and
   someone whose email isn't confirmed is asked to confirm it first.
 - **The news page** (`/news`, "Stay in the loop") takes an email and puts it on the
-  mailing list (since 2026-12-23). It answers "You're on the list." whatever the address,
-  so it never tells anyone who KOS knows. A guest KOS already has keeps everything as it was, and
-  joining here lifts an earlier unsubscribe. A bot, or a booking site's address, saves
-  nothing.
+  mailing list (since 2026-12-23). It answers "Thanks. You're on the list." whatever the
+  address, and under it "Unsubscribed before? Sign in and turn on News and offers in your
+  profile.", so it never tells anyone who KOS knows. A guest KOS already has keeps
+  everything as it was, an unsubscribe too: anyone can type an address, so joining here
+  never lifts one. A bot, or a booking site's address, saves nothing.
 - **The terms a guest agrees to** are kept on the trip with their version
   (`TERMS_VERSION`, the date `/terms-of-service` shows). It's `2026-12-23` since the terms
   and the privacy page say that giving KOS an email also means offers and news by email.
@@ -582,10 +586,12 @@ trips (PORTALS 9.2).
   lower."), not "the KOS team".
 - **Codes** (2026-12-23, rules 4.4 to 4.10). A code is its own line, off the charter only,
   apart from a discount given by hand. Anyone who may price a trip may put an existing one
-  on it while it's Requested or Quoted and nothing is paid; never on a broker's client or
+  on it while it's Requested or Quoted and nothing is paid (a broker can't put one on, change
+  it or take it off); never on a broker's client or
   trip, or one from a booking site. Every reprice, swap, added or dropped boat works it out
   again, even after the offer ends. Staff see a warning, not a refusal, when the charter is
-  under the code's smallest one, when a source codes aren't for is picked, and when
+  under the code's smallest one, when a source codes aren't for is picked, when the guest
+  already used the code on another trip (it names the trip), and when
   reopening a lost trip takes the code past its limit.
 - **Rates.** Each boat has rates by hours, days or weeks. Each rate has the owner's net
   and the guest price. The guest price follows the net plus the boat's margin, rounded up
@@ -1458,7 +1464,8 @@ redirects)
   - **The same person twice** (since 2026-12-23): when the email typed on a guest's
     Details belongs to someone KOS has only on the mailing list, it asks "Is this the same
     person?". Same person makes the two records one: the guest keeps their own details,
-    the list's fill the blanks, and an unsubscribe on either stays. The same happens by
+    the list's fill the blanks, an offer picked for the list's record is theirs, and an
+    unsubscribe on either stays. The same happens by
     itself when a guest confirms that address as their login's email, and when staff make a
     trip or a lead with it for a guest KOS knew only by phone.
   - **⋯** (since 2026-11-06 also on a guest or broker record with no login): Make a
@@ -1646,7 +1653,8 @@ Financials replaced Report on 2026-11-18):
     makes a new broadcast. If Resend has sent it or is sending it, the cancel is refused
     ("It has already gone out, so it can't be cancelled." or "It has started going out,
     so it can't be cancelled.") and nothing changes. There's no clock check of our own
-    any more: Resend decides.
+    any more: Resend decides. Off the live site it only cancels a campaign that goes to a
+    test list, since a copied database can hold a real one.
   - A new draft has no name; screens show "Untitled campaign" in grey, and Resend gets
     the name, else the subject, else "Untitled campaign", as the broadcast's name.
   - Sending, scheduling, cancelling a schedule and deleting a draft are logged on the
@@ -1740,10 +1748,12 @@ Financials replaced Report on 2026-11-18):
     which carries on where it stopped. It never makes a segment.
   - **Sync now** (only in a campaign's Send dialog since 2026-12-23) speaks the same plain
     words: "Sync stopped: The email service is busy. Wait a minute before you retry." (or
-    "Something went wrong on our side. Try again in a minute."), and for contacts the
-    email service won't take, "The email service refused it (ro…@example.com)." or
-    "refused them, starting with …", with the address masked. Resend's own message goes
-    to the server log and the hourly job's notes, never to the page.
+    "Something went wrong on our side. Try again in a minute.", or, while the hourly sync
+    or someone else's is going, "A sync is already running. Try again in a few minutes."),
+    and for contacts the email service won't take, "The email service refused it
+    (ro…@example.com)." or "refused them, starting with …", with the address masked.
+    Resend's own message goes to the server log and the hourly job's notes, never to the
+    page.
 - **What Resend tells KOS** (`/api/webhook/resend`, signed with `RESEND_WEBHOOK_SECRET`).
   Each of these unsubscribes the customer: an unsubscribe in Resend (`contact.updated`),
   a contact deleted there (`contact.deleted`), a spam complaint (`email.complained`) and,
@@ -1757,7 +1767,7 @@ Financials replaced Report on 2026-11-18):
   that push may have set them back to subscribed in Resend. A complaint, a bounce, an
   unsubscribe from before the last push and anything else reach Resend with the next
   sync, and a push that finds the row changed meanwhile leaves it waiting for the next.
-  Only the person's own newer yes (News and offers, or the news page) stands against one
+  Only the person's own newer yes (News and offers in their profile) stands against one
   of these that reaches KOS late (since 2026-12-23).
 
 **Reports**

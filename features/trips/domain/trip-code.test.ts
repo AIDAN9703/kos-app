@@ -15,6 +15,7 @@ const view = (o: Partial<Parameters<typeof tripCodeView>[0]> = {}) =>
   tripCodeView({
     terms: SAIL200,
     use: { code: "SAIL200", used: 3, booked: 1, maxUses: 10 },
+    spent: null,
     charterCents: 120_000,
     stage: "QUOTED",
     paid: false,
@@ -42,6 +43,16 @@ describe("tripCodeView", () => {
       "SAIL200 is past its limit: used on 11 trips, and the limit is 10.",
     ]);
     expect(view({ use: null }).offer?.warnings).toEqual([]);
+  });
+
+  it("warns, with the trip, when the guest used the code up on another", () => {
+    const spent = { code: "SAIL200", reason: "ALREADY_USED", tripRef: "KOS-1042" } as const;
+    expect(view({ spent }).offer?.warnings).toEqual([
+      "This guest already used SAIL200 on KOS-1042. It comes off if they pay online.",
+    ]);
+    expect(view({ spent: { ...spent, reason: "NOT_FIRST_BOOKING" } }).offer?.warnings).toEqual([
+      "SAIL200 is for a first booking, and this guest already booked KOS-1042. It comes off if they pay online.",
+    ]);
   });
 
   it("warns when the trip became one codes aren't for", () => {

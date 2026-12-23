@@ -34,6 +34,8 @@ const store = vi.hoisted(() => ({
   onLock: null as null | ((key: string) => void),
   /** What the use case queued for after COMMIT (ctx.after). */
   effects: [] as (() => Promise<unknown>)[],
+  /** Offer picks moved from one record to another. */
+  picksMoved: [] as { from: string; to: string }[],
   nextId: 1,
 }));
 const stripeEmail = vi.hoisted(() => ({ update: vi.fn(async (_i: unknown) => {}) }));
@@ -137,6 +139,13 @@ vi.mock("@/features/customers/queries/customers.writes", () => ({
     );
     for (const c of changed) c.smsOptedOutAt = at;
     return changed.map((c) => c.id);
+  },
+}));
+
+// An offer's picks go when the record they're on is deleted: after that there are none to move.
+vi.mock("@/features/offers/queries/offers.writes", () => ({
+  moveOfferPicks: async (_q: unknown, from: string, to: string) => {
+    if (store.customers.some((c) => c.id === from)) store.picksMoved.push({ from, to });
   },
 }));
 
@@ -246,6 +255,7 @@ beforeEach(() => {
   store.locks = [];
   store.onLock = null;
   store.effects = [];
+  store.picksMoved = [];
   store.nextId = 1;
   stripeEmail.update.mockClear();
 });
@@ -544,7 +554,7 @@ describe("findOrCreateCustomer and the mailing list", () => {
     expect(robin).toMatchObject({ name: "robin", phone: null, smsConsentAt: null });
   });
 
-  it("lets the news form add someone, and lift their own unsubscribe", async () => {
+  it("lets the news form add someone, and never lift an unsubscribe", async () => {
     const news = {
       name: "",
       email: "sam@example.com",
@@ -560,12 +570,14 @@ describe("findOrCreateCustomer and the mailing list", () => {
       marketingConsentSource: "news form",
     });
 
-    sam.marketingUnsubscribedAt = new Date("2026-12-01T00:00:00Z");
-    // A booking or a lead form with that address leaves it alone.
+    // Anyone can type an address: the news form leaves it alone, as a booking or a lead form does.
+    const out = new Date("2026-12-01T00:00:00Z");
+    sam.marketingUnsubscribedAt = out;
+    const before = store.events.length;
     await findOrCreateCustomer(ctx(), { name: "Sam", email: "sam@example.com", source: "booking" });
-    expect(sam.marketingUnsubscribedAt).not.toBeNull();
     expect(await findOrCreateCustomer(ctx(), news)).toMatchObject({ customerId, created: false });
-    expect(sam.marketingUnsubscribedAt).toBeNull();
+    expect(sam.marketingUnsubscribedAt).toEqual(out);
+    expect(store.events).toHaveLength(before);
   });
 
   it("refuses a broker someone on the mailing list, as any guest of KOS's", async () => {
@@ -600,6 +612,7 @@ describe("findOrCreateCustomer and the mailing list", () => {
         data: expect.objectContaining({ customerId: "c-robin", source: "import:Boat show" }),
       })
     );
+    expect(store.picksMoved).toEqual([{ from: "c-robin", to: "c-guest" }]);
   });
 
   it("takes a public form for the guest its phone is, and joins nothing on its word", async () => {
@@ -889,6 +902,7 @@ describe("linkCustomerToUser: the email follows a confirmed login email", () => 
       // Their own contact in Resend: the sync moves it to the new address.
       resendContactId: "rc_old",
     });
+    expect(store.picksMoved).toEqual([{ from: "c-list", to: "c-sam" }]);
     expect(store.events.map((e) => e.type)).toEqual([
       "customer.list_record_joined",
       "customer.updated",
@@ -1053,7 +1067,7 @@ describe("recordConsent", () => {
     expect(store.events).toHaveLength(1);
   });
 
-  it("lifts an unsubscribe only for the person's own act, never for staff", async () => {
+  it("lifts an unsubscribe only for the person's own act, never for staff or a form", async () => {
     const out = new Date("2026-09-01T00:00:00Z");
     const guest: Actor = { kind: "GUEST", userId: "u-1" };
     const yes = (actor: Actor, source: string) =>
@@ -1070,26 +1084,24 @@ describe("recordConsent", () => {
     await yes(ctx().actor, "import:Boat show");
     await yes(ctx().actor, "booking_form");
     await yes(guest, "contact_form");
+    // The website's forms act as the system: whatever one says its source is, nobody is signed in.
+    await yes(ctx().actor, "news form");
+    await yes(ctx().actor, "profile settings");
+    await yes(guest, "news form");
     expect(person).toMatchObject({ marketingUnsubscribedAt: out, marketingConsentAt: null });
     expect(store.events).toEqual([]);
 
-    for (const [actor, source] of [
-      [guest, "profile settings"],
-      [ctx().actor, "news form"],
-    ] as const) {
-      Object.assign(person, {
-        marketingUnsubscribedAt: out,
-        marketingConsentAt: null,
-        marketingConsentSource: null,
-      });
-      await yes(actor, source);
-      expect(person).toMatchObject({
-        marketingUnsubscribedAt: null,
-        marketingConsentAt: now,
-        marketingConsentSource: source,
-      });
-      expect(store.events.at(-1)).toMatchObject({ before: { marketingUnsubscribedAt: out } });
-    }
+    await yes(guest, "profile settings");
+    expect(person).toMatchObject({
+      marketingUnsubscribedAt: null,
+      marketingConsentAt: now,
+      marketingConsentSource: "profile settings",
+    });
+    expect(store.events).toEqual([
+      expect.objectContaining({
+        before: expect.objectContaining({ marketingUnsubscribedAt: out }),
+      }),
+    ]);
   });
 
   it("records the News switch over an old yes, and nothing over the News switch", async () => {
@@ -1108,11 +1120,10 @@ describe("recordConsent", () => {
         given: true,
         source,
       });
-    // Staff add nothing to a yes already there.
+    // Staff and the news form add nothing to a yes already there.
     await yes(admin, "staff:admin-1");
-    expect(person.marketingConsentSource).toBe("legacy:Crew");
     await yes(systemActor("news-form"), "news form");
-    expect(person.marketingConsentSource).toBe("news form");
+    expect(person.marketingConsentSource).toBe("legacy:Crew");
     await yes(captainsGuest, "profile settings");
     expect(person).toMatchObject({
       marketingConsentAt: now,
@@ -1121,7 +1132,7 @@ describe("recordConsent", () => {
     await yes(systemActor("news-form"), "news form");
     await yes(captainsGuest, "profile settings");
     expect(person.marketingConsentSource).toBe("profile settings");
-    expect(store.events).toHaveLength(2);
+    expect(store.events).toHaveLength(1);
   });
 
   it("clears SMS consent when withdrawn, and leaves a STOP alone", async () => {
@@ -1278,6 +1289,7 @@ describe("updateCustomerDetails with an email from the mailing list", () => {
     const guest = seed({ id: "c-guest", name: "Dana Diaz", phone: "+13055550103", notes: "VIP" });
     await setEmail();
     expect(store.customers).toEqual([guest]);
+    expect(store.picksMoved).toEqual([{ from: "c-list", to: "c-guest" }]);
     expect(guest).toMatchObject({
       name: "Dana Diaz",
       email: "dana@example.com",

@@ -7,6 +7,9 @@ import type { TripLineRow } from "../trip.types";
 /** A trip's code changed by itself, on the real pricing, with the queries stood in. */
 const m = vi.hoisted(() => ({
   lines: [] as unknown[],
+  stage: "QUOTED",
+  getSpentCode: vi.fn(),
+  removeOffer: vi.fn(),
   tripEvent: vi.fn(),
   changeTripOffer: vi.fn(),
   writePricedLines: vi.fn(),
@@ -15,13 +18,15 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("../queries/trips.writes", () => ({
-  lockTrip: async () => ({ id: "trip-1", offerId: null, serviceFeeBps: 399 }),
+  lockTrip: async () => ({ id: "trip-1", stage: m.stage, offerId: null, serviceFeeBps: 399 }),
 }));
 vi.mock("../queries/trip-boats.writes", () => ({ lockTripBoats: vi.fn() }));
 vi.mock("../queries/trip-boats.reads", () => ({
   getTripBoats: async () => [{ id: "tb1", boatName: "Sea Ray" }],
 }));
 vi.mock("../queries/trip-lines.reads", () => ({ getLines: async () => m.lines }));
+vi.mock("@/features/offers/queries/offers.reads", () => ({ getSpentCode: m.getSpentCode }));
+vi.mock("@/features/offers/use-cases/remove-offer", () => ({ removeOffer: m.removeOffer }));
 vi.mock("./trip-helpers", () => ({
   assertMayChangeTrip: m.assertMayChangeTrip,
   assertVisible: vi.fn(),
@@ -35,7 +40,7 @@ vi.mock("./trip-pricing", async () => ({
   writePricedLines: m.writePricedLines,
 }));
 
-const { changeTripCode } = await import("./change-trip-code");
+const { changeTripCode, takeOffSpentCode } = await import("./change-trip-code");
 
 const ctx = {
   tx: {},
@@ -71,6 +76,7 @@ const change = (offerCode: string | null) => changeTripCode(ctx, { tripId: "trip
 beforeEach(() => {
   vi.clearAllMocks();
   m.lines = [];
+  m.stage = "QUOTED";
   m.changeTripOffer.mockResolvedValue({ offer: HOLIDAY, change: ADDED });
 });
 
@@ -122,5 +128,44 @@ describe("changeTripCode", () => {
     m.changeTripOffer.mockClear();
     await expect(change(null)).rejects.toThrow("Not yours.");
     expect(m.changeTripOffer).not.toHaveBeenCalled();
+  });
+});
+
+describe("takeOffSpentCode, before a quote's first money", () => {
+  const guest = { ...ctx, actor: { kind: "GUEST", userId: "robin" } } as unknown as Ctx;
+  const spent = { code: "HOLIDAY", reason: "ALREADY_USED", tripRef: "KOS-1042" };
+
+  it("leaves a code that stands, and a trip that isn't a quote", async () => {
+    m.getSpentCode.mockResolvedValue(null);
+    expect(await takeOffSpentCode(guest, { tripId: "trip-1" })).toBeNull();
+    m.getSpentCode.mockResolvedValue(spent);
+    m.stage = "RESERVED";
+    expect(await takeOffSpentCode(guest, { tripId: "trip-1" })).toBeNull();
+    expect(m.removeOffer).not.toHaveBeenCalled();
+    expect(m.writePricedLines).not.toHaveBeenCalled();
+  });
+
+  it("takes off one used up elsewhere, prices the trip without it, and says why", async () => {
+    m.getSpentCode.mockResolvedValue(spent);
+    m.lines = [
+      line("CHARTER", 100_000, "tb1"),
+      { ...line("DISCOUNT", -10_000), offerId: "offer-1" },
+      line("DISCOUNT", -5_000),
+    ];
+    m.writePricedLines.mockResolvedValue({ totalAfterCents: 98_791 });
+    expect(await takeOffSpentCode(guest, { tripId: "trip-1" })).toEqual({
+      spent,
+      totalCents: 98_791,
+    });
+    expect(m.removeOffer).toHaveBeenCalledWith(guest, { tripId: "trip-1" });
+    const [, , lines, o] = m.writePricedLines.mock.calls[0];
+    expect((lines as DraftLine[]).filter((l) => l.kind === "DISCOUNT")).toMatchObject([
+      { unitCents: -5_000, offerId: null },
+    ]);
+    expect(o.offer).toEqual({
+      added: null,
+      removed: "HOLIDAY",
+      why: "This guest already used HOLIDAY on KOS-1042.",
+    });
   });
 });

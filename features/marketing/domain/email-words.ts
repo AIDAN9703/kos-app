@@ -31,8 +31,12 @@ export const OFFERS_POLICY =
 export const WHY_THIS_EMAIL =
   "You're getting this because you signed up, booked, asked us a question or joined our list.";
 
-/** The news form's one answer, whatever the address: new, known, on the list or not. */
-export const ON_THE_LIST = "You're on the list.";
+/**
+ * The news form's one answer, whatever the address: new, known, on the list
+ * or unsubscribed. The line under it says how someone who unsubscribed gets
+ * back on, which the form can't do for them (NewsJoined).
+ */
+export const ON_THE_LIST = "Thanks. You're on the list.";
 
 /** The news form's hidden field. People never see it; a bot fills it in. */
 export const NEWS_HIDDEN_FIELD = "website";

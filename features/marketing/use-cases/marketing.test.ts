@@ -668,13 +668,16 @@ describe("recordResendUnsubscribes", () => {
       id: "c1",
       email: "a@x.com",
       marketingConsentAt: new Date("2026-10-21"),
-      marketingConsentSource: "news form",
+      marketingConsentSource: "profile settings",
     });
-    await recordResendUnsubscribes(ctx(systemActor("resend-webhook")), {
-      emails: ["a@x.com"],
-      at: new Date("2026-10-20T00:00:00Z"),
-    });
+    const late = { emails: ["a@x.com"], at: new Date("2026-10-20T00:00:00Z") };
+    await recordResendUnsubscribes(ctx(systemActor("resend-webhook")), late);
     expect(c.marketingUnsubscribedAt).toBeNull();
+
+    // Anyone could have typed their address into the news form: it counts from now, the newer of the two.
+    c.marketingConsentSource = "news form";
+    await recordResendUnsubscribes(ctx(systemActor("resend-webhook")), late);
+    expect(c.marketingUnsubscribedAt).toEqual(now);
   });
 
   it("unsubscribes someone with no yes on record", async () => {

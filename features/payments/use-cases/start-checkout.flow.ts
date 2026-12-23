@@ -1,14 +1,18 @@
 import { db } from "@/database/client";
 import { alertTeam } from "@/features/messaging/alerts";
+import { offerViolation, spentCodeWords } from "@/features/offers/domain/offer-rules";
 import { getPayment, getPaymentTripContext } from "@/features/payments/queries/payments.reads";
 import { createCheckoutSession, expireSessions } from "@/features/payments/stripe/checkout";
+import { newPriceWords } from "@/features/trips/domain/pricing";
 import type { TermsAgreed } from "@/features/trips/trip.types";
+import { takeOffSpentCode } from "@/features/trips/use-cases/change-trip-code";
 import { localDate } from "@/shared/domain/local-time";
 import type { CheckoutOption } from "@/shared/domain/values";
 import { systemActor, type GuestActor } from "@/shared/lib/auth/actor";
-import { ConflictError, SlotTakenError } from "@/shared/lib/errors";
+import { ConflictError, RuleError, SlotTakenError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { attachCheckoutSession } from "./attach-checkout-session";
+import { closeSameCodeCheckoutsFlow, TRIP_CHANGED } from "./close-same-code-checkouts.flow";
 import { ensureStripeCustomerFlow } from "./ensure-stripe-customer.flow";
 import { expireCheckout } from "./expire-checkout";
 import { adminTripUrl } from "@/features/trips/domain/trip-links";
@@ -21,11 +25,16 @@ import { prepareCheckout, type PreparedCheckout } from "./prepare-checkout";
  * called with an idempotency key from its id, and the session is recorded in
  * a second transaction. If Stripe fails, the row is cancelled and the hold
  * reverted at once rather than left for the sweeper.
+ *
+ * No money is taken at a discount the guest can't have any more: their code is
+ * asked again first, and once more if opening failed, since another checkout of
+ * theirs may have turned out to be paid.
  */
 export async function startCheckoutFlow(
-  i: { tripId: string; option: CheckoutOption; terms: TermsAgreed | null },
+  i: { tripId: string; option: CheckoutOption; terms: TermsAgreed | null; shownCents?: number },
   actor: GuestActor
 ): Promise<{ url: string }> {
+  await refuseSpentCode(i.tripId, actor);
   await ensureStripeCustomerFlow({ tripId: i.tripId });
   let prep: PreparedCheckout;
   try {
@@ -34,25 +43,45 @@ export async function startCheckoutFlow(
     if (error instanceof SlotTakenError) await alertSlotTakenAtCheckout(i.tripId);
     throw error;
   }
-  if (prep.reuseUrl) {
-    await expireSessions(prep.expireSessionIds);
-    return { url: prep.reuseUrl };
-  }
-  const url = await openSession(prep, actor);
   await expireSessions(prep.expireSessionIds);
-  return { url };
+  try {
+    return { url: await openSession(prep, actor) };
+  } catch (error) {
+    // Only its refusal is said instead. An Instant Book trip may be gone by now (openSession), and
+    // then why the checkout didn't open is what the guest and the server log need.
+    await refuseSpentCode(i.tripId, actor).catch((refusal: unknown) => {
+      if (refusal instanceof RuleError) throw refusal;
+      console.error(`[Checkout] Couldn't ask trip ${i.tripId}'s code again:`, refusal);
+    });
+    throw error;
+  }
 }
 
 /**
- * Stripe and tx2 for a prepared PENDING payment, shared with Instant Book.
+ * takeOffSpentCode, then the refusal once it's saved: the guest sees why, the new total, and that
+ * nothing was charged, and presses again to pay it.
+ */
+async function refuseSpentCode(tripId: string, actor: GuestActor): Promise<void> {
+  const off = await runUseCase(takeOffSpentCode, { tripId }, actor);
+  if (off === null) return;
+  const { spent, totalCents } = off;
+  const message = `${spentCodeWords(spent)} ${newPriceWords(totalCents, "charged")}`;
+  throw new RuleError([offerViolation({ reason: spent.reason, message })]);
+}
+
+/**
+ * Stripe and tx2 for a prepared PENDING payment, shared with Instant Book: its
+ * own open page when it has one (reuseUrl), else a new session. Either way the
+ * guest's other checkouts with the trip's code are closed first.
  * The URL is handed out only while the payment is still PENDING: a price
- * change, or dates taken, between the two transactions cancelled it.
+ * change, dates taken, or a newer checkout with the same code cancelled it.
  */
 export async function openSession(prep: PreparedCheckout, actor: GuestActor): Promise<string> {
-  let session: Awaited<ReturnType<typeof createCheckoutSession>>;
   try {
-    session = await createCheckoutSession(prep);
+    await closeSameCodeCheckoutsFlow(prep);
+    return prep.reuseUrl ?? (await openNewSession(prep, actor));
   } catch (error) {
+    if (prep.reuseUrl) throw error; // its page is open already: a retry finds it
     // As the system, not the guest: only the checkout clean-up may delete a
     // hidden Instant Book trip (deleteAbandonedInstantBook).
     await runUseCase(
@@ -60,10 +89,14 @@ export async function openSession(prep: PreparedCheckout, actor: GuestActor): Pr
       { paymentId: prep.paymentId },
       systemActor("checkout-cleanup")
     ).catch((e) =>
-      console.error(`[Checkout] Couldn't cancel payment ${prep.paymentId} after Stripe failed:`, e)
+      console.error(`[Checkout] Couldn't cancel payment ${prep.paymentId} after it didn't open:`, e)
     );
     throw error;
   }
+}
+
+async function openNewSession(prep: PreparedCheckout, actor: GuestActor): Promise<string> {
+  const session = await createCheckoutSession(prep);
   await runUseCase(
     attachCheckoutSession,
     {
@@ -77,7 +110,7 @@ export async function openSession(prep: PreparedCheckout, actor: GuestActor): Pr
   const payment = await getPayment(db, prep.paymentId);
   if (payment?.state !== "PENDING") {
     // A retry gets the reason: the new price, or "These dates were just taken".
-    throw new ConflictError("Your trip changed while checkout was opening. Please try again.");
+    throw new ConflictError(TRIP_CHANGED);
   }
   return session.url;
 }

@@ -8,7 +8,13 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { addressOf, factsOf, RESEND_STATES, RULE_CASES } from "@/test/marketing-rule.cases";
 import { memoryDb, type MemoryDb } from "@/test/sqlite-pg";
 import { AUDIENCE_ALL } from "../domain/lists";
-import { hasUnsubscribed, resendAction, whyNotMailed } from "../domain/mailable";
+import {
+  hasUnsubscribed,
+  NEWS_FORM_CONSENT_SOURCE,
+  PROFILE_CONSENT_SOURCE,
+  resendAction,
+  whyNotMailed,
+} from "../domain/mailable";
 import {
   audienceSize,
   audienceSizes,
@@ -323,17 +329,23 @@ describe.skipIf(!available)("the list, the counts and the sync", () => {
     expect(after.map((r) => r.name)).not.toContain(cleared!.name);
   });
 
-  it("lets Resend's copy of an unsubscribe be lifted only after a newer yes, and once", async () => {
+  it("lets Resend's copy of an unsubscribe be lifted only after a newer yes of their own, and once", async () => {
     const db = fresh();
     const { q } = db;
     const named = (name: string) => rows.find((r) => r.name === name)!;
     const lifted = named("a guest with an old yes");
-    const event = (id: string, customerId: string, type: string, at: string) =>
+    const event = (
+      id: string,
+      customerId: string,
+      type: string,
+      at: string,
+      source: string = PROFILE_CONSENT_SOURCE
+    ) =>
       db.insert("event", {
         id,
         customer_id: customerId,
         type,
-        data: JSON.stringify({ kind: "MARKETING_EMAIL", given: "true" }),
+        data: JSON.stringify({ kind: "MARKETING_EMAIL", given: "true", source }),
         before: JSON.stringify({ marketingUnsubscribedAt: NOW }),
         created_at: at,
       });
@@ -342,20 +354,25 @@ describe.skipIf(!available)("the list, the counts and the sync", () => {
         .filter((r) => Boolean(r.reconsented))
         .map((r) => r.name)
         .sort();
-    event("e-1", lifted.id, EVENT_TYPES.CONSENT_CHANGED, "2026-06-20T00:00:00.000Z");
-    const onceMore = "said yes again after unsubscribing";
-    const owner = "an owner who switched News on again after unsubscribing";
-    expect(await said()).toEqual([lifted.name, owner, onceMore].sort());
+    const { CONSENT_CHANGED, MARKETING_RESUBSCRIBED } = EVENT_TYPES;
+    // A newer yes that came from the news form or a booking lifts nothing: "said yes again after
+    // unsubscribing" has one on their row, and this guest one in their history.
+    const owner = named("an owner who switched News on again after unsubscribing");
+    event("e-0", lifted.id, CONSENT_CHANGED, "2026-06-19T00:00:00.000Z", NEWS_FORM_CONSENT_SOURCE);
+    event("e-1", lifted.id, CONSENT_CHANGED, "2026-06-19T00:00:00.000Z", "booking_form");
+    expect(await said()).toEqual([owner.name]);
+    event("e-2", lifted.id, CONSENT_CHANGED, "2026-06-20T00:00:00.000Z");
+    expect(await said()).toEqual([lifted.name, owner.name].sort());
 
     // Resend heard of both yeses: what it shows as unsubscribed after that is a newer click.
     const after = "2026-06-21T00:00:00.000Z";
-    event("e-2", lifted.id, EVENT_TYPES.MARKETING_RESUBSCRIBED, after);
-    event("e-3", named(onceMore).id, EVENT_TYPES.MARKETING_RESUBSCRIBED, after);
-    expect(await said()).toEqual([owner]);
+    event("e-3", lifted.id, MARKETING_RESUBSCRIBED, after);
+    event("e-4", owner.id, MARKETING_RESUBSCRIBED, after);
+    expect(await said()).toEqual([]);
 
     // A yes after that counts again.
-    event("e-4", lifted.id, EVENT_TYPES.CONSENT_CHANGED, "2026-07-01T00:00:00.000Z");
-    expect(await said()).toEqual([lifted.name, owner].sort());
+    event("e-5", lifted.id, CONSENT_CHANGED, "2026-07-01T00:00:00.000Z");
+    expect(await said()).toEqual([lifted.name]);
   });
 
   it("finds the new addresses the rule leaves out, before anyone is made of them", async () => {

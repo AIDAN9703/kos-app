@@ -344,6 +344,12 @@ export interface PricePreview {
   warnings: RuleViolation[];
 }
 
+/** Who on file a guest typed into the composer already is, and which of the two they typed says so. */
+export interface TypedGuest {
+  by: "email" | "phone";
+  guest: CustomerOption;
+}
+
 /** A code typed in the price editor, checked before it's saved (checkTripOffer). */
 export type TripOfferCheck =
   | {

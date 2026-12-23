@@ -20,8 +20,10 @@ import type { StaffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, RuleError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import {
+  assignToBroker,
   eventsOf,
   makeBoat,
+  makeBroker,
   makeGuest,
   makeStaff,
   paymentsOf,
@@ -266,6 +268,35 @@ describe("staff reprices", () => {
     await expect(price(operations, tripId, { discountCents: 100 })).rejects.toBeInstanceOf(
       AccessDenied
     );
+  });
+});
+
+describe("a broker reprices", () => {
+  it("keeps the code KOS put on the trip, and can't take it off or change it", async () => {
+    const { actor: staff } = await makeStaff();
+    const { offerId, code } = await makeOffer(staff);
+    const { tripId } = await request();
+    await price(staff, tripId, { offerCode: code });
+    const broker = await makeBroker();
+    await assignToBroker(tripId, broker.brokerId); // a trip with a code that became theirs
+
+    await price(broker.actor, tripId);
+    await price(broker.actor, tripId, { offerCode: code });
+    for (const offerCode of [null, "SAIL200"]) {
+      for (const change of [
+        () => price(broker.actor, tripId, { offerCode }),
+        () => runUseCase(changeTripCode, { tripId, offerCode }, broker.actor),
+      ]) {
+        const [refused] = await Promise.allSettled([change()]);
+        const error = refused.status === "rejected" ? refused.reason : null;
+        expect(error).toBeInstanceOf(AccessDenied);
+        expect(error.message).toBe("Only the KOS team can change a trip's code.");
+      }
+    }
+    expect((await tripRow(tripId))!.offerId).toBe(offerId);
+    expect(await linesOf(tripId, offerId)).toContainEqual(["DISCOUNT", -10_000, true]);
+    await price(staff, tripId, { offerCode: null });
+    expect((await tripRow(tripId))!.offerId).toBeNull();
   });
 });
 

@@ -78,11 +78,11 @@ describe("what they said", () => {
     expect(hasUnsubscribed(said("2026-03-01", "2026-02-01"))).toBe(false);
   });
 
-  it("only the News switch and the news form are the person's own yes", () => {
+  it("only the News switch is surely the person's own yes", () => {
     expect(isOwnYes(PROFILE_CONSENT_SOURCE)).toBe(true);
-    expect(isOwnYes(NEWS_FORM_CONSENT_SOURCE)).toBe(true);
     for (const source of [
       null,
+      NEWS_FORM_CONSENT_SOURCE,
       "booking_form",
       "contact_form",
       "staff:admin-1",
