@@ -6,21 +6,24 @@ import { Button } from "@/shared/components/ui/button";
 import { welcomeLine } from "../screen-words";
 import { WELCOME_PATH } from "./suite-words";
 
-/** The one email that sends itself, beside the campaigns: whether it's on, and the way to its page. */
+/** The one automated email, beside the campaigns: whether it's on, and the way to its page. */
 export function WelcomePanel({ welcome }: { welcome: WelcomeEmail }) {
   const { onAt, sent, offerProblem } = welcome;
   return (
     <GlassPanel
       title="Welcome email"
       aside={<Badge tone={onAt ? "success" : "neutral"}>{onAt ? "On" : "Off"}</Badge>}
+      className="h-full"
     >
-      <p className="text-body">
-        Goes out by itself after someone signs up.
-        {sent > 0 ? ` ${welcomeLine(welcome)}` : null}
-      </p>
-      {onAt && offerProblem ? <p className="text-meta font-semibold">{offerProblem}</p> : null}
-      <Button asChild variant="glass" size="pill" className="self-start">
-        <Link href={WELCOME_PATH}>{onAt ? "Open it" : "Set it up"}</Link>
+      <div className="text-sm">
+        <p>Sent automatically to new subscribers.</p>
+        {sent > 0 ? <p className="mt-1 text-muted-foreground">{welcomeLine(welcome)}</p> : null}
+        {onAt && offerProblem ? (
+          <p className="mt-1 font-semibold text-warning">{offerProblem}</p>
+        ) : null}
+      </div>
+      <Button asChild variant="glass" size="pill-sm" className="mt-auto self-start">
+        <Link href={WELCOME_PATH}>{onAt ? "Edit" : "Set up"}</Link>
       </Button>
     </GlassPanel>
   );

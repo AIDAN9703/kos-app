@@ -122,13 +122,13 @@ headings, badges or text buttons.
 ## Primitives
 
 - **Button** variants: `default` (filled navy, gold in the admin),
-  `secondary` (grey fill), `ghost`, `link`, `destructive`, `glass` (portals).
+  `secondary` (grey fill), `ghost`, `link`, `destructive`, `glass` (portals),
+  `warning` (amber, only the fix inside a `warning` Notice).
   Sizes: `default` (44), `sm` (36), `lg` (48), `icon` (40 round), `chip` (36
   round, "Details"), and the portals' `pill`, `pill-sm`, `icon-round`.
-- **Badge** `tone`: `neutral`, `info`, `success`, `warning`, `destructive`,
-  `offer` (an offer's code), `sending` (an email on its way out), `count` (the
-  round unread number). Its corners and side padding are `--badge-radius` and
-  `--badge-px`: 6px and 8px everywhere but Marketing.
+- **Badge** `tone`: `neutral` (the text color at 10%, solid so it reads on a
+  photo), `info`, `success`, `warning`, `destructive`, `offer` (a promo code,
+  gold on a gold tint in the admin), `count` (the round unread number).
 - **Avatar** `size`: `xs` 24, `sm` 32, `md` 40, `lg` 48, `xl` 64; initials
   on a grey fill.
 - **Card**, **Input**, **Textarea**, **Select**: one field look, 44px, 16px
@@ -138,8 +138,8 @@ headings, badges or text buttons.
 - **Separator**, **Skeleton**.
 - **Blocks:** `KeyValueList` / `KeyValueRow` (label left, value right;
   `emphasis` `value`, `plain` or `total`) and `Notice` (a soft-filled
-  message; its `warning` tone is solid orange in Marketing, and `note` is an
-  instruction at 14px, inside a panel).
+  message; its `warning` tone has an amber outline and title and holds the
+  button that fixes it, and `note` is an instruction at 14px, inside a panel).
 
 ## Do and don't
 

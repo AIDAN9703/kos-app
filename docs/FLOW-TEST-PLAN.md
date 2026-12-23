@@ -88,20 +88,21 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
       refused, not double-booked.
 
 **A5. With a discount code** (built 2026-12-23)
-- [ ] Yours: **Marketing → Offers → New offer**: HOLIDAY, 10%, anyone, a day to book by.
-      Read the example at the bottom, then make it, and **Copy link**.
+- [ ] Yours: **Marketing → Offers → New offer**: HOLIDAY, 10%, All customers, an end date.
+      Read the example in the Summary, then **Create offer**, and **Copy link**.
 - [ ] Guest: open the link. The boat search shows the line ("HOLIDAY: 10% off your charter.
       Book by …"), and so do a boat page and sign-up.
 - [ ] Book with it: the code is already on the booking page, as its own line. The trip has
-      the same line, and the offer's page counts it under Used, then Booked once it's paid.
+      the same line, and the offer's page counts it under Redemptions, then Bookings once
+      it's paid.
 - [ ] On another booking: apply a wrong code (it says why, the price stays), a right one,
       then remove it.
 - [ ] Type a code and press **Pay** without **Apply**: nothing is booked at a price you
       weren't shown.
-- [ ] With the booking page open, turn the offer off from your window, then press **Pay**:
+- [ ] With the booking page open, deactivate the offer from your window, then press **Pay**:
       nothing is booked, the page shows the new price and asks you to press again.
-- [ ] An offer for picked guests, signed out: "Sign in to use this code." Sign in by
-      emailed code, and once by Google; it goes on for a picked guest only.
+- [ ] An offer for Specific customers, signed out: "Sign in to use this code." Sign in by
+      emailed code, and once by Google; it goes on for one of those customers only.
 - [ ] The same booking by keyboard only, and at 375px wide.
 
 ### B. A question that becomes a booking (leads)

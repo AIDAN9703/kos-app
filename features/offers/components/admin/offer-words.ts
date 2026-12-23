@@ -9,7 +9,9 @@ import type { OfferListItem, OfferStatus } from "../../offer.types";
 
 /** What the Offers pages say about an offer. Pure: the page passes `now`, so server and browser agree. */
 
-/** The list's three pills. */
+export const OFFERS_PATH = "/admin/marketing/offers";
+
+/** The list's pills after All, as they are in its address (?show=live). */
 export const OFFER_GROUPS = ["live", "soon", "over"] as const;
 export type OfferGroup = (typeof OFFER_GROUPS)[number];
 
@@ -18,27 +20,34 @@ export function offerGroup(status: OfferStatus): OfferGroup {
   return status === "COMING_UP" ? "soon" : "over";
 }
 
-/** One color, one meaning: green is on, blue is coming up, grey is over. */
+/** One color, one meaning: green is active, blue is scheduled, grey has ended. */
 export const STATUS_CHIP: Record<OfferStatus, { label: string; tone: BadgeTone }> = {
-  LIVE: { label: "Live", tone: "success" },
-  COMING_UP: { label: "Coming up", tone: "info" },
-  ENDED: { label: "Ended", tone: "neutral" },
-  USED_UP: { label: "Used up", tone: "neutral" },
-  TURNED_OFF: { label: "Turned off", tone: "neutral" },
+  LIVE: { label: "Active", tone: "success" },
+  COMING_UP: { label: "Scheduled", tone: "info" },
+  ENDED: { label: "Expired", tone: "neutral" },
+  USED_UP: { label: "Limit reached", tone: "neutral" },
+  TURNED_OFF: { label: "Deactivated", tone: "neutral" },
 };
 
 const dollars = (cents: Cents): string => formatCents(cents, { showZeroCents: false });
 
-/** The figure of the deal, over the word "off": "10%", "$200". Null before one is picked. */
+/** The discount as a figure: "10%", "$200". Null before there is one. */
 export function dealFigure(deal: Pick<OfferListItem, "percentBps" | "amountCents">): string | null {
   if (deal.percentBps !== null) return formatBps(deal.percentBps);
   return deal.amountCents !== null ? dollars(deal.amountCents) : null;
 }
 
-/** "Anyone, once each", "First booking only", "14 picked guests". */
-export function whoWords(o: Pick<OfferListItem, "openTo" | "pickedCount">): string {
-  if (o.openTo === "PICKED") return plural(o.pickedCount, "picked guest");
-  return o.openTo === "FIRST_BOOKING" ? "First booking only" : "Anyone, once each";
+/** Who may redeem it. The offer form's three choices, and what every page calls them. */
+export const ELIGIBILITY: Record<OfferOpenTo, string> = {
+  ANYONE: "All customers",
+  FIRST_BOOKING: "New customers only",
+  PICKED: "Specific customers",
+};
+
+/** "All customers", "New customers only", "Specific customers (14)". */
+export function eligibilityWords(o: Pick<OfferListItem, "openTo" | "pickedCount">): string {
+  const words = ELIGIBILITY[o.openTo];
+  return o.pickedCount > 0 ? `${words} (${o.pickedCount.toLocaleString("en-US")})` : words;
 }
 
 /** "Charters of $2,000 or more", or null without a minimum. */
@@ -46,35 +55,42 @@ export function minimumWords(minCharterCents: Cents | null): string | null {
   return minCharterCents === null ? null : `Charters of ${dollars(minCharterCents)} or more`;
 }
 
-/** "Book by Jan 4", "Starts Dec 26, book by Jan 4", "No last day", "Ended Jan 4", "Turned off". */
-export function daysWords(
-  o: Pick<OfferListItem, "status" | "startsAt" | "endsAt">,
-  now: Date
-): string {
+/** "Unlimited uses, one per customer", "50 uses, one per customer". */
+export function limitWords(maxUses: number | null): string {
+  return `${maxUses === null ? "Unlimited uses" : plural(maxUses, "use")}, one per customer`;
+}
+
+type Days = Pick<OfferListItem, "startsAt" | "endsAt">;
+
+/** Its active dates: "Dec 20–Jan 4", or "From Dec 20" with no end date. */
+export function datesWords(o: Days, now: Date): string {
+  const starts = offerDayWords(o.startsAt, now);
+  return o.endsAt === null ? `From ${starts}` : `${starts}–${offerDayWords(o.endsAt, now)}`;
+}
+
+/** What matters next: "Ends Jan 4", "Starts Dec 26, ends Jan 4", "No end date", "Expired Jan 4". */
+export function daysWords(o: Days & Pick<OfferListItem, "status">, now: Date): string {
   const last = o.endsAt === null ? null : offerDayWords(o.endsAt, now);
   switch (o.status) {
     case "TURNED_OFF":
-      return "Turned off";
-    case "ENDED":
-      return `Ended ${last}`;
     case "USED_UP":
-      return "All used up";
+      return STATUS_CHIP[o.status].label;
+    case "ENDED":
+      return `Expired ${last}`;
     case "COMING_UP":
-      return `Starts ${offerDayWords(o.startsAt, now)}${last ? `, book by ${last}` : ""}`;
+      return `Starts ${offerDayWords(o.startsAt, now)}${last ? `, ends ${last}` : ""}`;
     case "LIVE":
-      return last ? `Book by ${last}` : "No last day";
+      return last ? `Ends ${last}` : "No end date";
   }
 }
 
-/** Against the limit: "9 of 50 used", "9 used", "Not used yet". */
+/** Its redemptions, against the limit when there is one: "9 of 50", "9", "0". */
 export function usedWords(o: Pick<OfferListItem, "used" | "maxUses">): string {
-  if (o.maxUses !== null) {
-    return `${o.used.toLocaleString("en-US")} of ${o.maxUses.toLocaleString("en-US")} used`;
-  }
-  return o.used === 0 ? "Not used yet" : `${o.used.toLocaleString("en-US")} used`;
+  const used = o.used.toLocaleString("en-US");
+  return o.maxUses === null ? used : `${used} of ${o.maxUses.toLocaleString("en-US")}`;
 }
 
-/** How full the uses bar is, 0 to 100. Null without a limit: there's nothing to fill. */
+/** How full the redemptions bar is, 0 to 100. Null without a limit: there's nothing to fill. */
 export function usedPercent(o: Pick<OfferListItem, "used" | "maxUses">): number | null {
   return o.maxUses === null ? null : Math.min(100, Math.round((o.used / o.maxUses) * 100));
 }
@@ -82,7 +98,7 @@ export function usedPercent(o: Pick<OfferListItem, "used" | "maxUses">): number 
 /** Few enough left to say so. */
 const FEW_LEFT = 3;
 
-/** The orange chip on a live offer about to stop: "3 left", "Last day", "Ends tomorrow". */
+/** Said in amber of an active offer about to stop: "3 remaining", "Ends today", "Ends tomorrow". */
 export function hurryWords(
   o: Pick<OfferListItem, "status" | "used" | "maxUses" | "endsAt">,
   now: Date
@@ -90,11 +106,19 @@ export function hurryWords(
   if (o.status !== "LIVE") return null;
   // One made for two or three uses isn't running out until someone uses it.
   const left = o.maxUses === null || o.used === 0 ? null : o.maxUses - o.used;
-  if (left !== null && left <= FEW_LEFT) return `${left} left`;
+  if (left !== null && left <= FEW_LEFT) return `${left} remaining`;
   if (o.endsAt === null) return null;
   const days = diffDays(bookByDay(o.endsAt), teamToday(now));
   if (days > 1) return null;
-  return days === 1 ? "Ends tomorrow" : "Last day";
+  return days === 1 ? "Ends tomorrow" : "Ends today";
+}
+
+/** Under its end date: "12 days left", "Ends today", "Starts Dec 26". Null once it has stopped. */
+export function timeLeftWords(o: Days & Pick<OfferListItem, "status">, now: Date): string | null {
+  if (o.status === "COMING_UP") return `Starts ${offerDayWords(o.startsAt, now)}`;
+  if (o.status !== "LIVE" || o.endsAt === null) return null;
+  const days = diffDays(bookByDay(o.endsAt), teamToday(now));
+  return days < 1 ? "Ends today" : `${plural(days, "day")} left`;
 }
 
 /** What the website says of it now: "Shown", "Shown from Dec 26", "Not shown". */
@@ -111,31 +135,49 @@ export function siteLine(o: OfferListItem, now: Date): string | null {
   return siteWords(o, now) === "Not shown" ? null : offerSiteWords(o, now);
 }
 
-/** Said once an offer is turned on: "HOLIDAY is on", and whatever still keeps it from working. */
-export function turnedOnWords(
+/** An offer on the form, as far as it's filled in. */
+export interface DraftOffer extends Omit<OfferListItem, "id" | "name" | "booked"> {
+  /** Limited, with no total to go by yet: `maxUses` is null, and it isn't unlimited. */
+  limitMissing: boolean;
+}
+
+/** Its terms as they will apply, a line each: the form's Summary. */
+export function termLines(o: DraftOffer, now: Date): string[] {
+  const figure = dealFigure(o);
+  const minimum = minimumWords(o.minCharterCents);
+  const from = offerDayWords(o.startsAt, now);
+  return [
+    ...(figure ? [`${figure} off the charter price`] : []),
+    ...(minimum ? [minimum] : []),
+    eligibilityWords(o),
+    o.endsAt === null ? `Active from ${from}, no end date` : `Active ${datesWords(o, now)}`,
+    o.limitMissing ? "One use per customer" : limitWords(o.maxUses),
+    o.showOnSite ? "Shown on website" : "Not shown on website",
+  ];
+}
+
+/** Said once an offer is activated again, with whatever still keeps it from working. */
+export function activatedWords(
   o: Pick<OfferListItem, "code" | "startsAt" | "endsAt" | "maxUses" | "used">,
   now: Date
 ): string {
   switch (offerStatus({ ...o, turnedOffAt: null }, o.used, now)) {
     case "ENDED":
-      return `${o.code} is on, but its last day was ${offerDayWords(o.endsAt!, now)}`;
+      return `${o.code} activated, but it expired ${offerDayWords(o.endsAt!, now)}`;
     case "USED_UP":
-      return `${o.code} is on, but it's used up`;
+      return `${o.code} activated, but its usage limit is reached`;
     case "COMING_UP":
-      return `${o.code} is on, and starts ${offerDayWords(o.startsAt, now)}`;
+      return `${o.code} activated, starting ${offerDayWords(o.startsAt, now)}`;
     default:
-      return `${o.code} is on`;
+      return `${o.code} activated`;
   }
 }
 
-/** What to do with a new offer's link: who finds the code filled in depends on who it's for. */
+/** What to do with a new offer's link: who finds the code filled in depends on its eligibility. */
 export const LINK_WORDS: Record<OfferOpenTo, string> = {
-  ANYONE:
-    "Copy the link and send it out. Whoever opens it finds the code filled in when they book.",
+  ANYONE: "Share the link to fill in the code automatically at checkout.",
   FIRST_BOOKING:
-    "Copy the link and send it out. It works for guests who haven't booked with KOS before.",
+    "Share the link to fill in the code automatically at checkout. It applies to first bookings only.",
   PICKED:
-    "Send the link to the guests you picked. They sign in, and the code is filled in when they book.",
+    "Share the link with the selected customers. The code is filled in at checkout once they sign in.",
 };
-
-export const OFFERS_PATH = "/admin/marketing/offers";

@@ -12,14 +12,21 @@ import { CancelScheduleButton } from "./CancelScheduleButton";
 import { DuplicateCampaignButton } from "./DuplicateCampaignButton";
 import { EmailPreview } from "./EmailPreview";
 import { FreshResults } from "./FreshResults";
-import { HealthPanel, OutcomePanel } from "./outcome-panels";
-import { scheduleConfirmed, unansweredNote, wentLine } from "./screen-words";
+import {
+  DeliverabilityNotice,
+  DeliverabilityPanel,
+  DetailsPanel,
+  OutcomeFigures,
+  ScheduleFigures,
+} from "./outcome-panels";
+import { campaignTime, scheduleConfirmed, teamTime, unansweredNote } from "./screen-words";
 
 /**
- * A campaign that's scheduled or sent: what came of it in one large sentence, the numbers under
- * it, whether it did KOS's email any harm, and the email itself. Nothing in it can change: a sent
- * one is copied to send again, and a schedule can be cancelled until it goes. One the email
- * service never answered for says to check there before it's sent again.
+ * A campaign that's scheduled or sent. A sent one has its figures across the top, then its
+ * deliverability and details beside the email; a scheduled one, when it goes and to how many.
+ * Nothing in it can change: a sent one is duplicated to send again, and a schedule can be
+ * cancelled until it goes. One the email service never answered for says to check there before
+ * it's sent again.
  */
 export function SentCampaign({
   campaign,
@@ -41,9 +48,11 @@ export function SentCampaign({
   myFirstName: string;
   now: Date;
 }) {
-  const list = audiences.find((a) => a.value === campaign.audience)?.label ?? campaign.audience;
+  const audience = audiences.find((a) => a.value === campaign.audience)?.label ?? campaign.audience;
   const sent = campaign.status === "SENT";
   const unanswered = unansweredNote(campaign);
+  const { results } = campaign;
+  const at = campaignTime(campaign);
   return (
     <>
       <GlassHeader
@@ -52,40 +61,55 @@ export function SentCampaign({
         meta={
           <>
             <CampaignStatusBadge status={campaign.status} />
-            <span className="min-w-0 text-meta text-foreground">
-              {wentLine(campaign, list, sentBy, now)}
-            </span>
+            {at ? <span className="text-[13px]">{teamTime(at, now)}</span> : null}
           </>
         }
         actions={
           <>
             {scheduleConfirmed(campaign) ? <CancelScheduleButton campaignId={campaign.id} /> : null}
-            <DuplicateCampaignButton campaignId={campaign.id} again={sent && !unanswered} />
+            <DuplicateCampaignButton campaignId={campaign.id} main={sent && !unanswered} />
           </>
         }
       />
-      <GlassColumns
-        split="7/5"
-        sticky
-        sideLabel="The email"
-        side={
-          <EmailPreview
-            from={from}
-            subject={campaign.subject}
-            content={{
-              ...campaign,
-              // In the words of the day it was sent or scheduled, as the email was made then.
-              offer: campaign.offer && offerForEmail(campaign.offer, sentBy?.at ?? now),
-            }}
-            mailingAddress={mailingAddress}
-            firstName={myFirstName}
+      <div className="flex flex-col gap-5">
+        {unanswered ? (
+          <Notice tone="warning" title={sent ? "Not confirmed as sent" : "Schedule not confirmed"}>
+            <p className="mt-1 text-sm">{unanswered}</p>
+          </Notice>
+        ) : null}
+        {results ? <DeliverabilityNotice results={results} /> : null}
+        {sent && !unanswered ? (
+          <OutcomeFigures campaign={campaign} bookings={bookings} now={now} />
+        ) : null}
+        <GlassColumns
+          split="7/5"
+          sticky
+          sideLabel="Email preview"
+          side={
+            <EmailPreview
+              from={from}
+              subject={campaign.subject}
+              content={{
+                ...campaign,
+                // In the words of the day it was sent or scheduled, as the email was made then.
+                offer: campaign.offer && offerForEmail(campaign.offer, sentBy?.at ?? now),
+              }}
+              mailingAddress={mailingAddress}
+              firstName={myFirstName}
+            />
+          }
+        >
+          {scheduleConfirmed(campaign) ? <ScheduleFigures campaign={campaign} now={now} /> : null}
+          {results ? <DeliverabilityPanel results={results} /> : null}
+          <DetailsPanel
+            campaign={campaign}
+            audience={audience}
+            sentBy={sentBy}
+            bookings={bookings}
+            now={now}
           />
-        }
-      >
-        {unanswered ? <Notice tone="warning">{unanswered}</Notice> : null}
-        <OutcomePanel campaign={campaign} bookings={bookings} now={now} />
-        {sent && !unanswered ? <HealthPanel campaign={campaign} /> : null}
-      </GlassColumns>
+        </GlassColumns>
+      </div>
       {sent ? <FreshResults campaignId={campaign.id} /> : null}
     </>
   );

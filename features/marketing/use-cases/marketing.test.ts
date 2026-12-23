@@ -410,7 +410,9 @@ describe("addToMailingList", () => {
   it("refuses a new address the rule leaves out, so nothing of it is saved", async () => {
     store.whyNot = "WORKS_WITH_KOS";
     // Thrown inside the use case, so its transaction takes the new row back.
-    await expect(addToMailingList(ctx(marketing), sam)).rejects.toThrow(/They work with KOS/);
+    await expect(addToMailingList(ctx(marketing), sam)).rejects.toThrow(
+      /^This contact works with KOS/
+    );
     expect(store.events).toEqual([]);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goesAt, likelyAt, SEND_TIMES, whenProblem, type CampaignWhen } from "./campaign-when";
+import { goesAt, likelyAt, SEND_TIMES, whenProblems, type CampaignWhen } from "./campaign-when";
 
 // Noon on Tue, Dec 22, 2026 in Miami.
 const NOW = new Date("2026-12-22T17:00:00Z");
@@ -29,39 +29,45 @@ describe("when a campaign goes", () => {
   });
 });
 
-describe("whenProblem", () => {
-  const field = (when: CampaignWhen) => whenProblem(when, NOW)?.field ?? null;
+describe("whenProblems", () => {
+  /** Each problem as "field: what it's called". */
+  const said = (when: CampaignWhen, now = NOW) =>
+    whenProblems(when, now).map((p) => `${p.field}: ${p.what}`);
 
   it("has nothing against right away, or a day and time ahead", () => {
-    expect(whenProblem(RIGHT_AWAY, NOW)).toBeNull();
-    expect(whenProblem(on("2026-12-26", 600), NOW)).toBeNull();
-    expect(whenProblem(on("2026-12-22", 13 * 60), NOW)).toBeNull();
+    expect(whenProblems(RIGHT_AWAY, NOW)).toEqual([]);
+    expect(whenProblems(on("2026-12-26", 600), NOW)).toEqual([]);
+    expect(whenProblems(on("2026-12-22", 13 * 60), NOW)).toEqual([]);
   });
 
-  it("asks for the day, then the time: a planned day never guesses one", () => {
-    expect(whenProblem(on(null), NOW)).toMatchObject({ field: "send-day", fix: "pick a day" });
-    expect(whenProblem(on("2026-12-26"), NOW)).toMatchObject({
-      field: "send-time",
-      fix: "pick a time",
-    });
+  it("asks for the date and the time at once, or for the one that's empty", () => {
+    expect(whenProblems(on(null), NOW)).toEqual([
+      { field: "send-day", message: "Select a date.", what: "send date", missing: true },
+      { field: "send-time", message: "Select a time.", what: "send time", missing: true },
+    ]);
+    expect(said(on(null, 600))).toEqual(["send-day: send date"]);
+    // A planned day never guesses a time.
+    expect(said(on("2026-12-26"))).toEqual(["send-time: send time"]);
   });
 
   it("sends a day that has passed, and a time that has today, back to be picked again", () => {
-    expect(field(on("2026-12-21", 600))).toBe("send-day");
-    expect(field(on("2026-12-22", 600))).toBe("send-time");
+    expect(said(on("2026-12-21", 600))).toEqual(["send-day: Send date has passed"]);
+    expect(said(on("2026-12-21"))).toEqual([
+      "send-day: Send date has passed",
+      "send-time: send time",
+    ]);
+    expect(said(on("2026-12-22", 600))).toEqual(["send-time: Send time too soon"]);
     // Miami's today, not UTC's: 11 PM on the 22nd is already the 23rd there.
-    expect(whenProblem(on("2026-12-22"), new Date("2026-12-23T04:00:00Z"))?.message).toBe(
-      "Pick a time."
-    );
+    expect(said(on("2026-12-22"), new Date("2026-12-23T04:00:00Z"))).toEqual([
+      "send-time: send time",
+    ]);
   });
 
-  it("says a day is too far ahead before its time is asked for", () => {
-    expect(whenProblem(on("2027-02-14"), NOW)).toMatchObject({
-      field: "send-day",
-      fix: "pick a sooner day",
-    });
-    expect(whenProblem(on("2027-02-14"), NOW)?.message).toContain("within the next 30 days");
-    expect(field(on("2027-02-14", 600))).toBe("send-day");
+  it("says a day is too far ahead instead of asking for its time", () => {
+    const tooFar = ["send-day: Send date too far ahead"];
+    expect(said(on("2027-02-14"))).toEqual(tooFar);
+    expect(said(on("2027-02-14", 600))).toEqual(tooFar);
+    expect(whenProblems(on("2027-02-14"), NOW)[0].message).toContain("within the next 30 days");
   });
 });
 

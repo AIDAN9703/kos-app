@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import * as data from "@/features/marketing/marketing.data";
 import { SEND_UNKNOWN } from "@/features/marketing/domain/campaign-words";
 import type { UnsubscribeCheckResult } from "@/features/marketing/domain/resend-check";
-import { people } from "@/features/marketing/components/screen-words";
 import type {
   AddPersonInput,
   CampaignDraftInput,
@@ -22,6 +21,7 @@ import type {
 } from "@/features/marketing/marketing.types";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { actionError } from "@/shared/lib/utils/action-helpers";
+import { plural } from "@/shared/lib/utils/plural";
 
 /** Marketing actions. Thin wrappers over marketing.data.ts, which checks marketing:send. */
 
@@ -37,7 +37,7 @@ export async function previewImport(
   try {
     return { success: true, data: await data.previewImport(input) };
   } catch (error) {
-    return actionError(error, "Couldn't check who's already in KOS.");
+    return actionError(error, "Couldn't check the file against existing contacts. Try again.");
   }
 }
 
@@ -56,7 +56,7 @@ export async function importContacts(
   }
 }
 
-/** Add people > One person. */
+/** Add contacts > Single contact. */
 export async function addPersonToList(
   input: AddPersonInput
 ): Promise<ActionResponse<AddPersonOutcome>> {
@@ -65,23 +65,23 @@ export async function addPersonToList(
     if (result.result === "ADDED") revalidateMarketing();
     return { success: true, data: result };
   } catch (error) {
-    return actionError(error, "Couldn't add them. Try again.");
+    return actionError(error, "Couldn't add the contact. Try again.");
   }
 }
 
-/** One slice of "Sync to Resend"; `skipIds` are the contacts Resend refused earlier in the round. */
+/** One slice of "Sync contacts"; `skipIds` are the contacts Resend refused earlier in the round. */
 export async function syncContacts(skipIds: string[] = []): Promise<ActionResponse<SyncNowResult>> {
   try {
     const result = await data.syncContactsNow({ skipIds });
     revalidateMarketing();
     return { success: true, data: result };
   } catch (error) {
-    return actionError(error, "Sync failed");
+    return actionError(error, "Couldn't sync contacts. Try again.");
   }
 }
 
 /**
- * One call of "Check with Resend" (unsubscribes KOS missed). Pass back `next`
+ * One call of "Sync unsubscribes" (the ones KOS missed). Pass back `next`
  * until it is null; finished when `next` and `error` are both null.
  */
 export async function checkUnsubscribesWithResend(
@@ -92,7 +92,7 @@ export async function checkUnsubscribesWithResend(
     revalidateMarketing();
     return { success: true, data: result };
   } catch (error) {
-    return actionError(error, "Couldn't check unsubscribes");
+    return actionError(error, "Couldn't sync unsubscribes. Try again.");
   }
 }
 
@@ -102,7 +102,7 @@ export async function unsubscribeContact(customerId: string): Promise<ActionResp
     revalidateMarketing();
     return { success: true, data: null, message: "Unsubscribed" };
   } catch (error) {
-    return actionError(error, "Couldn't unsubscribe them");
+    return actionError(error, "Couldn't unsubscribe the contact. Try again.");
   }
 }
 
@@ -110,9 +110,9 @@ export async function updateMailingAddress(address: string): Promise<ActionRespo
   try {
     await data.updateMailingAddress(address);
     revalidateMarketing();
-    return { success: true, data: null, message: "Address saved" };
+    return { success: true, data: null, message: "Mailing address saved" };
   } catch (error) {
-    return actionError(error, "Couldn't save the address");
+    return actionError(error, "Couldn't save the mailing address. Try again.");
   }
 }
 
@@ -125,7 +125,7 @@ export async function createCampaign(
     revalidateMarketing();
     return { success: true, data: { id } };
   } catch (error) {
-    return actionError(error, "Couldn't start a campaign");
+    return actionError(error, "Couldn't create the campaign. Try again.");
   }
 }
 
@@ -134,9 +134,9 @@ export async function planCampaign(input: PlanCampaignInput): Promise<ActionResp
   try {
     await data.planCampaign(input);
     revalidateMarketing();
-    return { success: true, data: null, message: input.day ? "Planned" : "Taken off its day" };
+    return { success: true, data: null, message: input.day ? "Date saved" : "Date removed" };
   } catch (error) {
-    return actionError(error, "Couldn't change the day");
+    return actionError(error, "Couldn't save the date. Try again.");
   }
 }
 
@@ -149,7 +149,7 @@ export async function refreshCampaignResults(
     if (result.changed) revalidateMarketing();
     return { success: true, data: result };
   } catch (error) {
-    return actionError(error, "Couldn't get the latest results");
+    return actionError(error, "Couldn't get the latest results. Try again.");
   }
 }
 
@@ -158,9 +158,9 @@ export async function duplicateCampaign(id: string): Promise<ActionResponse<{ id
   try {
     const copyId = await data.duplicateCampaign(id);
     revalidateMarketing();
-    return { success: true, data: { id: copyId }, message: "Copied as a new draft" };
+    return { success: true, data: { id: copyId }, message: "Campaign duplicated" };
   } catch (error) {
-    return actionError(error, "Couldn't copy the campaign");
+    return actionError(error, "Couldn't duplicate the campaign. Try again.");
   }
 }
 
@@ -173,7 +173,7 @@ export async function saveCampaignDraft(
     revalidateMarketing();
     return { success: true, data: null };
   } catch (error) {
-    return actionError(error, "Couldn't save the draft");
+    return actionError(error, "Couldn't save the draft. Try again.");
   }
 }
 
@@ -183,16 +183,16 @@ export async function deleteCampaignDraft(id: string): Promise<ActionResponse<nu
     revalidateMarketing();
     return { success: true, data: null, message: "Draft deleted" };
   } catch (error) {
-    return actionError(error, "Couldn't delete the draft");
+    return actionError(error, "Couldn't delete the draft. Try again.");
   }
 }
 
 export async function sendCampaignTest(id: string, to: string): Promise<ActionResponse<null>> {
   try {
     await data.sendCampaignTest(id, to);
-    return { success: true, data: null, message: `Test sent to ${to}` };
+    return { success: true, data: null, message: `Test email sent to ${to}` };
   } catch (error) {
-    return actionError(error, "Couldn't send the test");
+    return actionError(error, "Couldn't send the test email. Try again.");
   }
 }
 
@@ -208,8 +208,8 @@ export async function sendCampaign(
       success: true,
       data: null,
       message: result.scheduled
-        ? `Scheduled for ${people(result.recipients)}`
-        : `Sent to ${people(result.recipients)}`,
+        ? `Scheduled for ${plural(result.recipients, "recipient")}`
+        : `Sent to ${plural(result.recipients, "recipient")}`,
     };
   } catch (error) {
     // It may have gone out all the same (Resend didn't answer): the page then shows it as sent.
@@ -222,8 +222,12 @@ export async function cancelScheduledCampaign(id: string): Promise<ActionRespons
   try {
     await data.cancelScheduledCampaign(id);
     revalidateMarketing();
-    return { success: true, data: null, message: "Schedule cancelled. It's a draft again." };
+    return {
+      success: true,
+      data: null,
+      message: "Schedule cancelled. The campaign is a draft again.",
+    };
   } catch (error) {
-    return actionError(error, "Couldn't cancel it");
+    return actionError(error, "Couldn't cancel the schedule. Try again.");
   }
 }

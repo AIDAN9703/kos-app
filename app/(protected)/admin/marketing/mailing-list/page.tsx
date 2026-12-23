@@ -19,8 +19,8 @@ export const metadata: Metadata = { title: "Mailing list · Marketing · Admin" 
 /**
  * Marketing > Mailing list: who gets marketing email and who asked to stop
  * (rule 14.2). Everyone who gives KOS their email is on it, with the lists
- * the team adds. Search, on or off, which list, then the ⋯ (download, check
- * unsubscribes); the gold button adds people. Campaigns send to it, and
+ * the team adds. Search, on or off, which list, then the ⋯ (export, sync
+ * unsubscribes); the gold button adds contacts. Campaigns send to it, and
  * changes reach the email service with the hourly sync, or from a campaign's
  * Send. The old links (People's ?list=email, Marketing > Contacts) come here
  * with their filters.

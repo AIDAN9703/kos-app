@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
@@ -20,20 +20,19 @@ import {
 } from "@/shared/components/ui/dropdown-menu";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { deleteBlogPost } from "@/features/blog/blog.actions";
+import { BLOG_PATH } from "./blog-words";
 
-/** The post's page actions: view it live, `save` (the form's gold Save), and delete it in the ⋯ menu. */
+/** The post's page actions: view it live, and delete it in the ⋯ menu. */
 export function BlogPostActions({
   id,
   title,
   slug,
   published,
-  save,
 }: {
   id: string;
   title: string;
   slug: string;
   published: boolean;
-  save?: ReactNode;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -46,10 +45,10 @@ export function BlogPostActions({
     setBusy(false);
     if (result.success) {
       toast({ title: "Post deleted" });
-      router.replace("/admin/marketing/blog");
+      router.replace(BLOG_PATH);
     } else {
       setConfirming(false);
-      toast({ title: "That didn't work", description: result.error, variant: "destructive" });
+      toast({ title: "Post not deleted", description: result.error, variant: "destructive" });
     }
   }
 
@@ -63,7 +62,6 @@ export function BlogPostActions({
           </a>
         </Button>
       )}
-      {save}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="glass" size="icon-round" aria-label="Post actions">
@@ -86,7 +84,7 @@ export function BlogPostActions({
           <DialogHeader>
             <DialogTitle>Delete “{title}”?</DialogTitle>
             <DialogDescription>
-              The post is removed for good, including from the news page.
+              The post is also removed from the news page. This can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -26,13 +26,13 @@ function box(over: Partial<ComponentProps<typeof OfferCode>> = {}): string {
 
 describe("the booking page's code box", () => {
   it("asks first, with no box", () => {
-    expect(box()).toContain("Have a code?");
+    expect(box()).toContain("Add promo code");
     expect(box()).not.toContain("<input");
   });
 
   it("says a code is on, what it saves, and how to take it off", () => {
     const html = box({ applied: { ok: true, code: "HOLIDAY", savesCents: 11_500, note: null } });
-    expect(html).toContain("HOLIDAY is on.");
+    expect(html).toContain("HOLIDAY applied.");
     expect(html).toContain("You save $115.00.");
     expect(html).toContain('aria-label="Remove HOLIDAY"');
     expect(html).not.toContain("<input");

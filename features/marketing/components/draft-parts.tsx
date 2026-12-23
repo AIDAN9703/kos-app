@@ -2,100 +2,145 @@
 
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
+import { GlassPanel } from "@/shared/admin/components/glass";
 import { Notice } from "@/shared/components/blocks/notice";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { AddAddressButton } from "./AddAddressButton";
 import type { AutosaveState } from "./autosave";
-import type { SendBlocker } from "./send-blockers";
+import { unsyncedLine } from "./screen-words";
+import { fixWords, type CampaignFieldId, type SendBlocker } from "./send-blockers";
 import { SyncContactsButton } from "./SyncContactsButton";
 
-/** The pieces of a draft's page: its numbered steps, the orange block, the save line, the bar. */
+/** The pieces of a draft's page: its sections, the amber block, the save line, the bar. */
 
-/** One of the four steps: its number, or a green tick once it's done, and what was picked or is missing. */
-export function Step({
-  n,
+/** One section of the email's settings, with how it stands at the right of its title. */
+export function DraftSection({
   title,
-  done,
-  says,
+  problem,
+  complete = false,
   children,
 }: {
-  n: number;
   title: string;
-  done: boolean;
-  /** "4,790 people", "HOLIDAY", or the first thing missing. */
-  says: string;
+  /** "Missing subject line", "Offer unavailable"; null with nothing wrong. */
+  problem: string | null;
+  /** Someone has filled it in: the check. With nothing picked, or its default, it says nothing. */
+  complete?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-4 border-t border-border pt-6 first:border-t-0 first:pt-0">
-      <div className="flex items-start gap-3">
-        <span
-          aria-hidden
-          className={cn(
-            "grid size-7 shrink-0 place-items-center rounded-full text-meta font-bold",
-            done
-              ? "bg-badge-success text-badge-success-foreground"
-              : "bg-secondary text-secondary-foreground"
-          )}
-        >
-          {done ? <Check className="size-4" /> : n}
-        </span>
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-          <h2 className="text-lead font-semibold">
-            <span className="sr-only">
-              Step {n}
-              {done ? ", done" : ", not done"}:{" "}
-            </span>
-            {title}
-          </h2>
-          <p className="min-w-0 text-meta font-medium wrap-anywhere">{says}</p>
-        </div>
-      </div>
+    <GlassPanel
+      title={title}
+      aside={
+        problem !== null ? (
+          <span className="min-w-0 text-right text-[13px] font-medium text-warning">{problem}</span>
+        ) : complete ? (
+          <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground">
+            <Check aria-hidden className="size-4 text-success" />
+            Complete
+          </span>
+        ) : null
+      }
+    >
       {children}
-    </section>
+    </GlassPanel>
   );
 }
 
-/** Where the bar's gold button goes for what no step can fix. */
-export const STOPS_ID = "before-it-goes";
+const STOPS_ID = "needs-attention";
+const stopId = (index: number) => `${STOPS_ID}-${index}`;
 
-/** What stops the campaign and isn't a blank to fill in: one orange block, each with its fix. */
+/** Takes the cursor to a row of the page's amber block: to its button, if this person has one. */
+export function focusStop(index = 0): void {
+  const stops = document.getElementById(STOPS_ID);
+  const row = document.getElementById(stopId(index))?.closest("li");
+  stops?.scrollIntoView({ block: "center" });
+  (row?.querySelector("button") ?? stops)?.focus({ preventScroll: true });
+}
+
+/**
+ * The amber block's rows about one field, by id, for its aria-describedby: what's wrong is said
+ * there, so the field is only outlined. Undefined when there are none.
+ */
+export function stopsAbout(stops: SendBlocker[], field: CampaignFieldId): string | undefined {
+  const rows = stops.flatMap((stop, i) =>
+    stop.kind === "field" && stop.field === field ? [stopId(i)] : []
+  );
+  return rows.join(" ") || undefined;
+}
+
+/**
+ * What stops the campaign, or the welcome email, and isn't a blank to fill in: one amber block,
+ * each with its fix.
+ */
 export function StopsNotice({
   stops,
   pending,
   onFix,
+  inDialog = false,
+  disabled = false,
 }: {
   stops: SendBlocker[];
   pending: number;
   /** Everything but the address and the sync, whose buttons do it themselves. */
   onFix: (stop: SendBlocker) => void;
+  /** The review's own, over the page's. */
+  inDialog?: boolean;
+  /** While it's being sent: no fix can be pressed. */
+  disabled?: boolean;
 }) {
   if (stops.length === 0) return null;
   const fix = (stop: SendBlocker) => {
     if (stop.kind === "address") return stop.canFix ? <AddAddressButton /> : null;
-    if (stop.kind === "sync") return <SyncContactsButton pending={pending} variant="ink" />;
-    const words = stop.kind === "gone" ? "see what went out" : stop.fix;
+    if (stop.kind === "sync") return <SyncContactsButton pending={pending} variant="warning" />;
     return (
-      <Button type="button" variant="ink" size="pill-sm" onClick={() => onFix(stop)}>
-        {words.charAt(0).toUpperCase() + words.slice(1)}
+      <Button type="button" variant="warning" size="pill-sm" onClick={() => onFix(stop)}>
+        {fixWords(stop)}
       </Button>
     );
   };
   return (
-    <Notice id={STOPS_ID} tone="warning" className="scroll-mt-5">
-      <ul className="divide-y divide-border">
-        {stops.map((stop) => (
-          <li
-            // Not the sync's words: they count what's left, and a new key would restart it halfway.
-            key={stop.kind === "field" ? stop.message : stop.kind}
-            className="flex flex-col items-start gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-          >
-            <span className="min-w-0 font-semibold wrap-anywhere">{stop.message}</span>
-            {fix(stop)}
-          </li>
-        ))}
-      </ul>
+    <Notice
+      id={inDialog ? undefined : STOPS_ID}
+      role={inDialog ? "alert" : undefined}
+      tone="warning"
+      title="Needs attention"
+      tabIndex={-1}
+      className="scroll-mt-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <fieldset disabled={disabled} className="min-w-0">
+        <ul className="divide-y divide-border text-sm">
+          {stops.map((stop, i) => (
+            <li
+              // Not the sync's words: they count what's left, and a new key would restart it halfway.
+              key={stop.kind === "field" ? stop.message : stop.kind}
+              className="flex flex-col items-start gap-2.5 py-3 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between sm:gap-5"
+            >
+              <span id={inDialog ? undefined : stopId(i)} className="min-w-0 wrap-anywhere">
+                {stop.message}
+              </span>
+              {fix(stop)}
+            </li>
+          ))}
+        </ul>
+      </fieldset>
+    </Notice>
+  );
+}
+
+/** Contact changes a send would go without, and the button that brings them in. */
+export function UnsyncedNotice({ pending }: { pending: number }) {
+  if (pending === 0) return null;
+  return (
+    <Notice
+      tone="note"
+      className="flex flex-col items-start gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-5"
+    >
+      <div className="min-w-0">
+        <p className="font-semibold">Contacts not synced</p>
+        <p className="text-pretty text-muted-foreground">{unsyncedLine(pending)}</p>
+      </div>
+      <SyncContactsButton pending={pending} />
     </Notice>
   );
 }
@@ -105,46 +150,47 @@ export function SaveLine({ state }: { state: AutosaveState }) {
   const words = {
     saved: "Saved",
     saving: "Saving…",
-    retrying: "Couldn't save, retrying",
+    retrying: "Not saved. Retrying…",
     refused: `Not saved: ${state.error}`,
   }[state.phase];
   const failed = state.phase === "retrying" || state.phase === "refused";
   return (
-    <span role="status" className={cn("wrap-anywhere", failed && "font-semibold text-warning")}>
+    <span
+      role="status"
+      className={cn(
+        "text-[13px] wrap-anywhere",
+        failed ? "font-medium text-warning" : "text-muted-foreground"
+      )}
+    >
       {words}
     </span>
   );
 }
 
-/** The bar at the bottom: how far it is, whether it's saved, and the one gold button. */
+/** The bar at the bottom: whether it's saved, what's missing, and the page's one gold button. */
 export function DraftBar({
-  stepsDone,
   save,
-  next,
-  waiting,
-  onNext,
+  progress,
+  onReview,
 }: {
-  stepsDone: number;
   save: AutosaveState;
-  /** The gold button's words; null when what's left is someone else's to do. */
-  next: string | null;
-  /** Said instead of the button then. */
-  waiting: string;
-  onNext: () => void;
+  /** "All sections complete", "Missing: subject line"; null while the save line says it all. */
+  progress: string | null;
+  /** Opens the review, or goes to the first thing that stops it. */
+  onReview: () => void;
 }) {
   return (
-    <div className="glass-panel sticky bottom-0 z-30 mt-5 flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between sm:pl-5">
-      <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-meta max-sm:px-2 max-sm:pt-1">
-        <span className="font-semibold">{stepsDone} of 4 done</span>
-        <SaveLine state={save} />
-      </p>
-      {next ? (
-        <Button type="button" size="next" className="shrink-0 max-sm:w-full" onClick={onNext}>
-          {next}
+    // Opaque, and the canvas under it to the screen's edge: a white email scrolls past behind it.
+    <div className="sticky bottom-0 z-30 mt-5 before:absolute before:inset-x-0 before:top-1/2 before:-bottom-4 before:bg-background md:before:-bottom-6">
+      <div className="glass-panel relative flex flex-col gap-3 bg-glass-surface p-3 sm:flex-row sm:items-center sm:justify-between sm:pl-5">
+        <p className="flex min-w-0 flex-col max-sm:px-2 max-sm:pt-1">
+          {progress ? <span className="text-sm font-medium wrap-anywhere">{progress}</span> : null}
+          <SaveLine state={save} />
+        </p>
+        <Button type="button" size="pill" className="shrink-0 max-sm:w-full" onClick={onReview}>
+          Review and send
         </Button>
-      ) : (
-        <p className="text-body font-semibold max-sm:px-2 max-sm:pb-1">{waiting}</p>
-      )}
+      </div>
     </div>
   );
 }

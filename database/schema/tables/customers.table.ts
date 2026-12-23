@@ -22,7 +22,7 @@ export const customers = pgTable("customer", {
   brokerId: uuid("broker_id").references(() => brokers.id, { onDelete: "restrict" }),  // the outside broker whose client this is; null = KOS's own guest
   // Where KOS first got them; it never changes, and it's the list they're on in Resend:
   // 'account' | 'booking' | 'inquiry' | 'staff' | 'website:<form>', or, for an address that came in for the
-  // mailing list, 'import:<list>' | 'news' (the news page) | 'added' (Add people, by hand)
+  // mailing list, 'import:<list>' | 'news' (the news page) | 'added' (Add contacts, one person)
   source: text("source").notNull(),
   stripeCustomerId: text("stripe_customer_id").unique(),
   // Their last yes to marketing email, if there is one on record. Nobody needs one: it only counts against an

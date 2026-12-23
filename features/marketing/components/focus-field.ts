@@ -1,6 +1,6 @@
 /**
- * A field of the page, brought into view with the cursor in it. A hidden control (an offer's
- * radio button) brings its row.
+ * A field of the page, brought into view with the cursor in it. A hidden control (Upload image's
+ * file input) brings its label.
  */
 export function focusField(id: string): void {
   const el = document.getElementById(id);

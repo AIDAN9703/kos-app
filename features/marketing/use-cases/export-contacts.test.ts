@@ -75,7 +75,7 @@ describe("exportMailingList", () => {
           rows: 3,
           filter: {
             search: "ro…@guests.test",
-            list: "Guests added by staff",
+            list: "staff",
             show: "unsubscribed",
           },
         },
@@ -99,7 +99,7 @@ describe("exportMailingList", () => {
     const refused = exportMailingList(ctx(), { testAddressesOnly: false });
     await expect(refused).rejects.toBeInstanceOf(UserFacingError);
     await expect(refused).rejects.toThrow(
-      "That's more than 15,000 people, too many for one file. Pick a list first, then download each."
+      "Exports are limited to 15,000 contacts. Filter by list, then export each one."
     );
     expect(m.events).toEqual([]);
   });

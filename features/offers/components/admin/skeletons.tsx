@@ -9,18 +9,30 @@ export function Bar({ className }: { className: string }) {
   return <div className={cn("animate-pulse rounded-full bg-glass-inset", className)} />;
 }
 
-/** A ticket's shape: the stub, then the code, its days and its count. */
-export function TicketSkeleton({ className }: { className?: string }) {
+/** Rows of a table or a list: a name over a line, and something on the right. */
+function Rows({ count }: { count: number }) {
   return (
-    <div className={cn("flex min-h-40 overflow-hidden rounded-panel bg-glass", className)}>
-      <div className="w-26 shrink-0 animate-pulse bg-secondary sm:w-38" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-5">
-        <Bar className="h-6 w-32 max-w-full" />
-        <Bar className="h-4 w-24 max-w-full" />
-        <Bar className="h-4 w-28 max-w-full" />
-        <Bar className="mt-auto h-4 w-20 max-w-full" />
-      </div>
-    </div>
+    <ul className="divide-y divide-glass-border border-t border-glass-border">
+      {Array.from({ length: count }, (_, i) => (
+        <li key={i} className="flex items-center justify-between gap-6 px-5 py-4">
+          <div className="flex min-w-0 flex-col gap-2">
+            <Bar className="h-4 w-36 max-w-full" />
+            <Bar className="h-4 w-24" />
+          </div>
+          <Bar className="h-6 w-20" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The list. */
+export function OffersTableSkeleton() {
+  return (
+    <GlassPanel flush>
+      <Bar className="mx-5 my-3.5 h-4 w-24" />
+      <Rows count={4} />
+    </GlassPanel>
   );
 }
 
@@ -34,33 +46,34 @@ function TitleRow({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Make an offer, and change one. */
+/** A panel of label-and-value lines. */
+function Facts({ title, count }: { title: string; count: number }) {
+  return (
+    <GlassPanel title={title}>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="flex justify-between gap-4">
+          <Bar className="h-4 w-20" />
+          <Bar className="h-4 w-28" />
+        </div>
+      ))}
+    </GlassPanel>
+  );
+}
+
+/** Create an offer, and edit one. */
 export function OfferFormSkeleton() {
   return (
     <GlassPage>
       <TitleRow />
-      <GlassColumns split="7/5" sideFirst sideLabel="The offer so far" side={<TicketSkeleton />}>
-        <GlassPanel>
-          <div className="flex flex-col gap-6">
-            {[4, 0, 3, 0].map((tiles, i) => (
-              <div
-                key={i}
-                className="flex flex-col gap-3 border-t border-border pt-5 first:border-t-0 first:pt-0"
-              >
-                <Bar className="h-5 w-40" />
-                {tiles === 0 ? (
-                  <Bar className="h-11 w-full rounded-control" />
-                ) : (
-                  <div className={cn("grid grid-cols-2 gap-2.5", tiles === 4 && "sm:grid-cols-4")}>
-                    {Array.from({ length: tiles }, (_, tile) => (
-                      <Bar key={tile} className="h-20 w-full rounded-card" />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </GlassPanel>
+      <GlassColumns sideLabel="Summary" side={<Facts title="Summary" count={5} />}>
+        {["Discount", "Details", "Eligibility and usage", "Active dates"].map((title) => (
+          <GlassPanel key={title} title={title}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Bar className="h-11 w-full rounded-control" />
+              <Bar className="h-11 w-full rounded-control" />
+            </div>
+          </GlassPanel>
+        ))}
       </GlassColumns>
     </GlassPage>
   );
@@ -76,35 +89,24 @@ export function OfferPageSkeleton() {
           <Bar className="h-10 w-28 bg-glass-strong" />
         </div>
       </TitleRow>
-      <GlassColumns
-        sideFirst
-        sideLabel="About this offer"
-        header={<TicketSkeleton />}
-        side={
-          <GlassPanel title="Details">
+      <div className="flex flex-col gap-5">
+        <GlassPanel flush>
+          <div className="grid grid-cols-2 md:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="flex justify-between gap-4 py-1">
-                <Bar className="h-4 w-20" />
-                <Bar className="h-4 w-24" />
+              <div key={i} className="flex flex-col gap-2.5 px-5 py-4">
+                <Bar className="h-4 w-24 max-w-full" />
+                <Bar className="h-7 w-20" />
+                <Bar className="h-4 w-24 max-w-full" />
               </div>
             ))}
-          </GlassPanel>
-        }
-      >
-        <GlassPanel flush>
-          <ul className="divide-y divide-glass-border">
-            {[0, 1, 2, 3].map((i) => (
-              <li key={i} className="flex items-center justify-between gap-6 px-5 py-4">
-                <div className="flex min-w-0 flex-col gap-2">
-                  <Bar className="h-4 w-36 max-w-full" />
-                  <Bar className="h-4 w-24" />
-                </div>
-                <Bar className="h-4 w-20" />
-              </li>
-            ))}
-          </ul>
+          </div>
         </GlassPanel>
-      </GlassColumns>
+        <GlassColumns sideFirst sideLabel="Terms" side={<Facts title="Terms" count={6} />}>
+          <GlassPanel title="Redemptions" flush>
+            <Rows count={4} />
+          </GlassPanel>
+        </GlassColumns>
+      </div>
     </GlassPage>
   );
 }

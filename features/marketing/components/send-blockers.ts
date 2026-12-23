@@ -1,5 +1,6 @@
 import { offerSendProblem } from "@/features/marketing/domain/campaign-offer";
 import {
+  ADDRESS_MISSING,
   campaignGap,
   emptyAudienceProblem,
   hasNothingToPress,
@@ -8,21 +9,23 @@ import {
 } from "@/features/marketing/domain/campaign-rules";
 import { NOT_A_DRAFT } from "@/features/marketing/domain/campaign-words";
 import type { CampaignFields, CampaignOffer } from "@/features/marketing/marketing.types";
-import { likelyAt, whenProblem, type CampaignWhen } from "./campaign-when";
+import { likelyAt, whenProblems, type CampaignWhen } from "./campaign-when";
 import { MAILING_LIST_PATH } from "./suite/suite-words";
 
 /**
  * What stops a campaign going out, each with how it's fixed right there: a field to jump to, Sync,
  * or the mailing address typed in (by whoever may change settings; anyone else is told who can).
- * The draft's page shows them on its four steps and the bar's gold button names the first. The
- * content rules are campaign-rules.ts's `campaignProblem`, which the send flow checks again, in
- * its order and words (a test holds them together); the sync, empty-list and offer lines are
- * `pendingProblem`, `emptyAudienceProblem` and `offerSendProblem`, word for word. Pure.
+ * The draft's page names them at its four sections' titles and lists the blanks in the bar, whose
+ * Review and send goes to the first. Each one's sentence is said once: under its field, or in the
+ * amber block (`pageStops`). The content rules are campaign-rules.ts's `campaignProblem`, which
+ * the send flow checks again, in its order and words (a test holds them together); the sync,
+ * empty-audience and offer lines are `pendingProblem`, `emptyAudienceProblem` and
+ * `offerSendProblem`, word for word. Pure.
  */
 
-/** The four steps of a draft, in order. */
-export const CAMPAIGN_STEPS = ["WHO", "OFFER", "EMAIL", "WHEN"] as const;
-export type CampaignStep = (typeof CAMPAIGN_STEPS)[number];
+/** The four sections of a draft, in order. */
+const CAMPAIGN_SECTIONS = ["AUDIENCE", "OFFER", "CONTENT", "SCHEDULE"] as const;
+export type CampaignSection = (typeof CAMPAIGN_SECTIONS)[number];
 
 /** The draft's inputs, by id: where a blocker's fix takes the cursor. */
 export type CampaignFieldId =
@@ -39,24 +42,28 @@ export type CampaignFieldId =
   | "send-day"
   | "send-time";
 
+/** What a field's blocker is called: a blank by its name ("subject line"), else what's wrong ("Offer unavailable"). */
+export interface BlockerName {
+  what: string;
+  missing: boolean;
+}
+
 export type SendBlocker =
   /** No mailing address: typed in right there when `canFix`, else who adds it. */
   | { kind: "address"; message: string; canFix: boolean }
   /**
-   * Something to write or pick: the fix jumps to that field, in its step. A save refused for
+   * Something to write or pick: the fix jumps to that field, in its section. A save refused for
    * something no field can put right has none.
    */
-  | {
+  | ({
       kind: "field";
       message: string;
-      /** Null for the campaign's name, which is in no step. */
-      step: CampaignStep | null;
+      /** Null for the campaign's name, which is in no section. */
+      section: CampaignSection | null;
       field: CampaignFieldId | null;
-      /** "add a subject": the gold button reads "Next: add a subject". */
-      fix: string;
       /** The page that fixes it, when nothing on this one can. */
       href?: string;
-    }
+    } & BlockerName)
   /** People who still have to come off the email service's list: the fix is Sync, right there. */
   | { kind: "sync"; message: string }
   /** Sent or scheduled meanwhile, by someone else or in another tab: nothing here saves any more. */
@@ -71,33 +78,38 @@ export interface RefusedSave {
   fieldErrors: Record<string, string[]> | null;
 }
 
-/** The draft's fields (campaignDraftSchema's keys), the inputs that hold them and their steps. */
+/** The draft's fields (campaignDraftSchema's keys), the inputs that hold them and their sections. */
 const FIELD_INPUTS: Record<
   keyof CampaignFields,
-  { id: CampaignFieldId; step: CampaignStep | null }
+  { id: CampaignFieldId; section: CampaignSection | null }
 > = {
-  name: { id: "campaign-name", step: null },
-  audience: { id: "audience", step: "WHO" },
-  offerId: { id: "offer", step: "OFFER" },
-  subject: { id: "subject", step: "EMAIL" },
-  previewText: { id: "preview", step: "EMAIL" },
-  imageUrl: { id: "image", step: "EMAIL" },
-  heading: { id: "heading", step: "EMAIL" },
-  body: { id: "body", step: "EMAIL" },
-  buttonLabel: { id: "button-label", step: "EMAIL" },
-  buttonUrl: { id: "button-url", step: "EMAIL" },
+  name: { id: "campaign-name", section: null },
+  audience: { id: "audience", section: "AUDIENCE" },
+  offerId: { id: "offer", section: "OFFER" },
+  subject: { id: "subject", section: "CONTENT" },
+  previewText: { id: "preview", section: "CONTENT" },
+  imageUrl: { id: "image", section: "CONTENT" },
+  heading: { id: "heading", section: "CONTENT" },
+  body: { id: "body", section: "CONTENT" },
+  buttonLabel: { id: "button-label", section: "CONTENT" },
+  buttonUrl: { id: "button-url", section: "CONTENT" },
 };
 
-/** Of a refused save: the first field it names that the editor has, or null. */
-function refusedAt(refused: RefusedSave) {
-  const key = Object.keys(refused.fieldErrors ?? {}).find((k) => Object.hasOwn(FIELD_INPUTS, k));
-  return key ? FIELD_INPUTS[key as keyof CampaignFields] : null;
+/** Of a refused save: each field it names that the editor has, and what it says of it. */
+function refusedFields(refused: RefusedSave) {
+  return Object.entries(refused.fieldErrors ?? {}).flatMap(([key, [message]]) =>
+    Object.hasOwn(FIELD_INPUTS, key)
+      ? [{ ...FIELD_INPUTS[key as keyof CampaignFields], message }]
+      : []
+  );
 }
 
 /** The input to take the cursor to after a refused save, or null when no field can fix it. */
 export function refusedInput(refused: RefusedSave): CampaignFieldId | null {
-  return refusedAt(refused)?.id ?? null;
+  return refusedFields(refused)[0]?.id ?? null;
 }
+
+const NOT_SAVED = "Not saved";
 
 export function sendBlockers(input: {
   fields: Pick<
@@ -112,9 +124,9 @@ export function sendBlockers(input: {
   /** May this person change the mailing address (settings:edit, as the server checks)? */
   canEditAddress: boolean;
   pendingRemovals: number;
-  /** Who the picked list reaches. */
+  /** Who the picked audience reaches. */
   recipients: number;
-  /** Whether any other list has someone on it. */
+  /** Whether any other audience has someone in it. */
   elsewhere: boolean;
   /** Off the live site: only test addresses (…@resend.dev) get campaigns, and only they count. */
   testAddressesOnly?: boolean;
@@ -123,99 +135,128 @@ export function sendBlockers(input: {
 }): SendBlocker[] {
   const { fields: f, refused, now } = input;
   if (refused?.error === NOT_A_DRAFT) {
-    return [{ kind: "gone", message: `${NOT_A_DRAFT} Your last changes here aren't in it.` }];
+    return [{ kind: "gone", message: `${NOT_A_DRAFT} Your latest changes weren't included.` }];
   }
   const out: SendBlocker[] = [];
   if (!input.mailingAddress?.trim()) {
     out.push({
       kind: "address",
       canFix: input.canEditAddress,
-      message: input.canEditAddress
-        ? "Add the company's mailing address. Every marketing email has to show one."
-        : NEEDS_SUPER_ADMIN,
+      message: input.canEditAddress ? ADDRESS_MISSING : NEEDS_SUPER_ADMIN,
     });
   }
-  const field = (key: keyof CampaignFields, message: string, fix: string) => {
-    const { id, step } = FIELD_INPUTS[key];
-    out.push({ kind: "field", message, step, field: id, fix });
+  const blank = (key: keyof CampaignFields, what: string, message: string) => {
+    const { id, section } = FIELD_INPUTS[key];
+    out.push({ kind: "field", message, section, field: id, what, missing: true });
   };
-  if (!f.subject.trim()) field("subject", "Add a subject line.", "add a subject");
-  const blank = !f.body.trim() && !f.heading.trim();
-  if (blank) field("body", "Write the email first.", "write the email");
+  if (!f.subject.trim()) blank("subject", "subject line", "Enter a subject line.");
+  const unwritten = !f.body.trim() && !f.heading.trim();
+  if (unwritten) blank("body", "body", "Enter a headline or body.");
   const gap = campaignGap(f);
-  if (gap) field(gap.field, gap.message, "fill in the gap");
+  if (gap) blank(gap.field, "template details", gap.message);
   if (f.buttonLabel?.trim() && !f.buttonUrl?.trim()) {
-    field("buttonUrl", "The button needs a link.", "add the button's link");
+    blank("buttonUrl", "button link", "Enter a button link.");
   }
   if (f.buttonUrl?.trim() && !f.buttonLabel?.trim()) {
-    field("buttonLabel", "The button needs a label.", "add the button's words");
+    blank("buttonLabel", "button text", "Enter button text.");
   }
-  if (!blank && hasNothingToPress(f)) {
-    // The email's step isn't done, but the offers come first on the page, the button right under.
-    const fix = "add an offer or a button";
-    out.push({ kind: "field", message: NOTHING_TO_PRESS, step: "EMAIL", field: "offer", fix });
-  }
+  if (!unwritten && hasNothingToPress(f)) blank("buttonLabel", "offer or button", NOTHING_TO_PRESS);
+  const wrong = (
+    at: { id: CampaignFieldId | null; section: CampaignSection | null },
+    what: string,
+    message: string,
+    href?: string
+  ) => {
+    const { id: field, section } = at;
+    out.push({ kind: "field", message, section, field, what, missing: false, href });
+  };
   if (refused) {
-    const at = refusedAt(refused);
-    out.push({
-      kind: "field",
-      message: `Not saved: ${refused.error}`,
-      step: at?.step ?? null,
-      field: at?.id ?? null,
-      fix: at ? "fix what didn't save" : "reload the page",
-    });
+    const at = refusedFields(refused)[0] ?? { id: null, section: null };
+    wrong(at, NOT_SAVED, `${NOT_SAVED}: ${refused.error}`);
   }
   const pending = pendingProblem(input.pendingRemovals);
   if (pending) out.push({ kind: "sync", message: pending });
   if (input.recipients === 0) {
     const message = emptyAudienceProblem(input.testAddressesOnly ?? false);
-    if (input.elsewhere) field("audience", message, "pick another list");
-    else {
-      const fix = { fix: "add people", href: MAILING_LIST_PATH };
-      out.push({ kind: "field", message, step: "WHO", field: "audience", ...fix });
-    }
+    const href = input.elsewhere ? undefined : MAILING_LIST_PATH;
+    wrong(FIELD_INPUTS.audience, "No recipients", message, href);
   }
   const offer = input.offer && offerSendProblem(input.offer, likelyAt(input.when, now));
-  if (offer) field("offerId", offer, "change the offer");
-  const when = whenProblem(input.when, now);
-  if (when) out.push({ kind: "field", step: "WHEN", ...when });
+  if (offer) wrong(FIELD_INPUTS.offerId, "Offer unavailable", offer);
+  for (const problem of whenProblems(input.when, now)) {
+    out.push({ kind: "field", section: "SCHEDULE", ...problem });
+  }
   return out;
 }
 
-/** What a step still needs, as its heading says it; null once it's done. */
-export function stepProblem(blockers: SendBlocker[], step: CampaignStep): string | null {
-  return blockers.find((b) => b.kind === "field" && b.step === step)?.message ?? null;
+/** What a section still needs, beside its title: "Missing subject line". Null once it's complete. */
+export function sectionProblem(blockers: SendBlocker[], section: CampaignSection): string | null {
+  const first = blockers.find((b) => b.kind === "field" && b.section === section);
+  if (first?.kind !== "field") return null;
+  return first.missing ? `Missing ${first.what}` : first.what;
 }
 
 /**
- * The ones for the orange block at the top: what stops a campaign whose steps are all filled in,
- * or that no step can show (an offer that ended, the mailing address, people to take off).
+ * What each input says under it, by id: what the server said of it when it refused the last save
+ * and, once Review and send has `asked`, the first thing wrong with it. One the amber block speaks
+ * for says nothing more.
+ */
+export function inputProblems(
+  blockers: SendBlocker[],
+  refused: RefusedSave | null,
+  asked: boolean
+): Partial<Record<CampaignFieldId, string>> {
+  const said: Partial<Record<CampaignFieldId, string>> = {};
+  if (refused) for (const { id, message } of refusedFields(refused)) said[id] ??= message;
+  if (asked) {
+    for (const b of blockers) if (b.kind === "field" && b.field) said[b.field] ??= b.message;
+  }
+  for (const b of pageStops(blockers)) if (b.kind === "field" && b.field) delete said[b.field];
+  return said;
+}
+
+/**
+ * The ones for the amber block at the top: what stops a campaign whose sections are all filled in,
+ * or that no section can fix (an offer that ended, the mailing address, people to take off).
  */
 export function pageStops(blockers: SendBlocker[]): SendBlocker[] {
-  return blockers.filter((b) => b.kind !== "field" || b.step === null || b.step === "OFFER");
+  return blockers.filter(
+    (b) => b.kind !== "field" || b.section === null || b.section === "OFFER" || b.href
+  );
 }
 
-/** The next thing to do: the steps in order, then what's outside them. Null: it's ready to review. */
-export function nextBlocker(blockers: SendBlocker[]): SendBlocker | null {
+/** The sections in order, then what's outside them. */
+function inOrder(blockers: SendBlocker[]): SendBlocker[] {
   const rank = (b: SendBlocker) => {
-    if (b.kind === "field") return b.step === null ? -1 : CAMPAIGN_STEPS.indexOf(b.step);
-    return CAMPAIGN_STEPS.length;
+    if (b.kind === "field") return b.section === null ? -1 : CAMPAIGN_SECTIONS.indexOf(b.section);
+    return CAMPAIGN_SECTIONS.length;
   };
-  return blockers.length === 0 ? null : [...blockers].sort((a, b) => rank(a) - rank(b))[0];
+  return [...blockers].sort((a, b) => rank(a) - rank(b));
 }
 
-/** What the gold button says, for what's next; null when this person can't do it. */
-export function nextWords(next: SendBlocker | null): string | null {
-  switch (next?.kind) {
-    case undefined:
-      return "Review and send";
-    case "field":
-      return `Next: ${next.fix}`;
-    case "sync":
-      return "Next: sync the list";
-    case "gone":
-      return "See what went out";
-    case "address":
-      return next.canFix ? "Next: add the mailing address" : null;
-  }
+/** Where Review and send goes while something stops it. Null: it's ready to review. */
+export function nextBlocker(blockers: SendBlocker[]): SendBlocker | null {
+  return inOrder(blockers)[0] ?? null;
+}
+
+/**
+ * How far the draft is, in the bar: "All sections complete", or the blanks, "Missing: subject line,
+ * send time". Null when nothing is blank and something is wrong, which the page says where it is.
+ */
+export function progressWords(blockers: SendBlocker[]): string | null {
+  if (blockers.length === 0) return "All sections complete";
+  const missing = inOrder(blockers).flatMap((b) => {
+    if (b.kind === "address") return ["mailing address"];
+    return b.kind === "field" && b.missing ? [b.what] : [];
+  });
+  return missing.length > 0 ? `Missing: ${missing.join(", ")}` : null;
+}
+
+/** The button that fixes one, where it has a button. */
+export function fixWords(b: Extract<SendBlocker, { kind: "field" | "gone" }>): string {
+  if (b.kind === "gone") return "View campaign";
+  if (b.href) return "Add contacts";
+  if (b.field === null) return "Reload page";
+  if (b.section === "OFFER") return "Change offer";
+  return b.section === "SCHEDULE" ? "Change schedule" : "Edit campaign";
 }

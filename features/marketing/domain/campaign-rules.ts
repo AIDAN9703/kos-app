@@ -1,7 +1,9 @@
+import { plural } from "@/shared/lib/utils/plural";
+
 /**
  * What a campaign needs before it goes out, as one plain sentence each. Pure:
  * the send flow checks them, and the editor shows the same ones before the
- * team clicks Send.
+ * team presses Send.
  */
 
 interface CampaignWords {
@@ -22,7 +24,7 @@ export function campaignGap(
 ): { field: (typeof GAP_FIELDS)[number]; message: string } | null {
   for (const field of GAP_FIELDS) {
     const gap = GAP.exec(c[field] ?? "")?.[0];
-    if (gap) return { field, message: `Fill in the gap: ${gap}.` };
+    if (gap) return { field, message: `Replace the placeholder ${gap}.` };
   }
   return null;
 }
@@ -31,8 +33,11 @@ export function campaignGap(
 const PRESSABLE = /https?:\/\/|www\.|tel:|\S@\S|\d{3}\W{0,2}\d{3}\W?\d{4}/i;
 
 /** Said of an email whose only link would be Unsubscribe: a holiday "offer" with no offer picked. */
-export const NOTHING_TO_PRESS =
-  "There's nothing to press in this email yet. Pick an offer, or add a button.";
+export const NOTHING_TO_PRESS = "Add an offer, a button or a link.";
+
+/** Said when no mailing address is saved yet, the welcome email's page included. */
+export const ADDRESS_MISSING =
+  "Add a mailing address. US law requires one in every marketing email.";
 
 type CampaignContent = CampaignWords & { buttonUrl: string | null; offerId: string | null };
 
@@ -42,15 +47,13 @@ export function hasNothingToPress(c: CampaignContent): boolean {
 
 /** The first thing missing, or null when the campaign is ready. */
 export function campaignProblem(c: CampaignContent, mailingAddress: string | null): string | null {
-  if (!mailingAddress?.trim()) {
-    return "Add the company's mailing address first. Every marketing email has to show one.";
-  }
-  if (!c.subject.trim()) return "Add a subject line.";
-  if (!c.body.trim() && !c.heading.trim()) return "Write the email first.";
+  if (!mailingAddress?.trim()) return ADDRESS_MISSING;
+  if (!c.subject.trim()) return "Enter a subject line.";
+  if (!c.body.trim() && !c.heading.trim()) return "Enter a headline or body.";
   const gap = campaignGap(c);
   if (gap) return gap.message;
-  if (c.buttonLabel?.trim() && !c.buttonUrl?.trim()) return "The button needs a link.";
-  if (c.buttonUrl?.trim() && !c.buttonLabel?.trim()) return "The button needs a label.";
+  if (c.buttonLabel?.trim() && !c.buttonUrl?.trim()) return "Enter a button link.";
+  if (c.buttonUrl?.trim() && !c.buttonLabel?.trim()) return "Enter button text.";
   if (hasNothingToPress(c)) return NOTHING_TO_PRESS;
   return null;
 }
@@ -62,10 +65,11 @@ const MAX_SCHEDULE_DAYS = 30;
 export function scheduleProblem(scheduledAt: Date, now: Date): string | null {
   const ms = scheduledAt.getTime() - now.getTime();
   if (Number.isNaN(ms) || ms < MIN_SCHEDULE_MINUTES * 60_000) {
-    return `Schedule it at least ${MIN_SCHEDULE_MINUTES} minutes from now.`;
+    return `Select a time at least ${MIN_SCHEDULE_MINUTES} minutes from now.`;
   }
-  if (ms > MAX_SCHEDULE_DAYS * 86_400_000)
-    return `Schedule it within the next ${MAX_SCHEDULE_DAYS} days.`;
+  if (ms > MAX_SCHEDULE_DAYS * 86_400_000) {
+    return `Select a date within the next ${MAX_SCHEDULE_DAYS} days.`;
+  }
   return null;
 }
 
@@ -78,17 +82,16 @@ export function scheduleProblem(scheduledAt: Date, now: Date): string | null {
  */
 export function pendingProblem(pendingRemovals: number): string | null {
   if (pendingRemovals <= 0) return null;
-  const n = pendingRemovals.toLocaleString("en-US");
-  const who = pendingRemovals === 1 ? "person still has" : "people still have";
-  return `${n} ${who} to come off the email service's list. Sync first, so they don't get this.`;
+  const who = `${plural(pendingRemovals, "contact")} ${pendingRemovals === 1 ? "has" : "have"}`;
+  return `${who} to be removed from Resend, the email service, before this can be sent.`;
 }
 
 /**
- * Nobody on the picked list would get it. Off the live site only test
- * addresses (…@resend.dev) get campaigns, so a list with none says why.
+ * Nobody in the picked audience would get it. Off the live site only test
+ * addresses (…@resend.dev) get campaigns, so an audience with none says why.
  */
 export function emptyAudienceProblem(testAddressesOnly: boolean): string {
   return testAddressesOnly
-    ? "Off the live site only test addresses (…@resend.dev) get campaigns, and this list has none."
-    : "Nobody on that list is subscribed.";
+    ? "Only test addresses (…@resend.dev) receive campaigns from this test site, and this audience has none."
+    : "This audience has no subscribers.";
 }

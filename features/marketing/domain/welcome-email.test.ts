@@ -27,7 +27,7 @@ describe("the welcome email (rule 14.6)", () => {
   });
 
   it("needs the company's mailing address, and nothing else", () => {
-    expect(welcomeProblem(null)).toMatch(/^Add the company's mailing address first\./);
+    expect(welcomeProblem(null)).toMatch(/^Add a mailing address\./);
     expect(welcomeProblem("  ")).toMatch(/mailing address/);
     expect(welcomeProblem("1 Test Dock, Miami, FL 33101")).toBeNull();
   });
@@ -40,14 +40,14 @@ describe("the welcome email (rule 14.6)", () => {
         offer({ status: "COMING_UP", startsAt: new Date("2026-12-26T05:00:00Z") }),
         now
       )
-    ).toBe("HOLIDAY doesn't start until Dec 26. Until then the welcome email goes without it.");
+    ).toBe("HOLIDAY starts on Dec 26. Until then, the welcome email is sent without it.");
     for (const over of [
       { status: "TURNED_OFF" },
       { status: "ENDED", endsAt: new Date("2026-12-20T04:59:59Z") },
       { status: "USED_UP" },
       { openTo: "PICKED" },
     ] as const) {
-      expect(welcomeOfferProblem(offer(over), now)).toMatch(/^HOLIDAY .+ Pick another offer/);
+      expect(welcomeOfferProblem(offer(over), now)).toMatch(/^HOLIDAY .+ Select another offer/);
     }
   });
 });

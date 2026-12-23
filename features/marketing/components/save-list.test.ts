@@ -28,11 +28,11 @@ describe("saveList", () => {
     expect(await saveList(HREF)).toEqual({ ok: false, error: "Something went wrong. Try again." });
   });
 
-  it("says when the sign-in has ended rather than saving the sign-in page", async () => {
+  it("says when the session has expired rather than saving the sign-in page", async () => {
     answers({ type: "opaqueredirect", ok: false });
     expect(await saveList(HREF)).toMatchObject({
       ok: false,
-      error: expect.stringContaining("sign-in has ended"),
+      error: expect.stringContaining("session has expired"),
     });
   });
 

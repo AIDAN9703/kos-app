@@ -224,7 +224,7 @@ describe("a send and a change to its offer", () => {
       () => claim(staff, campaignId)
     );
     expect(reasonOf(result)).toBeInstanceOf(UserFacingError);
-    expect(reasonOf(result)?.message).toMatch(new RegExp(`^${code} is turned off`));
+    expect(reasonOf(result)?.message).toMatch(new RegExp(`^${code} is deactivated`));
     expect((await getCampaign(db, campaignId))?.status).toBe("DRAFT");
   });
 
@@ -251,7 +251,9 @@ describe("a send and a change to its offer", () => {
       () => runUseCase(turnOffer, { offerId, on: false }, staff)
     );
     expect(reasonOf(result)).toBeInstanceOf(ConflictError);
-    expect(reasonOf(result)?.message).toMatch(/^“Holiday offer” goes out .* Cancel it first\.$/);
+    expect(reasonOf(result)?.message).toMatch(
+      /^“Holiday offer” is scheduled for .* Cancel it first\.$/
+    );
     // Resend refused the broadcast after all: nothing holds the offer any more.
     await runUseCase(releaseCampaignSend, { campaignId }, staff);
     await runUseCase(turnOffer, { offerId, on: false }, staff);
@@ -262,7 +264,7 @@ describe("a send and a change to its offer", () => {
     const { actor: staff } = await makeStaff();
     const { offerId } = await makeOffer(staff, { bookBy: addDays(today(), 2) });
     const campaignId = await draftWith(staff, offerId);
-    await expect(claim(staff, campaignId, inDays(4))).rejects.toThrow(/before this goes out/);
+    await expect(claim(staff, campaignId, inDays(4))).rejects.toThrow(/before the email is sent/);
     expect((await getCampaign(db, campaignId))?.status).toBe("DRAFT");
     expect((await claim(staff, campaignId, inDays(1))).status).toBe("SCHEDULED");
     await runUseCase(releaseCampaignSend, { campaignId }, staff);
@@ -338,7 +340,7 @@ describe("an offer that's in a campaign", () => {
     expect(await countSentWithOffer(db, offerId)).toBe(2);
     await expect(
       runUseCase(changeOffer, { offerId, fields: { ...fields, percentBps: 500 } }, staff)
-    ).rejects.toThrow(/has been emailed to people/);
+    ).rejects.toThrow(/has been emailed to customers/);
     await runUseCase(turnOffer, { offerId, on: false }, staff);
   });
 

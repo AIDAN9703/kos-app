@@ -1,5 +1,5 @@
 /**
- * Mailing list > Download this list: the list as a CSV, filtered as the
+ * Mailing list > Export contacts: the list as a CSV, filtered as the
  * screen is. Pure and browser-safe: the menu builds the file's address with
  * it, the route reads the address back, and the server writes the file.
  */
@@ -70,9 +70,9 @@ const HEADER = [
   "Last name",
   "List",
   "Status",
-  "Since",
-  "How they agreed",
-  "Unsubscribed on",
+  "Date added",
+  "Consent source",
+  "Date unsubscribed",
 ];
 
 /** A day on the team's calendar, "2026-12-22", as a spreadsheet sorts it. */

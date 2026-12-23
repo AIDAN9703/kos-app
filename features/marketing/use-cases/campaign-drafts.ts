@@ -61,9 +61,11 @@ async function assertOfferFits(ctx: Ctx, offerId: string | null): Promise<void> 
   }
 }
 
+const DATE_PASSED = "This date has passed. Select another date.";
+
 function assertDayAhead(ctx: Ctx, day: LocalDate | null): void {
   if (day !== null && day < teamToday(ctx.now)) {
-    throw new InvalidFields({ day: ["That day has passed."] }, "That day has passed.");
+    throw new InvalidFields({ day: [DATE_PASSED] }, DATE_PASSED);
   }
 }
 

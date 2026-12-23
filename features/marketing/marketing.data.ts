@@ -27,7 +27,7 @@ import { canGoInEmail, toCampaignOffer } from "./domain/campaign-offer";
 import type { CampaignSender } from "./domain/campaign-words";
 import { AUDIENCE_ALL, checkImportListName, listLabel, staffConsentSource } from "./domain/lists";
 import { hasUnsubscribed } from "./domain/mailable";
-import { addressProblem, campaignsOverview, syncProblem } from "./domain/overview";
+import { addressProblem, campaignsOverview, endsFirst, syncProblem } from "./domain/overview";
 import type { UnsubscribeCheckResult } from "./domain/resend-check";
 import { contactsCsv, contactsFileName } from "./lib/contact-export";
 import { cleanEmail } from "./lib/contact-import";
@@ -136,6 +136,7 @@ export async function getMarketingOverview(): Promise<MarketingOverview> {
     ...rest,
     bookedWithCodes30: booked.trips,
     bookedCents30: can(me, { trip: ["view-economics"] }) ? booked.bookedCents : null,
+    liveOffers: offers.filter((o) => o.status === "LIVE").sort(endsFirst),
     setup: { offer: offers.some(canGoInEmail), sent },
     problems: [
       ...addressProblem(policy.mailingAddress, can(me, { settings: ["edit"] })),
@@ -219,7 +220,7 @@ export async function listMarketingContacts(
   };
 }
 
-/* ── Add people ─────────────────────────────────────────────────────── */
+/* ── Add contacts ───────────────────────────────────────────────────── */
 
 /** The addresses a file can use, tidied and each once: checked here again, not trusted. */
 function usable<T extends { email: string }>(rows: T[], mode: ImportMode): T[] {
@@ -273,7 +274,7 @@ export async function importContacts(raw: unknown): Promise<ImportOutcome> {
   );
 }
 
-/** Add people > One person: puts one address on the list, or says where they already stand. */
+/** Add contacts > Single contact: puts one address on the list, or says where they already stand. */
 export async function addPersonToList(raw: unknown): Promise<AddPersonOutcome> {
   const user = await assertMarketing();
   const input = parse(addPersonSchema, raw);
@@ -281,9 +282,9 @@ export async function addPersonToList(raw: unknown): Promise<AddPersonOutcome> {
   if (!check.ok) {
     const message =
       check.reason === "bookingSite"
-        ? "That's a booking site's address, not their own. Ask them for theirs."
+        ? "This is a booking site address. Enter the customer's own email address."
         : check.reason === "throwaway"
-          ? "That address can't be used: it's a throwaway or spam address."
+          ? "Disposable and spam addresses can't be added."
           : "Enter a valid email address.";
     throw new InvalidFields({ email: [message] }, message);
   }
@@ -297,7 +298,7 @@ export async function addPersonToList(raw: unknown): Promise<AddPersonOutcome> {
 /* ── Download and unsubscribe ───────────────────────────────────────── */
 
 /**
- * Mailing list > Download this list: everyone the screen's filter shows (its
+ * Mailing list > Export contacts: everyone the screen's filter shows (its
  * search, list and view) as a CSV, logged on whoever took it with how many
  * and which filter (exportMailingList). Checks access itself: the route that
  * serves the file is only a door.
@@ -363,7 +364,7 @@ export async function syncContactsNow(raw: unknown): Promise<SyncNowResult> {
 }
 
 /**
- * "Check with Resend", once, for unsubscribes KOS missed: one call reads
+ * "Sync unsubscribes", once, for unsubscribes KOS missed: one call reads
  * about 20 seconds of Resend's contacts and records each one Resend shows
  * unsubscribed whom KOS still has subscribed. The page calls again with
  * `next` until it is null; it is finished when `next` and `error` are both
@@ -520,7 +521,7 @@ export async function sendCampaignTest(rawId: unknown, rawTo: unknown): Promise<
   const user = await assertMarketing();
   const input = parse(testSendSchema, { campaignId: rawId, to: rawTo });
   const address = cleanEmail(input.to);
-  if (!address.ok) throw new UserFacingError("Enter a valid email address for the test.");
+  if (!address.ok) throw new UserFacingError("Enter a valid email address.");
   await sendCampaignTestFlow(
     {
       campaignId: input.campaignId,

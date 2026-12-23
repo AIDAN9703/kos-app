@@ -23,7 +23,7 @@ export async function createOffer(
     revalidateOffer(made.offerId);
     return { success: true, data: made };
   } catch (error) {
-    return actionError(error, "Couldn't make the offer");
+    return actionError(error, "Couldn't create the offer. Try again.");
   }
 }
 
@@ -36,7 +36,7 @@ export async function changeOffer(input: {
     revalidateOffer(input.offerId);
     return { success: true, data: null };
   } catch (error) {
-    return actionError(error, "Couldn't save the offer");
+    return actionError(error, "Couldn't save the offer. Try again.");
   }
 }
 
@@ -49,7 +49,10 @@ export async function turnOffer(input: {
     revalidateOffer(input.offerId);
     return { success: true, data: null };
   } catch (error) {
-    return actionError(error, input.on ? "Couldn't turn it on" : "Couldn't turn it off");
+    return actionError(
+      error,
+      `Couldn't ${input.on ? "activate" : "deactivate"} the offer. Try again.`
+    );
   }
 }
 
@@ -60,6 +63,6 @@ export async function deleteOffer(input: { offerId: string }): Promise<ActionRes
     revalidatePath(OFFERS);
     return { success: true, data: null };
   } catch (error) {
-    return actionError(error, "Couldn't delete the offer");
+    return actionError(error, "Couldn't delete the offer. Try again.");
   }
 }

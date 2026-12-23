@@ -1,30 +1,61 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { offerForEmail } from "@/features/marketing/domain/campaign-offer";
-import { WELCOME_SUBJECT, welcomeEmailContent } from "@/features/marketing/domain/welcome-email";
+import { ADDRESS_MISSING } from "@/features/marketing/domain/campaign-rules";
+import {
+  WELCOME_AFTER_HOURS,
+  WELCOME_SUBJECT,
+  welcomeEmailContent,
+} from "@/features/marketing/domain/welcome-email";
 import type { CampaignOffer, WelcomeEmail } from "@/features/marketing/marketing.types";
 import { saveWelcomeEmail } from "@/features/marketing/welcome.actions";
-import { GlassColumns, GlassHeader, GlassPanel } from "@/shared/admin/components/glass";
+import {
+  GlassColumns,
+  GlassFigure,
+  GlassHeader,
+  GlassPanel,
+} from "@/shared/admin/components/glass";
+import { KeyValueList, KeyValueRow } from "@/shared/components/blocks/key-value";
 import { Notice } from "@/shared/components/blocks/notice";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { AddAddressButton } from "./AddAddressButton";
+import { plural } from "@/shared/lib/utils/plural";
+import { DraftSection, focusStop, stopsAbout, StopsNotice } from "./draft-parts";
 import { EmailPreview } from "./EmailPreview";
 import { focusField } from "./focus-field";
 import { OfferPicker } from "./OfferPicker";
-import { teamDay, welcomeLine } from "./screen-words";
-import { NEEDS_SUPER_ADMIN } from "./send-blockers";
+import { teamDay } from "./screen-words";
+import { NEEDS_SUPER_ADMIN, type SendBlocker } from "./send-blockers";
 
-const OFFER_ID = "welcome-offer";
-const ADDRESS_NOTICE_ID = "welcome-address";
+const OFFER_ID = "offer";
+
+/** Who gets it and when: the same for every welcome email, so there's nothing to set. */
+const DELIVERY = [
+  { label: "Audience", value: "New sign-ups with no booking" },
+  { label: "Send time", value: `${plural(WELCOME_AFTER_HOURS, "hour")} after sign-up` },
+  { label: "Frequency", value: "Once per customer" },
+];
+
+/** One of the welcome email's numbers. */
+function Figure({ label, value, line }: { label: string; value: number; line?: ReactNode }) {
+  return (
+    <GlassFigure
+      label={label}
+      value={<span className="text-2xl tracking-tight">{value.toLocaleString("en-US")}</span>}
+      line={line}
+      className="border-glass-border not-first:border-l"
+    />
+  );
+}
 
 /**
- * The welcome email: on or off, the offer in it, what came of it, and the email as people get it.
- * Each change saves at once. Without the company's mailing address nothing goes out, so that
- * comes first; an offer whose code doesn't work today leaves the email, and the page says so.
+ * The welcome email, laid out as a campaign's draft: on or off, what came of it, its offer, and
+ * the email as people get it. Each change saves at once. Without the company's mailing address
+ * nothing goes out, so that comes first; an offer whose code doesn't work today leaves the email,
+ * and the page says so.
  */
 export function WelcomeScreen({
   welcome,
@@ -46,7 +77,7 @@ export function WelcomeScreen({
 }) {
   const { toast } = useToast();
   const now = useNow(readAt);
-  const { onAt, offer, offerProblem, mailingAddress } = welcome;
+  const { onAt, offer, offerProblem, mailingAddress, sent, booked } = welcome;
   const [turning, setTurning] = useState(false);
   /** The offer being saved: it stands in until the page has it. */
   const [picked, setPicked] = useState<{ id: string | null } | null>(null);
@@ -68,17 +99,12 @@ export function WelcomeScreen({
   }
 
   async function turn() {
-    if (!on && mailingAddress === null) {
-      const notice = document.getElementById(ADDRESS_NOTICE_ID);
-      notice?.scrollIntoView({ block: "center" });
-      (notice?.querySelector("button") ?? notice)?.focus({ preventScroll: true });
-      return;
-    }
+    if (!on && mailingAddress === null) return focusStop();
     setTurning(true);
     const error = await save({ on: !on });
     setTurning(false);
     if (error) setWrong({ with: "switch", error });
-    else toast({ title: on ? "The welcome email is off" : "The welcome email is on" });
+    else toast({ title: on ? "Welcome email turned off" : "Welcome email turned on" });
   }
 
   /** Saved as it's picked; the arrow keys can pass several, so only the last one speaks. */
@@ -87,12 +113,35 @@ export function WelcomeScreen({
     setPicked({ id });
     const error = await save({ offerId: id });
     if (mine !== lastPick.current) return;
-    if (error === null) return void toast({ title: "Saved" });
+    if (error === null) return void toast({ title: "Offer updated" });
     setPicked(null);
     setWrong({ with: "offer", error });
   }
 
+  /** A code that starts later isn't wrong: the panel says so, and nothing has to change. */
   const comingUp = offer?.status === "COMING_UP";
+  const badOffer = offerProblem && !comingUp ? offerProblem : null;
+  const stops: SendBlocker[] =
+    mailingAddress === null
+      ? [
+          {
+            kind: "address",
+            canFix: canEditAddress,
+            message: `${on ? "The welcome email isn't being sent. " : ""}${canEditAddress ? ADDRESS_MISSING : NEEDS_SUPER_ADMIN}`,
+          },
+        ]
+      : badOffer
+        ? [
+            {
+              kind: "field",
+              section: "OFFER",
+              field: OFFER_ID,
+              what: "Offer unavailable",
+              missing: false,
+              message: `${badOffer}${on ? " Until then, the welcome email is sent without it." : ""}`,
+            },
+          ]
+        : [];
   return (
     <>
       <GlassHeader
@@ -101,9 +150,7 @@ export function WelcomeScreen({
         meta={
           <>
             <Badge tone={on ? "success" : "neutral"}>{on ? "On" : "Off"}</Badge>
-            {onAt ? (
-              <span className="text-meta text-foreground">Since {teamDay(onAt, now)}</span>
-            ) : null}
+            {onAt ? <span className="text-[13px]">Since {teamDay(onAt, now)}</span> : null}
           </>
         }
         actions={
@@ -114,14 +161,14 @@ export function WelcomeScreen({
             disabled={turning}
             onClick={() => void turn()}
           >
-            {turning ? "Saving…" : on ? "Turn it off" : "Turn it on"}
+            {turning ? "Saving…" : on ? "Turn off" : "Turn on"}
           </Button>
         }
       />
       <GlassColumns
         split="7/5"
         sticky
-        sideLabel="The email"
+        sideLabel="Email preview"
         side={
           <EmailPreview
             from={from}
@@ -133,51 +180,33 @@ export function WelcomeScreen({
           />
         }
       >
-        {mailingAddress === null ? (
-          <Notice
-            id={ADDRESS_NOTICE_ID}
-            tone="warning"
-            tabIndex={-1}
-            className="flex flex-col items-start gap-2.5 outline-none sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-          >
-            <p className="min-w-0 font-semibold">
-              {on ? "It isn't going out. " : ""}
-              {canEditAddress
-                ? "Add the company's mailing address. Every marketing email has to show one."
-                : NEEDS_SUPER_ADMIN}
-            </p>
-            {canEditAddress ? <AddAddressButton /> : null}
-          </Notice>
-        ) : offerProblem && !comingUp ? (
-          <Notice
-            tone="warning"
-            className="flex flex-col items-start gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-          >
-            <p className="min-w-0 font-semibold wrap-anywhere">
-              {offerProblem}
-              {on ? " Until then it goes without a code." : ""}
-            </p>
-            <Button type="button" variant="ink" size="pill-sm" onClick={() => focusField(OFFER_ID)}>
-              Change the offer
-            </Button>
-          </Notice>
+        <StopsNotice stops={stops} pending={0} onFix={() => focusField(OFFER_ID)} />
+        {wrong?.with === "switch" ? (
+          <p role="alert" className="text-sm font-medium text-destructive">
+            {wrong.error}
+          </p>
         ) : null}
 
-        <GlassPanel>
-          <p className="text-lead font-semibold text-balance">
-            It goes to people an hour after they sign up on the website, if they haven&apos;t
-            booked. Each person gets it once.
-          </p>
-          <p className="text-body">{welcomeLine(welcome)}</p>
-          {wrong?.with === "switch" ? (
-            <p role="alert" className="text-body font-semibold text-destructive">
-              {wrong.error}
-            </p>
-          ) : null}
+        {on || sent > 0 ? (
+          <GlassPanel flush>
+            <dl className="grid grid-cols-2">
+              <Figure label="Emails sent" value={sent} />
+              {offer && booked !== null ? (
+                <Figure label="Bookings" value={booked} line={`With ${offer.code}`} />
+              ) : null}
+            </dl>
+          </GlassPanel>
+        ) : null}
+
+        <GlassPanel title="Audience and schedule">
+          <KeyValueList className="*:text-sm [&_dt]:shrink-0 [&_dt]:text-muted-foreground">
+            {DELIVERY.map(({ label, value }) => (
+              <KeyValueRow key={label} label={label} value={value} />
+            ))}
+          </KeyValueList>
         </GlassPanel>
 
-        <GlassPanel>
-          <h2 className="text-lead font-semibold">The offer in it</h2>
+        <DraftSection title="Offer" problem={badOffer ? "Offer unavailable" : null}>
           <OfferPicker
             id={OFFER_ID}
             offers={offers}
@@ -186,9 +215,10 @@ export function WelcomeScreen({
             onChange={(id) => void pick(id)}
             now={now}
             error={wrong?.with === "offer" ? wrong.error : null}
+            stoppedBy={stopsAbout(stops, OFFER_ID)}
           />
           {offerProblem && comingUp ? <Notice tone="note">{offerProblem}</Notice> : null}
-        </GlassPanel>
+        </DraftSection>
       </GlassColumns>
     </>
   );

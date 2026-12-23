@@ -4,7 +4,7 @@ import { exportMarketingContacts } from "@/features/marketing/marketing.data";
 import { UserFacingError } from "@/shared/lib/errors";
 
 /**
- * Mailing list > Download this list (?search=, ?source=, ?filter=, the page's
+ * Mailing list > Export contacts (?search=, ?source=, ?filter=, the page's
  * own query): the list as the screen filters it. For whoever runs the list
  * (exportMarketingContacts checks marketing:send): Marketing, admins and
  * super admins. Each download is logged on whoever made it.
@@ -14,7 +14,7 @@ import { UserFacingError } from "@/shared/lib/errors";
  */
 export async function GET(request: NextRequest) {
   if (request.headers.get("sec-fetch-site") === "cross-site") {
-    return new NextResponse("Download the list from the Mailing list page.", { status: 403 });
+    return new NextResponse("Export contacts from the Mailing list page.", { status: 403 });
   }
   try {
     const { fileName, csv, rows } = await exportMarketingContacts(
@@ -32,6 +32,6 @@ export async function GET(request: NextRequest) {
     if (error instanceof UserFacingError)
       return new NextResponse(error.message, { status: error.status });
     console.error("[Marketing] mailing list download failed", error);
-    return new NextResponse("Couldn't build the file.", { status: 500 });
+    return new NextResponse("The file couldn't be created. Try again.", { status: 500 });
   }
 }

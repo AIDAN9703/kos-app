@@ -296,14 +296,14 @@ describe("saveAnswerOf", () => {
 });
 
 describe("unsavedWords", () => {
-  it("asks for a fix when the refusal names a field, since waiting won't help", () => {
+  it("says what the field needs when the refusal names one, since waiting won't help", () => {
     expect(
       unsavedWords({
         phase: "refused",
         error: "Links must start with https://",
         fieldErrors: { buttonUrl: ["Links must start with https://"] },
       })
-    ).toBe("Fix this first: Links must start with https://");
+    ).toBe("Links must start with https://");
     // The image has no input to jump to, but it is still something in the form to change.
     expect(
       unsavedWords({
@@ -311,7 +311,7 @@ describe("unsavedWords", () => {
         error: "Images must start with https://",
         fieldErrors: { imageUrl: ["Images must start with https://"] },
       })
-    ).toBe("Fix this first: Images must start with https://");
+    ).toBe("Images must start with https://");
   });
 
   it("asks for no fix when nothing in the form can help: the reason, then reload", () => {

@@ -20,17 +20,17 @@ function save(blob: Blob, fileName: string) {
 }
 
 /**
- * Fetches the Mailing list's file and saves it. A refusal ("more than 15,000
- * people…") or an ended sign-in comes back in words rather than being saved
- * as a file.
+ * Fetches the Mailing list's file and saves it. A refusal ("Exports are
+ * limited to 15,000 contacts…") or an expired session comes back in words
+ * rather than being saved as a file.
  */
 export async function saveList(
   href: string
-): Promise<{ ok: true; people: number } | { ok: false; error: string }> {
+): Promise<{ ok: true; contacts: number } | { ok: false; error: string }> {
   try {
     const response = await fetch(href, { cache: "no-store", redirect: "manual" });
     if (response.type === "opaqueredirect") {
-      return { ok: false, error: "Your sign-in has ended. Reload the page to sign in again." };
+      return { ok: false, error: "Your session has expired. Reload the page to sign in." };
     }
     if (!response.ok) {
       const said = (await response.text().catch(() => "")).trim();
@@ -40,7 +40,7 @@ export async function saveList(
       };
     }
     save(await response.blob(), fileNameOf(response));
-    return { ok: true, people: Number(response.headers.get("x-people-count") ?? 0) };
+    return { ok: true, contacts: Number(response.headers.get("x-people-count") ?? 0) };
   } catch {
     return { ok: false, error: "Couldn't reach the server. Try again." };
   }

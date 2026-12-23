@@ -2,16 +2,18 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import {
-  FirstCampaignPanel,
-  LastCampaignsPanel,
-  NextOutPanel,
+  DraftsPanel,
+  GetStartedPanel,
+  RecentCampaignsPanel,
+  ActiveOffersPanel,
+  NextScheduledPanel,
   NumbersPanel,
   OverviewProblems,
 } from "@/features/marketing/components/suite/overview-panels";
 import { newCampaignPath } from "@/features/marketing/components/suite/suite-words";
 import { getMarketingOverview } from "@/features/marketing/marketing.data";
 import { withSearchParams } from "@/features/settings/domain/redirects";
-import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { GlassColumns, GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { SectionFrame } from "@/shared/admin/components/section-frame/SectionFrame";
 import { SectionNewButton } from "@/shared/admin/components/section-frame/SectionNewButton";
 import {
@@ -24,10 +26,11 @@ import { can, requirePage, requireStaffPortal } from "@/shared/lib/utils/auth-ut
 export const metadata: Metadata = { title: "Overview · Marketing · Admin" };
 
 /**
- * Marketing's front page: what's wrong, what goes out next, the last 30 days in numbers and the
- * last campaigns. Until the first one goes out, the three steps that get it there, which then
- * have the page's one gold button. Someone whose Marketing starts elsewhere (a role with the blog
- * alone) goes there, keeping the query; a role with none of it hears it isn't part of theirs.
+ * Marketing's front page, laid out as the Dashboard: what needs attention, the last 30 days in
+ * numbers, then recent campaigns and drafts beside what's scheduled next and the active offers.
+ * Until the first campaign goes out, the three steps to it instead, which then have the page's
+ * one gold button. Someone whose Marketing starts elsewhere (a role with the blog alone) goes
+ * there, keeping the query; a role with none of it hears it isn't part of theirs.
  */
 export default async function MarketingOverviewPage({
   searchParams,
@@ -39,7 +42,7 @@ export default async function MarketingOverviewPage({
   if (home && home !== ADMIN_MARKETING_HREF) redirect(withSearchParams(home, await searchParams));
   await requirePage(...ADMIN_PAGE_ACCESS.campaigns);
   const overview = await getMarketingOverview();
-  const { setup, problems, next, recent, people } = overview;
+  const { setup, problems, next, recent, drafts, liveOffers, people } = overview;
   const now = new Date();
   return (
     <GlassPage>
@@ -52,17 +55,28 @@ export default async function MarketingOverviewPage({
         />
         <div className="flex flex-col gap-5">
           <OverviewProblems problems={problems} canAddAddress={can(user, { settings: ["edit"] })} />
-          {setup.sent ? (
-            <NextOutPanel next={next} now={now} />
-          ) : (
-            <FirstCampaignPanel
-              peopleCount={people}
-              hasOffer={setup.offer}
-              canMakeOffer={can(user, { trip: ["discount"] })}
-            />
-          )}
           <NumbersPanel overview={overview} />
-          <LastCampaignsPanel recent={recent} now={now} />
+          <GlassColumns
+            side={
+              setup.sent || liveOffers.length > 0 ? (
+                <>
+                  {setup.sent ? <NextScheduledPanel next={next} now={now} /> : null}
+                  <ActiveOffersPanel offers={liveOffers} now={now} />
+                </>
+              ) : null
+            }
+          >
+            {setup.sent ? (
+              <RecentCampaignsPanel recent={recent} now={now} />
+            ) : (
+              <GetStartedPanel
+                peopleCount={people}
+                hasOffer={setup.offer}
+                canMakeOffer={can(user, { trip: ["discount"] })}
+              />
+            )}
+            <DraftsPanel drafts={drafts} now={now} />
+          </GlassColumns>
         </div>
       </SectionFrame>
     </GlassPage>

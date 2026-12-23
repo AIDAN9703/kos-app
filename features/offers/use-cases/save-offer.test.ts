@@ -113,7 +113,7 @@ const inCampaign = (
 });
 /** Out at 9 AM on December 28; it is December 23. */
 const TO_GO = inCampaign("SCHEDULED", "2026-12-28T14:00:00Z");
-const GOES_OUT = "“Holiday offer” goes out Mon, Dec 28 with this code. Cancel it first.";
+const GOES_OUT = "“Holiday offer” is scheduled for Mon, Dec 28 with this code. Cancel it first.";
 
 const change = (over: Partial<OfferFields>, actor = admin) =>
   changeOffer(ctx(actor), { offerId: "offer-1", fields: { ...FIELDS, ...over } });
@@ -182,7 +182,7 @@ describe("createOffer", () => {
 
   it("refuses a Book by that has passed", async () => {
     expect(await fieldsOf(createOffer(ctx(admin), { ...FIELDS, bookBy: "2026-12-22" }))).toEqual({
-      bookBy: ["That day has passed."],
+      bookBy: ["The end date can't be in the past."],
     });
     await createOffer(ctx(admin), { ...FIELDS, bookBy: "2026-12-23" }); // today still works
   });
@@ -191,7 +191,7 @@ describe("createOffer", () => {
     const pick = (id: string) =>
       createOffer(ctx(admin), { ...FIELDS, openTo: "PICKED", pickedCustomerIds: [id] });
     expect(await fieldsOf(pick("c-sam"))).toEqual({
-      pickedCustomerIds: ["Sam is a broker's client, so codes don't work for them."],
+      pickedCustomerIds: ["Sam is a broker's client and can't use promo codes."],
     });
     expect(Object.keys(await fieldsOf(pick("c-nobody")))).toEqual(["pickedCustomerIds"]);
     expect(m.insertOffer).not.toHaveBeenCalled();
@@ -210,7 +210,7 @@ describe("changeOffer", () => {
     m.onATrip = true;
     const errors = await fieldsOf(change({ percentBps: 2000, openTo: "FIRST_BOOKING" }));
     expect(Object.keys(errors)).toEqual(["percentBps", "openTo"]);
-    expect(errors.percentBps[0]).toContain("HOLIDAY is on a trip");
+    expect(errors.percentBps[0]).toContain("HOLIDAY has been used on a trip");
     expect(m.updateOffer).not.toHaveBeenCalled();
   });
 
@@ -237,7 +237,7 @@ describe("changeOffer", () => {
   it("refuses a limit under the uses it has, but keeps one a reopened trip went past", async () => {
     m.used = 4;
     expect(await fieldsOf(change({ maxUses: 3 }))).toEqual({
-      maxUses: ["HOLIDAY is already used on 4 trips, so the limit can't be lower than that."],
+      maxUses: ["HOLIDAY already has 4 redemptions, so the limit can't be lower than that."],
     });
     m.offer = { ...WAS, maxUses: 3 };
     await change({ maxUses: 3, name: "New Year" });
@@ -248,7 +248,7 @@ describe("changeOffer", () => {
     m.offer = { ...WAS, endsAt: offerEndsAt("2026-12-21") };
     await change({ bookBy: "2026-12-21", name: "New Year" });
     expect(await fieldsOf(change({ bookBy: "2026-12-22" }))).toEqual({
-      bookBy: ["That day has passed."],
+      bookBy: ["The end date can't be in the past."],
     });
   });
 
@@ -318,7 +318,7 @@ describe("an offer people were emailed", () => {
       m.emails = emails;
       expect(await fieldsOf(change({ percentBps: 500 }))).toEqual({
         percentBps: [
-          "HOLIDAY has been emailed to people, so what it gives can't change. Turn it off and make a new one instead.",
+          "HOLIDAY has been emailed to customers, so its terms can't be changed. Deactivate it and create a new offer instead.",
         ],
       });
       await change({ name: "Holidays", bookBy: "2026-12-26" });
@@ -382,13 +382,13 @@ describe("an offer people were emailed", () => {
     const remove = () => deleteOffer(ctx(admin), { offerId: "offer-1" });
     m.emails = inCampaign("DRAFT");
     await expect(remove()).rejects.toThrow(
-      "HOLIDAY is in the campaign “Holiday offer”, so it can't be deleted. Turn it off instead."
+      "HOLIDAY is in the campaign “Holiday offer” and can't be deleted. Deactivate it instead."
     );
     m.emails = { ...NO_EMAILS, welcome: true };
     await expect(remove()).rejects.toThrow(/^HOLIDAY is in the welcome email/);
     m.emails = { ...NO_EMAILS, welcomeSent: true };
     await expect(remove()).rejects.toThrow(
-      "HOLIDAY has been emailed to people, so it can't be deleted. Turn it off instead."
+      "HOLIDAY has been emailed to customers and can't be deleted. Deactivate it instead."
     );
     expect(m.deleteOffer).not.toHaveBeenCalled();
   });

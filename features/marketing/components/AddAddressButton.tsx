@@ -19,7 +19,7 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 const ADDRESS_ID = "mailing-address";
 
 /**
- * "Add the address", inside the orange block that says the company's mailing address is missing:
+ * "Add mailing address", inside the amber block that says the company has none:
  * typed in right there, by whoever may change settings. The page reads itself again with it.
  */
 export function AddAddressButton() {
@@ -31,7 +31,7 @@ export function AddAddressButton() {
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
-    if (!address.trim()) return setError("Type the address first.");
+    if (!address.trim()) return setError("Enter a mailing address.");
     setSaving(true);
     setError(null);
     const result = await updateMailingAddress(address.trim()).catch(() => null);
@@ -39,22 +39,22 @@ export function AddAddressButton() {
     if (!result?.success) {
       return setError(result?.error ?? "Couldn't reach the server. Try again.");
     }
-    toast({ title: "Address saved" });
+    toast({ title: "Mailing address saved" });
     setOpen(false);
     router.refresh();
   }
 
   return (
     <>
-      <Button type="button" variant="ink" size="pill-sm" onClick={() => setOpen(true)}>
-        Add the address
+      <Button type="button" variant="warning" size="pill-sm" onClick={() => setOpen(true)}>
+        Add mailing address
       </Button>
       <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>The company&apos;s mailing address</DialogTitle>
+            <DialogTitle>Add mailing address</DialogTitle>
             <DialogDescription>
-              The law asks every marketing email to show one. It goes at the bottom of each.
+              Shown in the footer of every marketing email, as US law requires.
             </DialogDescription>
           </DialogHeader>
           <Field label="Mailing address" htmlFor={ADDRESS_ID} error={error}>
@@ -78,7 +78,7 @@ export function AddAddressButton() {
               Cancel
             </Button>
             <Button size="pill" disabled={saving} onClick={() => void save()}>
-              {saving ? "Saving…" : "Save the address"}
+              {saving ? "Saving…" : "Save address"}
             </Button>
           </DialogFooter>
         </DialogContent>

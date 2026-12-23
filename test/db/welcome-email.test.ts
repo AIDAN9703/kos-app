@@ -291,9 +291,9 @@ describe("the job", () => {
     await setSettings({ welcomeOfferId: null });
     await expect(
       runUseCase(changeOffer, { offerId, fields: { ...fields, percentBps: 500 } }, admin)
-    ).rejects.toThrow(/has been emailed to people/);
+    ).rejects.toThrow(/has been emailed to customers/);
     await expect(runUseCase(deleteOffer, { offerId }, admin)).rejects.toThrow(
-      /has been emailed to people, so it can't be deleted/
+      /has been emailed to customers and can't be deleted/
     );
     await setSettings({ welcomeOfferId: offerId });
 
@@ -425,7 +425,7 @@ describe("turning it on and off", () => {
     await setSettings({ welcomeEmailOnAt: null, mailingAddress: null });
     await expect(
       runUseCase(saveWelcomeEmail, { on: true, offerId: null }, marketing)
-    ).rejects.toThrow("Add the company's mailing address first.");
+    ).rejects.toThrow("Add a mailing address.");
     expect((await getWelcomeSettings(db)).onAt).toBeNull();
   });
 

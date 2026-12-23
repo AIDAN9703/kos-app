@@ -230,9 +230,9 @@ export function staffProblemWords(p: OfferProblem, guest: string): string {
     case "ALREADY_USED":
       return `That code was already used by ${guest}.`;
     case "NOT_FIRST_BOOKING":
-      return `That code is for a first booking, and this isn't ${guest}'s first.`;
+      return `That code is for new customers only, and ${guest} has booked before.`;
     case "NOT_ON_THIS_TRIP":
-      return "Codes aren't for a broker's client or trip, or one from a booking site.";
+      return "Promo codes can't be used by broker clients, or on trips from brokers or booking sites.";
     default:
       return p.message;
   }
@@ -347,7 +347,7 @@ export function offerStatus(
 }
 
 // ----------------------------------------------------------------------------
-// The worked example on Make an offer
+// The worked example on the offer form
 // ----------------------------------------------------------------------------
 
 /** The charter it's worked on: $1,150, which is $1,000 to the owner at the usual markup. */
@@ -363,8 +363,8 @@ export interface OfferExample {
   /** After the owner and the card fee. Below 0, KOS loses money. */
   kosKeepsCents: Cents;
   losesMoney: boolean;
-  /** "On a $1,150 charter the guest saves $115 and KOS keeps about $45." */
-  sentence: string;
+  /** kosKeepsCents as it's shown, in whole dollars: a loss never rounds away to nothing. */
+  aboutCents: Cents;
 }
 
 /**
@@ -385,13 +385,12 @@ export function offerExample(
   const cardFee = mulBps(guestPays, CARD_FEE_BPS) + CARD_FEE_FIXED_CENTS;
   const kosKeepsCents = guestPays - ownerCents - cardFee;
   const losesMoney = kosKeepsCents < 0;
-  // Whole dollars, and a loss never rounds away to nothing.
-  const about = Math.max(losesMoney ? 1 : 0, Math.round(Math.abs(kosKeepsCents) / 100)) * 100;
+  const dollars = Math.round(Math.abs(kosKeepsCents) / 100);
   return {
     charterCents,
     guestSavesCents,
     kosKeepsCents,
     losesMoney,
-    sentence: `On a ${dollars(charterCents)} charter the guest saves ${dollars(guestSavesCents)} and KOS ${losesMoney ? "loses" : "keeps"} about ${dollars(about)}.`,
+    aboutCents: (losesMoney ? -Math.max(1, dollars) : dollars) * 100,
   };
 }

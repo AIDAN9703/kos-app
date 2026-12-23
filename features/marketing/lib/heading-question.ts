@@ -87,11 +87,17 @@ const TURNED = "~";
 const HOW_TO_LEAVE = /\b(can|may|could|until|to) (\w+ )?~/;
 /**
  * A heading that explains its answers or its tick box can't be read by its
- * words: "No = unsubscribed", "Yes means no emails", "Opt in/out", "Untick
- * to stop", "Reply STOP".
+ * words: "No = unsubscribed", "Yes means no emails", "Untick to stop",
+ * "Reply STOP".
  */
 const EXPLAINS =
-  /=|\b(yes|y)\b.*\b(no|n)\b|\b(no|n)\b.*\b(yes|y)\b|\bin ?(\/|\||or|and) ?out\b|\b(un ?(tick|check|select)\w*|leave|blank|empty|reply)\b/;
+  /=|\b(yes|y)\b.*\b(no|n)\b|\b(no|n)\b.*\b(yes|y)\b|\b(un ?(tick|check|select)\w*|leave|blank|empty|reply)\b/;
+/** "Email in/out", "EMAIL_IN_OUT", "News: in or out?", "Opt out/in": its cells say which, a yes could be either. */
+const IN_OR_OUT = /\bin ?([/|\\&+]|or|and)? ?out\b|\bout ?([/|\\&+]|or|and) ?in\b/;
+/** What may stand beside a bare "In/Out" that is still about the list. "Check in/out" is about a trip. */
+const ONLY_THE_LIST = /^([^\p{L}\p{N}]|\b(list|mail|mailing|contact|status)\b)*$/u;
+const onlyInOrOut = (words: string) =>
+  IN_OR_OUT.test(words) && ONLY_THE_LIST.test(words.replace(IN_OR_OUT, " "));
 
 /** What a form promises beside its question: it isn't part of it. */
 const PROMISES = new RegExp(
@@ -139,7 +145,8 @@ const withoutAnswers = (words: string) =>
   });
 
 const mentionsEmail = (words: string) =>
-  !notAboutEmail(words) && (SAYS_OUT.test(words) || SAYS_IN.test(words) || ABOUT_EMAIL.test(words));
+  !notAboutEmail(words) &&
+  (SAYS_OUT.test(words) || SAYS_IN.test(words) || ABOUT_EMAIL.test(words) || onlyInOrOut(words));
 
 /** Something to tick, after the question: it may say that a tick means no. */
 const TO_TICK = /\b(tick|check|select|choose|click|mark|leave|box)\b/;
@@ -171,6 +178,8 @@ export interface HeadingQuestion {
   tellsWhen: boolean;
   /** It asks this for sure ("Subscribed", "Receive emails?"). "Emails" and "News" may be something else. */
   sure: boolean;
+  /** It has a word for out ("Unsubscribe list: in/out", "Former subscribers"): "in" may be in that, or on the list. */
+  turned: boolean;
   /** It has no word for it but "email", like a column of addresses. */
   onlyEmail: boolean;
 }
@@ -181,21 +190,33 @@ export function questionOf(heading: string): HeadingQuestion | null {
   if (notAboutEmail(h)) {
     // Whose yes or no it is, the email's or the other's, can't be told.
     return ABOUT_BOTH.test(h)
-      ? { yes: "UNCLEAR", takesReasons: false, tellsWhen: false, sure: false, onlyEmail: false }
+      ? {
+          yes: "UNCLEAR",
+          takesReasons: false,
+          tellsWhen: false,
+          sure: IN_OR_OUT.test(h),
+          turned: false,
+          onlyEmail: false,
+        }
       : null;
   }
   const saysOut = SAYS_OUT.test(h);
   const saysIn = SAYS_IN.test(h);
   const asks = ASKS.test(h);
   const detail = DETAIL.test(h) && !asks;
-  const about = ABOUT_EMAIL.test(h) && !detail && (asks || !A_FACT.test(h));
+  const inOrOut = IN_OR_OUT.test(h);
+  const about = inOrOut
+    ? ABOUT_EMAIL.test(h) || onlyInOrOut(h)
+    : ABOUT_EMAIL.test(h) && !detail && (asks || !A_FACT.test(h));
   if (!saysOut && !saysIn && !about) return null;
 
   const rest = h.replace(TURNS, ` ${TURNED} `).replace(/\s+/g, " ");
   const turned = rest.includes(TURNED);
+  const looseNo = LOOSE_NO.test(rest);
   const unclear =
+    inOrOut ||
     EXPLAINS.test(h) ||
-    LOOSE_NO.test(rest) ||
+    looseNo ||
     (turned ? OPPOSITE.test(rest) || HOW_TO_LEAVE.test(rest) : saysOut);
   const yes = unclear ? "UNCLEAR" : turned ? "OUT" : "IN";
   const tellsWhen = detail && yes === "IN";
@@ -203,8 +224,15 @@ export function questionOf(heading: string): HeadingQuestion | null {
     yes,
     takesReasons: saysOut && yes === "OUT",
     tellsWhen,
-    sure: !tellsWhen && (saysOut || saysIn || (about && (asks || turned || NAMED_FOR_IT.test(h)))),
+    sure:
+      !tellsWhen &&
+      (saysOut || saysIn || (about && (asks || turned || inOrOut || NAMED_FOR_IT.test(h)))),
+    turned: turned || looseNo,
     onlyEmail:
-      !saysOut && !saysIn && !asks && !ABOUT_EMAIL.test(h.replace(/\bemail(s|ed)?\b/g, " ")),
+      !saysOut &&
+      !saysIn &&
+      !asks &&
+      !inOrOut &&
+      !ABOUT_EMAIL.test(h.replace(/\bemail(s|ed)?\b/g, " ")),
   };
 }

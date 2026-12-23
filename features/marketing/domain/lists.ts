@@ -31,20 +31,23 @@ const BUILT_IN_SEGMENTS: Readonly<Record<string, string>> = {
 
 /**
  * What the screens call a built-in list, in the PORTALS 2.2 words: a lead,
- * not an inquiry, and guests staff typed in told apart from people put
+ * not an inquiry, and customers staff typed in told apart from contacts put
  * straight on the list. The website's forms ("website:home") have a name here only:
  * their segments keep the source, as the sync has been naming them.
  */
 const BUILT_IN_LABELS: Readonly<Record<string, string>> = {
   ...BUILT_IN_SEGMENTS,
   inquiry: "Leads",
-  staff: "Guests added by staff",
-  [ADDED_SOURCE]: "Added to the list by hand",
+  staff: "Customers added by staff",
+  [ADDED_SOURCE]: "Added manually",
   "website:home": "Home page form",
   "website:contact": "Contact form",
   "website:term_charter": "Term charter form",
   "website:boat_page": "Boat page form",
 };
+
+/** What the screens call AUDIENCE_ALL. */
+const ALL_LABEL = "All subscribers";
 
 /** An import's own name ("import:QuickBooks" → "QuickBooks"), or null for any other source. */
 function importName(source: string): string | null {
@@ -54,11 +57,11 @@ function importName(source: string): string | null {
 
 /**
  * A customer source (or ALL) as the screens name it: "import:QuickBooks" →
- * "QuickBooks", "account" → "Accounts", "inquiry" → "Leads", ALL →
- * "Everyone".
+ * "QuickBooks", "account" → "Accounts", "inquiry" → "Leads", ALL → "All
+ * subscribers".
  */
 export function listLabel(source: string): string {
-  if (source === AUDIENCE_ALL) return "Everyone";
+  if (source === AUDIENCE_ALL) return ALL_LABEL;
   return importName(source) ?? BUILT_IN_LABELS[source] ?? source;
 }
 
@@ -89,9 +92,13 @@ const MAX_LIST_NAME = 60;
 
 /** Names an import can't take: they would share a built-in list's segment, or its name on screen. */
 const RESERVED_LIST_NAMES = new Set(
-  ["ALL", "Everyone", ...Object.values(BUILT_IN_SEGMENTS), ...Object.values(BUILT_IN_LABELS)].map(
-    (n) => n.toLowerCase()
-  )
+  [
+    "ALL",
+    "Everyone",
+    ALL_LABEL,
+    ...Object.values(BUILT_IN_SEGMENTS),
+    ...Object.values(BUILT_IN_LABELS),
+  ].map((n) => n.toLowerCase())
 );
 
 /** An import's list name, trimmed and checked, or why it can't be used. */
@@ -99,12 +106,12 @@ export function checkImportListName(
   raw: string
 ): { ok: true; name: string } | { ok: false; message: string } {
   const name = raw.replace(/\s+/g, " ").trim();
-  if (!name) return { ok: false, message: "Give the list a name." };
+  if (!name) return { ok: false, message: "Enter a list name." };
   if (name.length > MAX_LIST_NAME) {
-    return { ok: false, message: `List names can be at most ${MAX_LIST_NAME} characters.` };
+    return { ok: false, message: `Use ${MAX_LIST_NAME} characters or fewer for the list name.` };
   }
   if (RESERVED_LIST_NAMES.has(name.toLowerCase())) {
-    return { ok: false, message: `"${name}" is already a list KOS keeps. Pick another name.` };
+    return { ok: false, message: `"${name}" is a built-in list. Enter a different name.` };
   }
   return { ok: true, name };
 }

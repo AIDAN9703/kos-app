@@ -10,19 +10,19 @@ import { SYNC_SKIP_MAX } from "@/features/marketing/marketing.validation";
 import { contacts, refusedWords } from "./screen-words";
 
 /**
- * "Sync now", beside whatever says the list is behind: brings the email service (Resend)
+ * "Sync contacts", beside whatever says the list is behind: brings the email service (Resend)
  * up to date now, instead of at the hourly sync. People still waiting to go
  * on its list would miss the campaign, and ones who still have to come off it
  * hold the send. Each call does a slice; this keeps calling until nothing
  * remains, or only contacts the service refused (each slice skips the ones
- * refused before it). Inside an orange Notice it's the `ink` button.
+ * refused before it). Inside an amber Notice it's the `warning` button.
  */
 export function SyncContactsButton({
   pending,
   variant = "glass",
 }: {
   pending: number;
-  variant?: "glass" | "ink";
+  variant?: "glass" | "warning";
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -54,15 +54,15 @@ export function SyncContactsButton({
       }
       if (d.remaining === 0) {
         toast({
-          title: pushed > 0 ? `${contacts(pushed)} synced` : "Everything's in sync",
+          title: pushed > 0 ? `${contacts(pushed)} synced` : "Contacts are up to date",
         });
         break;
       }
       const movedOn = d.pushed > 0 || d.failedIds.length > 0;
       if (d.read === 0 || !movedOn || skipIds.length >= SYNC_SKIP_MAX) {
         toast({
-          title: `${contacts(d.remaining)} couldn't be synced`,
-          description: `${refusedWords(d.remaining, refused)} The hourly sync tries again.`,
+          title: `${contacts(d.remaining)} not synced`,
+          description: `${refusedWords(d.remaining, refused)} The next hourly sync will try again.`,
           variant: "destructive",
         });
         break;
@@ -80,7 +80,7 @@ export function SyncContactsButton({
       onClick={() => void run()}
     >
       <RefreshCw className={remaining !== null ? "animate-spin" : undefined} />
-      {remaining !== null ? `Syncing… ${remaining.toLocaleString()} left` : "Sync now"}
+      {remaining !== null ? `Syncing… ${remaining.toLocaleString()} left` : "Sync contacts"}
     </Button>
   );
 }

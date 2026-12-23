@@ -1,19 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { addPersonToList } from "@/features/marketing/marketing.actions";
-import { ONLY_ADD, type AddPeopleForm } from "./add-people-form";
+import { emailProblem, ONLY_ADD, type AddPeopleForm } from "./add-people-form";
+import { focusField } from "./focus-field";
 import { notAddedLine } from "./screen-words";
 
+const EMAIL_ID = "person-email";
+
 /**
- * Add people > One person: an email, and a name if the team has it. Someone
- * new joins the list and the sheet closes (`onAdded`). Someone already in KOS
- * is left as they are, and the sheet stays open to say where they stand
- * ("They unsubscribed on Wed, Oct 28. Only they can sign up again.").
+ * Add contacts > Single contact: an email, and a name if the team has it.
+ * Someone new joins the list and the sheet closes (`onAdded`). Someone
+ * already in KOS is left as they are, and the sheet stays open to say where
+ * they stand ("This contact unsubscribed on Wed, Oct 28. Only the contact can
+ * resubscribe."). A bad address says so under the field, with the cursor in it.
  */
 export function usePersonForm({ onAdded }: { onAdded: () => void }): AddPeopleForm {
   const router = useRouter();
@@ -31,29 +36,40 @@ export function usePersonForm({ onAdded }: { onAdded: () => void }): AddPeopleFo
     setNotice(null);
   }
 
+  function refuseEmail(message: string) {
+    // On screen first: the field can't take the cursor while it's disabled.
+    flushSync(() => {
+      setSaving(false);
+      setEmailError(message);
+    });
+    focusField(EMAIL_ID);
+  }
+
   async function submit() {
     clearAnswers();
+    const problem = emailProblem(email);
+    if (problem) return refuseEmail(problem);
     setSaving(true);
     const result = await addPersonToList({ email, name }).catch(() => null);
+    const onEmail = result?.fieldErrors?.email?.[0];
+    if (onEmail) return refuseEmail(onEmail);
     setSaving(false);
     if (!result?.success || !result.data) {
-      const onEmail = result?.fieldErrors?.email?.[0] ?? null;
-      setEmailError(onEmail);
-      if (!onEmail) setError(result?.error ?? "Couldn't reach the server. Try again.");
+      setError(result?.error ?? "Couldn't reach the server. Try again.");
       return;
     }
     if (result.data.result !== "ADDED") {
       setNotice(notAddedLine(result.data));
       return;
     }
-    toast({ title: `${name.trim() || email.trim()} is on the mailing list` });
+    toast({ title: `${name.trim() || email.trim()} added to the mailing list` });
     onAdded();
     router.refresh();
   }
 
   return {
     description: ONLY_ADD,
-    submitLabel: "Add person",
+    submitLabel: "Add contact",
     savingLabel: "Adding…",
     saving,
     locked: saving,
@@ -64,15 +80,15 @@ export function usePersonForm({ onAdded }: { onAdded: () => void }): AddPeopleFo
     submit: () => void submit(),
     fields: (
       <>
-        <Field label="Email" htmlFor="person-email" error={emailError}>
+        <Field label="Email" htmlFor={EMAIL_ID} required error={emailError}>
           <Input
-            id="person-email"
+            id={EMAIL_ID}
             type="email"
             autoComplete="off"
             value={email}
             disabled={saving}
             aria-invalid={!!emailError}
-            aria-describedby={emailError ? "person-email-message" : undefined}
+            aria-describedby={emailError ? `${EMAIL_ID}-message` : undefined}
             onChange={(e) => {
               setEmail(e.target.value);
               clearAnswers();
@@ -80,7 +96,7 @@ export function usePersonForm({ onAdded }: { onAdded: () => void }): AddPeopleFo
             placeholder="robin@example.com"
           />
         </Field>
-        <Field label="Name" htmlFor="person-name" optional>
+        <Field label="Name" htmlFor="person-name">
           <Input
             id="person-name"
             autoComplete="off"

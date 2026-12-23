@@ -50,7 +50,7 @@ export async function getOfferPage(offerId: string): Promise<OfferPage | null> {
   return { ...offer, canEdit: mayEdit(user), money, trips, picked };
 }
 
-/** What Make an offer works its example out with (offerExample shows KOS's margin). */
+/** What New offer works its example out with (offerExample shows KOS's margin). */
 export async function getOfferFormFacts(): Promise<{ serviceFeeBps: Bps }> {
   await assertCan({ trip: ["discount"] });
   return { serviceFeeBps: (await getPolicy(db)).serviceFeeBps };

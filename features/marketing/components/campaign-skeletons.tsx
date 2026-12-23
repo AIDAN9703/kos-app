@@ -18,17 +18,21 @@ function EmailPageSkeleton({ children }: { children: ReactNode }) {
       </div>
       <GlassColumns
         split="7/5"
-        sideLabel="The email"
+        sideLabel="Email preview"
         side={
           <GlassPanel flush>
-            <div className="flex flex-col gap-3 border-b border-glass-border px-5 py-4">
-              <div className="flex flex-col gap-2 py-0.5">
-                <Bar className="h-4 w-48 max-w-full" />
-                <Bar className="h-5 w-56 max-w-full" />
+            <div className="flex flex-col gap-4 border-b border-glass-border p-5 pb-4">
+              <div className="flex items-center justify-between gap-3">
+                <Bar className="h-5 w-20" />
+                <Bar className="h-9 w-40" />
               </div>
-              <Bar className="h-10 w-44" />
+              <div className="flex flex-col gap-2.5">
+                <Bar className="h-4 w-64 max-w-full" />
+                <Bar className="h-4 w-56 max-w-full" />
+                <Bar className="h-4 w-60 max-w-full" />
+              </div>
             </div>
-            <div className="h-[620px] animate-pulse bg-glass-inset xl:h-[calc(100svh-var(--top-bar-h,73px)-20rem)] xl:min-h-[420px]" />
+            <div className="h-[560px] animate-pulse bg-glass-inset" />
           </GlassPanel>
         }
       >
@@ -38,28 +42,34 @@ function EmailPageSkeleton({ children }: { children: ReactNode }) {
   );
 }
 
-/** A campaign: a draft's four steps, the page the team waits for most. */
+/** One section: its title, and a field each. */
+function SectionSkeleton({ title = true, fields }: { title?: boolean; fields: number }) {
+  return (
+    <GlassPanel>
+      {title ? (
+        <div className="flex items-center justify-between gap-3">
+          <Bar className="h-5 w-24" />
+          <Bar className="h-4 w-20" />
+        </div>
+      ) : null}
+      {Array.from({ length: fields }, (_, i) => (
+        <div key={i} className="flex flex-col gap-1.5">
+          <Bar className="h-5 w-28" />
+          <Bar className="h-11 w-full rounded-control" />
+        </div>
+      ))}
+    </GlassPanel>
+  );
+}
+
+/** A campaign: a draft's name and sections, the page the team waits for most. */
 export function CampaignSkeleton() {
   return (
     <EmailPageSkeleton>
-      <GlassPanel>
-        <div className="flex flex-col gap-6">
-          {[1, 2, 4, 2].map((rows, i) => (
-            <div
-              key={i}
-              className="flex flex-col gap-4 border-t border-border pt-6 first:border-t-0 first:pt-0"
-            >
-              <div className="flex items-center gap-3">
-                <Bar className="size-7 shrink-0" />
-                <Bar className="h-5 w-36" />
-              </div>
-              {Array.from({ length: rows }, (_, row) => (
-                <Bar key={row} className="h-13 w-full rounded-card" />
-              ))}
-            </div>
-          ))}
-        </div>
-      </GlassPanel>
+      <SectionSkeleton title={false} fields={1} />
+      <SectionSkeleton fields={1} />
+      <SectionSkeleton fields={1} />
+      <SectionSkeleton fields={4} />
     </EmailPageSkeleton>
   );
 }
@@ -67,16 +77,8 @@ export function CampaignSkeleton() {
 export function WelcomeSkeleton() {
   return (
     <EmailPageSkeleton>
-      <GlassPanel>
-        <Bar className="h-6 w-full" />
-        <Bar className="h-5 w-52 max-w-full" />
-      </GlassPanel>
-      <GlassPanel>
-        <Bar className="h-6 w-36" />
-        {[0, 1, 2].map((i) => (
-          <Bar key={i} className="h-13 w-full rounded-card" />
-        ))}
-      </GlassPanel>
+      <SectionSkeleton fields={2} />
+      <SectionSkeleton fields={1} />
     </EmailPageSkeleton>
   );
 }

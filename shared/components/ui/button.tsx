@@ -20,10 +20,10 @@ const buttonVariants = cva(
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
         ghost: "text-foreground hover:bg-muted",
         link: "text-foreground underline decoration-1 underline-offset-4 hover:decoration-2",
-        /** The portals' secondary button: frosted glass, solid steel in Marketing (no border, see UI-GUIDE). */
-        glass: "rounded-full bg-control text-control-foreground hover:bg-control-hover",
-        /** Only inside a Notice with tone "warning": the button that fixes what it says. */
-        ink: "rounded-full bg-ink text-ink-foreground hover:bg-ink-hover",
+        /** Frosted, for glass pages: the portals' secondary button (no border, see UI-GUIDE). */
+        glass: "rounded-full bg-glass-strong text-foreground hover:bg-glass-hover",
+        /** Only inside a Notice with tone "warning": the amber button that fixes what it says. */
+        warning: "rounded-full bg-warning text-background hover:bg-warning/85",
       },
       size: {
         default: "h-11 px-5 text-body",
@@ -35,8 +35,6 @@ const buttonVariants = cva(
         chip: "h-9 rounded-full px-4 text-meta",
         /** Portals only: the round, fat button, gold with `default`, or `glass`. */
         pill: "h-10 rounded-full px-5 text-meta",
-        /** Portals only: the one gold button in a page's bottom bar ("Make the offer"). */
-        next: "h-12 rounded-full px-7 text-body",
         /** Portals only: a smaller pill inside a panel row. */
         "pill-sm": "h-9 rounded-full px-4 text-meta",
         /** Portals only: a round icon button; give it an aria-label. */

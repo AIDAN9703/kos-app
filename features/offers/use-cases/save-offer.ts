@@ -31,7 +31,7 @@ import * as offerWrites from "../queries/offers.writes";
  * and code, and never with what KOS keeps.
  */
 
-const NOT_YOURS = "Only an admin can make or change an offer.";
+const NOT_YOURS = "Only admins can create or edit offers.";
 
 /** Who is making the change. Always a person: no job changes offers. */
 function maker(ctx: Ctx): string {
@@ -102,10 +102,10 @@ function changedColumns(was: OfferColumns, next: OfferColumns): (keyof OfferColu
 const pick = (row: OfferColumns, keys: readonly (keyof OfferColumns)[]) =>
   Object.fromEntries(keys.map((key) => [key, row[key]]));
 
-/** A new "Book by" can't be a day that has gone. */
+/** A new end date ("Book by") can't be a day that has gone. */
 function assertBookByAhead(ctx: Ctx, fields: OfferFields): void {
   if (fields.bookBy !== null && fields.bookBy < teamToday(ctx.now)) {
-    throw invalid("bookBy", "That day has passed.");
+    throw invalid("bookBy", "The end date can't be in the past.");
   }
 }
 
@@ -116,13 +116,13 @@ function assertBookByAhead(ctx: Ctx, fields: OfferFields): void {
 async function assertPickable(ctx: Ctx, customerIds: readonly string[]): Promise<void> {
   const found = await guestsToPick(ctx.tx, customerIds);
   if (found.length < new Set(customerIds).size) {
-    throw invalid("pickedCustomerIds", "One of those guests doesn't exist any more.");
+    throw invalid("pickedCustomerIds", "One of the selected customers no longer exists.");
   }
   const broker = found.find((c) => c.brokersClient);
   if (broker) {
     throw invalid(
       "pickedCustomerIds",
-      `${broker.name} is a broker's client, so codes don't work for them.`
+      `${broker.name} is a broker's client and can't use promo codes.`
     );
   }
 }
@@ -189,11 +189,11 @@ export const changeOffer: UseCase<{ offerId: string; fields: OfferFields }, void
   const toGo = stillToGo(ctx, emails);
   const locked = changedLockedTerms(was, next);
   if (locked.length > 0) {
-    const instead = "so what it gives can't change. Turn it off and make a new one instead.";
+    const instead = "so its terms can't be changed. Deactivate it and create a new offer instead.";
     const message = (await offerIsOnATrip(ctx.tx, offerId))
-      ? `${was.code} is on a trip, ${instead}`
+      ? `${was.code} has been used on a trip, ${instead}`
       : (toGo[0]?.message ??
-        (wasEmailed(emails) ? `${was.code} has been emailed to people, ${instead}` : null));
+        (wasEmailed(emails) ? `${was.code} has been emailed to customers, ${instead}` : null));
     if (message) {
       throw new InvalidFields(Object.fromEntries(locked.map((key) => [key, [message]])), message);
     }
@@ -212,7 +212,7 @@ export const changeOffer: UseCase<{ offerId: string; fields: OfferFields }, void
     if (next.maxUses < used) {
       throw invalid(
         "maxUses",
-        `${was.code} is already used on ${plural(used, "trip")}, so the limit can't be lower than that.`
+        `${was.code} already has ${plural(used, "redemption")}, so the limit can't be lower than that.`
       );
     }
     if (next.maxUses === used && toGo[0]) throw invalid("maxUses", toGo[0].message);
@@ -285,7 +285,7 @@ export const deleteOffer: UseCase<{ offerId: string }, void> = async (ctx, input
   const was = await offerWrites.lockOffer(ctx.tx, input.offerId);
   if (await offerIsOnATrip(ctx.tx, was.id)) {
     throw new ConflictError(
-      `${was.code} is on a trip, so it can't be deleted. Turn it off instead.`
+      `${was.code} has been used on a trip and can't be deleted. Deactivate it instead.`
     );
   }
   const emails = await offerEmails(ctx.tx, was.id);
@@ -293,17 +293,17 @@ export const deleteOffer: UseCase<{ offerId: string }, void> = async (ctx, input
   if (next) throw new ConflictError(next.message);
   if (emails.campaigns.length > 0) {
     throw new ConflictError(
-      `${was.code} is in the campaign “${campaignLabel(emails.campaigns[0])}”, so it can't be deleted. Turn it off instead.`
+      `${was.code} is in the campaign “${campaignLabel(emails.campaigns[0])}” and can't be deleted. Deactivate it instead.`
     );
   }
   if (emails.welcomeSent) {
     throw new ConflictError(
-      `${was.code} has been emailed to people, so it can't be deleted. Turn it off instead.`
+      `${was.code} has been emailed to customers and can't be deleted. Deactivate it instead.`
     );
   }
   if (emails.welcome) {
     throw new ConflictError(
-      `${was.code} is in the welcome email, so it can't be deleted. Take it out of there first.`
+      `${was.code} is in the welcome email and can't be deleted. Remove it from that email first.`
     );
   }
   await offerWrites.deleteOffer(ctx.tx, was.id);

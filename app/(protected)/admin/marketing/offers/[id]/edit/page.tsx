@@ -7,12 +7,12 @@ import { getOfferFormFacts, getOfferPage } from "@/features/offers/offers.data";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { requirePage } from "@/shared/lib/utils/auth-utils";
 
-export const metadata: Metadata = { title: "Change an offer · Marketing · Admin" };
+export const metadata: Metadata = { title: "Edit offer · Marketing · Admin" };
 
 /**
- * Changing an offer: the same page that makes one. Once a trip has it or people were emailed it,
- * the code, the deal and who it's for are shown and can't be touched; its days, limit, guests, name and place on the
- * website can.
+ * Editing an offer: the same form that creates one. Once a trip has it or people were emailed it,
+ * the code, the discount and the eligibility are shown and can't be touched; its dates, limit,
+ * customers, name and place on the website can.
  */
 export default async function EditOfferPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePage(...ADMIN_PAGE_ACCESS.editOffer);
@@ -22,7 +22,7 @@ export default async function EditOfferPage({ params }: { params: Promise<{ id: 
   const { serviceFeeBps } = await getOfferFormFacts();
   return (
     <GlassPage>
-      <GlassHeader back={`/admin/marketing/offers/${offer.id}`} title={`Change ${offer.code}`} />
+      <GlassHeader back={`/admin/marketing/offers/${offer.id}`} title={`Edit ${offer.code}`} />
       <OfferForm
         key={offer.id}
         start={draftOf(offer)}
@@ -32,7 +32,6 @@ export default async function EditOfferPage({ params }: { params: Promise<{ id: 
           emailed: offer.emailed,
           turnedOff: offer.status === "TURNED_OFF",
           used: offer.used,
-          booked: offer.booked,
         }}
         serviceFeeBps={serviceFeeBps}
         now={new Date()}

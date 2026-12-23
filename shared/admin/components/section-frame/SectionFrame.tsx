@@ -70,10 +70,10 @@ export function SectionFrame({
                     aria-current={current ? "page" : undefined}
                     className={cn(
                       "flex h-9 items-center rounded-full px-3 text-sm font-medium transition-colors",
-                      // Neutral in Settings, cream in Marketing, as SegmentedNav: gold is for actions.
+                      // SegmentedNav's neutral current pill: gold is for actions.
                       current
-                        ? "bg-picked text-picked-foreground shadow-sm ring-1 ring-inset ring-picked-border"
-                        : "text-muted-foreground hover:bg-rail-hover hover:text-foreground"
+                        ? "bg-glass text-foreground shadow-sm ring-1 ring-inset ring-glass-border"
+                        : "text-muted-foreground hover:bg-glass-inset hover:text-foreground"
                     )}
                   >
                     {label}

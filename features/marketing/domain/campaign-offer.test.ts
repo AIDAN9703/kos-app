@@ -62,20 +62,20 @@ describe("offerSendProblem", () => {
   });
 
   it("says why not, with the fix", () => {
-    const other = "Pick another offer, or send it without one.";
-    expect(problem({ status: "TURNED_OFF" })).toBe(`HOLIDAY is turned off. ${other}`);
-    expect(problem({ status: "USED_UP" })).toBe(`HOLIDAY is used up. ${other}`);
+    const other = "Select another offer, or remove it.";
+    expect(problem({ status: "TURNED_OFF" })).toBe(`HOLIDAY is deactivated. ${other}`);
+    expect(problem({ status: "USED_UP" })).toBe(`HOLIDAY has reached its usage limit. ${other}`);
     expect(problem({ status: "ENDED", endsAt: new Date("2026-12-24T04:59:59.999Z") })).toBe(
-      `HOLIDAY ended on Dec 23. ${other}`
+      `HOLIDAY expired on Dec 23. ${other}`
     );
     expect(problem({ openTo: "PICKED" })).toBe(
-      `HOLIDAY works only for the guests picked for it. ${other}`
+      `HOLIDAY is limited to specific customers. ${other}`
     );
     expect(problem({ status: "COMING_UP", startsAt: new Date("2026-12-28T05:00:00.000Z") })).toBe(
-      "HOLIDAY doesn't start until Dec 28. Send this then or later, or pick another offer."
+      "HOLIDAY starts on Dec 28. Schedule the email for that date or later, or select another offer."
     );
     expect(problem({}, new Date("2027-01-05T05:00:00.000Z"))).toBe(
-      "HOLIDAY ends on Jan 4, before this goes out. Send this sooner, or pick another offer."
+      "HOLIDAY ends on Jan 4, before the email is sent. Select an earlier date or another offer."
     );
   });
 });

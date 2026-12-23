@@ -323,7 +323,7 @@ export const ADMIN_MARKETING_SECTIONS: AdminSection[] = [
   {
     label: "Overview",
     href: ADMIN_MARKETING_HREF,
-    keywords: "numbers results clicks next out",
+    keywords: "numbers results clicks opens next scheduled drafts",
     access: ADMIN_PAGE_ACCESS.campaigns,
   },
   {
@@ -341,7 +341,7 @@ export const ADMIN_MARKETING_SECTIONS: AdminSection[] = [
   {
     label: "Offers",
     href: `${ADMIN_MARKETING_HREF}/offers`,
-    keywords: "discount codes deals holiday first booking",
+    keywords: "promo codes discount codes coupons deals holiday first booking",
     access: ADMIN_PAGE_ACCESS.offers,
   },
   {

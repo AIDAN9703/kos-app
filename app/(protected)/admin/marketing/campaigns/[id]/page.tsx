@@ -12,11 +12,11 @@ import { oneParam } from "@/shared/lib/utils/page-errors";
 export const metadata: Metadata = { title: "Campaign · Marketing · Admin" };
 
 /**
- * One campaign: a draft's four steps, or what came of one that's scheduled or sent. The mailing
+ * One campaign: a draft's sections, or what came of one that's scheduled or sent. The mailing
  * address is a setting, so a missing one can be typed in here only with settings:edit, the
  * permission updateMailingAddress checks. The draft is keyed by the campaign, so a copy opens in
- * a fresh page with its own saving. ?offer=, once, is the offer just made for the draft (Make a
- * new offer).
+ * a fresh page with its own saving. ?offer=, once, is the offer just made for the draft (Create
+ * offer).
  */
 export default async function CampaignPage({
   params,

@@ -1,127 +1,193 @@
 "use client";
 
 import { useMemo } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
-import { Mail } from "lucide-react";
-import type { CampaignListItem } from "@/features/marketing/marketing.types";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { campaignLabel } from "@/features/marketing/domain/campaign-words";
+import type { CampaignListItem } from "@/features/marketing/marketing.types";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
+import { SegmentedPills } from "@/shared/admin/filters";
 import { Badge } from "@/shared/components/ui/badge";
+import { cn } from "@/shared/lib/utils/general-utils";
+import { CAMPAIGN_VIEWS, campaignsIn, type CampaignView } from "./campaign-list";
+import { CampaignPicture } from "./campaign-picture";
 import { CampaignStatusBadge } from "./campaign-status";
-import { CAMPAIGNS_PATH, resultsWords, whenWords, whoGetsIt } from "./suite/suite-words";
+import { NoNumber, ResultRate } from "./rate";
+import { campaignDate } from "./screen-words";
+import { CAMPAIGNS_PATH, resultsWords, whenWords } from "./suite/suite-words";
+
+const VIEWS: Record<CampaignView, { label: string; empty: string; fills: string }> = {
+  drafts: {
+    label: "Drafts",
+    empty: "No drafts",
+    fills: "A campaign stays here until it is sent or scheduled.",
+  },
+  scheduled: {
+    label: "Scheduled",
+    empty: "No scheduled campaigns",
+    fills: "Review a draft to schedule it.",
+  },
+  sent: {
+    label: "Sent",
+    empty: "No sent campaigns",
+    fills: "Results appear here after a campaign is sent.",
+  },
+};
 
 const columnHelper = createColumnHelper<CampaignListItem>();
 
-/** Columns a phone leaves out: there, a campaign's day and results are under its name. */
-const PHONE_HIDDEN = {
-  headerClassName: "hidden md:table-cell",
-  cellClassName: "hidden md:table-cell",
+/** Columns a phone leaves out: there, a campaign's status, date and results are under its name. */
+const FROM_MD = "hidden md:table-cell";
+/** A number's column, right-aligned, only where there's room for all seven. */
+const NUMBER = "hidden text-right xl:table-cell";
+
+const columnClass = (className: string) => ({
+  headerClassName: className,
+  cellClassName: className,
+});
+
+/** What a status has no numbers for yet: its columns keep their place, with nothing in them. */
+const EMPTY_COLUMNS: Record<CampaignView, readonly string[]> = {
+  drafts: ["recipients", "delivered", "opened", "clicked"],
+  scheduled: ["delivered", "opened", "clicked"],
+  sent: [],
 };
 
-/** The email's picture, or an envelope for one without. */
-function Picture({ url }: { url: string | null }) {
-  return (
-    <span className="grid h-10 w-15 shrink-0 place-items-center overflow-hidden rounded-lg bg-glass-inset max-sm:hidden">
-      {url ? (
-        <Image
-          src={url}
-          alt=""
-          width={60}
-          height={40}
-          // Next.js resizes pictures from our own image host only: any other shows as it is.
-          unoptimized={!url.startsWith("https://ik.imagekit.io/")}
-          className="size-full object-cover"
-        />
-      ) : (
-        <Mail aria-hidden className="size-4 text-muted-foreground" />
-      )}
-    </span>
-  );
+function Count({ n }: { n: number | null }) {
+  if (n === null) return <NoNumber />;
+  return <span className="text-sm font-semibold tabular-nums">{n.toLocaleString("en-US")}</span>;
 }
 
-/**
- * Every campaign, the last changed first: its picture, name and code, who gets it, when, and
- * what came of it, once any has results. The name is the link, for the keyboard; a press
- * anywhere on the row opens it too.
- */
-export function CampaignsTable({ campaigns, now }: { campaigns: CampaignListItem[]; now: Date }) {
-  const router = useRouter();
-  const columnVisibility = useMemo(
-    () => ({ results: campaigns.some((c) => c.results) }),
-    [campaigns]
-  );
-  const columns = useMemo(
-    () => [
-      columnHelper.accessor("name", {
-        header: "Campaign",
-        cell: ({ row: { original: c } }) => (
-          <div className="flex items-center gap-3">
-            <Picture url={c.imageUrl} />
-            <div className="flex max-w-[11.5rem] min-w-0 flex-col items-start gap-1 sm:max-w-[18rem] xl:max-w-[26rem]">
+/** All but Campaign have a width, and Campaign takes the rest: no column moves from one status to another. */
+function columnsFor(now: Date) {
+  return [
+    columnHelper.accessor("name", {
+      header: "Campaign",
+      cell: ({ row: { original: c } }) => (
+        <div className="flex items-center gap-3">
+          <CampaignPicture url={c.imageUrl} />
+          <div className="min-w-0">
+            <div className="flex max-w-[24rem] flex-wrap items-center gap-x-2.5 gap-y-1">
               <Link
                 href={`${CAMPAIGNS_PATH}/${c.id}`}
                 // The row's own press would open it a second time.
                 onClick={(e) => e.stopPropagation()}
-                className="line-clamp-2 max-w-full rounded-sm text-body font-semibold wrap-anywhere whitespace-normal outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                className="line-clamp-2 max-w-full rounded-sm text-sm font-semibold wrap-anywhere whitespace-normal outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {campaignLabel(c)}
               </Link>
-              <span className="text-meta md:hidden">{whenWords(c, now)}</span>
-              {c.results ? (
-                <span className="text-meta font-semibold whitespace-normal md:hidden">
-                  {resultsWords(c.results)}
-                </span>
-              ) : null}
               {c.offerCode ? <Badge tone="offer">{c.offerCode}</Badge> : null}
             </div>
+            <PhoneLines campaign={c} now={now} />
           </div>
-        ),
-      }),
-      columnHelper.accessor("status", {
-        header: "Status",
-        // The last column on a phone, so it takes the table's end padding there.
-        meta: { headerClassName: "pr-5 md:pr-2", cellClassName: "pr-5 md:pr-2" },
-        cell: (info) => <CampaignStatusBadge status={info.getValue()} />,
-      }),
-      columnHelper.display({
-        id: "who",
-        header: "Who gets it",
-        meta: PHONE_HIDDEN,
-        cell: ({ row }) => (
-          <span className="block max-w-[16rem] truncate text-meta">{whoGetsIt(row.original)}</span>
-        ),
-      }),
-      columnHelper.display({
-        id: "when",
-        header: "When",
-        meta: PHONE_HIDDEN,
-        cell: ({ row }) => (
-          <span className="text-meta whitespace-nowrap">{whenWords(row.original, now)}</span>
-        ),
-      }),
-      columnHelper.accessor("results", {
-        header: "Results",
-        meta: PHONE_HIDDEN,
-        cell: ({ row: { original: c } }) => (
-          <span className="text-meta font-semibold whitespace-nowrap">
-            {c.results ? resultsWords(c.results) : c.status === "SENT" ? "No results yet" : null}
-          </span>
-        ),
-      }),
-    ],
-    [now]
-  );
+        </div>
+      ),
+    }),
+    columnHelper.accessor("status", {
+      header: "Status",
+      meta: columnClass(`${FROM_MD} w-24`),
+      cell: (info) => <CampaignStatusBadge status={info.getValue()} />,
+    }),
+    columnHelper.display({
+      id: "date",
+      header: "Date",
+      meta: columnClass(`${FROM_MD} w-34`),
+      cell: ({ row }) => {
+        const { day, note } = campaignDate(row.original, now);
+        return (
+          <div className="whitespace-nowrap">
+            <span className={cn("block text-sm", note === null && "text-muted-foreground")}>
+              {day}
+            </span>
+            {note ? <span className="block text-xs text-muted-foreground">{note}</span> : null}
+          </div>
+        );
+      },
+    }),
+    columnHelper.accessor("recipientCount", {
+      id: "recipients",
+      header: "Recipients",
+      meta: columnClass(`${NUMBER} w-20`),
+      cell: (info) => <Count n={info.getValue()} />,
+    }),
+    columnHelper.display({
+      id: "delivered",
+      header: "Delivered",
+      meta: columnClass(`${NUMBER} w-20`),
+      cell: ({ row }) => <Count n={row.original.results?.delivered ?? null} />,
+    }),
+    columnHelper.display({
+      id: "opened",
+      header: "Open rate",
+      // Clear of the right-aligned numbers before it.
+      meta: columnClass(`${FROM_MD} w-30 xl:w-34 xl:pl-6`),
+      cell: ({ row }) => <ResultRate results={row.original.results} of="opened" />,
+    }),
+    columnHelper.display({
+      id: "clicked",
+      header: "Click rate",
+      meta: columnClass(`${FROM_MD} w-32`),
+      cell: ({ row }) => <ResultRate results={row.original.results} of="clicked" />,
+    }),
+  ];
+}
+
+/**
+ * The campaigns under All, Drafts, Scheduled and Sent (?show=): each one's picture, name and
+ * code, its status and date, how many it went to, and what came of it. The name is the link, for
+ * the keyboard; a press anywhere on the row opens it too.
+ */
+export function CampaignsTable({ campaigns, now }: { campaigns: CampaignListItem[]; now: Date }) {
+  const router = useRouter();
+  const [show, setShow] = useQueryState("show", parseAsStringLiteral(CAMPAIGN_VIEWS));
+  const shown = useMemo(() => campaignsIn(campaigns, show), [campaigns, show]);
+  const columns = useMemo(() => {
+    const empty = show ? EMPTY_COLUMNS[show] : [];
+    return columnsFor(now).map((column) =>
+      column.id && empty.includes(column.id) ? { ...column, header: "", cell: () => null } : column
+    );
+  }, [now, show]);
   return (
-    <AdminDataTable
-      data={campaigns}
-      columns={columns}
-      columnVisibility={columnVisibility}
-      onRowClick={(c) => router.push(`${CAMPAIGNS_PATH}/${c.id}`)}
-      emptyTitle="No campaigns yet"
-      emptyDescription="Write an email once, and everyone on your mailing list gets it."
-    />
+    // A phone's one column needs no header: it stays for screen readers.
+    <div className="flex min-w-0 flex-col gap-5 max-md:[&_thead]:sr-only">
+      <SegmentedPills
+        label="Status"
+        fill
+        options={[
+          { value: null, label: "All", count: campaigns.length },
+          ...CAMPAIGN_VIEWS.map((view) => ({
+            value: view,
+            label: VIEWS[view].label,
+            count: campaignsIn(campaigns, view).length,
+          })),
+        ]}
+        value={show}
+        onChange={(view) => void setShow(view)}
+      />
+      <AdminDataTable
+        data={shown}
+        columns={columns}
+        onRowClick={(c) => router.push(`${CAMPAIGNS_PATH}/${c.id}`)}
+        emptyTitle={show ? VIEWS[show].empty : "No campaigns yet"}
+        emptyDescription={
+          show ? VIEWS[show].fills : "Create an email campaign for your subscribers."
+        }
+      />
+    </div>
+  );
+}
+
+/** What a phone has no columns for. */
+function PhoneLines({ campaign: c, now }: { campaign: CampaignListItem; now: Date }) {
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs whitespace-normal text-muted-foreground md:hidden">
+      <CampaignStatusBadge status={c.status} />
+      <span>{whenWords(c, now)}</span>
+      {c.status === "SENT" ? (
+        <span className="basis-full font-semibold text-foreground">{resultsWords(c.results)}</span>
+      ) : null}
+    </div>
   );
 }

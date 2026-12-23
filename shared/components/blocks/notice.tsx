@@ -7,18 +7,18 @@ type NoticeTone = "neutral" | "success" | "warning" | "note";
 const TONES: Record<NoticeTone, string> = {
   neutral: "bg-muted",
   success: "bg-success-soft",
-  warning: "bg-stop text-stop-foreground",
+  warning: "bg-warning-soft ring-1 ring-warning/50 ring-inset",
   note: "bg-muted text-meta",
 };
 
 /**
  * A short message on a soft fill, in the flow of the page: "Thanks, your
- * request is in", a checkout return. No border, no icon. className is for
- * layout only.
+ * request is in", a checkout return. No icon, and no border but the
+ * warning's. className is for layout only.
  *
- * - `warning`: what stops you, or needs a second press, with the fix in it
- *   as a Button variant "ink". A solid orange block in Marketing. One a
- *   page; several problems are rows in it, split by `border-border`.
+ * - `warning`: what stops you, or needs a second press: outlined in amber
+ *   under an amber title, with the fix in it as a Button variant "warning".
+ *   One a page; several problems are rows in it, split by `border-border`.
  * - `note`: an instruction that needs a box, at 14px, in a panel.
  */
 function Notice({
@@ -40,7 +40,9 @@ function Notice({
       className={cn("rounded-card px-4 py-3 text-body", TONES[tone], className)}
       {...props}
     >
-      {title ? <p className={tone === "warning" ? "font-bold" : "font-semibold"}>{title}</p> : null}
+      {title ? (
+        <p className={cn("font-semibold", tone === "warning" && "text-warning")}>{title}</p>
+      ) : null}
       {children}
     </div>
   );

@@ -27,7 +27,7 @@ export type SaveAnswer =
 /**
  * - `saved`: the server has everything on screen.
  * - `saving`: a change is waiting for its moment, or on its way.
- * - `retrying`: a save failed and is being tried again ("Couldn't save, retrying").
+ * - `retrying`: a save failed and is being tried again ("Not saved. Retrying…").
  * - `refused`: the server refused the last save ("Not saved: …").
  */
 export type AutosavePhase = "saved" | "saving" | "retrying" | "refused";
@@ -55,7 +55,7 @@ export function retryDelay(attempt: number): number {
  * something unexpected failed: worth trying again. Any other message is the
  * server's own reason, and saving the same words again won't change it.
  */
-export const DRAFT_SAVE_FALLBACK = "Couldn't save the draft";
+export const DRAFT_SAVE_FALLBACK = "Couldn't save the draft. Try again.";
 
 /** A save action's answer as the autosave reads it. */
 export function saveAnswerOf(res: ActionResponse<unknown>): SaveAnswer {
@@ -78,31 +78,31 @@ export const NOT_SAVED_YET = "The latest changes aren't saved yet. Try again in 
 
 /**
  * Why the latest words aren't saved, for a toast. A refusal that names a
- * field gives its reason, since only fixing it helps ("Fix this first: Links
- * must start with https://"). One with nothing in the form to fix (the
+ * field gives its reason, since only fixing it helps ("Links must start with
+ * https://"). One with nothing in the form to fix (the
  * campaign was sent meanwhile, from another tab) gives its reason and
  * "Reload the page.". Otherwise waiting helps (NOT_SAVED_YET).
  */
 export function unsavedWords(state: AutosaveState): string {
   if (state.phase !== "refused" || !state.error) return NOT_SAVED_YET;
   const namesField = Object.keys(state.fieldErrors ?? {}).length > 0;
-  if (namesField) return `Fix this first: ${state.error}`;
+  if (namesField) return state.error;
   const reason = /[.!?]$/.test(state.error.trim()) ? state.error.trim() : `${state.error.trim()}.`;
   return `${reason} Reload the page.`;
 }
 
 /**
  * The last save was refused because the campaign is no longer a draft:
- * someone sent or scheduled it meanwhile. Make a copy then copies what was
+ * someone sent or scheduled it meanwhile. Duplicate then copies what was
  * saved, without the changes made here since (COPY_WITHOUT_LAST_CHANGES).
  */
 export function sentMeanwhile(state: AutosaveState): boolean {
   return state.phase === "refused" && state.error === NOT_A_DRAFT;
 }
 
-/** The copy's toast line when Make a copy copied what was saved, not what's on screen. */
+/** The toast's line when Duplicate copied what was saved, not what's on screen. */
 export const COPY_WITHOUT_LAST_CHANGES =
-  "It was sent or scheduled meanwhile, so the copy has what was saved, without your last changes here.";
+  "This campaign was already sent or scheduled. The duplicate doesn't include your latest changes.";
 
 type Timer = ReturnType<typeof setTimeout>;
 

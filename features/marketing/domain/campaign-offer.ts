@@ -57,9 +57,9 @@ export function canGoInEmail(o: Pick<CampaignOffer, "openTo" | "status">): boole
 
 /** Said when one that can't is picked anyway (an old tab, or it changed meanwhile). */
 export const CANT_GO_IN_EMAIL =
-  "That offer can't go in an email now. Pick one that's on or coming up, and isn't only for picked guests.";
+  "This offer can't be used in an email. Select one that is active or scheduled, and not limited to specific customers.";
 
-const PICK_ANOTHER = "Pick another offer, or send it without one.";
+const PICK_ANOTHER = "Select another offer, or remove it.";
 
 /** Why the code won't work for the people who get it when it goes out at `goesAt`, or null. */
 export function offerSendProblem(
@@ -67,17 +67,17 @@ export function offerSendProblem(
   goesAt: Date
 ): string | null {
   const day = (at: Date) => offerDayWords(at, goesAt);
-  if (o.status === "TURNED_OFF") return `${o.code} is turned off. ${PICK_ANOTHER}`;
-  if (o.status === "ENDED") return `${o.code} ended on ${day(o.endsAt!)}. ${PICK_ANOTHER}`;
-  if (o.status === "USED_UP") return `${o.code} is used up. ${PICK_ANOTHER}`;
+  if (o.status === "TURNED_OFF") return `${o.code} is deactivated. ${PICK_ANOTHER}`;
+  if (o.status === "ENDED") return `${o.code} expired on ${day(o.endsAt!)}. ${PICK_ANOTHER}`;
+  if (o.status === "USED_UP") return `${o.code} has reached its usage limit. ${PICK_ANOTHER}`;
   if (o.openTo === "PICKED") {
-    return `${o.code} works only for the guests picked for it. ${PICK_ANOTHER}`;
+    return `${o.code} is limited to specific customers. ${PICK_ANOTHER}`;
   }
   if (o.startsAt > goesAt) {
-    return `${o.code} doesn't start until ${day(o.startsAt)}. Send this then or later, or pick another offer.`;
+    return `${o.code} starts on ${day(o.startsAt)}. Schedule the email for that date or later, or select another offer.`;
   }
   if (o.endsAt !== null && o.endsAt < goesAt) {
-    return `${o.code} ends on ${day(o.endsAt)}, before this goes out. Send this sooner, or pick another offer.`;
+    return `${o.code} ends on ${day(o.endsAt)}, before the email is sent. Select an earlier date or another offer.`;
   }
   return null;
 }

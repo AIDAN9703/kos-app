@@ -6,7 +6,7 @@ import { searchCustomersAction } from "@/features/trips/trip.actions";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import type { OfferGuest } from "../../offer.types";
-import { messageId } from "./form-parts";
+import { messageId } from "./field-ids";
 
 /** Fewer letters than this match half the guest list. */
 const LEAST_LETTERS = 2;
@@ -43,7 +43,7 @@ const contact = (g: { email: string | null; phone?: string | null }) =>
   g.email ?? g.phone ?? "No email or phone";
 
 /**
- * The guests a code is for: found by name, email or phone, added with one press, taken off with
+ * The customers a code is for: found by name, email or phone, added with one press, removed with
  * another. A broker's client is listed and can't be added: no code works for them.
  */
 export function GuestsPicker({
@@ -73,34 +73,31 @@ export function GuestsPicker({
         id={id}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Name, email or phone"
-        aria-label="Find a guest to add"
+        placeholder="Search by name, email or phone"
         aria-invalid={invalid || undefined}
         aria-describedby={messageId(id)}
         autoComplete="off"
       />
-      <p role="status" className="text-meta text-muted-foreground empty:hidden">
+      <p role="status" className="text-xs text-muted-foreground empty:hidden">
         {searching
           ? "Searching…"
           : found === "failed"
-            ? "The search didn't work. Try again."
+            ? "Search failed. Try again."
             : found?.length === 0
-              ? "No guest matches."
+              ? "No customers found."
               : null}
       </p>
       {found !== null && found !== "failed" && found.length > 0 ? (
         <ul
-          aria-label="Guests found"
+          aria-label="Search results"
           className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-card bg-muted px-4"
         >
           {found.map((c) => (
             <GuestRow key={c.id} name={c.name} line={contact(c)}>
               {has.has(c.id) ? (
-                <span className="text-meta text-muted-foreground">Added</span>
+                <span className="text-xs text-muted-foreground">Added</span>
               ) : c.broker ? (
-                <span className="text-right text-meta text-muted-foreground">
-                  A broker&apos;s client
-                </span>
+                <span className="text-right text-xs text-muted-foreground">Broker client</span>
               ) : (
                 <Button type="button" variant="glass" size="pill-sm" onClick={() => add(c)}>
                   Add<span className="sr-only"> {c.name}</span>
@@ -112,7 +109,7 @@ export function GuestsPicker({
       ) : null}
       {picked.length > 0 ? (
         <ul
-          aria-label="Guests who can use it"
+          aria-label="Selected customers"
           className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto"
         >
           {picked.map((g) => (
@@ -123,7 +120,7 @@ export function GuestsPicker({
                 size="pill-sm"
                 onClick={() => onChange(picked.filter((p) => p.customerId !== g.customerId))}
               >
-                Take off<span className="sr-only"> {g.name}</span>
+                Remove<span className="sr-only"> {g.name}</span>
               </Button>
             </GuestRow>
           ))}
@@ -145,8 +142,8 @@ function GuestRow({
   return (
     <li className="flex items-center justify-between gap-3 py-2.5">
       <div className="min-w-0">
-        <p className="truncate text-meta font-semibold">{name}</p>
-        <p className="truncate text-meta text-muted-foreground">{line}</p>
+        <p className="truncate text-sm font-semibold">{name}</p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">{line}</p>
       </div>
       <div className="shrink-0">{children}</div>
     </li>

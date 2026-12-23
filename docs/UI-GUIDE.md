@@ -34,15 +34,7 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   - No `from-background/…` veils over photos: they turn milky on sand.
   - Behind a dialog is `bg-scrim`.
 
-- **Marketing has a look of its own, inside the admin theme** (2026-12): `data-marketing-theme` on the Marketing layout (`app/(protected)/admin/marketing/layout.tsx`), inside the admin theme. It changes tokens, not components, and applies to every page under `/admin/marketing`.
-  - **Surfaces are solid**, with no glass and no glow: panels `#1c3448`, and the darker `#102434` for fields and pill tracks. The top bar keeps the admin's look (`data-slot="top-band"`). Dialogs, sheets, menus and toasts opened there follow.
-  - **Gold (`#dcc07a`) is a button and nothing else**, one per screen. Never a chart, a chip or a warning.
-  - Steel (`--control`) is every other button. Cream (`--picked`) is anything picked: a tile, a pill, a tick, a day.
-  - Orange (`--stop`) is what stops you: a `Notice` with tone `warning`. Coral removes something.
-  - Its block in `globals.css` must stay after the admin's: they have the same weight, so the later one wins. `app/marketing-look.test.ts` checks that, that every pair keeps its contrast, and that no other portal changes.
-  - Something that needs a new color there is a token with a fallback, so the part looks the same everywhere else.
-  - It has its own `error.tsx`, inside its layout: the admin's sits above it, so a page that failed would lose the look.
-  - Its calendar (`CampaignCalendar`) shows status in the tags' colors and an offer as a pink bar with its code, grey while the code doesn't work. The picked day is a cream circle, today a cream ring. On a phone chips are dots and bars thin lines, with the picked day's list under the month.
+- **No section has a look of its own** (Aidan, 2026-12-23): every admin page uses the admin theme, and what matters stands out by its place, size and wording. Marketing's Overview is laid out as the Dashboard is, its lists as Trips and the Directory are.
 
 ## Pages
 
@@ -120,15 +112,15 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   inside its one `GlassPage` (`fill` on both for a list section), with its
   own `requirePage`. The frame draws the rail from lg (a sticky column of
   words under the area's name, one list with no group headings, the
-  current one in SegmentedNav's neutral look, cream in Marketing, no icons
+  current one in SegmentedNav's neutral look, no icons
   or counts) and one
   `SegmentedNav` row above the page below lg. The current section is the
   longest one the path sits under, so an editor's address lights its list.
   The section's `GlassHeader` is its name, and its gold **New …** sits in
   that header's `actions` (`SectionNewButton`: the words from sm, the round
-  + on a phone; Mailing list's is **Add people**); the toolbar under it
+  + on a phone; Mailing list's is **Add contacts**); the toolbar under it
   holds search and filters. What a list can do that makes nothing new sits
-  in a ⋯ at the toolbar's end (`MailingListMenu`: Download this list, Check
+  in a ⋯ at the toolbar's end (`MailingListMenu`: Export contacts, Sync
   unsubscribes), a glass `icon` button; what it's doing and what it found
   show beside the button, since the menu closes on a click. The editors (a
   post, a campaign, an offer) and one offer's page have no frame. A new section is
@@ -266,8 +258,10 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   and `onChange` are plain days, "2026-11-21"); a day and a time on the
   boat's clock is `DateTimePicker`.
 - **Every control has a `Field`** (`shared/components/ui/field.tsx`): the
-  label over it, then a hint or the error under it. `optional` adds a quiet
-  "optional"; `required` a red star. Never a bare `Label` + `space-y-*` div.
+  label over it, then a hint or the error under it. `required` adds a red
+  star. `optional` adds a quiet "optional", only on forms still to have their
+  words gone through (`docs/BACKLOG.md` section 9): a new form doesn't pass it
+  (see Text). Never a bare `Label` + `space-y-*` div.
   With `htmlFor`, the hint or error has the id `${htmlFor}-message`: point
   the control's `aria-describedby` at it.
 - **The one exception is the floating-label field**, `FloatingInput` and
@@ -284,7 +278,8 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   button will do, when its label doesn't say it (Invite's "already has a KOS account"
   question, Manage's "also turns off Broker"), is its `notice`, above the buttons, so
   it's never scrolled out of view. A sheet that can't be acted on (a refusal) passes
-  `hideSubmit`: only Close shows.
+  `hideSubmit`: only Close shows. A form that checks its own fields passes `noValidate`,
+  so its red line under the field shows and not the browser's bubble (Add contacts).
 - **Dialogs** (`Dialog`): `DialogHeader` (title + one line), the fields,
   `DialogFooter` with Cancel (`variant="glass"`) and the gold action
   (`size="pill"`). `DialogContent` is already inset from a phone's edges
@@ -301,12 +296,11 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   and keeps the picked pill in view. Don't wrap it in a scrolling div. Any
   other row that scrolls sideways uses `ScrollFade`
   (`shared/components/ScrollFade.tsx`).
-- **The one or two answers that make the page are large tiles** (`BigChoices`,
-  `features/offers/components/admin/form-parts.tsx`: 5%, 10%, another percent, an
-  amount). **A choice whose answers need a line of their own is a row each** (`Choices`,
-  `features/marketing/components/choices.tsx`: the offer in an email, when a campaign goes).
-  Every other short choice stays `SegmentedPills`. In Marketing anything ticked
-  or picked is cream: a tile, a pill, a checkbox, a switch, a day.
+- **A choice whose answers need lines of their own is a card each**, as the access levels
+  are (`TeamAccessChoice`, `features/team/components`). The picked one is neutral, since
+  gold is the form's button: `bg-foreground/10 ring-1 ring-inset ring-foreground/30`; the
+  others are `bg-glass-inset ring-glass-border`. Every other choice is `SegmentedPills` or
+  a `Select`.
 - No icons inside select triggers or inputs except a leading `$` for money
   and the calendar icon the date pickers draw themselves.
 - A placeholder is an example ("Birthday, bachelorette"), never the label.
@@ -353,15 +347,17 @@ instead of repeating classes:
   `size="pill-sm"` (h-9, 13px).
 - **One gold button per area: its next step.** In a work list (Money > To pay,
   Commissions payroll, Trips' Next) each row may have one gold
-  button, that row's next step. In Marketing it's one per screen.
-- **A form that fills a page keeps its button in a bar at the bottom** (Make an
-  offer, a campaign's draft): one gold `size="next"` (h-12), the full width on a phone. The button is
-  never greyed out for something missing: it says the next thing to do ("Type a
-  code") and goes there. Over it, one line about what the choice costs or does. If it
-  costs KOS money, the whole bar becomes the orange block and takes a second press. A
-  field in focus stays clear of the bar (`scroll-mb-48`).
-- **`variant="ink"`** is only for a button inside the solid orange block.
-- A switched-off button is 60% in Marketing, 40% everywhere else.
+  button, that row's next step.
+- **A form that fills a page keeps its button in a bar at the bottom** (an offer, a
+  campaign's draft, a blog post): one gold `size="pill"`, the full width on a phone or
+  shared with Cancel. Its label never changes ("Create offer", "Review and send"), and it
+  is never greyed out for something missing: it goes to the first field that needs
+  something, and each one then says what under it. The line beside it says what's missing
+  ("Missing: discount value, promo code") or that all sections are complete. If what it
+  does costs KOS money, the whole bar becomes the amber `Notice` and takes a second press
+  (`LossBar`). A field in focus stays clear of the bar (`scroll-mb-48`). The bar is opaque
+  where a photo scrolls behind it (`bg-glass-surface`).
+- **`variant="warning"`** (amber) is only for the fix inside a warning `Notice`.
 - **Destructive** actions live in a ⋯ menu or a confirm dialog, in red text,
   after a separator and last (Stop being a captain or crew, Deactivate, Delete
   on a person's ⋯).
@@ -372,19 +368,26 @@ instead of repeating classes:
 ## What stops someone
 
 - **It shows on the page, with its fix beside it**, never only in a dialog, a
-  tooltip or a toast. In Marketing it is a `Notice` with tone `warning`: a solid
-  orange block, the button that fixes it in `variant="ink"`. One block a page;
-  several problems are rows in it.
+  tooltip or a toast: a `Notice` with tone `warning` (amber outline and title), the
+  button that fixes it in `variant="warning"`. One block a page; several problems
+  are rows in it.
 - An instruction that needs a box is a `Notice` with tone `note`.
-- A toast says something is done ("HOLIDAY is off", "Saved").
+- A toast says something is done ("HOLIDAY deactivated", "Mailing address saved"), or
+  what didn't happen and why ("Test email not sent").
 - What's wrong with an answer is said under it, the server's refusals included. One
-  sentence about several fields is said once, at the first.
+  sentence about several fields is said once, at the first. What the amber block already
+  says isn't said again under its field, which only gets the red outline.
 
 ## Text
 
-- In Marketing a field's hint or error is 14px, not 12: `Field` marks them
-  `data-slot="field-message"` and the theme sizes them. A person never has to hover to
-  read something they need.
+- **Labels are the standard professional names** (Aidan, 2026-12-23), the ones Mailchimp,
+  Shopify or Stripe use: one to three words, sentence case. "Audience", "Subject line",
+  "Preview text", "Button link", "Promo code", "Eligibility", "Usage limit". Never a
+  question or a sentence ("Who gets it", "The page it opens", "How many times can it be
+  used?"), and no "optional" after a label: show the default as the placeholder. Buttons
+  are a verb and a noun ("Create offer", "Send test email"). A hint is one short fact, only
+  where someone would get it wrong without it.
+- A person never has to hover to read something they need.
 - Readable first: values `text-sm` (14px) or larger in `text-foreground`;
   labels and meta `text-[13px]`/`text-xs` in `text-muted-foreground`.
   Nothing smaller than 12px except a badge count; no `text-[10px]`/`[11px]`
@@ -458,21 +461,18 @@ instead of repeating classes:
   fill) until they move to `Badge`. Role chips are colored per role, and a
   workspace member's access level is its role chip. No emojis or icons on
   chips.
-- **In Marketing a `Badge` is solid and fully round** (the `--badge-*` tokens), and
-  one color has one meaning: green is on or done, blue is coming up, violet
-  (`sending`) is on its way out, orange needs someone, grey is over or not started,
-  coral failed, pink (`offer`) is an offer's code.
+- **`Badge` tones mean one thing each:** `success` is on or done, `info` coming up,
+  `warning` needs someone, `neutral` over or not started, `destructive` failed, `offer`
+  (gold on a gold tint) a promo code.
 - Marketing moved to `Badge` on 2026-12-22, with no ring chips left there. A
   campaign's status (`CampaignStatusBadge`) and a blog post's
   (`BlogStatusChip`) share one tone mapping: Sent and Published `success`,
   Scheduled `info`, Draft and Archived `neutral`. The Mailing list's
-  Subscribed (`success`) and Unsubscribed (`neutral`), and the Sender's
-  "Needed to send" (`warning`), are `Badge` too. An offer's status is Live `success`,
-  Coming up `info`, and Ended, Used up and Turned off `neutral`; "3 left" and "Last
-  day" on its ticket are `warning`.
-- **An offer is a ticket** (`OfferTicket`): the deal is the largest thing on it, on a stub
-  that is pink while it's live, blue while it's coming up and grey once it's over. The
-  list, the offer's page and the form's preview draw the same one.
+  Subscribed (`success`) and Unsubscribed (`neutral`), and Sender details'
+  "Required to send" (`warning`), are `Badge` too. An offer's status is Active `success`,
+  Scheduled `info`, and Expired, Limit reached and Deactivated `neutral`
+  (`STATUS_CHIP`). "3 remaining" and "Ends today" are amber text beside it, not a second
+  tag.
 
 ## Menus and overlays
 
@@ -501,7 +501,6 @@ instead of repeating classes:
   pages move to a pill track under it (see Top bar). Dialogs sit
   inset with round corners; the list pages' pager drops "Page x / y" and
   keeps the count on one line.
-- Marketing's buttons are at least 44px tall and wide on a phone; the theme does it.
 - The page frame is 16px from the screen's edges on a phone (the top bar's
   gutter, and the owner frame's px-4), 16px under the bar.
 - `GlassColumns` is one column below xl: the main stack, then the side, or

@@ -75,6 +75,7 @@ describe("questionOf", () => {
       "Email Marketing (blank = no)",
       "Subscribe / Unsubscribe",
       "Email opt in/out",
+      "Email opt out/in",
       "Not unsubscribed",
       "Yes, no emails please",
       "Would you like offers by email? Tick if not",
@@ -87,6 +88,35 @@ describe("questionOf", () => {
       "Newsletter and texts",
     ];
     expect(reads(headings)).toEqual(all(headings, "UNCLEAR"));
+  });
+
+  it("takes in/out for a question about the list, by itself or beside a word for email", () => {
+    const headings = [
+      "Email in/out",
+      "News in/out",
+      "Emails: in or out?",
+      "EMAIL_IN_OUT",
+      "Email In-Out",
+      "In/Out",
+      "(In / Out)",
+      "Out/In",
+      "In/Out (Y/N)",
+      "List in/out",
+      "Status (In/Out)",
+      "Newsletter and texts in/out",
+    ];
+    for (const heading of headings) {
+      expect(questionOf(heading), heading).toMatchObject({
+        yes: "UNCLEAR",
+        sure: true,
+        turned: false,
+        onlyEmail: false,
+      });
+    }
+    // An "in" under one of these may be in what it names.
+    for (const heading of ["Do not contact in/out", "Unsubscribe list: in/out"]) {
+      expect(questionOf(heading), heading).toMatchObject({ yes: "UNCLEAR", turned: true });
+    }
   });
 
   it("leaves other columns alone", () => {
@@ -103,6 +133,9 @@ describe("questionOf", () => {
       "Marketing source",
       "Promo code used",
       "Subscriber since",
+      "Check in/out",
+      "SMS in/out",
+      "Trip status in/out",
     ];
     expect(reads(headings)).toEqual(all(headings, null));
   });

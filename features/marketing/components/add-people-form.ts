@@ -1,11 +1,22 @@
 import type { ReactNode } from "react";
+import { checkImportAddress } from "@/features/marketing/lib/import-file";
 
-/** The one line both ways of adding people start with. */
-export const ONLY_ADD = "Only add people who said yes to hearing from KOS.";
+/** The one line both ways of adding contacts start with. */
+export const ONLY_ADD = "Only add contacts who agreed to receive marketing email.";
 
 /**
- * One way of adding people (a file, one person), as AddPeopleSheet shows it:
- * its fields, and what the sheet's button, error and notice say.
+ * What to say under an address that isn't one, by the server's own rule, or
+ * null. One that can't be used for another reason (a booking site's, a
+ * disposable one) is the server's to refuse.
+ */
+export function emailProblem(email: string): string | null {
+  const check = checkImportAddress(email, "ADD");
+  return !check.ok && check.reason === "broken" ? "Enter a valid email address." : null;
+}
+
+/**
+ * One way of adding contacts (a file, a single contact), as AddPeopleSheet
+ * shows it: its fields, and what the sheet's button, error and notice say.
  */
 export interface AddPeopleForm {
   description: string;
@@ -16,9 +27,9 @@ export interface AddPeopleForm {
   locked: boolean;
   submitDisabled: boolean;
   error: string | null;
-  notice: string | null;
-  /** What it did, once it's finished: the sheet shows only this and Close, and what's left to look at. */
-  done: { did: string; toCheck: string[] } | null;
+  notice: ReactNode;
+  /** What it did, once it's finished: the sheet shows only this and Close. */
+  done: ReactNode;
   submit: () => void;
   fields: ReactNode;
 }

@@ -1,7 +1,7 @@
 /** Shapes the marketing pages show (from marketing.data.ts). Client-safe. */
 
 import type { marketingCampaigns } from "@/database/schema";
-import type { OfferStatus } from "@/features/offers/offer.types";
+import type { OfferListItem, OfferStatus } from "@/features/offers/offer.types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { OfferOpenTo } from "@/shared/domain/values";
 import type { Cents } from "@/shared/money/types";
@@ -147,27 +147,26 @@ export interface CalendarCampaign {
   at: Date | null;
 }
 
-/** An offer's days: from its first to its "Book by", or with no end. */
+/** An offer's days: from its first to its last, or with no end. */
 export interface CalendarOffer {
   id: string;
   code: string;
+  /** "10% off", "$200 off". */
+  discount: string;
   from: LocalDate;
   to: LocalDate | null;
-  /** On now or coming up; not one that ended or is used up. */
-  live: boolean;
+  status: OfferStatus;
 }
 
-/** One month, on the team's clock. */
+/** One month in whole weeks (calendarDays), on the team's clock. */
 export interface MarketingCalendar {
   /** "2026-12" */
   month: string;
   campaigns: CalendarCampaign[];
   offers: CalendarOffer[];
-  /** Drafts with no planned day, whatever the month. */
-  unplanned: { id: string; label: string }[];
 }
 
-/** Something on the Overview the team has to look at. Beside `sync` goes the Sync now button. */
+/** Something on the Overview the team has to look at. Beside `sync` goes the Sync contacts button. */
 export interface MarketingProblem {
   kind: "address" | "spam" | "sync";
   message: string;
@@ -193,6 +192,10 @@ export interface MarketingOverview {
   next: CampaignListItem | null;
   /** Up to 5, the last sent first. */
   recent: CampaignListItem[];
+  /** Up to 3 emails started and not sent, those planned for a day first. */
+  drafts: CampaignListItem[];
+  /** Every offer guests can use now, the one that ends first on top. */
+  liveOffers: OfferListItem[];
   /** The first steps. `offer`: there's one to email. `sent`: a campaign went out, or is scheduled to. */
   setup: { offer: boolean; sent: boolean };
   problems: MarketingProblem[];

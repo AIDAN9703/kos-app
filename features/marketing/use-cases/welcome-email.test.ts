@@ -136,7 +136,7 @@ describe("saveWelcomeEmail (rule 14.6)", () => {
   it("can't be turned on without the company's mailing address", async () => {
     store.settings.mailingAddress = null;
     expect((await refusal({ on: true, offerId: null }))?.message).toBe(
-      "Add the company's mailing address first. Every marketing email has to show one."
+      "Add a mailing address. US law requires one in every marketing email."
     );
     expect(store.settings.onAt).toBeNull();
   });
@@ -145,9 +145,9 @@ describe("saveWelcomeEmail (rule 14.6)", () => {
     await save({ on: true, offerId: "SOON" });
     expect(store.settings.offerId).toBe("SOON");
     for (const [id, words] of [
-      ["OVER", "OVER ended on Dec 20."],
-      ["PICKED", "PICKED works only for the guests picked for it."],
-      ["GONE", "That offer can't go in an email now."],
+      ["OVER", "OVER expired on Dec 20."],
+      ["PICKED", "PICKED is limited to specific customers."],
+      ["GONE", "This offer can't be used in an email."],
     ]) {
       const error = await refusal({ on: true, offerId: id });
       expect(error, id).toBeInstanceOf(InvalidFields);
@@ -160,6 +160,6 @@ describe("saveWelcomeEmail (rule 14.6)", () => {
     Object.assign(store.settings, { onAt: EARLIER, offerId: "OVER" });
     await save({ on: false, offerId: "OVER" });
     expect(store.settings).toMatchObject({ onAt: null, offerId: "OVER" });
-    expect((await refusal({ on: true, offerId: "OVER" }))?.message).toContain("OVER ended");
+    expect((await refusal({ on: true, offerId: "OVER" }))?.message).toContain("OVER expired");
   });
 });

@@ -121,13 +121,13 @@ export const importContacts: UseCase<ImportContactsInput, ImportOutcome> = async
 /** Why someone staff just added would get nothing: they are left out of the list altogether. */
 const CANT_ADD: Partial<Record<WhyNotMailed, string>> = {
   WORKS_WITH_KOS:
-    "They work with KOS, so they aren't on the list. They can switch News on in their profile.",
-  DEACTIVATED: "Their login is deactivated, so they can't be on the list.",
+    "This contact works with KOS and can't be added. News can be turned on in their profile.",
+  DEACTIVATED: "This contact's login is deactivated, so it can't be added.",
 };
 
 /**
- * Add people, one person by hand (rule 14.2). Someone new joins the list as
- * "Added to the list by hand". Someone already in KOS is left as they are, and the
+ * Add contacts, a single one (rule 14.2). Someone new joins the list "Added
+ * manually". Someone already in KOS is left as they are, and the
  * answer says where they stand: on the list, unsubscribed (which staff can't
  * undo), or left out by the rule. A new address the rule leaves out (a
  * captain's login) isn't added at all.
@@ -144,7 +144,9 @@ export const addToMailingList: UseCase<
   if (added) {
     const whyNot = (await marketingStanding(ctx.tx, added.id))?.whyNot ?? null;
     if (whyNot) {
-      throw new UserFacingError(CANT_ADD[whyNot] ?? "They can't be on the mailing list.");
+      throw new UserFacingError(
+        CANT_ADD[whyNot] ?? "This contact can't be added to the mailing list."
+      );
     }
     await logEvent(ctx, {
       customerId: added.id,
@@ -156,7 +158,7 @@ export const addToMailingList: UseCase<
   }
 
   const [known] = await lockCustomersByEmail(ctx.tx, [input.email]);
-  if (!known) throw new UserFacingError("Couldn't add them. Try again.");
+  if (!known) throw new UserFacingError("Couldn't add the contact. Try again.");
   if (hasUnsubscribed(known)) {
     return { result: "UNSUBSCRIBED", at: known.marketingUnsubscribedAt };
   }

@@ -264,7 +264,7 @@ describe("offerProblem", () => {
       "That code was already used by Robin."
     );
     expect(said("NOT_FIRST_BOOKING")).toBe(
-      "That code is for a first booking, and this isn't Robin's first."
+      "That code is for new customers only, and Robin has booked before."
     );
     expect(said("NOT_ON_THIS_TRIP")).toMatch(/broker/);
     expect(said("NOT_VALID", "That code isn't valid.")).toBe("That code isn't valid.");
@@ -357,7 +357,7 @@ describe("offerExample", () => {
       guestSavesCents: 11_500,
       kosKeepsCents: 4_479,
       losesMoney: false,
-      sentence: "On a $1,150 charter the guest saves $115 and KOS keeps about $45.",
+      aboutCents: 4_500,
     });
   });
 
@@ -366,7 +366,8 @@ describe("offerExample", () => {
     expect(offerExample(terms({ percentBps: 1500 }), FEE)).toMatchObject({
       kosKeepsCents: -1_328,
       losesMoney: true,
-      sentence: "On a $1,150 charter the guest saves $172.50 and KOS loses about $13.",
+      guestSavesCents: 17_250,
+      aboutCents: -1_300,
     });
   });
 
@@ -376,7 +377,7 @@ describe("offerExample", () => {
       .map((i) => offerExample(terms({ percentBps: 100 + i }), FEE))
       .find((e) => e.losesMoney)!;
     expect(nearly.kosKeepsCents).toBeGreaterThan(-50);
-    expect(nearly.sentence).toMatch(/KOS loses about \$1\.$/);
+    expect(nearly.aboutCents).toBe(-100);
   });
 
   it("works an amount on $1,150 too, or on its minimum when that's more", () => {
@@ -387,7 +388,7 @@ describe("offerExample", () => {
     expect(offerExample(amount(20_000, 200_000), FEE)).toMatchObject({
       charterCents: 200_000,
       guestSavesCents: 20_000,
-      sentence: expect.stringMatching(/^On a \$2,000 charter the guest saves \$200 and KOS keeps/),
+      losesMoney: false,
     });
   });
 

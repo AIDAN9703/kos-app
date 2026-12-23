@@ -1215,7 +1215,7 @@ variables.
 
 **Done 2026-12-22** (on `dev`, APP-STATE 11, Marketing; no migration):
 - Campaigns save as you type, retry a failed save and never send words the server
-  doesn't have; the Send dialog lists every blocker with its fix beside it.
+  doesn't have; what stops a send is listed with its fix beside it.
 - Duplicate on every campaign; "Sent by" or "Scheduled by" on a sent or scheduled one,
   from the new `campaign.*` history lines; loading skeletons; an unnamed campaign reads
   "Untitled campaign".
@@ -1224,20 +1224,19 @@ variables.
 - A campaign's status follows Resend, not the clock: the hourly sync marks a schedule
   Sent once Resend says it went, or a draft again if it was cancelled there.
 - A campaign email that bounces for good unsubscribes the person; an unsubscribe Resend
-  reports on its own contact no longer holds a campaign until the hourly sync; Check
+  reports on its own contact no longer holds a campaign until the hourly sync; Sync
   unsubscribes, once, catches any KOS missed.
 - The Marketing level can unsubscribe someone and import a list that meets past guests
   and leads (marketing-email consent only; since 2026-12-23 an import changes nothing
   about people KOS already has).
-- Off production, "Send to N people" counts only the test addresses that really get it.
+- Off production, "Send to N recipients" counts only the test addresses that really get it.
 - Every text to a guest or owner needs the text agreement; a marketing text would need
   marketing consent as well.
-- One tag style for campaign and blog statuses; "Sync" and "See results" for the
-  buttons.
+- One tag style for campaign and blog statuses.
 
 **Offers, done 2026-12-23** (BUSINESS-RULES 4.4 to 4.10; APP-STATE 11, Marketing).
-Discount codes: Marketing > Offers, the code on the booking page and on a trip, the link
-`/offer/CODE`, the slim line on the website, and the Marketing area's own look. To put it
+Promo codes: Marketing > Offers, the code on the booking page and on a trip, the link
+`/offer/CODE` and the slim line on the website. To put it
 live: 0108 goes to `main` and is applied first, then the code (`WORKING-TOGETHER.md`).
 
 **Offers, left for later:**
@@ -1252,22 +1251,22 @@ live: 0108 goes to `main` and is applied first, then the code (`WORKING-TOGETHER
 migration, not live yet):
 - Marketing email is on for everyone who gives KOS their email. One rule says who is left
   out, a line by each button says so, and the hourly sync keeps Resend's lists right.
-- Add people (a file or one person) took the place of Import CSV, with a way to add
-  people who asked not to be emailed. Download this list. Sync left the page.
+- Add contacts (a single contact or a file) took the place of Import CSV, with Import as
+  Unsubscribed for people who asked not to be emailed. Export contacts. Sync left the page.
 - The news page has a form to join.
 - Someone who is only on the mailing list isn't counted as a guest until they sign up, ask
   or book, and is then the same person, not a second one.
 - Unsubscribe on the person page, and News and offers in the profile on by default.
 
 **Campaigns with a code, a calendar and results, done 2026-12-23** (rules 4.10, 14.6 and
-14.7; APP-STATE 11, Marketing; not live yet). An offer in the email, starters, a planned day,
+14.7; APP-STATE 11, Marketing; not live yet). An offer in the email, templates, a planned day,
 Resend's counts on the campaign, trips booked with the code, and the welcome email. To put
 it live: 0109 goes to `main` and is applied after 0108, then the code
 (`WORKING-TOGETHER.md`).
 
 **Campaigns, left for later:**
-- **Email only an offer's picked guests.** A campaign goes to everyone or one list, so an
-  offer for picked guests can't go in one; staff send them the link.
+- **Email only an offer's specific customers.** A campaign goes to everyone or one list, so
+  an offer for specific customers can't go in one; staff send them the link.
 - **Which links were clicked.** KOS keeps how many people clicked, not on what.
 - **Dragging on the calendar.** A draft's day changes with a date field.
 - **Editing the welcome email's words.** The team picks its offer; the words are in the code.
@@ -1277,24 +1276,24 @@ it live: 0109 goes to `main` and is applied after 0108, then the code
 1. **The terms' date is the release day.** `TERMS_VERSION` (`shared/domain/terms.ts`) says
    2026-12-23. If this goes live on another day, change it to that day first: the terms
    page shows it, and every trip keeps the version its guest agreed to.
-2. **The people who asked not to be emailed go in first.** Add that file with "These people
-   asked not to be emailed" ticked, before the old list, so nobody on both gets a
-   campaign. If the old list itself marks who unsubscribed, add it that way first too, and
-   read the sheet before pressing the button. It should say "Read who said no from …" with
-   the right column, and the number should look right. If that line isn't there, KOS found
-   nobody marked and would unsubscribe **everyone** in the file, which staff can't undo.
-   Fix the people it lists as unread, then add the file again.
+2. **The people who asked not to be emailed go in first.** Import that file (Add contacts >
+   Import file) with Import as set to Unsubscribed, before the old list, so nobody on both
+   gets a campaign. If the old list itself marks who unsubscribed, import it that way first
+   too, and read the sheet before pressing the button. File details should name the right
+   "Opt-out column", and the number should look right. If the sheet says "No opt-out column
+   found", KOS found nobody marked and would unsubscribe **everyone** in the file, which
+   staff can't undo. Fix the contacts it lists, then import the file again.
 3. **Then the old list,** as people who already said yes.
 4. **Keep the proof of the old yeses** (the forms, waivers and exports the list came from).
    Resend's own policy asks for an explicit yes from the people on a list, and the app
-   doesn't record one for them: Add people asks nobody how or when they agreed.
+   doesn't record one for them: Add contacts asks nobody how or when they agreed.
 5. **Check Resend by hand.** Its plan has to hold everyone: every guest becomes a contact
    there, up to 1,000 an hour from the first sync after the release. Then look at its
    "KOS · Everyone" list: the number should be close to Subscribed on the Mailing list, and
    nobody should be on it who shouldn't be.
 6. The mailing address is filled in, and the lawyer has seen the rule (APP-STATE 16).
 7. **Turn on open and click tracking** for the sending domain in Resend. Until then a
-   campaign's opens and clicks read "Not counted yet".
+   campaign's open and click rates say tracking is off.
 
 **Still to do.** Most need a migration, which goes live in two steps (AGENTS.md).
 - **The same line in the iPhone app.** Its sign-up doesn't say that offers and news come by
@@ -1319,7 +1318,8 @@ it live: 0109 goes to `main` and is applied after 0108, then the code
 - **A contact in several lists.** A customer belongs to the list they first came from.
   Someone who is both a guest and a waiver signer is only in the first list's segment
   (everyone is always in "Everyone").
-- **Templates.** Make a copy copies a campaign; there are no saved templates.
+- **Templates of the team's own.** New campaign's templates are in the code, and Duplicate
+  copies a campaign; the team can't save a template.
 - **The brand look** of the campaign email, to match the site.
 - **Marketing texts with their own consent.** No marketing text is sent. The guard is
   built (one needs the text agreement and marketing consent), but offers by text need
@@ -1355,6 +1355,12 @@ it live: 0109 goes to `main` and is applied after 0108, then the code
   Tailwind's default shades with different colours. For example, `gray-100` is really a
   slate-300 tone and `red-500` is an orange. About 70 uses across the site; move them to
   semantic colours page by page as screens are redone.
+- **The wording pass for the rest of the admin, when Aidan says so.** Marketing's labels
+  went to the standard professional names on 2026-12-23 (UI-GUIDE, Text); other screens
+  still have chatty ones ("What are they?", "What they want", "Why it's moving", "How they
+  sign in", "What can they open?") and "optional" tags.
+- **The news page shows only the first featured post** (`app/(root)/(misc)/news/page.tsx`).
+  Any other featured post is left out of the list, so visitors never see it.
 - **Closing a stale checkout leaves no trace on the trip.** The `tick` sweep cancels the
   payment but writes no event, so the trip's history doesn't show it (PORTALS 10.2 wants
   every automatic step there). Seen in wave 0's proof on trip 1002.

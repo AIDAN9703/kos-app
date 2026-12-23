@@ -54,10 +54,6 @@ function Rows({ count, picture = false }: { count: number; picture?: boolean }) 
 export function OverviewSkeleton() {
   return (
     <Frame title="Overview" action>
-      <GlassPanel title="Next out">
-        <Bar className="h-7 w-56 max-w-full" />
-        <Bar className="h-5 w-72 max-w-full" />
-      </GlassPanel>
       <GlassPanel flush>
         <div className="grid grid-cols-2 md:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
@@ -69,9 +65,23 @@ export function OverviewSkeleton() {
           ))}
         </div>
       </GlassPanel>
-      <GlassPanel title="Last campaigns" flush>
-        <Rows count={4} />
-      </GlassPanel>
+      <GlassColumns
+        side={
+          <>
+            <GlassPanel title="Next scheduled">
+              <Bar className="h-6 w-48 max-w-full" />
+              <Bar className="h-4 w-56 max-w-full" />
+            </GlassPanel>
+            <GlassPanel title="Active offers" flush>
+              <Rows count={2} />
+            </GlassPanel>
+          </>
+        }
+      >
+        <GlassPanel title="Recent campaigns" flush>
+          <Rows count={4} picture />
+        </GlassPanel>
+      </GlassColumns>
     </Frame>
   );
 }
@@ -79,56 +89,63 @@ export function OverviewSkeleton() {
 export function CampaignsSkeleton() {
   return (
     <Frame title="Campaigns" action>
+      <Bar className="h-10 w-80 max-w-full bg-glass-strong" />
       <GlassPanel flush>
         <Bar className="mx-5 my-3.5 h-4 w-24" />
         <Rows count={5} picture />
       </GlassPanel>
+      <div className="grid gap-5 xl:grid-cols-2">
+        {["Welcome email", "Sender details"].map((title) => (
+          <GlassPanel key={title} title={title}>
+            <Bar className="h-4 w-64 max-w-full" />
+            <Bar className="h-9 w-20" />
+          </GlassPanel>
+        ))}
+      </div>
     </Frame>
   );
 }
 
 export function CalendarSkeleton() {
   return (
-    <Frame title="Calendar">
-      <GlassColumns
-        side={
-          <GlassPanel>
-            <Bar className="h-5 w-36" />
-            <Bar className="h-10 w-44 max-w-full" />
-            <Bar className="h-4 w-48 max-w-full" />
-          </GlassPanel>
-        }
-      >
-        <GlassPanel>
-          <div className="flex h-9 items-center justify-between max-sm:h-11">
-            <Bar className="h-5 w-36" />
-            <Bar className="h-9 w-20" />
-          </div>
-          <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-glass-border max-sm:-mx-3">
-            {Array.from({ length: 35 }, (_, i) => (
-              <div
-                key={i}
-                className="min-h-13 border-r border-b border-glass-border p-1.5 nth-[7n]:border-r-0 nth-[n+29]:border-b-0 md:min-h-28"
-              >
-                <Bar className="size-6" />
-              </div>
-            ))}
-          </div>
-        </GlassPanel>
-      </GlassColumns>
+    <Frame title="Calendar" action>
+      <GlassPanel flush>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 pt-5 pb-4">
+          <Bar className="h-10 w-72 max-w-full" />
+          <Bar className="h-4 w-64 max-w-full" />
+        </div>
+        <div className="h-8 border-t border-glass-border bg-glass-inset" />
+        <div className="grid grid-cols-7">
+          {Array.from({ length: 35 }, (_, i) => (
+            <div
+              key={i}
+              className="min-h-14 border-t border-l border-glass-border p-2 max-md:grid max-md:justify-center md:min-h-30 nth-[7n+1]:border-l-0"
+            >
+              <Bar className="size-5" />
+            </div>
+          ))}
+        </div>
+      </GlassPanel>
     </Frame>
   );
 }
 
-/** What do you want to send? */
+/** New campaign. */
 export function NewCampaignSkeleton() {
   return (
     <GlassPage>
-      <GlassHeader back="/admin/marketing/campaigns" title="What do you want to send?" />
-      <div aria-busy className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Bar key={i} className="h-28 w-full rounded-card" />
-        ))}
+      <GlassHeader back="/admin/marketing/campaigns" title="New campaign" />
+      <div aria-busy className="flex flex-col gap-5">
+        <GlassPanel title="Templates">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <Bar key={i} className="h-22 w-full rounded-card" />
+            ))}
+          </div>
+        </GlassPanel>
+        <GlassPanel title="Duplicate a past campaign" flush>
+          <Rows count={3} picture />
+        </GlassPanel>
       </div>
     </GlassPage>
   );

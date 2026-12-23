@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { CampaignBookings, CampaignResults } from "@/features/marketing/marketing.types";
-import { outcomeBars, outcomeNotes, outcomeSentence, type Outcome } from "./campaign-outcome";
+import {
+  bookingsWords,
+  deliverabilityRows,
+  deliverabilityWarning,
+  outcomeFigures,
+  outcomeNotes,
+  scheduledFigures,
+  scheduleSentence,
+  type Outcome,
+} from "./campaign-outcome";
 
 // Noon on Tue, Dec 22, 2026 in Miami.
 const NOW = new Date("2026-12-22T17:00:00Z");
@@ -16,23 +25,22 @@ const results = (o: Partial<CampaignResults> = {}): CampaignResults => ({
   ...o,
 });
 
+const HOLIDAY: Outcome["offer"] = {
+  id: "00000000-0000-4000-8000-000000000001",
+  code: "HOLIDAY",
+  name: "Holiday 2026",
+  gives: "10% off the charter",
+  openTo: "ANYONE",
+  startsAt: new Date("2026-12-20T05:00:00Z"),
+  endsAt: null,
+  status: "LIVE",
+};
+
 const sent = (o: Partial<Outcome> = {}): Outcome => ({
-  status: "SENT",
-  scheduledAt: null,
   sentAt: new Date("2026-12-21T15:00:00Z"),
   recipientCount: 1204,
   results: results(),
-  offer: {
-    id: "00000000-0000-4000-8000-000000000001",
-    code: "HOLIDAY",
-    name: "Holiday 2026",
-    gives: "10% off the charter",
-    openTo: "ANYONE",
-    startsAt: new Date("2026-12-20T05:00:00Z"),
-    endsAt: null,
-    status: "LIVE",
-  },
-  resendBroadcastId: "b_1",
+  offer: HOLIDAY,
   ...o,
 });
 
@@ -43,110 +51,159 @@ const booked = (o: Partial<CampaignBookings> = {}): CampaignBookings => ({
   ...o,
 });
 
-const says = (c: Partial<Outcome>, b: CampaignBookings | null = null) =>
-  outcomeSentence(sent(c), b, NOW);
-
-describe("outcomeSentence", () => {
-  it("leads with the trips, and their worth only for who may see it", () => {
-    expect(says({}, booked())).toBe("9 trips booked with HOLIDAY, worth $38,400.");
-    expect(says({}, booked({ trips: 1, bookedCents: null }))).toBe("1 trip booked with HOLIDAY.");
-  });
-
-  it("then the clicks, then who it reached", () => {
-    expect(says({}, booked({ trips: 0 }))).toBe(
-      "No trips booked with HOLIDAY yet. 96 people clicked."
-    );
-    expect(says({ offer: null })).toBe("96 people clicked.");
-    expect(says({ offer: null, results: results({ clicked: 0 }) })).toBe(
-      "Delivered to 1,188 people."
-    );
-    expect(says({ offer: null, results: results({ opened: 0, clicked: 0 }) })).toBe(
-      "Delivered to 1,188 people."
-    );
-  });
-
-  it("promises results only while they may still come", () => {
-    const none = { offer: null, results: null };
-    expect(says(none)).toBe("Sent to 1,204 people. The results come in within the hour.");
-    expect(says({ ...none, sentAt: new Date("2026-10-28T13:00:00Z") })).toBe(
-      "Sent to 1,204 people."
-    );
-  });
-
-  it("doesn't say one went out when Resend never answered", () => {
-    const unanswered = { results: null, resendBroadcastId: null };
-    expect(says(unanswered, booked())).toBe("We don't know if this went out.");
-    expect(outcomeBars(sent(unanswered), null, NOW)).toEqual([]);
-    expect(outcomeBars(sent(unanswered), booked(), NOW).map((b) => b.label)).toEqual([
-      "Booked with HOLIDAY",
-    ]);
-  });
-
-  it("says when a schedule goes, or that it's going, or that nobody knows", () => {
-    const scheduled = { status: "SCHEDULED" as const, sentAt: null, results: null };
-    const scheduledAt = new Date("2026-12-26T15:00:00Z");
-    expect(says({ ...scheduled, scheduledAt })).toBe(
-      "Goes out Sat, Dec 26, 10:00 AM ET to about 1,204 people."
-    );
-    expect(says({ ...scheduled, scheduledAt: new Date("2026-12-22T16:59:00Z") })).toMatch(
-      /^Going out now to 1,204 people\./
-    );
-    expect(says({ ...scheduled, scheduledAt, resendBroadcastId: null })).toMatch(/don't know/);
-  });
-});
-
-describe("outcomeBars", () => {
-  const bars = (c: Partial<Outcome>, b: CampaignBookings | null = null) =>
-    outcomeBars(sent(c), b, NOW);
+describe("outcomeFigures", () => {
+  const figures = (c: Partial<Outcome>, b: CampaignBookings | null = null) =>
+    outcomeFigures(sent(c), b, NOW);
   const words = (c: Partial<Outcome>, b: CampaignBookings | null = null) =>
-    bars(c, b).map((bar) => [bar.label, bar.words]);
+    figures(c, b).map(({ label, value, line }) => [label, value, line]);
 
-  it("measures every row against the people it went to", () => {
+  it("counts the delivered of the recipients, and the rates of the delivered", () => {
     expect(words({}, booked())).toEqual([
-      ["Delivered", "1,188 of 1,204 people"],
-      ["Opened", "About 412 (35%)"],
-      ["Clicked", "96 (8%)"],
-      ["Booked with HOLIDAY", "9 trips"],
+      ["Delivered", "1,188", "of 1,204 recipients"],
+      ["Open rate", "35%", "412 opened"],
+      ["Click rate", "8%", "96 clicked"],
+      ["Bookings", "9", "$38,400 with HOLIDAY"],
     ]);
-    const [delivered, , , trips] = bars({}, booked());
+    const [delivered, opened] = figures({}, booked());
     expect(delivered.percent).toBeCloseTo((1188 / 1204) * 100);
-    expect(trips).toMatchObject({ tone: "booked" });
-    expect(trips.percent).toBeLessThan(1);
+    expect(opened.percent).toBeCloseTo((412 / 1188) * 100);
+  });
+
+  it("has no bar for bookings, which are no share of the emails", () => {
+    const bars = (c: Partial<Outcome>, b: CampaignBookings | null) =>
+      figures(c, b).map((f) => f.percent !== undefined);
+    expect(bars({}, booked())).toEqual([true, true, true, false]);
+    expect(bars({ offer: null }, null)).toEqual([true, true, true, false]);
+    expect(bars({ results: null }, booked())).toEqual([true, true, true, false]);
+  });
+
+  it("gives the bookings' worth only to whoever may see it, and says when there's no offer", () => {
+    expect(words({}, booked({ bookedCents: null }))[3]).toEqual(["Bookings", "9", "with HOLIDAY"]);
+    expect(words({}, booked({ trips: 0 }))[3]).toEqual(["Bookings", "0", "with HOLIDAY"]);
+    expect(words({ offer: null })[3]).toEqual(["Bookings", null, "No offer"]);
   });
 
   it("never says 0% for what nobody counts", () => {
-    const uncounted = { offer: null, results: results({ opened: 0, clicked: 0 }) };
-    expect(words(uncounted).slice(1)).toEqual([
-      ["Opened", "Not counted yet"],
-      ["Clicked", "Not counted yet"],
+    const uncounted = { results: results({ opened: 0, clicked: 0 }) };
+    expect(words(uncounted).slice(1, 3)).toEqual([
+      ["Open rate", null, "Tracking is off"],
+      ["Click rate", null, "Tracking is off"],
     ]);
-    expect(outcomeNotes(sent(uncounted), null).join(" ")).toMatch(/Switch it on in Resend/);
+    expect(outcomeNotes(sent(uncounted), null, NOW)).toEqual([
+      "Open and click tracking is off for the sending domain. Turn it on in Resend, the email service, to track future campaigns.",
+    ]);
   });
 
-  it("keeps every row while the results are on their way, so nothing jumps", () => {
+  it("keeps every figure while the results are on their way, so nothing jumps", () => {
     expect(words({ results: null }, booked({ trips: 0 }))).toEqual([
-      ["Delivered", "Not in yet"],
-      ["Opened", "Not in yet"],
-      ["Clicked", "Not in yet"],
-      ["Booked with HOLIDAY", "0 trips"],
+      ["Delivered", null, "Pending"],
+      ["Open rate", null, "Pending"],
+      ["Click rate", null, "Pending"],
+      ["Bookings", "0", "with HOLIDAY"],
     ]);
-    const longAgo = new Date("2026-10-28T13:00:00Z");
-    expect(words({ results: null, sentAt: longAgo, offer: null })[0][1]).toBe("No results");
+    expect(outcomeNotes(sent({ results: null }), null, NOW)).toEqual([
+      "Results arrive within the hour.",
+    ]);
   });
 
-  it("says a few out of many as under 1%, and never fills past the row", () => {
-    expect(words({ results: results({ clicked: 2 }) })[2][1]).toBe("2 (under 1%)");
+  it("stops promising results a month after it went", () => {
+    const longAgo = sent({ results: null, sentAt: new Date("2026-10-28T13:00:00Z") });
+    expect(outcomeFigures(longAgo, null, NOW)[0]).toMatchObject({
+      value: null,
+      line: "No results",
+    });
+    expect(outcomeNotes(longAgo, null, NOW)).toEqual([]);
+  });
+
+  it("says a few out of many as under 1%, and never fills past the bar", () => {
+    expect(words({ results: results({ clicked: 2 }) })[2]).toEqual([
+      "Click rate",
+      "under 1%",
+      "2 clicked",
+    ]);
     // More delivered than were counted at the send: someone joined the list in between.
-    const [delivered] = bars({ recipientCount: 1000 });
-    expect(delivered).toMatchObject({ words: "1,188 people", percent: 100 });
+    const [delivered] = figures({ recipientCount: 1000 });
+    expect(delivered).toMatchObject({ value: "1,188", line: "recipients", percent: 100 });
   });
 });
 
 describe("outcomeNotes", () => {
-  it("says so when the code went out in more than one campaign", () => {
-    expect(outcomeNotes(sent(), booked({ campaigns: 3 })).join(" ")).toContain(
-      "HOLIDAY went out in 3 campaigns, so its trips count for all of them."
+  it("says open rates are approximate, and whose the bookings are", () => {
+    const notes = outcomeNotes(sent(), booked(), NOW);
+    expect(notes[0]).toMatch(/^Open rates are approximate/);
+    expect(notes[1]).toBe("Bookings include every trip booked with HOLIDAY.");
+    expect(outcomeNotes(sent(), booked({ campaigns: 3 }), NOW)[1]).toBe(
+      "HOLIDAY is in 3 campaigns, and its bookings count toward each."
     );
-    expect(outcomeNotes(sent(), booked()).join(" ")).toContain("however the guest got the code");
+  });
+});
+
+describe("bookingsWords", () => {
+  it("counts them, with their worth for whoever may see it", () => {
+    expect(bookingsWords(booked())).toBe("9 bookings, $38,400");
+    expect(bookingsWords(booked({ trips: 1, bookedCents: null }))).toBe("1 booking");
+  });
+});
+
+describe("deliverability", () => {
+  it("gives each count, its share and how it stands", () => {
+    const rows = deliverabilityRows(results({ delivered: 820, bounced: 70, complained: 6 }));
+    expect(rows).toEqual([
+      { label: "Bounced", count: "70", share: "7.9%", high: true },
+      { label: "Spam complaints", count: "6", share: "0.7%", high: true },
+      { label: "Unsubscribed", count: "3", share: "0.4%", high: false },
+    ]);
+  });
+
+  it("says what to do about spam complaints and bounces, and nothing while they're normal", () => {
+    expect(deliverabilityWarning(results())).toBeNull();
+    // A high unsubscribe rate shows in its row, and stops nothing.
+    expect(deliverabilityWarning(results({ unsubscribed: 100 }))).toBeNull();
+
+    const spam = deliverabilityWarning(results({ delivered: 820, complained: 6 }));
+    expect(spam?.title).toBe("High spam complaints");
+    expect(spam?.lines).toHaveLength(1);
+    expect(spam?.lines[0]).toMatch(/^6 of 820 recipients marked this email as spam/);
+    // Resend can count the complaints before the deliveries.
+    const early = deliverabilityWarning(results({ delivered: 0, complained: 3 }));
+    expect(early?.lines[0]).toMatch(/^3 recipients marked this email as spam/);
+
+    const bounced = deliverabilityWarning(results({ bounced: 90 }));
+    expect(bounced?.title).toBe("High bounce rate");
+    // Only a permanent bounce unsubscribes an address.
+    expect(bounced?.lines).toEqual([
+      "90 emails bounced. Addresses that bounced permanently are unsubscribed. Exclude older lists from the next campaign.",
+    ]);
+
+    const both = deliverabilityWarning(results({ delivered: 820, bounced: 70, complained: 6 }));
+    expect(both?.title).toBe("High spam complaints and bounces");
+    expect(both?.lines).toHaveLength(2);
+  });
+});
+
+describe("a scheduled campaign", () => {
+  const scheduledAt = new Date("2026-12-26T15:00:00Z");
+  const words = (at: Date) =>
+    scheduledFigures({ scheduledAt: at, recipientCount: 1204 }, NOW).map(
+      ({ label, value, line }) => [label, value, line]
+    );
+
+  it("shows when it goes and to about how many", () => {
+    expect(words(scheduledAt)).toEqual([
+      ["Scheduled for", "Sat, Dec 26", "10:00 AM ET"],
+      ["Estimated recipients", "1,204", "Counted when scheduled"],
+    ]);
+    const [when] = words(new Date("2026-12-22T16:59:00Z"));
+    expect(when).toEqual(["Scheduled for", "Tue, Dec 22", "11:59 AM ET, sending now"]);
+  });
+
+  it("says when it goes on the Overview, or that it's going, or that nobody knows", () => {
+    const says = (c: Partial<Parameters<typeof scheduleSentence>[0]>) =>
+      scheduleSentence({ scheduledAt, recipientCount: 1204, resendBroadcastId: "b_1", ...c }, NOW);
+    expect(says({})).toBe("Scheduled for Sat, Dec 26, 10:00 AM ET. About 1,204 recipients.");
+    expect(says({ scheduledAt: new Date("2026-12-22T16:59:00Z") })).toMatch(
+      /^Sending now to 1,204 recipients\./
+    );
+    expect(says({ resendBroadcastId: null })).toMatch(/isn't confirmed/);
   });
 });

@@ -52,7 +52,7 @@ const campaign = (o: Partial<Campaign> = {}): Campaign => ({
   ...o,
 });
 
-const audiences = [{ value: "ALL", label: "Everyone", size: 4790 }];
+const audiences = [{ value: "ALL", label: "All subscribers", size: 4790 }];
 const from = "KOS Yachts <marketing@example.com>";
 const words = (html: string) =>
   html
@@ -82,38 +82,44 @@ function draft(o: Partial<Parameters<typeof DraftCampaign>[0]> = {}): string {
 }
 
 describe("a draft", () => {
-  it("is four steps, and says Review and send once they're all done", () => {
+  it("is a panel for each section, with the check only on what someone has filled in", () => {
     const text = words(draft());
-    for (const step of ["Who gets it", "Offer", "The email", "When it goes"]) {
-      expect(text).toContain(`, done: ${step}`);
-    }
-    expect(text).toContain("4,790 people");
-    expect(text).toContain("4 of 4 done Saved Review and send");
+    expect(text).toContain("Audience Complete Send to");
+    expect(text).toContain("Content Complete Subject line");
+    expect(text).toContain("Offer Promo code No offer");
+    expect(text).toContain("Schedule Send now");
+    expect(text).toContain("All subscribers (4,790)");
+    expect(text).toContain("All sections complete Saved Review and send");
+    const holiday = draft({ campaign: campaign({ offerId: HOLIDAY.id, offer: HOLIDAY }) });
+    expect(words(holiday)).toContain("Offer Complete Promo code");
   });
 
-  it("names the next thing to do, and has no orange block for a blank", () => {
+  it("says what's missing at its section and in the bar, with no error or amber block yet", () => {
     const html = draft({ campaign: campaign({ subject: "", heading: "", body: "" }) });
-    expect(words(html)).toContain("Step 3, not done: The email Add a subject line.");
-    expect(words(html)).toContain("3 of 4 done Saved Next: add a subject");
+    expect(words(html)).toContain("Content Missing subject line");
+    expect(words(html)).toContain("Missing: subject line, body Saved Review and send");
+    expect(words(html)).not.toContain("Enter a subject line.");
     expect(html).not.toContain('data-tone="warning"');
   });
 
   it("isn't ready as a holiday offer with no offer in it", () => {
     const text = words(draft({ campaign: campaign({ body: "Come out with us." }) }));
-    expect(text).toContain("3 of 4 done Saved Next: add an offer or a button");
+    expect(text).toContain("Missing: offer or button Saved Review and send");
   });
 
-  it("sends an empty mailing list to where people are added", () => {
-    const nobody = [{ value: "ALL", label: "Everyone", size: 0 }];
-    expect(words(draft({ audiences: nobody }))).toContain("Next: add people");
+  it("sends an empty audience to where contacts are added, when no other has anyone", () => {
+    const nobody = [{ value: "ALL", label: "All subscribers", size: 0 }];
+    const none = words(draft({ audiences: nobody }));
+    expect(none).toContain("Audience No recipients");
+    expect(none).toContain("Add contacts");
     const some = [...nobody, { value: "news", label: "News page", size: 3 }];
-    expect(words(draft({ audiences: some }))).toContain("Next: pick another list");
+    expect(words(draft({ audiences: some }))).not.toContain("Add contacts");
   });
 
   it("opens on its planned day and asks for the time", () => {
     const text = words(draft({ campaign: campaign({ plannedFor: "2026-12-26" }) }));
     expect(text).toContain("Sat, Dec 26");
-    expect(text).toContain("Next: pick a time");
+    expect(text).toContain("Schedule Missing send time");
   });
 
   it("keeps an offer that ended in the list, and says to change it", () => {
@@ -124,23 +130,43 @@ describe("a draft", () => {
       status: "ENDED",
     };
     const html = draft({ campaign: campaign({ offerId: ended.id, offer: ended }) });
-    expect(words(html)).toContain("FALL ended on Nov 30. Pick another offer");
-    expect(words(html)).toContain("Change the offer");
-    expect(html).toMatch(/id="offer"[^>]*checked=""[^>]*|checked=""[^>]*id="offer"/);
+    // Said once, in the amber block: the field is outlined and described by that row.
+    expect(words(html).match(/FALL expired on Nov 30\. Select another offer/g)).toHaveLength(1);
+    expect(words(html)).toContain("Change offer");
+    expect(words(html)).toContain("Offer Offer unavailable Promo code");
+    const picker = html.slice(html.indexOf('id="offer"'));
+    expect(words(picker)).toMatch(/^[^<]*> FALL /);
+    const row = /^[^>]*aria-invalid="true"[^>]*aria-describedby="([^"]+)"/.exec(picker)?.[1];
+    expect(words(html.slice(html.indexOf(`<span id="${row}"`)))).toMatch(/^ ?FALL expired/);
+    // Nothing is blank, but it isn't ready: the bar only says it's saved.
+    expect(words(html)).not.toMatch(/All sections complete|Missing/);
+  });
+
+  it("says under Send to that contact changes won't make this send, with Sync contacts", () => {
+    const waiting = words(draft({ pending: 2 }));
+    expect(waiting).toContain(
+      "Contacts not synced 2 recent changes aren't included in this send. Sync contacts"
+    );
+    expect(waiting).toContain("All sections complete");
+    // With people to take off, the amber block's button does both.
+    const stopped = words(draft({ pending: 2, pendingRemovals: 1 }));
+    expect(stopped).toContain("1 contact has to be removed from Resend");
+    expect(stopped).not.toContain("Contacts not synced");
+    expect(words(draft())).not.toContain("Sync contacts");
   });
 
   it("leaves the address to a super admin, with no button that can't help", () => {
     const text = words(draft({ mailingAddress: null }));
     expect(text).toContain("A super admin needs to add the mailing address.");
-    expect(text).not.toContain("Next:");
-    expect(text).not.toContain("Add the address");
+    expect(text).toContain("Missing: mailing address");
+    expect(text).not.toContain("Add mailing address");
     expect(words(draft({ mailingAddress: null, canEditAddress: true }))).toContain(
-      "Add the address"
+      "Add mailing address"
     );
   });
 
-  it("offers a new offer only to who may make one", () => {
-    expect(words(draft())).not.toContain("Make a new offer");
+  it("offers New offer only to who may make one", () => {
+    expect(words(draft())).not.toContain("New offer");
     const admin = renderToStaticMarkup(
       <AdminAccessProvider roles={["admin"]}>
         <WelcomeScreen
@@ -160,7 +186,7 @@ describe("a draft", () => {
         />
       </AdminAccessProvider>
     );
-    expect(words(admin)).toContain("Make a new offer");
+    expect(words(admin)).toContain("New offer");
   });
 });
 
@@ -197,19 +223,39 @@ function sent(o: Partial<Parameters<typeof SentCampaign>[0]> = {}): string {
 }
 
 describe("a campaign that went out", () => {
-  it("leads with the outcome, and sees no dollars it isn't given", () => {
+  it("leads with its figures, and sees no dollars it isn't given", () => {
     const text = words(sent());
-    expect(text).toContain("Sent Mon, Dec 21, 10:00 AM ET to Everyone, by Robin");
-    expect(text).toContain("9 trips booked with HOLIDAY.");
-    expect(text).toContain("Copy and send again");
+    expect(text).toContain("Delivered 1,188 of 1,204 recipients");
+    expect(text).toContain("Open rate 35% 412 opened");
+    expect(text).toContain("Click rate 8% 96 clicked");
+    expect(text).toContain("Bookings 9 with HOLIDAY");
+    expect(text).toContain("Duplicate");
     expect(text).not.toContain("$");
   });
 
-  it("says when too many addresses don't work, and what to do", () => {
+  it("has its audience, when it went, who sent it and its offer in Details", () => {
     const text = words(sent());
-    expect(text).toContain("Leave old lists out of the next one.");
-    expect(text).toContain("Addresses that don't work 90 Too many");
-    expect(text).toContain("Marked as spam 0 Fine");
+    for (const row of [
+      `Audience ${audiences[0].label}`,
+      "Sent Mon, Dec 21, 10:00 AM ET",
+      "Sent by Robin",
+      "Offer HOLIDAY 10% off the charter",
+      "Last updated Tue, Dec 22, 12:00 PM ET",
+    ]) {
+      expect(text).toContain(row);
+    }
+    expect(words(sent({ sentBy: null }))).not.toContain("Sent by");
+  });
+
+  it("says first when too many emails bounced, and what to do", () => {
+    const html = sent();
+    const text = words(html);
+    expect(html.match(/data-tone="warning"/g)).toHaveLength(1);
+    expect(text.indexOf("High bounce rate")).toBeLessThan(text.indexOf("Delivered"));
+    expect(text).toContain("Exclude older lists from the next campaign.");
+    expect(text).toContain("Bounced 90 7% High");
+    expect(text).toContain("Spam complaints 0 0% Normal");
+    expect(text).toContain("Unsubscribed 3 0.3% Normal");
   });
 
   it("can be cancelled while it's scheduled, unless nobody knows that it is", () => {
@@ -221,12 +267,28 @@ describe("a campaign that went out", () => {
     });
     const text = words(sent({ campaign: scheduled, bookings: null }));
     expect(text).toContain("Cancel schedule");
-    expect(text).toContain("Goes out Sat, Dec 26, 10:00 AM ET to about 1,204 people.");
+    expect(text).toContain("Scheduled for Sat, Dec 26 10:00 AM ET");
+    expect(text).toContain("Estimated recipients 1,204");
     const lost = words(
       sent({ campaign: { ...scheduled, resendBroadcastId: null }, bookings: null })
     );
     expect(lost).not.toContain("Cancel schedule");
-    expect(lost).toContain("look for it under Broadcasts in Resend");
+    expect(lost).not.toContain("Estimated recipients");
+    expect(lost).toContain("Check Broadcasts in Resend");
+  });
+
+  it("claims no results for one the email service never confirmed, only its bookings", () => {
+    const lost = campaign({
+      status: "SENT",
+      sentAt: new Date("2026-12-21T15:00:00Z"),
+      recipientCount: 1204,
+      offerId: HOLIDAY.id,
+      offer: HOLIDAY,
+    });
+    const text = words(sent({ campaign: lost }));
+    expect(text).toContain("Not confirmed as sent");
+    expect(text).not.toContain("Open rate");
+    expect(text).toContain("Bookings 9 bookings");
   });
 });
 
@@ -254,20 +316,26 @@ describe("the welcome email", () => {
   it("says it's on, what it brought in, and shows the code as people get it", () => {
     const html = welcome();
     expect(words(html)).toContain("On Since Sun, Dec 20");
-    expect(words(html)).toContain("84 people got it. 5 of them booked with HOLIDAY.");
-    expect(words(html)).toContain("Turn it off");
+    expect(words(html)).toContain("Emails sent 84 Bookings 5 With HOLIDAY");
+    expect(words(html)).toContain("Turn off");
     expect(html).toContain("Book with HOLIDAY");
+    // Each change saves by itself: there's nothing to complete.
+    expect(words(html)).not.toContain("Complete");
   });
 
   it("isn't going out without the address, even while it's on", () => {
     expect(words(welcome({ mailingAddress: null }))).toContain(
-      "It isn't going out. Add the company's mailing address."
+      "The welcome email isn't being sent. Add a mailing address."
     );
   });
 
   it("shows the email without a code that doesn't work, and says to change it", () => {
-    const html = welcome({ offerProblem: "HOLIDAY is turned off. Pick another offer, or none." });
+    const html = welcome({
+      offerProblem: "HOLIDAY is deactivated. Select another offer, or remove it.",
+    });
     expect(html).not.toContain("Book with HOLIDAY");
-    expect(words(html)).toContain("Change the offer");
+    expect(words(html)).toContain("Change offer");
+    expect(words(html)).toContain("Offer Offer unavailable Promo code");
+    expect(html).toMatch(/id="offer"[^>]*aria-invalid="true"/);
   });
 });

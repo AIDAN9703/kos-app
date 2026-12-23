@@ -54,7 +54,7 @@ export function welcomeProblem(mailingAddress: string | null): string | null {
 /** Why the welcome email goes out without its code today, or null when the code is in it. */
 export function welcomeOfferProblem(offer: CampaignOffer, now: Date): string | null {
   if (offer.status === "COMING_UP") {
-    return `${offer.code} doesn't start until ${offerDayWords(offer.startsAt, now)}. Until then the welcome email goes without it.`;
+    return `${offer.code} starts on ${offerDayWords(offer.startsAt, now)}. Until then, the welcome email is sent without it.`;
   }
   return offerSendProblem(offer, now);
 }

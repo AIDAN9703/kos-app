@@ -17,9 +17,9 @@ export type BeforeCopy = () => Promise<
 >;
 
 /**
- * "Make a copy", on every campaign's page: copies it, whatever its status,
- * into a new draft named "<name> (copy)" and opens it. On one that's been
- * sent it's the gold next step, "Copy and send again" (`again`).
+ * Duplicate, on every campaign's page: copies it, whatever its status, into a
+ * new draft named "<name> (copy)" and opens it. On one that's been sent it's
+ * the page's gold button (`main`).
  * A draft saves its latest words first (`beforeCopy`), so the copy has them;
  * when that save doesn't land, `beforeCopy` says why itself (a refused link
  * to fix, or try again in a moment) and nothing is copied. One sent or
@@ -27,11 +27,11 @@ export type BeforeCopy = () => Promise<
  */
 export function DuplicateCampaignButton({
   campaignId,
-  again = false,
+  main = false,
   beforeCopy,
 }: {
   campaignId: string;
-  again?: boolean;
+  main?: boolean;
   beforeCopy?: BeforeCopy;
 }) {
   const router = useRouter();
@@ -48,13 +48,13 @@ export function DuplicateCampaignButton({
     const result = await duplicateCampaign(campaignId).catch(() => null);
     if (result?.success && result.data) {
       ready.afterCopy?.();
-      toast({ title: result.message ?? "Copied as a new draft", description: ready.note });
+      toast({ title: result.message ?? "Campaign duplicated", description: ready.note });
       router.push(`/admin/marketing/campaigns/${result.data.id}`);
       return;
     }
     setBusy(false);
     toast({
-      title: "Not copied",
+      title: "Campaign not duplicated",
       description: result?.error ?? "Couldn't reach the server. Try again.",
       variant: "destructive",
     });
@@ -62,13 +62,13 @@ export function DuplicateCampaignButton({
 
   return (
     <Button
-      variant={again ? "default" : "glass"}
+      variant={main ? "default" : "glass"}
       size="pill"
       disabled={busy}
       onClick={() => void run()}
     >
       <Copy />
-      {busy ? "Copying…" : again ? "Copy and send again" : "Make a copy"}
+      {busy ? "Duplicating…" : "Duplicate"}
     </Button>
   );
 }

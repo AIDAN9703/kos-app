@@ -36,7 +36,7 @@ export function FilterPopover({ activeCount, onClearAll, children }: FilterPopov
           ) : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={6} className="w-[min(95vw,560px)] p-0">
+      <PopoverContent align="end" sideOffset={6} className="w-[min(calc(100vw-2rem),560px)] p-0">
         <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">{children}</div>
         <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2.5">
           <Button

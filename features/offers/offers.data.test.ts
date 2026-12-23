@@ -175,7 +175,7 @@ describe("changing", () => {
 
   it("names the field that's wrong, on a change as on a new one", async () => {
     const bad = { ...FIELDS, percentBps: 9000 };
-    const named = { fieldErrors: { percentBps: ["Between 1% and 50%."] } };
+    const named = { fieldErrors: { percentBps: ["Enter a percentage from 1 to 50."] } };
     await expect(data.createOffer(bad)).rejects.toMatchObject(named);
     await expect(data.changeOffer({ offerId: ID, fields: bad })).rejects.toMatchObject(named);
     await expect(data.turnOffer({ offerId: "nope", on: true })).rejects.toThrow(InvalidFields);

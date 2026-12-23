@@ -14,9 +14,9 @@ import { oneParam } from "@/shared/lib/utils/page-errors";
 export const metadata: Metadata = { title: "New offer · Marketing · Admin" };
 
 /**
- * Make an offer. ?from= starts from another one ("Copy into a new offer"): the same deal from
- * today, with a code of its own to give. One that isn't there any more starts a blank one.
- * ?campaign= is the draft it's made for: the way back, and where it goes once it's made.
+ * Create an offer. ?from= starts from another one ("Duplicate"): the same terms from today, with a
+ * code of its own to give. One that isn't there any more starts a blank one. ?campaign= is the
+ * draft it's made for: the way back, and where it goes once it's created.
  */
 export default async function NewOfferPage({
   searchParams,

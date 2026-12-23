@@ -25,6 +25,25 @@ describe("peopleIn", () => {
     expect(out.skipped).toMatchObject({ repeat: 1, broken: 0 });
   });
 
+  it("names the columns it read, by letter where a file has no heading", () => {
+    expect(
+      read("First Name,Last Name,Email Address,DOB\nRobin,Shore,robin@guests.test,1980-01-02")
+        .columns
+    ).toEqual({ email: "Email Address", names: ["First Name", "Last Name"], birthday: "DOB" });
+    expect(read("Customer,Email\nSam Van Dyke,sam@guests.test").columns).toEqual({
+      email: "Email",
+      names: ["Customer"],
+      birthday: null,
+    });
+    expect(read("Robin,robin@guests.test\nDana,dana@guests.test").columns).toEqual({
+      email: "Column B",
+      names: [],
+      birthday: null,
+    });
+    const wide = `${",".repeat(27)}robin@guests.test`;
+    expect(read(wide).columns.email).toBe("Column AB");
+  });
+
   it("splits a full name, and never takes an address for a name", () => {
     expect(
       read("Customer,Email\nSam Van Dyke,sam@guests.test\ndana@guests.test,dana@guests.test").people
@@ -387,6 +406,89 @@ describe("a file that says who unsubscribed", () => {
       unreadColumns: [],
     });
     expect(emails(answered("Email Marketing", ["", "N/A"]))).toHaveLength(2);
+  });
+
+  it("reads in and out, in any case, and never adds anyone it marks as out", () => {
+    const cells = ["In", "Out", "OUT", "in", "", "oUt.", "In/Out", "Out since March"];
+    for (const heading of [
+      "Email in/out",
+      "News in/out",
+      "In/Out",
+      "IN_OUT",
+      "Email opt in/out",
+      "Emails",
+      "Mailing list",
+      "Email Marketing",
+    ]) {
+      const csv = answered(heading, cells);
+      expect(emails(csv), heading).toEqual(guests(0, 3, 4));
+      expect(read(csv).skipped, heading).toMatchObject({ askedOut: 3 });
+      expect(emails(csv, "OPT_OUT"), heading).toEqual(guests(1, 2, 5));
+      for (const mode of ["ADD", "OPT_OUT"] as const) {
+        expect(read(csv, mode), heading).toMatchObject({
+          unreadAnswers: [
+            { email: "guest6@guests.test", answer: "In/Out" },
+            { email: "guest7@guests.test", answer: "Out since March" },
+          ],
+          readFrom: [heading],
+          unreadColumns: [],
+        });
+      }
+    }
+    // One marked and the rest blank, and an address typed in the column by mistake.
+    expect(emails(answered("In/Out", ["", "out", ""]))).toEqual(guests(0, 2));
+    expect(emails(answered("Email in/out", ["out", "sam@guests.test"]))).toEqual([]);
+    for (const heading of ["Emails", "Email list", "Email status"]) {
+      const csv = answered(heading, ["In", "Out", "Out", "sam@guests.test"]);
+      expect(emails(csv), heading).toEqual(guests(0));
+      expect(emails(csv, "OPT_OUT"), heading).toEqual(guests(1, 2));
+    }
+  });
+
+  it("lists an out for review where the heading doesn't say out of what", () => {
+    for (const heading of ["Status", "Contact status", "List", "On list", "Contact", "Comms"]) {
+      for (const mode of ["ADD", "OPT_OUT"] as const) {
+        expect(read(answered(heading, ["In", "Out", "Completed"]), mode), heading).toMatchObject({
+          people: mode === "ADD" ? guests(0, 2).map((email) => ({ email })) : [],
+          unreadAnswers: [{ email: "guest1@guests.test", answer: "Out" }],
+        });
+      }
+    }
+  });
+
+  it("holds a file whose in/out column doesn't say which", () => {
+    for (const heading of ["Email in/out", "News in/out", "In/Out"]) {
+      for (const cells of [
+        ["Yes", "No"],
+        ["x", ""],
+        ["", "Out since March"],
+        ["In/Out", "In/Out"],
+        ["1/2/2026", ""],
+      ]) {
+        expect(read(answered(heading, cells)), `${heading}: ${cells}`).toMatchObject({
+          people: [],
+          unreadColumns: [heading],
+        });
+      }
+      expect(emails(answered(heading, ["", "N/A"])), heading).toHaveLength(2);
+    }
+  });
+
+  it("doesn't take a plain in for a yes under a heading that asks who is out", () => {
+    for (const heading of ["Do not contact", "Unsubscribed", "No marketing emails"]) {
+      expect(read(answered(heading, ["In", "Out", ""])), heading).toMatchObject({
+        people: [{ email: "guest2@guests.test" }],
+        skipped: { askedOut: 1 },
+        unreadAnswers: [{ email: "guest0@guests.test", answer: "In" }],
+      });
+    }
+    expect(read(answered("Unsubscribe list: in/out", ["In", "Out"]))).toMatchObject({
+      people: [],
+      unreadColumns: ["Unsubscribe list: in/out"],
+    });
+    // A boat is out, and a trip checked in.
+    expect(emails(answered("Trip status", ["In", "Out"]))).toHaveLength(2);
+    expect(emails(answered("Check in/out", ["In", "Out"]))).toHaveLength(2);
   });
 
   it("never takes a column of addresses, or a total under the list, for answers", () => {
@@ -815,10 +917,12 @@ describe("readRows", () => {
       const out = readRows(file);
       return out.ok ? null : out.message;
     };
-    expect(why(Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x14]))).toMatch(/Excel file/);
-    expect(why(bytes("\n\n"))).toBe("This file is empty.");
+    expect(why(Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x14]))).toBe(
+      "Excel files can't be imported. Save the file as CSV, then select it again."
+    );
+    expect(why(bytes("\n\n"))).toBe("This file is empty. Select another file.");
     expect(why(bytes("Name,Phone\nRobin,555-0100"))).toBe(
-      "There are no email addresses in this file."
+      "No email addresses found in this file. Select another file."
     );
     const long = Array.from({ length: 20_002 }, (_, i) => `g${i}@guests.test`).join("\n");
     expect(why(bytes(long))).toMatch(/more than 20,000 rows/);

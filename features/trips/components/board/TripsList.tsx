@@ -92,15 +92,20 @@ function useHiddenKeeps(viewerId: string): [boolean, (hidden: boolean) => void] 
   return [hidden, set];
 }
 
+/** The stages whose own fill doesn't read on a washed row. */
+const ROW_FILLS: Partial<Record<TripStage, string>> = {
+  // Its 15% red takes its words under 4.5:1 even on the canvas: a lighter fill.
+  CANCELLED: "bg-destructive/10",
+  // Grey on a row washed grey: a darker fill.
+  COMPLETED: "bg-secondary",
+  LOST: "bg-secondary",
+};
+
 /** The trip's stage chip, on the canvas so the row's wash never dims it. */
 function StageChip({ stage }: { stage: TripStage }) {
   return (
     <OnCanvas>
-      {/* Cancelled's 15% red fill takes its words under 4.5:1 even on the canvas: a lighter fill. */}
-      <StageBadge
-        stage={stage}
-        className={stage === "CANCELLED" ? "bg-destructive/10" : undefined}
-      />
+      <StageBadge stage={stage} className={ROW_FILLS[stage]} />
     </OnCanvas>
   );
 }

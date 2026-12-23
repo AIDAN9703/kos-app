@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Controller, useForm } from "react-hook-form";
@@ -27,22 +28,26 @@ import { createBlogPost, updateBlogPost } from "@/features/blog/blog.actions";
 import type { BlogPostInput } from "@/features/blog/blog.validation";
 import type { BlogDetails, BlogStatus } from "@/features/blog/blog.types";
 import { BlogPostActions } from "@/features/blog/components/admin/BlogPostActions";
-import { postHeadline } from "@/features/blog/components/admin/blog-words";
+import {
+  BLOG_PATH,
+  postHeadline,
+  saveStateWords,
+} from "@/features/blog/components/admin/blog-words";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 
 // Validation schema
 const blogFormSchema = z.object({
-  title: z.string().min(1, "Title is required").max(200, "Title must be under 200 characters"),
+  title: z.string().min(1, "Enter a title.").max(200, "Use 200 characters or fewer for the title."),
   slug: z
     .string()
-    .min(1, "Slug is required")
-    .max(100, "Slug must be under 100 characters")
-    .regex(/^[a-z0-9-]+$/, "Slug must only contain lowercase letters, numbers, and hyphens"),
+    .min(1, "Enter a URL slug.")
+    .max(100, "Use 100 characters or fewer for the URL slug.")
+    .regex(/^[a-z0-9-]+$/, "Use only lowercase letters, numbers and hyphens."),
   excerpt: z
     .string()
-    .min(1, "Excerpt is required")
-    .max(500, "Excerpt must be under 500 characters"),
-  content: z.string().min(1, "Content is required"),
+    .min(1, "Enter an excerpt.")
+    .max(500, "Use 500 characters or fewer for the excerpt."),
+  content: z.string().min(1, "Enter the post's content."),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED", "SCHEDULED"]),
   category: z.enum([
     "FLEET_NEWS",
@@ -55,15 +60,15 @@ const blogFormSchema = z.object({
   ]),
   author: z
     .string()
-    .min(1, "Author is required")
-    .max(100, "Author name must be under 100 characters"),
+    .min(1, "Enter an author.")
+    .max(100, "Use 100 characters or fewer for the author."),
   isFeatured: z.boolean(),
   featuredImage: z.string().optional(),
   imageAlt: z.string().optional(),
-  metaTitle: z.string().max(60, "Meta title should be under 60 characters").optional(),
+  metaTitle: z.string().max(60, "Use 60 characters or fewer for the meta title.").optional(),
   metaDescription: z
     .string()
-    .max(160, "Meta description should be under 160 characters")
+    .max(160, "Use 160 characters or fewer for the meta description.")
     .optional(),
   publishedAt: z.string().optional(),
   scheduledFor: z.string().optional(),
@@ -109,9 +114,10 @@ const STATUS_OPTIONS: { value: BlogStatus; label: string }[] = [
 ];
 
 /**
- * Writing or editing a news post: the title row with Save (the back arrow
- * leaves without saving), the words on the left; publishing, the image and
- * the search-engine text on the right.
+ * Writing or editing a news post: the words on the left; publishing, the
+ * image and the search-engine text on the right; and a bar that stays at the
+ * bottom with what's missing or unsaved, Cancel and Save. Cancel and the back
+ * arrow leave without saving.
  */
 export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
   const router = useRouter();
@@ -139,7 +145,7 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
     },
   });
 
-  const { errors, defaultValues } = form.formState;
+  const { errors, defaultValues, isDirty } = form.formState;
   /** A registered text field that also carries its starting value in the server HTML, so it isn't blank before the page wakes up. */
   const text = (name: TextName) => ({
     ...form.register(name),
@@ -175,8 +181,8 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
       toast({ title: "Image uploaded" });
     } catch {
       toast({
-        title: "Upload failed",
-        description: "The image didn't upload. Please try again.",
+        title: "Image not uploaded",
+        description: "Try again, or choose a different image.",
         variant: "destructive",
       });
     } finally {
@@ -217,14 +223,14 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
 
       if (result.success) {
         toast({ title: mode === "create" ? "Post created" : "Post saved" });
-        router.replace("/admin/marketing/blog");
+        router.replace(BLOG_PATH);
       } else {
         throw new Error(result.error);
       }
     } catch {
       toast({
-        title: "That didn't work",
-        description: `The post wasn't ${mode === "create" ? "created" : "saved"}. Please try again.`,
+        title: mode === "create" ? "Post not created" : "Post not saved",
+        description: "Something went wrong. Try again.",
         variant: "destructive",
       });
     } finally {
@@ -232,24 +238,10 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
     }
   };
 
-  // Outside the form, tied to it by id, so the header's menu and its dialog aren't inside the form.
-  const save = (
-    <Button type="submit" form="blog-form" size="pill" disabled={isSubmitting}>
-      {isSubmitting ? <Loader2 className="animate-spin" /> : null}
-      {isSubmitting
-        ? mode === "create"
-          ? "Creating…"
-          : "Saving…"
-        : mode === "create"
-          ? "Create post"
-          : "Save changes"}
-    </Button>
-  );
-
   return (
     <>
       <GlassHeader
-        back="/admin/marketing/blog"
+        back={BLOG_PATH}
         title={header.title}
         meta={header.meta}
         actions={
@@ -259,14 +251,15 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
               title={postHeadline(initialData.title)}
               slug={initialData.slug}
               published={initialData.status === "PUBLISHED"}
-              save={save}
             />
-          ) : (
-            save
-          )
+          ) : undefined
         }
       />
-      <form id="blog-form" onSubmit={form.handleSubmit(onSubmit)}>
+      {/* The margin keeps a field that needs fixing, or is tabbed to, clear of the bar at the bottom. */}
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="[&_:is(input,textarea,button)]:scroll-mb-48"
+      >
         <GlassColumns
           side={
             <>
@@ -285,8 +278,6 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
                   <Field
                     label="Publish date"
                     htmlFor="blog-published-at"
-                    optional
-                    hint="Leave empty to use the current date and time."
                     error={errors.publishedAt?.message}
                   >
                     <Controller
@@ -321,9 +312,9 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
 
                 {watchedStatus === "SCHEDULED" && (
                   <Field
-                    label="Publish on"
+                    label="Publish date"
                     htmlFor="blog-scheduled-for"
-                    hint="When the post goes live on its own."
+                    hint="Publishes automatically at this time."
                     error={errors.scheduledFor?.message}
                   >
                     <Controller
@@ -362,13 +353,7 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
                   />
                 </Field>
 
-                <Field
-                  label="Author"
-                  htmlFor="blog-author"
-                  required
-                  hint="The person who wrote the post."
-                  error={errors.author?.message}
-                >
+                <Field label="Author" htmlFor="blog-author" required error={errors.author?.message}>
                   <Input
                     id="blog-author"
                     aria-describedby="blog-author-message"
@@ -385,7 +370,7 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
                       <span className="min-w-0">
                         <span className="block text-sm font-medium text-foreground">Featured</span>
                         <span className="block text-[13px] text-muted-foreground">
-                          Featured posts appear prominently on the news page.
+                          Shown at the top of the news page. Feature one post at a time.
                         </span>
                       </span>
                       <Switch checked={field.value} onCheckedChange={field.onChange} />
@@ -422,7 +407,8 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
                         variant="glass"
                         size="icon-round"
                         aria-label="Remove image"
-                        className="absolute right-2 top-2 backdrop-blur-xl"
+                        // Solid enough to see on any photo.
+                        className="absolute top-2 right-2 bg-background/80 hover:bg-background"
                         onClick={() => form.setValue("featuredImage", "", { shouldDirty: true })}
                       >
                         <X className="size-4" />
@@ -446,8 +432,7 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
                     <Field
                       label="Alt text"
                       htmlFor="blog-image-alt"
-                      optional
-                      hint="Describes the image for people using screen readers."
+                      hint="Read aloud by screen readers. Defaults to the post title."
                     >
                       <Input
                         id="blog-image-alt"
@@ -468,22 +453,22 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
                     ) : (
                       <ImagePlus className="size-4" />
                     )}
-                    {imageUploading ? "Uploading…" : "Add an image"}
+                    {imageUploading ? "Uploading…" : "Upload image"}
                   </label>
                 )}
               </GlassPanel>
 
-              <GlassPanel title="Search engines">
+              <GlassPanel title="Search engine listing">
                 <Field
                   label="Meta title"
                   htmlFor="blog-meta-title"
-                  optional
                   error={errors.metaTitle?.message}
-                  hint={`Best at 50 to 60 characters. ${metaTitleLength}/60.`}
+                  hint={`${metaTitleLength}/60 characters. 50 to 60 recommended.`}
                 >
                   <Input
                     id="blog-meta-title"
                     aria-describedby="blog-meta-title-message"
+                    placeholder="Defaults to the post title"
                     aria-invalid={!!errors.metaTitle}
                     {...text("metaTitle")}
                   />
@@ -491,13 +476,13 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
                 <Field
                   label="Meta description"
                   htmlFor="blog-meta-description"
-                  optional
                   error={errors.metaDescription?.message}
-                  hint={`Best at 150 to 160 characters. ${metaDescriptionLength}/160.`}
+                  hint={`${metaDescriptionLength}/160 characters. 150 to 160 recommended.`}
                 >
                   <Textarea
                     id="blog-meta-description"
                     aria-describedby="blog-meta-description-message"
+                    placeholder="Defaults to the excerpt"
                     rows={3}
                     aria-invalid={!!errors.metaDescription}
                     {...text("metaDescription")}
@@ -525,7 +510,7 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
               error={errors.slug?.message}
               hint={
                 <>
-                  Lowercase letters, numbers and hyphens. The post lives at /news/
+                  Lowercase letters, numbers and hyphens. Page address: /news/
                   <span className="text-foreground/85">{slug || "your-slug"}</span>
                 </>
               }
@@ -561,7 +546,7 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
               htmlFor="blog-content"
               required
               error={errors.content?.message}
-              hint="Plain text, shown on the site as it's typed here: each new line stays a new line."
+              hint="Plain text. Line breaks are kept."
             >
               <Textarea
                 id="blog-content"
@@ -573,6 +558,31 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
             </Field>
           </GlassPanel>
         </GlassColumns>
+
+        {/* Opaque: the post's photo scrolls past behind it. */}
+        <div className="glass-panel sticky bottom-0 z-30 mt-5 flex flex-col gap-3 bg-glass-surface p-3 sm:flex-row sm:items-center sm:justify-between sm:pl-5">
+          <p
+            aria-live="polite"
+            className="min-w-0 text-sm text-muted-foreground max-sm:px-2 max-sm:pt-1"
+          >
+            {saveStateWords(form.watch(), { isNew: mode === "create", changed: isDirty })}
+          </p>
+          <div className="flex shrink-0 gap-2 max-sm:*:flex-1">
+            <Button asChild variant="glass" size="pill">
+              <Link href={BLOG_PATH}>Cancel</Link>
+            </Button>
+            <Button type="submit" size="pill" disabled={isSubmitting}>
+              {isSubmitting ? <Loader2 className="animate-spin" /> : null}
+              {isSubmitting
+                ? mode === "create"
+                  ? "Creating…"
+                  : "Saving…"
+                : mode === "create"
+                  ? "Create post"
+                  : "Save changes"}
+            </Button>
+          </div>
+        </div>
       </form>
     </>
   );

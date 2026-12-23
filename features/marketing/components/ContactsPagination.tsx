@@ -17,7 +17,7 @@ export function ContactsPagination(props: {
   return (
     <AdminListPagination
       {...props}
-      entityLabel="people"
+      entityLabel="contacts"
       onPageChange={(page) => setFilters({ page })}
       onLimitChange={(limit) => setFilters({ limit, page: 1 })}
     />

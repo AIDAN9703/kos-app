@@ -1,5 +1,5 @@
 /**
- * "Check with Resend": a one-time pass over the contacts in Resend's Everyone
+ * "Sync unsubscribes": a one-time pass over the contacts in Resend's Everyone
  * segment that records, as KOS's own, every unsubscribe Resend has that KOS
  * missed (a webhook that never arrived). Pure and client-safe.
  */

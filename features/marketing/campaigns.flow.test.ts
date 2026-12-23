@@ -157,7 +157,7 @@ describe("sendCampaignFlow", () => {
 
   it("puts the campaign back to a draft when Resend refused it", async () => {
     m.createBroadcast.mockRejectedValue(new m.ResendCallError(422, "Invalid from"));
-    await expect(send()).rejects.toThrow("The email service didn't take it.");
+    await expect(send()).rejects.toThrow("Resend, the email service, rejected this campaign.");
     expect(ran()).toEqual(["claimCampaignSend", "releaseCampaignSend"]);
   });
 
@@ -246,8 +246,8 @@ describe("a campaign with an offer", () => {
   });
 
   it("asks Resend for nothing when the claim refuses the code", async () => {
-    m.runUseCase.mockRejectedValueOnce(new UserFacingError("HOLIDAY is turned off."));
-    await expect(send()).rejects.toThrow("HOLIDAY is turned off.");
+    m.runUseCase.mockRejectedValueOnce(new UserFacingError("HOLIDAY is deactivated."));
+    await expect(send()).rejects.toThrow("HOLIDAY is deactivated.");
     expect(m.createBroadcast).not.toHaveBeenCalled();
     expect(ran()).toEqual(["claimCampaignSend"]);
   });
@@ -268,11 +268,19 @@ describe("sendCampaignTestFlow", () => {
     vi.stubEnv("ADMIN_ALERT_EMAIL", "team@example.com");
     await test("team@example.com");
     await test("delivered@resend.dev");
-    await expect(test("someone@example.com")).rejects.toBeInstanceOf(UserFacingError);
+    await expect(test("someone@example.com")).rejects.toThrow(
+      "Test emails from this test site can only be sent to the team alert inbox or an @resend.dev address."
+    );
     expect(m.sendTestEmail.mock.calls.map(([to]) => to)).toEqual([
       "team@example.com",
       "delivered@resend.dev",
     ]);
+  });
+
+  it("asks for a subject line in the editor's words", async () => {
+    m.campaign = { subject: " " };
+    await expect(test("delivered@resend.dev")).rejects.toThrow("Enter a subject line.");
+    expect(m.sendTestEmail).not.toHaveBeenCalled();
   });
 
   it("doesn't take a production build on a laptop for the live site", async () => {
@@ -313,11 +321,15 @@ describe("cancelScheduledCampaignFlow", () => {
   it("refuses, and leaves the campaign as it is, when Resend has sent or is sending it", async () => {
     m.campaign = scheduled;
     m.cancelBroadcast.mockResolvedValueOnce("sent");
-    await expect(cancel()).rejects.toThrow("It has already gone out, so it can't be cancelled.");
+    await expect(cancel()).rejects.toThrow(
+      "This campaign has already been sent and can't be cancelled."
+    );
     m.cancelBroadcast.mockResolvedValueOnce("queued");
     const queued = await cancel().catch((e: unknown) => e);
     expect(queued).toBeInstanceOf(ConflictError);
-    expect((queued as Error).message).toBe("It has started going out, so it can't be cancelled.");
+    expect((queued as Error).message).toBe(
+      "This campaign is already sending and can't be cancelled."
+    );
     expect(m.runUseCase).not.toHaveBeenCalled();
   });
 
@@ -327,7 +339,7 @@ describe("cancelScheduledCampaignFlow", () => {
     const refused = await cancel().catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(ConflictError);
     expect((refused as Error).message).toBe(
-      "This was scheduled on the live site. Cancel it there."
+      "This campaign was scheduled on the live site. Cancel it there."
     );
     expect(m.runUseCase).not.toHaveBeenCalled();
   });
@@ -338,7 +350,9 @@ describe("cancelScheduledCampaignFlow", () => {
     m.campaign = { status: "SCHEDULED", resendBroadcastId: null };
     const unconfirmed = await cancel().catch((e: unknown) => e);
     expect(unconfirmed).toBeInstanceOf(ConflictError);
-    expect((unconfirmed as Error).message).toMatch(/^We couldn't confirm this was scheduled\./);
+    expect((unconfirmed as Error).message).toMatch(
+      /^Resend, the email service, never confirmed this schedule\. Check Broadcasts in Resend/
+    );
     expect(m.cancelBroadcast).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,6 @@
 /**
  * Reads a list of people from a CSV file (QuickBooks, a waiver app, a Google
- * Sheet tab) for Mailing list > Add people. Pure and browser-safe: the sheet
+ * Sheet tab) for Mailing list > Add contacts. Pure and browser-safe: the sheet
  * says what a file would do before anything is saved, and the server checks
  * each address again with the same function.
  *
@@ -21,8 +21,8 @@ import { answersIn, saysNothing } from "./file-answers";
 export const IMPORT_MODES = ["ADD", "OPT_OUT"] as const;
 export type ImportMode = (typeof IMPORT_MODES)[number];
 
-/** The most people one file holds. */
-const FILE_MAX = 20_000;
+/** The most rows one file holds. */
+export const FILE_MAX = 20_000;
 
 /** Why a row was left out, in the order the sheet lists them. */
 export const SKIP_REASONS = [
@@ -43,9 +43,18 @@ export interface UnreadAnswer {
   answer: string;
 }
 
+/** The columns a file was read by, as its headings name them ("Column B" with no heading). */
+export interface FileColumns {
+  email: string;
+  /** First and last name, or the one column with both; none when the file has no names. */
+  names: string[];
+  birthday: string | null;
+}
+
 export interface FilePeople {
   /** Rows read, the headings and any title above them aside: the number to check against the spreadsheet. */
   rows: number;
+  columns: FileColumns;
   people: ImportedContact[];
   skipped: Record<SkipReason, number>;
   /**
@@ -144,18 +153,18 @@ export function readRows(
   if (EXCEL_STARTS.some((start) => start.every((byte, i) => bytes[i] === byte))) {
     return {
       ok: false,
-      message: "This is an Excel file. Save it as a CSV, then choose that one.",
+      message: "Excel files can't be imported. Save the file as CSV, then select it again.",
     };
   }
   const rows = parseCsv(decode(bytes));
-  if (rows.length === 0) return { ok: false, message: "This file is empty." };
+  if (rows.length === 0) return { ok: false, message: "This file is empty. Select another file." };
   if (!rows.some((row) => row.some(looksLikeAddress))) {
-    return { ok: false, message: "There are no email addresses in this file." };
+    return { ok: false, message: "No email addresses found in this file. Select another file." };
   }
   if (rows.length > FILE_MAX + 1) {
     return {
       ok: false,
-      message: `This file has more than ${FILE_MAX.toLocaleString("en-US")} rows. Split it and add each part.`,
+      message: `This file has more than ${FILE_MAX.toLocaleString("en-US")} rows. Split it into smaller files and import each one.`,
     };
   }
   return { ok: true, rows };
@@ -232,6 +241,22 @@ function findColumns(headings: string[], people: string[][]): Columns {
         (h) => h.includes("name") && !/(company|business|file|user ?name|middle|first|last)/.test(h)
       ),
     birthday: find((h) => /^(birthday|birth ?date|date of birth|dob)$/.test(h)),
+  };
+}
+
+/** The third column is "C", as spreadsheets name it; the 28th is "AB". */
+const columnLetter = (i: number): string =>
+  (i < 26 ? "" : columnLetter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
+
+/** The columns by name, for staff to check that the right ones were read. */
+function columnNames(headings: string[], c: Columns): FileColumns {
+  const named = (i: number) => asTyped(headings[i] ?? "") || `Column ${columnLetter(i)}`;
+  const parts = [c.first, c.last].filter((i) => i !== null);
+  const names = parts.length > 0 || c.full === null ? parts : [c.full];
+  return {
+    email: named(c.email),
+    names: names.map(named),
+    birthday: c.birthday === null ? null : named(c.birthday),
   };
 }
 
@@ -337,6 +362,7 @@ export function peopleIn(rows: string[][], mode: ImportMode, today = new Date())
   // Above the headings, only a row with an address in it may be a person.
   const body = cells.filter((row, i) => i > at || (i < at && row.some(looksLikeAddress)));
   const columns = findColumns(headings, body);
+  const found = columnNames(headings, columns);
   const answers = answersIn(headings, body);
   // Unmarked, a list of people who asked is all of them, whatever else it says.
   const goesByAnswers = mode === "ADD" || answers.marksWho;
@@ -344,6 +370,7 @@ export function peopleIn(rows: string[][], mode: ImportMode, today = new Date())
   if (answers.unreadColumns.length > 0) {
     return {
       rows: body.length,
+      columns: found,
       people: [],
       skipped,
       toCheck: [],
@@ -431,6 +458,7 @@ export function peopleIn(rows: string[][], mode: ImportMode, today = new Date())
   const mistyped = new Set(read.flatMap((r) => r.mistyped));
   return {
     rows: body.length,
+    columns: found,
     people,
     skipped,
     toCheck: [...toCheck],

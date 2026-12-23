@@ -24,7 +24,7 @@ export function CodeField({
   return (
     // The answer comes after the typing: a screen reader says it when it lands.
     <div aria-live="polite" className="min-w-0">
-      <Field label="Code" htmlFor={id} hint={hint} error={problem}>
+      <Field label="Promo code" htmlFor={id} hint={hint} error={problem}>
         <Input
           id={id}
           value={value}

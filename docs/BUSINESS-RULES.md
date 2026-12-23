@@ -158,10 +158,11 @@ Every trip's price is a list of lines:
 - **4.4** **Discount codes** (2026-12-23). An offer has a code (HOLIDAY) and takes either
   1% to 50% or a dollar amount off the **charter**: every boat's charter on the trip,
   never cleaning, add-ons, tax or the service fee. The fee is then worked out on the lower
-  price. A dollar amount always has a smallest charter it works on. KOS pays for it: the
+  price. A dollar amount always has a minimum charter price. KOS pays for it: the
   owner's pay and every cost stay the same, so it comes out of what KOS keeps.
-- **4.5** **Who can use a code:** anyone, a guest's first booking (they have never booked
-  a trip, a cancelled one included), or guests KOS picks. Always once per guest, and only
+- **4.5** **Who can use a code** (Eligibility on the screens): anyone (All customers), a
+  guest's first booking (New customers only: they have never booked a trip, a cancelled one
+  included), or guests KOS picks (Specific customers). Always once per guest, and only
   a booked trip counts (Reserved, Confirmed, Completed), so a checkout they left or a
   request nobody answered never locks them out. A bank payment still clearing counts as
   booked, and so does a trip they've paid for that isn't booked yet (its dates were taken
@@ -175,11 +176,11 @@ Every trip's price is a list of lines:
 - **4.7** **When a trip's code can change:** only while it's Requested or Quoted, and
   never after money came in. A trip has one code at most, beside any discount an admin
   gives. From then on every new price works the code out again (more hours, another boat,
-  another source), even after the offer ended or was turned off. Only the KOS team can put
+  another source), even after the offer expired or was deactivated. Only the KOS team can put
   one on or take it off; a broker can still price a trip that has one. Reopening a lost trip
   keeps its code; if that goes past the limit, staff see a note, not a refusal.
 - **4.8** **A request with no price yet keeps its code,** and it comes off when staff
-  price the trip. If the charter is then under the code's smallest one, the code still
+  price the trip. If the charter is then under the code's minimum price, the code still
   comes off and staff are warned.
 - **4.9** **A guest is never charged a total they weren't shown.** The booking sends the
   total on screen. If ours differs, or the code stopped working, nothing is booked and the
@@ -191,14 +192,14 @@ Every trip's price is a list of lines:
   record a payment by hand, and the trip page warns them. A payment that lands anyway is
   kept as it was paid, with a note on the trip.
 - **4.10** **Changing an offer.** While any trip has it, its code, what it takes off, its
-  smallest charter and who it's for are fixed, and it can't be deleted. Its name, days,
-  limit, picked guests, place on the website and on or off can change; a trip that has the
-  code keeps its price.
+  minimum charter price and who it's for are fixed, and it can't be deleted. Its name, days,
+  limit, specific customers and place on the website can change, and it can be deactivated
+  and activated again; a trip that has the code keeps its price.
   - **An offer people were emailed is as fixed** as one on a trip: once a campaign with it
     is scheduled or sent, once anyone got the welcome email with its code (even if that
     email is off now, or has another offer), or while the welcome email is on with it.
-  - While a scheduled campaign is still to go out with a code, the code can't be turned
-    off, start after that day, or get another last day: the email already has the old one
+  - While a scheduled campaign is still to go out with a code, the code can't be
+    deactivated, start after that day, or get another last day: the email already has the old one
     in it. Cancel the campaign first. A schedule Resend never confirmed can't be
     cancelled, so it doesn't hold the code.
   - Once an email has gone out, the last day can change, and the form says that people's
@@ -468,7 +469,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | The owner's yes, assign a captain or crew, confirm a trip | | ✓ | | | ✓ | ✓ |
 | A discount, or a price under the rate card | | | | | ✓ | ✓ |
 | Put an existing code on a trip, or take it off (4.7) | | ✓ | | | ✓ | ✓ |
-| Discount codes: make one, change it, turn it on or off, pick its guests, delete one no trip or email has (4.10) | | | | | ✓ | ✓ |
+| Discount codes: create one, change it, deactivate or activate it, pick its customers, delete one no trip or email has (4.10) | | | | | ✓ | ✓ |
 | See the offers and how many trips used and booked with each (what they earned KOS needs KOS's margin; Marketing never see it, the guests or the trips) | | | | ✓ | ✓ | ✓ |
 | Change a booked trip, mark it lost or a no-show, reopen it, "pay later", cancel it | | ✓ (not "pay later", nor cancel a paid trip) | | | ✓ | ✓ |
 | Change a trip's deposit and due date (8.1) | | ✓ (not under the usual deposit, nor make the balance due after the trip's first day, by the schedule or by moving the trip, whoever set the date) | | | ✓ | ✓ |
@@ -644,7 +645,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
     without making or changing them (their counts, never money, guests or trips), and
     nothing else. A
     Mailing list row doesn't open the person for them (person pages aren't theirs); for
-    admins and super admins it does. They add people, download the list and unsubscribe
+    admins and super admins it does. They add contacts, export the list and unsubscribe
     someone, a past guest or lead included. Adding changes nothing about someone KOS
     already has, and unsubscribing changes only marketing email, never texts
     (2026-12-23).
@@ -784,7 +785,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
     - being unsubscribed or deleted in Resend
     - marking an email from KOS as spam
     - the team's Unsubscribe, on the Mailing list or on the person's page
-    - being in a file the team adds as "These people asked not to be emailed"
+    - being in a file the team imports as Unsubscribed
     - a campaign email that bounces for good (recorded as "resend:bounced"). A booking
       email that bounces, or a bounce that isn't known to be for good (a full inbox,
       say), doesn't count.
@@ -823,7 +824,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **14.7** Campaigns (2026-12-23).
   - **A code in the email.** A campaign can carry one offer, open to everyone or for a first
     booking. The email shows the code, what it gives and the last day to book. It can't go
-    out on a day the code wouldn't work: over, turned off, used up or not started.
+    out on a day the code wouldn't work: expired, deactivated, at its limit or not started.
   - **What goes out is what was reviewed.** If someone changed the campaign since the
     person pressing Send opened it, nothing goes, and they're asked to reload the page.
   - **Something to press.** An email needs an offer, a button, or a link, an email address
@@ -831,7 +832,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - **A planned day** is a note on the calendar. It sends nothing.
   - **Results** are what the email service counted, in people. Opens are a rough guide,
     since some mail apps open every email by themselves. Up to 4% bounced and 0.08% marked
-    as spam is healthy; for spam, fewer than 3 reports is never "too many".
+    as spam is normal; fewer than 3 spam reports never read as high.
   - **Booked with a code** counts the Reserved, Confirmed and Completed trips with it,
     however the guest came by it, so two campaigns with one code show the same trips.
     Marketing see the count, never the money.

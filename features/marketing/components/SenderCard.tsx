@@ -1,9 +1,12 @@
 "use client";
 
-import { GlassPanel } from "@/shared/admin/components/glass";
-import { Badge } from "@/shared/components/ui/badge";
-import { EditableField } from "@/shared/components/EditableField";
 import { updateMailingAddress } from "@/features/marketing/marketing.actions";
+import { GlassPanel } from "@/shared/admin/components/glass";
+import { EditRow, InfoRow } from "@/shared/components/EditRow";
+import { Badge } from "@/shared/components/ui/badge";
+import { Textarea } from "@/shared/components/ui/textarea";
+
+const HINT_ID = "sender-mailing-address-hint";
 
 /**
  * Who campaigns come from, and the postal address their footer must carry:
@@ -22,32 +25,41 @@ export function SenderCard({
 }) {
   return (
     <GlassPanel
-      title="Sender"
+      title="Sender details"
       aside={canEdit ? null : <span className="text-[13px] text-muted-foreground">Read-only</span>}
       rows
+      className="h-full"
     >
-      {/* Read-only, laid out like the EditableField row under it. */}
-      <div className="min-w-0 border-b border-border py-4">
-        <p className="text-[13px] text-muted-foreground">Sent from</p>
-        <p className="mt-0.5 break-words text-[15px] text-foreground">{from}</p>
-      </div>
-      <EditableField
+      <InfoRow label="From" value={<span className="break-words">{from}</span>} slot={canEdit} />
+      <EditRow
         label="Mailing address"
-        fields={[
-          {
-            key: "address",
-            label: "Mailing address",
-            type: "textarea",
-            placeholder: "Street, City, State ZIP",
-          },
-        ]}
-        values={{ address: mailingAddress }}
-        // The row shows the address on its lines.
-        displayValue={mailingAddress ?? "Not set"}
-        aside={mailingAddress ? null : <Badge tone="warning">Needed to send</Badge>}
-        description="Printed in the footer of every campaign. US law requires a real postal address."
+        value={
+          mailingAddress ? (
+            // On its own lines, as it's printed.
+            <span className="block whitespace-pre-line">{mailingAddress}</span>
+          ) : (
+            <Badge tone="warning">Required to send</Badge>
+          )
+        }
+        initial={mailingAddress ?? ""}
+        edit={(address, set) => (
+          // The open row shows its label over this, so the field only names it for screen readers.
+          <div className="flex flex-col gap-1.5">
+            <Textarea
+              rows={3}
+              value={address}
+              aria-label="Mailing address"
+              aria-describedby={HINT_ID}
+              placeholder="Street, City, State ZIP"
+              onChange={(e) => set(e.target.value)}
+            />
+            <p id={HINT_ID} className="text-xs leading-relaxed text-muted-foreground">
+              Shown in the footer of every marketing email, as US law requires.
+            </p>
+          </div>
+        )}
+        onSave={(address) => updateMailingAddress(address.trim())}
         readOnly={!canEdit}
-        onSave={(v) => updateMailingAddress(v.address ?? "")}
       />
     </GlassPanel>
   );

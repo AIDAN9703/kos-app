@@ -10,6 +10,7 @@ import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { useAdminCan } from "@/shared/admin/components/AdminAccess";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
+import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -26,31 +27,82 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
+import { isStandInName } from "@/shared/domain/contact";
 import { mayAny } from "@/shared/lib/constants/navigation-data";
 import { useToast } from "@/shared/lib/hooks/use-toast";
+import { cn } from "@/shared/lib/utils/general-utils";
+import { initials } from "@/shared/lib/utils/people-display";
 import { unsubscribeContact } from "@/features/marketing/marketing.actions";
-import { sinceLine } from "./screen-words";
+import { consentHowWords, dateAdded, teamDay } from "./screen-words";
 
 const columnHelper = createColumnHelper<MarketingContactRow>();
 
-/** Subscribed or not, as a tag in the Marketing area's chip style (campaign-status.tsx). */
+/** A column a phone leaves out, one width whatever its rows hold, so nothing moves between views. */
+const column = (width: string) => ({
+  headerClassName: cn("hidden md:table-cell", width),
+  cellClassName: "hidden md:table-cell",
+});
+
+/**
+ * The email a click copies, under the name; alone when KOS has only a stand-in for one ("robin",
+ * "Guest"). On a phone it has a thumb's height, and someone who unsubscribed has the tag under it.
+ */
+function Contact({ contact }: { contact: MarketingContactRow }) {
+  const { name, email } = contact;
+  const known = !isStandInName(name, email);
+  return (
+    <div className="flex items-center gap-3">
+      <Avatar size="sm" className="max-sm:hidden">
+        <AvatarFallback>{initials(known ? name : email)}</AvatarFallback>
+      </Avatar>
+      <div className="flex min-w-0 flex-1 flex-col items-start">
+        {known ? (
+          <span className="block max-w-full truncate text-sm font-medium text-foreground">
+            {name}
+          </span>
+        ) : null}
+        <CopyableText
+          value={email}
+          label="email"
+          className={cn(
+            "-ml-0.5 max-md:-my-2 max-md:py-2",
+            !known && "text-sm font-medium text-foreground"
+          )}
+        />
+        {contact.status === "SUBSCRIBED" ? null : (
+          <div className="mt-2 md:hidden">
+            <Status contact={contact} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Subscribed or not, as a tag; the day someone unsubscribed beside it, or under it in a narrow column. */
 function Status({ contact }: { contact: MarketingContactRow }) {
-  return contact.status === "SUBSCRIBED" ? (
-    <Badge tone="success">Subscribed</Badge>
-  ) : (
-    <Badge tone="neutral">Unsubscribed</Badge>
+  if (contact.status === "SUBSCRIBED") return <Badge tone="success">Subscribed</Badge>;
+  return (
+    <span className="flex items-center gap-2.5 md:max-xl:flex-col md:max-xl:items-start md:max-xl:gap-1">
+      <Badge tone="neutral">Unsubscribed</Badge>
+      {contact.unsubscribedAt ? (
+        <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          {teamDay(contact.unsubscribedAt)}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
 /**
- * The mailing list: who gets marketing email, and who asked to stop. A row
- * opens the person in the Directory, for a viewer whose role opens person
- * pages; Marketing's rows don't open (that page isn't theirs), so
- * Unsubscribe is here too, in the row's ⋯. It asks first, since the team
- * can't undo it (only the person can sign up again), is recorded as the
- * team's, and reaches Resend with the next sync. On a phone only Email and
- * Status show. `filtered`: a search, view or list is set, so an empty table
- * says nobody matches rather than that the list is empty.
+ * The mailing list, laid out as the Directory: who gets marketing email, and
+ * who asked to stop. A row opens the person in the Directory, for a viewer
+ * whose role opens person pages; Marketing's rows don't open (that page isn't
+ * theirs), so Unsubscribe is here too, in the row's ⋯. It asks first, since
+ * the team can't undo it (only the person can sign up again), is recorded as
+ * the team's, and reaches Resend with the next sync. On a phone Contact has
+ * the row to itself. `filtered`: a search, view or list is set, so an empty
+ * table says no contacts match rather than that the list is empty.
  */
 export function ContactsTable({
   contacts,
@@ -61,7 +113,7 @@ export function ContactsTable({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  // The person being asked about stays while the dialog closes, so its words don't jump.
+  // The contact being asked about stays while the dialog closes, so its words don't jump.
   const [asking, setAsking] = useState<{ contact: MarketingContactRow; open: boolean } | null>(
     null
   );
@@ -78,7 +130,7 @@ export function ContactsTable({
       result?.success
         ? { title: `${contact.email} unsubscribed` }
         : {
-            title: "That didn't work",
+            title: "Contact not unsubscribed",
             description: result?.error ?? "Couldn't reach the server. Try again.",
             variant: "destructive",
           }
@@ -89,50 +141,43 @@ export function ContactsTable({
   const columns = useMemo(
     () => [
       columnHelper.accessor("email", {
-        header: "Email",
-        cell: (info) => (
-          <CopyableText
-            value={info.getValue()}
-            label="email"
-            className="-ml-0.5 max-w-[10rem] text-sm text-foreground sm:max-w-[20rem]"
-          />
-        ),
-      }),
-      columnHelper.accessor("name", {
-        header: "Name",
-        meta: { headerClassName: "hidden md:table-cell", cellClassName: "hidden md:table-cell" },
-        cell: (info) => (
-          <span className="block max-w-[14rem] truncate text-sm text-muted-foreground">
-            {info.getValue() || "—"}
-          </span>
-        ),
+        header: "Contact",
+        // max-w-0: it takes the width the other columns leave, and what doesn't fit is cut.
+        meta: { cellClassName: "max-w-0" },
+        cell: ({ row }) => <Contact contact={row.original} />,
       }),
       columnHelper.accessor("source", {
         header: "List",
-        meta: { headerClassName: "hidden md:table-cell", cellClassName: "hidden md:table-cell" },
+        meta: column("w-40 xl:w-52"),
         cell: (info) => (
-          <span className="whitespace-nowrap text-sm text-muted-foreground">
+          <span className="line-clamp-2 text-sm text-muted-foreground">
             {listLabel(info.getValue())}
           </span>
         ),
       }),
       columnHelper.accessor("status", {
         header: "Status",
+        meta: column("w-32 xl:w-60"),
         cell: ({ row }) => <Status contact={row.original} />,
       }),
       columnHelper.display({
-        id: "since",
-        header: "Since",
-        meta: { headerClassName: "hidden lg:table-cell", cellClassName: "hidden lg:table-cell" },
-        cell: ({ row }) => (
-          <span className="block max-w-[22rem] truncate text-sm text-muted-foreground">
-            {sinceLine(row.original)}
-          </span>
-        ),
+        id: "added",
+        header: "Date added",
+        meta: column("w-36 xl:w-48"),
+        cell: ({ row }) => {
+          const how = consentHowWords(row.original.consentHow);
+          return (
+            <span className="block text-sm tabular-nums text-muted-foreground">
+              <span className="block whitespace-nowrap">{dateAdded(row.original)}</span>
+              {how ? <span className="line-clamp-2 text-xs">{how}</span> : null}
+            </span>
+          );
+        },
       }),
       columnHelper.display({
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
+        meta: { headerClassName: "w-17" },
         cell: ({ row }) =>
           row.original.status === "SUBSCRIBED" ? (
             // The row may open the customer; clicks in here (and in the menu's portal) stay here.
@@ -172,11 +217,11 @@ export function ContactsTable({
         onRowClick={
           opensPerson ? (c) => router.push(`/admin/directory/${c.customerId}`) : undefined
         }
-        emptyTitle={filtered ? "Nobody matches" : "Nobody's on the mailing list yet"}
+        emptyTitle={filtered ? "No contacts match" : "No contacts yet"}
         emptyDescription={
           filtered
-            ? "Try a different search or list."
-            : "Everyone who gives KOS their email joins it. Add people to put a list of your own on it."
+            ? "Try a different search or filter."
+            : "Customers are added when they book, sign up or submit a form. Add contacts to import an existing list."
         }
       />
 
@@ -186,8 +231,8 @@ export function ContactsTable({
           <DialogHeader>
             <DialogTitle className="break-words">Unsubscribe {asking?.contact.email}?</DialogTitle>
             <DialogDescription>
-              They stop getting offers and news by email. Emails about their trips still come. You
-              can&apos;t undo this: only they can sign up again.
+              This contact will stop receiving marketing email. Trip emails aren&apos;t affected.
+              This can&apos;t be undone: only the contact can resubscribe.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

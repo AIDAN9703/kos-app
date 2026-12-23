@@ -10,7 +10,7 @@ import type { OfferFields } from "./offer.types";
  * words. The code is cleaned here, so the form can send it as it was typed.
  */
 
-const id = z.string().guid("That id isn't valid.");
+const id = z.string().guid("This link isn't valid.");
 
 /** A real day on the calendar: "2027-02-30" isn't one. */
 const day = (message: string) =>
@@ -27,11 +27,12 @@ const dollars = (message: string) =>
     .number({ error: wrongType(message) })
     .int(message)
     .min(1, message)
-    .max(100_000_000, "That's too much.")
+    .max(100_000_000, "Enter $1,000,000 or less.")
     .nullable();
 
-const PERCENT = "Between 1% and 50%.";
-const LIMIT = "A whole number, 1 or more.";
+const PERCENT = "Enter a percentage from 1 to 50.";
+const DOLLARS = "Enter an amount greater than $0.";
+const LIMIT = "Enter a whole number of 1 or more.";
 
 export const offerIdSchema = z.object({ offerId: id });
 
@@ -40,7 +41,7 @@ export const turnOfferSchema = offerIdSchema.extend({ on: z.boolean() });
 /** The offer form. Fields that don't go with the choices made are emptied, never refused. */
 export const offerFieldsSchema = z
   .object({
-    name: z.string().trim().min(1, "Give it a name.").max(80, "Keep it under 80 letters."),
+    name: z.string().trim().min(1, "Enter an offer name.").max(80, "Use 80 characters or fewer."),
     code: z
       .string()
       .max(100, "Use 4 to 20 letters and numbers.")
@@ -52,19 +53,19 @@ export const offerFieldsSchema = z
       .min(100, PERCENT)
       .max(5000, PERCENT)
       .nullable(),
-    amountCents: dollars("Enter an amount over $0."),
-    minCharterCents: dollars("Enter an amount over $0."),
-    openTo: z.enum(OFFER_OPEN_TO, { error: "Pick who can use it." }),
-    startsOn: day("Pick the first day."),
-    bookBy: day("Pick the last day.").nullable(),
+    amountCents: dollars(DOLLARS),
+    minCharterCents: dollars(DOLLARS),
+    openTo: z.enum(OFFER_OPEN_TO, { error: "Select an eligibility option." }),
+    startsOn: day("Select a start date."),
+    bookBy: day("Select an end date.").nullable(),
     maxUses: z
       .number({ error: wrongType(LIMIT) })
       .int(LIMIT)
       .min(1, LIMIT)
-      .max(1_000_000, "That's too many.")
+      .max(1_000_000, "Enter 1,000,000 or less.")
       .nullable(),
     showOnSite: z.boolean(),
-    pickedCustomerIds: z.array(id).max(500, "Pick up to 500 guests."),
+    pickedCustomerIds: z.array(id).max(500, "Select up to 500 customers."),
   })
   .superRefine((f, ctx) => {
     const wrong = (path: keyof OfferFields, message: string) =>
@@ -72,21 +73,21 @@ export const offerFieldsSchema = z
     if ((f.percentBps === null) === (f.amountCents === null)) {
       wrong(
         f.percentBps === null ? "percentBps" : "amountCents",
-        "Choose a percent or an amount, not both."
+        "Enter a percentage or a fixed amount, not both."
       );
     }
     if (f.amountCents !== null) {
       if (f.minCharterCents === null) {
-        wrong("minCharterCents", "An amount off needs a minimum charter.");
+        wrong("minCharterCents", "Enter a minimum charter price.");
       } else if (f.minCharterCents <= f.amountCents) {
-        wrong("minCharterCents", "The minimum has to be more than the amount off.");
+        wrong("minCharterCents", "The minimum charter price must be higher than the discount.");
       }
     }
     if (f.bookBy !== null && f.bookBy < f.startsOn) {
-      wrong("bookBy", "Book by can't be before the first day.");
+      wrong("bookBy", "The end date can't be before the start date.");
     }
     if (f.openTo === "PICKED" && f.pickedCustomerIds.length === 0) {
-      wrong("pickedCustomerIds", "Pick at least one guest.");
+      wrong("pickedCustomerIds", "Select at least one customer.");
     }
   })
   .transform(

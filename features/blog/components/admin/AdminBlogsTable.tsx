@@ -4,17 +4,19 @@ import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { createColumnHelper } from "@tanstack/react-table";
-import { FileText, Star } from "lucide-react";
+import { FileText } from "lucide-react";
 import type { BlogListItem } from "@/features/blog/blog.types";
 import { BLOG_CATEGORY_LABELS } from "@/features/blog/blog.constants";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
-import { postDay, postHeadline } from "./blog-words";
+import { Badge } from "@/shared/components/ui/badge";
+import { BLOG_PATH, postDate, postHeadline } from "./blog-words";
 import { BlogStatusChip } from "./BlogStatusChip";
 
 const columnHelper = createColumnHelper<BlogListItem>();
 
-/** Columns a phone leaves out, so the post, its status and date fit. */
-const PHONE_HIDDEN = {
+/** Columns a phone leaves out: there, a post's status and date are under its title. */
+const FROM_SM = { headerClassName: "hidden sm:table-cell", cellClassName: "hidden sm:table-cell" };
+const FROM_MD = {
   headerClassName: "hidden md:table-cell",
   cellClassName: "hidden md:table-cell",
 };
@@ -46,7 +48,7 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
         cell: ({ row }) => {
           const post = row.original;
           return (
-            <div className="flex max-w-[12rem] items-center gap-3 sm:max-w-[26rem] xl:max-w-[36rem]">
+            <div className="flex items-center gap-3 sm:max-w-[26rem] xl:max-w-[36rem]">
               <div className="h-9 w-14 shrink-0 overflow-hidden rounded-lg bg-glass-inset ring-1 ring-glass-border">
                 {post.featuredImage ? (
                   <Image
@@ -62,28 +64,33 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
                   </div>
                 )}
               </div>
-              <span className="min-w-0 truncate text-sm font-medium text-foreground">
-                {postHeadline(post.title)}
-              </span>
-              {post.isFeatured && (
-                <Star
-                  className="h-3.5 w-3.5 shrink-0 fill-current text-warning"
-                  aria-label="Featured"
-                />
-              )}
+              <div className="min-w-0">
+                <span className="line-clamp-2 text-sm font-medium whitespace-normal text-foreground sm:line-clamp-1">
+                  {postHeadline(post.title)}
+                </span>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:hidden">
+                  <BlogStatusChip status={post.status} />
+                  <span>{postDate(post)}</span>
+                  {post.isFeatured ? <span>Featured</span> : null}
+                </div>
+              </div>
+              {post.isFeatured ? (
+                <Badge tone="neutral" className="shrink-0 max-sm:hidden">
+                  Featured
+                </Badge>
+              ) : null}
             </div>
           );
         },
       }),
       columnHelper.accessor("status", {
         header: "Status",
-        // The last column on a phone (Date is hidden), so it takes the table's end padding there.
-        meta: { headerClassName: "pr-5 sm:pr-2", cellClassName: "pr-5 sm:pr-2" },
+        meta: FROM_SM,
         cell: (info) => <BlogStatusChip status={info.getValue()} />,
       }),
       columnHelper.accessor("category", {
         header: "Category",
-        meta: PHONE_HIDDEN,
+        meta: FROM_MD,
         cell: (info) => (
           <span className="whitespace-nowrap text-sm text-muted-foreground">
             {BLOG_CATEGORY_LABELS[info.getValue()]}
@@ -92,7 +99,7 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
       }),
       columnHelper.accessor("author", {
         header: "Author",
-        meta: PHONE_HIDDEN,
+        meta: FROM_MD,
         cell: (info) => (
           <span className="whitespace-nowrap text-sm text-muted-foreground">
             {info.getValue() || "—"}
@@ -101,21 +108,19 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
       }),
       columnHelper.accessor("publishedAt", {
         header: "Date",
-        meta: { headerClassName: "hidden sm:table-cell", cellClassName: "hidden sm:table-cell" },
-        cell: ({ row }) => {
-          const post = row.original;
-          const date =
-            post.status === "PUBLISHED" && post.publishedAt ? post.publishedAt : post.createdAt;
-          return (
-            <span className="whitespace-nowrap text-sm text-muted-foreground">
-              {date ? postDay(date) : "—"}
-            </span>
-          );
-        },
+        meta: FROM_SM,
+        cell: ({ row }) => (
+          <span className="whitespace-nowrap text-sm text-muted-foreground">
+            {postDate(row.original)}
+          </span>
+        ),
       }),
       columnHelper.accessor("viewCount", {
         header: "Views",
-        meta: PHONE_HIDDEN,
+        meta: {
+          headerClassName: `${FROM_MD.headerClassName} text-right`,
+          cellClassName: `${FROM_MD.cellClassName} text-right`,
+        },
         cell: (info) => (
           <span className="text-sm tabular-nums text-muted-foreground">{info.getValue() ?? 0}</span>
         ),
@@ -125,13 +130,16 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
   );
 
   return (
-    <AdminDataTable
-      data={posts}
-      columns={columns}
-      columnVisibility={columnVisibility}
-      onRowClick={(post) => router.push(`/admin/marketing/blog/${post.id}/edit`)}
-      emptyTitle="No posts match"
-      emptyDescription="Try a different search or view, or write a new post."
-    />
+    // A phone's one column needs no header: it stays for screen readers.
+    <div className="contents max-sm:[&_thead]:sr-only">
+      <AdminDataTable
+        data={posts}
+        columns={columns}
+        columnVisibility={columnVisibility}
+        onRowClick={(post) => router.push(`${BLOG_PATH}/${post.id}/edit`)}
+        emptyTitle="No posts match"
+        emptyDescription="Try a different search or filter."
+      />
+    </div>
   );
 }

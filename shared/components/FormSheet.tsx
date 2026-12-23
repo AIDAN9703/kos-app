@@ -20,7 +20,8 @@ import { cn } from "@/shared/lib/utils/general-utils";
  * what pressing the button will do when that isn't plain from its label
  * (Invite's "already has a KOS account" question), kept beside the button
  * so it's never scrolled out of view. `hideSubmit`: nothing to do here (a
- * refusal), so only Close shows.
+ * refusal), so only Close shows. `noValidate`: the form checks its own
+ * fields and says what's wrong under them, so the browser's bubbles stay off.
  */
 export function FormSheet({
   open,
@@ -34,6 +35,7 @@ export function FormSheet({
   error,
   notice,
   hideSubmit = false,
+  noValidate = false,
   onSubmit,
   size = "md",
   children,
@@ -53,6 +55,8 @@ export function FormSheet({
   notice?: ReactNode;
   /** Only Close: the sheet can't be acted on. */
   hideSubmit?: boolean;
+  /** Turns the browser's own checks off, for a form that shows its errors under the fields. */
+  noValidate?: boolean;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   size?: "md" | "lg";
   children: ReactNode;
@@ -73,6 +77,7 @@ export function FormSheet({
           </SheetDescription>
         </SheetHeader>
         <form
+          noValidate={noValidate}
           onSubmit={(e) => {
             e.preventDefault();
             onSubmit(e);

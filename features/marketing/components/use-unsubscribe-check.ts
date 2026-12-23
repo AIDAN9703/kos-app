@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { checkUnsubscribesWithResend } from "@/features/marketing/marketing.actions";
 import { checkResultLine } from "./screen-words";
 
-/** Where a stopped check got to, so Retry carries on from there with the totals so far. */
+/** Where a stopped sync got to, so Retry carries on from there with the totals so far. */
 interface Stopped {
   checked: number;
   newly: number;
@@ -14,7 +14,7 @@ interface Stopped {
 }
 
 /**
- * Check unsubscribes: one pass over the contacts the email service (Resend)
+ * Sync unsubscribes: one pass over the contacts the email service (Resend)
  * holds, recording as unsubscribed everyone it has as unsubscribed whom KOS
  * still has subscribed (a missed webhook). Each call reads about 20 seconds'
  * worth; this keeps calling with the place the last one stopped until every
@@ -41,7 +41,7 @@ export function useUnsubscribeCheck() {
         setStopped({
           checked,
           newly,
-          error: result?.error ?? "Couldn't reach the server",
+          error: result?.error ?? "Couldn't reach the server.",
           next: after,
         });
         break;

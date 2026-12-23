@@ -18,9 +18,9 @@ import { requirePage } from "@/shared/lib/utils/auth-utils";
 export const metadata: Metadata = { title: "Campaigns · Marketing · Admin" };
 
 /**
- * Marketing > Campaigns: every email, then the one that sends itself (the welcome email) and who
- * they come from, whose mailing address is set here. With none yet, the one gold button is in the
- * empty state instead of the title row.
+ * Marketing > Campaigns: every campaign, then the one automated email (the welcome email) and the
+ * sender's details, whose mailing address is set here. With none yet, the one gold button is in
+ * the empty state instead of the title row.
  */
 export default async function CampaignsPage() {
   await requirePage(...ADMIN_PAGE_ACCESS.campaigns);
@@ -41,17 +41,17 @@ export default async function CampaignsPage() {
             <EmptyState
               title="No campaigns yet"
               action={
-                <Button asChild size="next">
+                <Button asChild size="pill">
                   <Link href={newCampaignPath()}>New campaign</Link>
                 </Button>
               }
             >
-              Write an email once, and everyone on your mailing list gets it.
+              Create an email campaign for your subscribers.
             </EmptyState>
           ) : (
             <CampaignsTable campaigns={campaigns} now={new Date()} />
           )}
-          <div className="grid items-start gap-5 xl:grid-cols-2">
+          <div className="grid gap-5 xl:grid-cols-2">
             <WelcomePanel welcome={welcome} />
             <SenderCard from={from} mailingAddress={mailingAddress} canEdit={canEditAddress} />
           </div>

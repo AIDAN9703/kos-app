@@ -155,68 +155,77 @@ role) has nothing else.
 - **Marketing → `/admin/marketing`** (since 2026-12-22; they were the gear's Marketing
   group): the pill opens the viewer's first section, the Overview, and lights on every page
   under `/admin/marketing`.
-  - **Overview** (`/admin/marketing`, since 2026-12-23): what's wrong, in one orange block
-    with each fix beside it (no mailing address, too many spam reports, the list not
-    reaching Resend); what goes out next, or is going out now; four numbers over 30 days
-    (people KOS can email, delivered, clicked, trips booked with a code, with the dollars only for
-    `trip:view-economics`); the last five campaigns. Until the first campaign goes out,
-    three steps take the place of "Next out": Make an offer, See who gets our emails,
-    Write and send.
-  - **Calendar** (`/admin/marketing/calendar?month=2026-12`, since 2026-12-23): a month, on
-    Miami's clock. Campaigns are chips in their status's color, offers bars over the days
-    their code works (grey once over or used up). A press on a day lists what's on it, with
-    Open, "Change the day" on a draft, and "Start one for this day". Drafts with no day are a row above. A draft's day is
-    only a plan: it sends nothing. On a phone the chips are dots and the day's list is under
-    the month.
-  - **Campaigns** (`/admin/marketing/campaigns`): email broadcasts, each with its picture,
-    code, status, who gets it, when, and its results; under them the welcome email (On or
-    Off, and the way to its page) and the sender. **New campaign**
-    (`/admin/marketing/campaigns/new`, since 2026-12-23) asks "What do you want to send?":
-    Holiday offer, New boat, Start from scratch, the Welcome email, or a copy of one already
-    sent. `?day=` plans it for that day (one that has passed is left out, and the page says
-    so), `?offer=` puts that offer in it. A campaign (since 2026-12-22) saves as you type, can be copied whatever its status, says who sent or scheduled it, and asks
+  - **Overview** (`/admin/marketing`, since 2026-12-23), laid out as the Dashboard:
+    **Needs attention**, one amber block with each fix beside it (no mailing address, a high
+    spam rate, the list not reaching Resend); four numbers over 30 days (Subscribers, Emails
+    delivered, Clicks, Bookings with a code, with the dollars only for `trip:view-economics`);
+    then **Recent campaigns** (the last five, with open and click rates) and **Drafts** beside
+    **Next scheduled** and **Active offers**. Until the first campaign goes out, **Get
+    started** takes the place of the campaigns: Create an offer, Review the mailing list,
+    Create a campaign.
+  - **Calendar** (`/admin/marketing/calendar?month=2026-12`, since 2026-12-23): one month
+    across the page, on Miami's clock. A campaign shows its name, its time (or Draft) and its
+    status's color; an offer is a thin gold line with its code and discount, in the week it starts (or the
+    first week shown) and the week it ends. The weeks between stay clear. A press on either opens it.
+    A press on a day opens what's on it, every active offer included, with View campaign, Reschedule on a draft and New
+    campaign. A draft's day is only a plan: it sends nothing, and a draft with no date isn't on
+    the calendar. On a phone the month is dots, with its campaigns and offers listed under it.
+  - **Campaigns** (`/admin/marketing/campaigns`): email broadcasts, under All / Drafts /
+    Scheduled / Sent, each with its picture, code, status, date, recipients and rates; under
+    them the welcome email (On or Off, and the way to its page) and the sender details. **New campaign**
+    (`/admin/marketing/campaigns/new`, since 2026-12-23) has the templates (Holiday offer,
+    New boat, Blank email, Welcome email) and Duplicate a past campaign. `?day=` plans it for
+    that day (one that has passed is left out, and the page says
+    so), `?offer=` puts that offer in it. A campaign (since 2026-12-22) saves as you type, can be duplicated whatever its status, says who sent or scheduled it, and asks
     before Cancel schedule. Its status is the stored one: the hourly sync moves a schedule
     to Sent once Resend says it went (APP-STATE 11, Marketing).
-    - **A draft** (`/admin/marketing/campaigns/[id]`, four steps since 2026-12-23): Who gets
-      it, Offer, The email, When it goes, each ticked or saying what's missing, the email
-      beside them with Send a test, and a bar at the bottom whose gold button names the next
-      thing to do, then Review and send.
-    - **Scheduled or sent:** one large sentence with the outcome, the numbers as bars, "Is
-      this email healthy?", the email as it went, and Copy and send again. The dollars
-      booked show only for `trip:view-economics`.
-    - **Welcome email** (`/admin/marketing/welcome`, since 2026-12-23): on or off, the offer
-      in it, how many got it and booked, and the email as people get it.
-  - **Offers** (`/admin/marketing/offers`, since 2026-12-23): discount codes, off the
+    - **A draft** (`/admin/marketing/campaigns/[id]`): Audience, Offer, Content and Schedule,
+      each marked complete or saying what's missing, the email beside them (Desktop or
+      Mobile) with Send test email, and a bar at the bottom with Review and send, which goes
+      to whatever is missing first.
+    - **Sent:** Delivered, Open rate, Click rate and Bookings, then
+      Deliverability (Bounced, Spam complaints, Unsubscribed), Details, the email as it went,
+      and Duplicate. The dollars booked show only for `trip:view-economics`.
+    - **Scheduled:** when it goes, to about how many, Details, the email, Cancel schedule and
+      Duplicate.
+    - **Welcome email** (`/admin/marketing/welcome`, since 2026-12-23): on or off, how many
+      were sent and booked, who gets it and when, the offer in it, and the email as people
+      get it.
+  - **Offers** (`/admin/marketing/offers`, since 2026-12-23): promo codes, off the
     charter (BUSINESS-RULES 4.4 to 4.10).
-    - The list is tickets under **Live**, **Coming up** and **Over**, each with the deal,
-      the code, who it's for, its days, both counts and Copy link (`/offer/CODE`).
-      **Used** is the trips with it that aren't Lost or Cancelled, against the limit;
-      **Booked** is Reserved or later.
-    - **New offer** (`/admin/marketing/offers/new`) opens Make an offer, with a live ticket
-      and one worked example of what KOS keeps. From a draft campaign (`?campaign=`) it goes
+    - The list is a table under All / Active / Scheduled / Ended, each with its code,
+      discount, eligibility, active dates, both counts and Copy link (`/offer/CODE`).
+      **Redemptions** are the trips with it that aren't Lost or Cancelled, against the limit;
+      **Bookings** are Reserved or later.
+    - **New offer** (`/admin/marketing/offers/new`) has a panel each for Discount, Details (promo
+      code and offer name), Eligibility and usage, Active dates and Visibility, beside a Summary
+      with one worked example of what KOS keeps (for a fixed amount, once it has a minimum
+      charter price). From a draft campaign (`?campaign=`) it goes
       back to that draft with the new offer in it. If KOS would lose money it says so in
-      orange and takes a second press.
-    - One offer (`/admin/marketing/offers/[id]`): Email this offer, Turn it off or on, Copy into a new
-      offer, Delete (only while no trip and no email has it), what it earned, its details with
-      Edit, its picked guests and its trips. Once any trip has the code, or it was emailed, the
-      code, the deal, the
-      smallest charter and who it's for are fixed; its name, days, limit, picked guests and
+      amber and takes a second press.
+    - One offer (`/admin/marketing/offers/[id]`): Copy link, New campaign and Edit, with
+      Duplicate, Deactivate and Delete (only while no trip and no email has it) in the ⋯ and
+      Activate in plain sight once it's deactivated; its figures; its redemptions, the campaigns
+      with it and its specific customers, beside its terms. Once any trip has the code, or it was emailed, the
+      code, the discount, the minimum charter price and the eligibility are fixed; its name, dates, limit, specific customers and
       the website switch can change.
     - It opens for roles that send campaigns or give discounts. Making and changing are
       admins' and super admins' (`trip:discount`; `ADMIN_PAGE_ACCESS.offers`, `editOffer`).
-      Marketing see the tickets, both counts and the details, never money, guests or trips.
+      Marketing see the offers, both counts, the terms and the campaigns, never money,
+      customers or trips.
   - **Mailing list** (`/admin/marketing/mailing-list`; it was People's Mailing list
     view): everyone who gets marketing email, which since 2026-12-23 is everyone who
     gave KOS their email (rule 14.2), and everyone who unsubscribed. Its own search
-    ("Search name or email"), All / Subscribed / Unsubscribed with their counts, and the
-    list under Filters (each with its subscribed count).
-    - **Add people** is the gold button by the title (it was Import CSV): a file, or one
-      person by hand. The file's sheet says what it will do before anything is saved, and
-      a box marks it as people who asked not to be emailed.
-    - The ⋯ at the toolbar's end has Download this list and Check unsubscribes. Sync is
-      gone from here: the hourly job does it, and a campaign that waits for it has Sync now.
-    - Unsubscribe, in a row's ⋯, asks first ("You can't undo this: only they can sign up
-      again."). A row opens the person in the Directory only for a role that opens person
+    ("Search contacts", by name or email), All / Subscribed / Unsubscribed with their
+    counts, and a list picker beside them (each with its subscribed count). The table is laid
+    out as the Directory's: Contact, List, Status, Date added; on a phone, only Contact.
+    - **Add contacts** is the gold button by the title (it was Import CSV): Single contact or
+      Import file. The file's sheet says what it will do before anything is saved, and
+      Import as (Subscribed or Unsubscribed) says which its contacts become.
+    - The ⋯ at the toolbar's end has Export contacts and Sync unsubscribes. Sync is
+      gone from here: the hourly job does it, and a campaign that waits for it has Sync contacts.
+    - Unsubscribe, in a row's ⋯, asks first ("This can't be undone: only the contact can
+      resubscribe."). A row opens the person in the Directory only for a role that opens person
       pages; Marketing's rows don't open.
   - **Blog** (`/admin/marketing/blog`), with its New post.
 - **+** opens a menu: **New trip or lead · New boat · New owner · New person**. "New blog
@@ -2568,7 +2577,7 @@ and BACKLOG section 1 lists it:
   place) · New person. "New blog post" is now the New post button on Settings > Blog.
 - **Settings (3.3)** at `/admin/settings`. Tabs: Business rules · Add-ons · Campaigns ·
   Blog · Regions · Automations. Add-ons, Campaigns and Blog are the old pages, moved.
-  Campaigns also has Import CSV (now Add people on the Mailing list, 3.3).
+  Campaigns also has Import CSV (now Add contacts on the Mailing list, 3.3).
   - **Regions:** an On/Off switch per region. It saves at once and is logged as a
     settings change.
   - Business rules, Regions and the mailing address are a super admin's to change
@@ -2707,7 +2716,7 @@ and BACKLOG section 1 lists it:
 - **People** (the Directory since 2026-12-21)
   - Import is on the Mailing list view (Import CSV and Sync), not a ⋯ on every view. The
     Mailing list is its own page since 2026-12-21, Marketing > Mailing list since
-    2026-12-22. Since 2026-12-23 Import CSV is Add people, and Sync is gone (3.3).
+    2026-12-22. Since 2026-12-23 Import CSV is Add contacts, and Sync is gone (3.3).
   - The Mailing list's own list filter is now `?source=`, since `?list=email` picked the
     view (an old `?list=email` link now goes to Marketing > Mailing list).
   - On a phone it's the same table, with the secondary columns hidden.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OfferStatus } from "@/features/offers/offer.types";
 import type { CampaignListItem, CampaignResults } from "../marketing.types";
 import { calendarOf } from "./calendar";
-import { campaignHealth, clicksCounted } from "./campaign-results";
+import { campaignHealth, clicksCounted, smallShareWords } from "./campaign-results";
 import { addressProblem, campaignsOverview, syncProblem } from "./overview";
 
 /** Marketing's Overview and calendar, and how results read. Days are the team's: Eastern. */
@@ -59,7 +59,25 @@ describe("how results read", () => {
     expect(campaignHealth(results({ delivered: 0, bounced: 0 }))).toEqual({
       bounced: "FINE",
       spam: "FINE",
+      unsubscribed: "FINE",
     });
+  });
+
+  it("calls over 1% unsubscribed high, once there are more than two", () => {
+    const { unsubscribed: at } = campaignHealth(results({ delivered: 900, unsubscribed: 9 }));
+    expect(at).toBe("FINE");
+    const { unsubscribed: over } = campaignHealth(results({ delivered: 899, unsubscribed: 9 }));
+    expect(over).toBe("TOO_MANY");
+    const { unsubscribed: few } = campaignHealth(results({ delivered: 50, unsubscribed: 2 }));
+    expect(few).toBe("FINE");
+  });
+
+  it("keeps the digits of a share that matters below 1%", () => {
+    expect(smallShareWords(1, 1180)).toBe("0.08%");
+    expect(smallShareWords(6, 820)).toBe("0.7%");
+    expect(smallShareWords(70, 890)).toBe("7.9%");
+    expect(smallShareWords(0, 1180)).toBe("0%");
+    expect(smallShareWords(0, 0)).toBe("0%");
   });
 });
 
@@ -117,29 +135,37 @@ describe("campaignsOverview", () => {
       {
         kind: "spam",
         message:
-          "4 of the 1,200 people who got “Holiday offer” marked it as spam. That's too many: check who it went to before you send another.",
+          "“Holiday offer” has a high spam rate: 4 of 1,200 recipients (0.3%) marked it as spam. Review its audience before sending another campaign.",
         campaignId: "Holiday offer",
       },
     ]);
+  });
+
+  it("gives the spam rate as the campaign's own page does, and one with nothing delivered yet", () => {
+    const spam = (delivered: number) =>
+      overview(sent("a", "2026-12-20T15:00:00Z", results({ delivered, complained: 3 }))).spam[0]
+        .message;
+    expect(spam(3500)).toContain("3 of 3,500 recipients (0.09%)");
+    expect(spam(0)).toContain("high spam rate: 3 recipients marked it as spam.");
   });
 });
 
 describe("the other problems", () => {
   it("asks for the mailing address, or says who can add it", () => {
     expect(addressProblem("1 Harbor Way", true)).toEqual([]);
-    expect(addressProblem(" ", true)[0].message).toMatch(/Add it to start sending\.$/);
-    expect(addressProblem(null, false)[0].message).toMatch(/A super admin has to add it\.$/);
+    expect(addressProblem(" ", true)[0].message).toMatch(
+      /^Add a mailing address to send campaigns\./
+    );
+    expect(addressProblem(null, false)[0].message).toMatch(/A super admin can add it\.$/);
   });
 
   it("mentions the sync only when it failed with changes waiting", () => {
     expect(syncProblem(5, false)).toEqual([]);
     expect(syncProblem(0, true)).toEqual([]);
     expect(syncProblem(1, true)[0].message).toBe(
-      "1 change to the mailing list hasn't reached our email service. Press Sync now."
+      "1 mailing list change hasn't synced with Resend, the email service."
     );
-    expect(syncProblem(1200, true)[0].message).toMatch(
-      /^1,200 changes to the mailing list haven't/
-    );
+    expect(syncProblem(1200, true)[0].message).toMatch(/^1,200 mailing list changes haven't/);
   });
 });
 
@@ -147,6 +173,8 @@ describe("calendarOf", () => {
   const day = (from: string, to: string | null, o: { status?: OfferStatus } = {}) => ({
     id: from,
     code: "HOLIDAY",
+    percentBps: 1000,
+    amountCents: null,
     startsAt: new Date(from),
     endsAt: to === null ? null : new Date(to),
     status: "LIVE" as const,
@@ -154,15 +182,16 @@ describe("calendarOf", () => {
   });
 
   it("puts each campaign on its day, on the team's clock", () => {
-    const { campaigns, unplanned } = calendarOf(
+    const { campaigns } = calendarOf(
       "2026-12",
       [
         // 9:30 PM on December 31 in New York, already January in UTC.
         scheduled("new year's eve", "2027-01-01T02:30:00Z"),
         sent("sent", "2026-12-10T15:00:00Z"),
         campaign("planned", { plannedFor: "2026-12-10" }),
-        campaign("next month", { plannedFor: "2027-01-02" }),
-        campaign("no day", { name: "", subject: "Meet the boat" }),
+        campaign("last week", { plannedFor: "2027-01-02" }), // the Saturday of December's last week
+        campaign("next month", { plannedFor: "2027-01-03" }),
+        campaign("no day"),
       ],
       []
     );
@@ -170,25 +199,23 @@ describe("calendarOf", () => {
       ["planned", "2026-12-10", true],
       ["sent", "2026-12-10", false],
       ["new year's eve", "2026-12-31", false],
+      ["last week", "2027-01-02", true],
     ]);
-    expect(unplanned).toEqual([{ id: "no day", label: "Meet the boat" }]);
   });
 
-  it("shows an offer in every month it has a day in, and never one that's off", () => {
+  it("shows an offer on every page it has a day on, and never one that's off", () => {
     const offers = [
       day("2026-12-20T05:00:00Z", "2027-01-05T04:59:59.999Z"),
       day("2026-11-01T04:00:00Z", null),
       day("2026-12-01T05:00:00Z", null, { status: "TURNED_OFF" }),
-      day("2026-10-01T04:00:00Z", "2026-12-01T04:59:59.999Z"), // ended with November
+      day("2026-10-01T04:00:00Z", "2026-11-29T04:59:59.999Z"), // ended the day before the page
     ];
+    const shown = { code: "HOLIDAY", discount: "10% off", status: "LIVE" };
     expect(calendarOf("2026-12", [], offers).offers).toEqual([
-      { id: offers[1].id, code: "HOLIDAY", from: "2026-11-01", to: null, live: true },
-      { id: offers[0].id, code: "HOLIDAY", from: "2026-12-20", to: "2027-01-04", live: true },
+      { ...shown, id: offers[1].id, from: "2026-11-01", to: null },
+      { ...shown, id: offers[0].id, from: "2026-12-20", to: "2027-01-04" },
     ]);
     expect(calendarOf("2027-01", [], offers).offers).toHaveLength(2);
-    const live = (status: OfferStatus) =>
-      calendarOf("2027-01", [], [day("2027-01-01T05:00:00Z", null, { status })]).offers[0].live;
-    expect([live("COMING_UP"), live("ENDED"), live("USED_UP")]).toEqual([true, false, false]);
     expect(calendarOf("2027-02", [], offers).offers).toHaveLength(1);
   });
 });

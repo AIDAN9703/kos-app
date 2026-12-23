@@ -25,11 +25,11 @@ describe("listLabel and segmentName", () => {
     expect(listLabel("import:QuickBooks")).toBe("QuickBooks");
     expect(listLabel("account")).toBe("Accounts");
     expect(listLabel("booking")).toBe("Bookings");
-    expect(listLabel(AUDIENCE_ALL)).toBe("Everyone");
+    expect(listLabel(AUDIENCE_ALL)).toBe("All subscribers");
     expect(listLabel("inquiry")).toBe("Leads");
     expect(listLabel("news")).toBe("News page");
-    expect(listLabel("added")).toBe("Added to the list by hand");
-    expect(listLabel("staff")).toBe("Guests added by staff");
+    expect(listLabel("added")).toBe("Added manually");
+    expect(listLabel("staff")).toBe("Customers added by staff");
     expect(listLabel("something-new")).toBe("something-new");
   });
 
@@ -76,15 +76,16 @@ describe("checkImportListName", () => {
     for (const reserved of [
       "ALL",
       "everyone",
+      "All subscribers",
       "Accounts",
       "bookings",
       "Inquiries",
       "leads",
       "Added by staff",
-      "Guests added by staff",
+      "Customers added by staff",
       "news page",
       "Added by hand",
-      "Added to the list by hand",
+      "Added manually",
       "Boat page form",
     ]) {
       expect(checkImportListName(reserved).ok).toBe(false);
@@ -142,9 +143,11 @@ describe("campaign rules", () => {
     expect(campaignProblem(ready, "1 Dock St")).toBeNull();
     expect(campaignProblem(ready, null)).toMatch(/mailing address/);
     expect(campaignProblem({ ...ready, subject: " " }, "1 Dock St")).toMatch(/subject/);
-    expect(campaignProblem({ ...ready, body: "" }, "1 Dock St")).toMatch(/Write/);
+    expect(campaignProblem({ ...ready, body: "" }, "1 Dock St")).toMatch(/headline or body/);
     expect(campaignProblem({ ...ready, buttonLabel: "Book" }, "1 Dock St")).toMatch(/link/);
-    expect(campaignProblem({ ...ready, buttonUrl: "https://k.com" }, "1 Dock St")).toMatch(/label/);
+    expect(campaignProblem({ ...ready, buttonUrl: "https://k.com" }, "1 Dock St")).toMatch(
+      /button text/
+    );
   });
 
   it("needs something to press: an offer, a button, or a link, address or number in the words", () => {
@@ -167,7 +170,7 @@ describe("campaign rules", () => {
   });
 
   it("waits while a starter's gap is left, wherever it is", () => {
-    const gap = "Fill in the gap: [add the boat's name].";
+    const gap = "Replace the placeholder [add the boat's name].";
     for (const field of ["subject", "previewText", "heading", "body", "buttonLabel"] as const) {
       const words = { ...ready, [field]: "See [add the boat's name] now", buttonUrl: null };
       expect(campaignProblem(words, "1 Dock St")).toBe(gap);
@@ -180,7 +183,7 @@ describe("campaign rules", () => {
   it("starts the boat email with gaps, and the holiday one ready to read", () => {
     const words = (s: "HOLIDAY" | "NEW_BOAT") => ({ ...ready, ...STARTERS[s] });
     expect(campaignProblem(words("HOLIDAY"), "1 Dock St")).toBeNull();
-    expect(campaignProblem(words("NEW_BOAT"), "1 Dock St")).toMatch(/^Fill in the gap/);
+    expect(campaignProblem(words("NEW_BOAT"), "1 Dock St")).toMatch(/^Replace the placeholder/);
   });
 
   it("schedules between 5 minutes and 30 days out", () => {
@@ -194,15 +197,13 @@ describe("campaign rules", () => {
   it("waits for everyone who has to come off to sync, in the Send dialog's words", () => {
     expect(pendingProblem(0)).toBeNull();
     expect(pendingProblem(1)).toBe(
-      "1 person still has to come off the email service's list. Sync first, so they don't get this."
+      "1 contact has to be removed from Resend, the email service, before this can be sent."
     );
-    expect(pendingProblem(1200)).toMatch(
-      /^1,200 people still have to come off the email service's list\./
-    );
+    expect(pendingProblem(1200)).toMatch(/^1,200 contacts have to be removed from Resend/);
   });
 
-  it("says why a list is empty off the live site", () => {
-    expect(emptyAudienceProblem(false)).toBe("Nobody on that list is subscribed.");
-    expect(emptyAudienceProblem(true)).toMatch(/only test addresses \(…@resend\.dev\)/);
+  it("says why an audience is empty off the live site", () => {
+    expect(emptyAudienceProblem(false)).toBe("This audience has no subscribers.");
+    expect(emptyAudienceProblem(true)).toMatch(/^Only test addresses \(…@resend\.dev\)/);
   });
 });

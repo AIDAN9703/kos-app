@@ -16,7 +16,7 @@ export type RefusedCode = Extract<QuotedOffer, { ok: false }>;
 const TAP = "-my-3 h-11 px-0";
 
 /**
- * The code in the booking page's price card, under the total: "Have a code?", the box to type one
+ * The code in the booking page's price card, under the total: "Add promo code", the box to type one
  * in, why it doesn't work, or the code that's on with a way to take it off. What it takes off is a
  * line of the price above. The page (BookTripClient) asks the server and keeps the answer.
  */
@@ -69,7 +69,7 @@ export function OfferCode({
       <div className="flex items-start justify-between gap-4 text-meta">
         <div className="min-w-0">
           <p className="text-foreground">
-            <span className="font-semibold">{applied.code} is on.</span> {saves}
+            <span className="font-semibold">{applied.code} applied.</span> {saves}
           </p>
           {applied.note ? <p className="text-muted-foreground">{applied.note}</p> : null}
         </div>
@@ -102,7 +102,7 @@ export function OfferCode({
           onApply();
         }}
       >
-        <Field label="Code" htmlFor={id} error={refused?.message}>
+        <Field label="Promo code" htmlFor={id} error={refused?.message}>
           <div className="flex gap-2">
             <Input
               id={id}
@@ -150,7 +150,7 @@ export function OfferCode({
           setOpen(true);
         }}
       >
-        Have a code?
+        Add promo code
       </Button>
     );
   }
@@ -159,7 +159,7 @@ export function OfferCode({
     <div ref={box}>
       {shown}
       <p role="status" className="sr-only">
-        {applied ? `${applied.code} is on. ${saves ?? ""}` : refused?.message}
+        {applied ? `${applied.code} applied. ${saves ?? ""}` : refused?.message}
       </p>
     </div>
   );

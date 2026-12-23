@@ -46,7 +46,7 @@ describe("offerFieldsSchema", () => {
     expect(wrong({ percentBps: 5000 })).toEqual({});
     for (const percentBps of [0, 99, 5001, "10"]) {
       expect(wrong({ percentBps }), String(percentBps)).toEqual({
-        percentBps: ["Between 1% and 50%."],
+        percentBps: ["Enter a percentage from 1 to 50."],
       });
     }
   });
@@ -60,7 +60,7 @@ describe("offerFieldsSchema", () => {
 
   it("needs a minimum charter for an amount, more than the amount", () => {
     const amount = { percentBps: null, amountCents: 20_000 };
-    expect(wrong(amount)).toEqual({ minCharterCents: ["An amount off needs a minimum charter."] });
+    expect(wrong(amount)).toEqual({ minCharterCents: ["Enter a minimum charter price."] });
     expect(Object.keys(wrong({ ...amount, minCharterCents: 20_000 }))).toEqual(["minCharterCents"]);
     expect(parse({ ...amount, minCharterCents: 200_000 })).toMatchObject({
       amountCents: 20_000,
@@ -75,17 +75,17 @@ describe("offerFieldsSchema", () => {
     });
   });
 
-  it("needs a guest when it's for picked guests, and each once", () => {
+  it("needs a customer when it's for specific customers, and each once", () => {
     expect(wrong({ openTo: "PICKED" })).toEqual({
-      pickedCustomerIds: ["Pick at least one guest."],
+      pickedCustomerIds: ["Select at least one customer."],
     });
     expect(parse({ openTo: "PICKED", pickedCustomerIds: [ROBIN, ROBIN] })).toMatchObject({
       pickedCustomerIds: [ROBIN],
     });
   });
 
-  it("needs real days, and a Book by on or after the first", () => {
-    expect(wrong({ startsOn: "2026-02-30" })).toEqual({ startsOn: ["Pick the first day."] });
+  it("needs real days, and an end date on or after the start", () => {
+    expect(wrong({ startsOn: "2026-02-30" })).toEqual({ startsOn: ["Select a start date."] });
     expect(Object.keys(wrong({ bookBy: "2026-12-19" }))).toEqual(["bookBy"]);
     expect(wrong({ bookBy: "2026-12-20" })).toEqual({});
     expect(wrong({ bookBy: null })).toEqual({});
@@ -93,7 +93,7 @@ describe("offerFieldsSchema", () => {
 
   it("takes a whole limit of 1 or more, or none", () => {
     for (const maxUses of [0, 1.5, -2]) {
-      expect(wrong({ maxUses })).toEqual({ maxUses: ["A whole number, 1 or more."] });
+      expect(wrong({ maxUses })).toEqual({ maxUses: ["Enter a whole number of 1 or more."] });
     }
     expect(parse({ maxUses: 1 }).maxUses).toBe(1);
   });

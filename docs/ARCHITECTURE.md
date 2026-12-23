@@ -1444,8 +1444,8 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 - **Section rails (Settings and Marketing):** an area made of sections is an
   `AdminSectionArea` (its label and its `AdminSection` list, in the rail's order):
   `ADMIN_SETTINGS_AREA` (Business rules, Workspace members, Add-ons, Regions, Automations, under
-  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Campaigns, Offers, Mailing list, Blog, under
-  `/admin/marketing`, since 2026-12-22; Offers 2026-12-23). `sectionsFor(sections, may)` gives the ones the
+  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Overview, Calendar, Campaigns, Offers, Mailing
+  list, Blog, under `/admin/marketing`). `sectionsFor(sections, may)` gives the ones the
   viewer opens; `activeSectionHref(sections, path)` lights the longest section path the
   page sits under (an editor lights its section; anything else under `/admin/settings`
   lights Business rules, whose path is Settings' own). `SectionFrame`
@@ -1456,7 +1456,8 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 - **The Marketing pill:** its `access` is any one of its sections', and `navHrefFor`
   (used by `adminNavFor` and the command bar) sends it to the viewer's first section;
   `alsoActiveFor: ["/admin/marketing"]` lights it on every Marketing page.
-  `/admin/marketing` itself redirects to that first section (`marketingHomeFor`). The gear
+  `/admin/marketing` itself is the Overview; a role that can't open it is sent on to its
+  first section (`marketingHomeFor`). The gear
   goes to the first settings section (`settingsHomeFor`): Marketing have none, so no
   gear.
 - **Old addresses:** People became the Directory (`/admin/directory`) on 2026-12-21, and its
@@ -1481,7 +1482,7 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   pushed): the test fails if any code names it.
 - **Landing per role:** `adminHomeFor(may)` is the Dashboard when the role opens it
   (`ADMIN_PAGE_ACCESS.dashboard`, `trip:view-all`), else its first pill or settings
-  section (Marketing: the Marketing pill, on Campaigns). `staffHomeHref(roles)` (`features/auth/landing.ts`) gives
+  section (Marketing: the Marketing pill, on its Overview). `staffHomeHref(roles)` (`features/auth/landing.ts`) gives
   signing in, the proxy (which redirects `/admin` there) and the Dashboard page (which
   redirects a role without it) the same answer.
 - **Search per kind:** `searchAdmin` asks `searchScopesFor(can)`
@@ -1677,14 +1678,14 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   team chat (`chatViewer`) and may post there; Marketing doesn't. Since 2026-12-22
   `recordConsent` takes `marketing:send` for `MARKETING_EMAIL`, so Marketing unsubscribe
   someone on the Mailing list (a past guest or lead included); `SMS` still needs
-  `customer:edit`. Since 2026-12-23 adding people and downloading the list are
+  `customer:edit`. Since 2026-12-23 adding contacts and exporting the list are
   `marketing:send` too, and Unsubscribe on a person's page is `customer:edit` with
   `customer:view-all` (`unsubscribePerson`), so Operations have it and brokers don't.
 - **Offers** (2026-12-23). The pages open for `marketing:send` or `trip:discount`
   (`ADMIN_PAGE_ACCESS.offers`); making, changing, turning off and deleting one is
   `trip:discount` (`editOffer`, and every write in `offers.data.ts`). `getOfferPage`
   leaves out what the viewer may not have: the money needs `trip:view-economics`, the
-  guests' trips `trip:view-all`, the picked guests `trip:discount`. So Marketing get the
+  guests' trips `trip:view-all`, the specific customers `trip:discount`. So Marketing get the
   offers and their two counts. Putting an existing code on a trip is `trip:price`, not a
   discount (the table below).
 - One per login: `departmentClash` (`features/users/user-roles.constants.ts`) refuses
@@ -2126,7 +2127,7 @@ Brokers never see economics or owner pay. Views drop those fields without
   send someone who doesn't belong to their own area (`wrongDoorPath`), or to `/profile`
   when their own area is that door, so a guard never sends anyone back to itself.
   `requireBrokerPortal` lets in brokers and staff whose role sees trips (`trip:view`);
-  Marketing go to their own first page (Campaigns).
+  Marketing go to their own first page (Marketing's Overview).
   `/admin` still sends them to `/403` (the proxy and `requireStaffPortal`). The 403 page reads
   the session: signed in, "You don't have access to that page." with one button to
   `landingFor` (its label) and a quiet View the website; signed out, Sign in. It's
@@ -3776,20 +3777,20 @@ export function monthlyStatements(now: Date): Promise<JobResult>;
 // features/marketing/resend-sync.flow.ts (W3-10)
 export function syncCustomersToResendFlow(now?: Date): Promise<JobResult>;
   // since 2026-12-22 followScheduledCampaignsFlow first (its counts prefixed "campaigns"; its failure never stops
-  // the rest), then the people (resendAction, "The mailing list" below). Sync now (`SyncContactsButton`) calls
+  // the rest), then the people (resendAction, "The mailing list" below). Sync contacts (`SyncContactsButton`) calls
   // syncResendSliceFlow alone: it returns { result, failedIds, page }, where result.notes keep Resend's own messages
   // for the job and `page` is that button's plain words ({ refused: the first refused address, masked; stopped:
   // EMAIL_SERVICE_BUSY, SYNC_FAILED or SYNC_RUNNING }). syncContactsNow sends the notes to the server log and only
   // `page` to the screen. One sync at a time (2026-12-23): each claims a job_run row named "resend-contacts", and one
   // that finds another going does nothing and says so.
 export function checkUnsubscribesWithResendFlow(input: { after: string | null }, actor: StaffActor): Promise<UnsubscribeCheckResult>;
-  // 2026-12-22, the Mailing list's Check unsubscribes; marketing:send. Pages through the Everyone segment
+  // 2026-12-22, the Mailing list's Sync unsubscribes; marketing:send. Pages through the Everyone segment
   // (listEveryoneContacts, 100 a page, paced; "[test]" and …@resend.dev only off production) for about 20 s, and
   // records each contact unsubscribed there whose customer isn't unsubscribed in KOS and has nothing waiting
   // (syncedSubscribersByEmail) through recordResendSync({ unsubscribedInResend: true }). Returns { checked,
   // newlyUnsubscribed, next, error }: call again with `next` until it is null; a rate limit, outage or refusal
   // returns the failed page's cursor and a plain error ("The email service is busy. Wait a minute before you
-  // retry." or "The email service refused the check."); Resend's own message goes to the server log. Never
+  // retry." or "The email service rejected the request. Try again later."); Resend's own message goes to the server log. Never
   // creates a segment. recordResendSync (both flows): a row changed since it was read waits for the next sync
   // (resend_synced_at back to null, even if something marked it synced meanwhile: the push may have landed after).
 // features/marketing/campaigns.flow.ts (2026-12-22 changes)
@@ -3861,8 +3862,8 @@ KOS their email. One rule says who is left out, and why.
   - *Finding the parts.* The headings are the row that says "Email" over the addresses, or
     else the fullest row before the first address (`headingRow`), so a title above them is
     left out. An address is taken only when it's clear: quotes, bullets and other marks
-    around it are tidied off, and two words in a cell are never one address. With "asked not
-    to be emailed" ticked, one that can't be read goes in `toCheck`, and one that only looks
+    around it are tidied off, and two words in a cell are never one address. Imported as
+    Unsubscribed, one that can't be read goes in `toCheck`, and one that only looks
     mistyped is unsubscribed as it stands and listed in `mistyped`.
   - *What a heading asks* (`lib/heading-question.ts`, `questionOf`). The direction comes from
     the question alone. The answers it offers ("(Yes/No)", "yes=1 no=0") and what the form
@@ -3887,21 +3888,22 @@ else subject, else "Untitled campaign") names the broadcast in Resend and the hi
 lines. `getCampaignEditor` adds `sentBy` (`campaignSender`, the latest `campaign.sent` or
 `campaign.scheduled` event; null for a draft) and sizes its audiences with
 `audienceSizes`. `audienceSize(q, audience, testAddressesOnly)` counts only
-…@resend.dev addresses off production, so `sendCampaignFlow`'s "Send to N" and stored
-recipient count match who gets it. The wording and the Resend status rule are
+…@resend.dev addresses off production, so the dialog's "Send to N recipients" and the
+stored recipient count match who gets it. The wording and the Resend status rule are
 `features/marketing/domain/campaign-words.ts`; the check's result type and scope filter
 `domain/resend-check.ts`.
 
 **Campaigns with a code, a calendar and results (2026-12-23, rules 4.10 and 14.7).** All
 `marketing:send`:
 - **Reads:** `getMarketingOverview()` (the last 30 days, what's next, what's wrong),
-  `getMarketingCalendar(month)` (2020 to 2099; else this month), `getCampaignOffers()` (`canGoInEmail`: on or coming up,
-  and not only for picked guests) and `getCampaignsPage()`. `getCampaignEditor` adds
+  `getMarketingCalendar(month)` (2020 to 2099; else this month), `getCampaignOffers()` (`canGoInEmail`: active or
+  scheduled, and not limited to specific customers) and `getCampaignsPage()`. `getCampaignEditor` adds
   `bookings`: the trips booked with a sent campaign's code. Money is null without
   `trip:view-economics`. A sent or scheduled campaign's offer comes with the last day its
   email has (`offerAsEmailed`, from the `offer.changed` events), not today's.
-- **Actions:** `createCampaign({ starter, offerId?, plannedFor? })` (`domain/starters.ts`;
-  a "[add the boat's name]" left in the words blocks the send, `campaignGap`),
+- **Actions:** `createCampaign({ starter, offerId?, plannedFor? })` (the templates,
+  `domain/starters.ts`; a "[add the boat's name]" left in the words blocks the send,
+  `campaignGap`),
   `planCampaign({ campaignId, day })`, drafts only, and `refreshCampaignResults(id)`.
 - **The code in the email.** `renderCampaignEmail` draws the offer (`offerForEmail`) for the
   preview, the test, the broadcast and the welcome email alike. With no button typed, the
@@ -3921,11 +3923,12 @@ recipient count match who gets it. The wording and the Resend status rule are
   stored (`campaign-results.flow.ts`), so no page takes it for a result.
 - **The campaign page** draws `DraftCampaign` or `SentCampaign` by the stored status. What
   stops a draft is `components/send-blockers.ts` (pure): the send flow's own rules, each with
-  its step and its fix, which give the steps their ticks, the orange block its rows and the
-  bar its gold button. The day it goes is saved with `planCampaign`; its time lives only on
-  the page until it's scheduled (`campaign-when.ts`). `campaign-outcome.ts` is the sent
-  page's sentence and bars. `EmailPreview` and `OfferPicker` are shared with the welcome
-  email's page (`WelcomeScreen`).
+  its section and its fix. `sectionProblem` is what a section says beside its title,
+  `pageStops` the amber block's rows, `progressWords` the bar's line and `nextBlocker` where
+  Review and send goes. The day it goes is saved with `planCampaign`; its time lives only on
+  the page until it's scheduled (`campaign-when.ts`). `campaign-outcome.ts` is the other
+  page's figures, notes and deliverability. `EmailPreview`, `OfferPicker` and
+  `StopsNotice` are shared with the welcome email's page (`WelcomeScreen`).
 
 ### 11.15 Doors (W2-0 stubs them, the wave 3 owner fills them)
 
@@ -4253,7 +4256,7 @@ export function getRealtime(): { url: string; server: RealtimeServer } | null;
 
 ### 11.20 Offers (`features/offers`, 2026-12-23)
 
-Discount codes (rules 4.4 to 4.10). The screens say offer and code.
+Discount codes (rules 4.4 to 4.10). The staff screens say offer and promo code.
 
 ```ts
 // offer.types.ts (client-safe): OfferTerms, OfferFacts, OfferProblemReason, OfferCheck, OfferUse, the pages' view models
@@ -4269,7 +4272,7 @@ export function offerChangeRefusal(t: { stage: TripStage; paid: boolean }): Rule
 export function offerMinimumWarning(terms: OfferTerms, charterCents: Cents): RuleViolation | null;         // OFFER_MINIMUM, a warning
 export function overLimitNote(u): string | null; export const LOCKED_TERMS;     // fixed while a trip has it, or once it was emailed (wasEmailed; rule 4.10)
 export function offerStatus(offer, used: number, now: Date): OfferStatus;       // LIVE, COMING_UP, ENDED, USED_UP, TURNED_OFF
-export function offerExample(deal, serviceFeeBps: Bps): OfferExample;           // Make an offer's worked example; shows KOS's margin
+export function offerExample(deal, serviceFeeBps: Bps): OfferExample;           // the offer form's worked example (its Summary); shows KOS's margin
 // queries/offers.reads.ts: checkOffer (asks without taking a use), getSpentCode (rule 4.9: the guest used the trip's code up elsewhere), offerFacts, countOfferUses, siteOfferFor, getTripOfferTerms, getTripOfferUse, offerEmails (the campaigns and the welcome email with the code, and whether a welcome email with it ever went out), listOffers…
 // queries/offer-results.reads.ts: offerMoney, bookedWithCodes (any code, since a day), listOfferTrips. Apart because it reads trip_figures: nothing that books, prices or claims imports it
 // queries/offers.writes.ts: the only writer of the two tables; lockOffer and lockOfferByCode are FOR NO KEY UPDATE (section 2).
@@ -4289,10 +4292,10 @@ export const createOffer, changeOffer, turnOffer, deleteOffer;                  
 // remembered-code.ts: the cookie kos_offer (httpOnly, 30 days), set by app/(root)/offer/[code]/route.ts. Not a use of the code.
 ```
 
-- **Counts.** Nothing stores a use. "Used" is the trips with the offer that aren't Lost
-  or Cancelled, an Instant Book still in checkout included; "Booked" is the Reserved,
+- **Counts.** Nothing stores a use. Redemptions are the trips with the offer that aren't Lost
+  or Cancelled, an Instant Book still in checkout included; Bookings are the Reserved,
   Confirmed and Completed ones. The offer page's trips leave out the ones in checkout, so
-  "Used" can be higher than the rows. A claim leaves out the guest's own trips that aren't
+  Redemptions can be higher than the rows. A claim leaves out the guest's own trips that aren't
   booked, so an open request never keeps them from their code.
 - **KOS keeps** on an offer adds up `trip_figures.kos_keeps_cents` of its booked trips, so
   a missing owner price counts as $0, as on Financials.

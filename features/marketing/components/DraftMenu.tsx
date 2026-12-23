@@ -47,7 +47,7 @@ export function DraftMenu({
     setDeleting(false);
     setAsking(false);
     toast({
-      title: "Not deleted",
+      title: "Draft not deleted",
       description: result?.error ?? "Couldn't reach the server. Try again.",
       variant: "destructive",
     });
@@ -57,7 +57,7 @@ export function DraftMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="glass" size="icon-round" aria-label="More for this draft">
+          <Button variant="glass" size="icon-round" aria-label="More actions">
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -75,9 +75,7 @@ export function DraftMenu({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="leading-snug wrap-anywhere">Delete “{label}”?</DialogTitle>
-            <DialogDescription>
-              The draft is removed for good. Nothing has been sent.
-            </DialogDescription>
+            <DialogDescription>This draft will be permanently deleted.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
@@ -86,7 +84,7 @@ export function DraftMenu({
               onClick={() => setAsking(false)}
               disabled={deleting}
             >
-              Keep it
+              Cancel
             </Button>
             <Button
               variant="destructive"

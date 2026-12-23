@@ -15,7 +15,7 @@ export function OfferMade({ title, openTo }: { title: string; openTo: OfferOpenT
   }, []);
   return (
     <Notice tone="success" title={title} role="status" className="mb-5">
-      <p className="text-meta">{LINK_WORDS[openTo]}</p>
+      <p className="text-sm">{LINK_WORDS[openTo]}</p>
     </Notice>
   );
 }

@@ -26,12 +26,15 @@ import { plural } from "@/shared/lib/utils/plural";
 import type { OfferPage } from "../../offer.types";
 import { deleteOffer, turnOffer } from "../../offers.actions";
 import { CopyOfferLink } from "./CopyOfferLink";
-import { offerGroup, OFFERS_PATH, turnedOnWords } from "./offer-words";
+import { activatedWords, offerGroup, OFFERS_PATH } from "./offer-words";
+
+/** On a phone, a little less padding, so the row and its ⋯ fit on one line. */
+const SNUG = "max-sm:px-4";
 
 /**
- * One offer's buttons. The gold one is the next thing to do with it: copy its link while it works
- * or is coming up; turn it on, change its dates or raise its limit when it's over. Turning it off
- * is beside it in plain sight; a copy and Delete (only while no trip has it) are in the ⋯.
+ * One offer's buttons. The gold one is the next thing to do with it: copy its link while it's
+ * active or scheduled, activate it when it was deactivated, else edit it (new dates, a higher
+ * limit). Duplicate, Deactivate and Delete (only while no trip has it) are in the ⋯.
  */
 export function OfferActions({
   offer,
@@ -51,7 +54,8 @@ export function OfferActions({
   const [failure, setFailure] = useState<string | null>(null);
   const { id, code, status, canEdit } = offer;
   const works = offerGroup(status) !== "over";
-  const edit = `${OFFERS_PATH}/${id}/edit`;
+  const off = status === "TURNED_OFF";
+  const canDeactivate = !off && status !== "ENDED";
 
   async function run(action: Promise<ActionResponse<null>>, done: () => void) {
     setBusy(true);
@@ -66,7 +70,7 @@ export function OfferActions({
     run(turnOffer({ offerId: id, on }), () => {
       setBusy(false);
       setAsking(null);
-      toast({ title: on ? turnedOnWords(offer, new Date()) : `${code} is off` });
+      toast({ title: on ? activatedWords(offer, new Date()) : `${code} deactivated` });
     });
 
   function ask(what: "off" | "delete") {
@@ -74,34 +78,28 @@ export function OfferActions({
     setAsking(what);
   }
 
-  let next: ReactNode = null;
-  if (works) {
-    next = <CopyOfferLink code={code} variant="default" />;
-  } else if (canEdit && status === "TURNED_OFF") {
-    next = (
-      <Button type="button" size="pill" disabled={busy} onClick={() => void turn(true)}>
-        {busy ? "Turning it on…" : "Turn it on"}
-      </Button>
-    );
-  } else if (canEdit) {
-    next = (
-      <Button asChild size="pill">
-        <Link href={edit}>{status === "ENDED" ? "Change the dates" : "Raise the limit"}</Link>
-      </Button>
-    );
-  }
-
   return (
     <>
-      {next}
-      {emailHref ? (
-        <Button asChild variant="glass" size="pill">
-          <Link href={emailHref}>Email this offer</Link>
+      {works ? <CopyOfferLink code={code} variant="default" className={SNUG} /> : null}
+      {canEdit && off ? (
+        <Button
+          type="button"
+          size="pill"
+          className={SNUG}
+          disabled={busy}
+          onClick={() => void turn(true)}
+        >
+          {busy ? "Activating…" : "Activate"}
         </Button>
       ) : null}
-      {canEdit && status !== "TURNED_OFF" && status !== "ENDED" ? (
-        <Button type="button" variant="glass" size="pill" onClick={() => ask("off")}>
-          Turn it off
+      {emailHref ? (
+        <Button asChild variant="glass" size="pill" className={SNUG}>
+          <Link href={emailHref}>New campaign</Link>
+        </Button>
+      ) : null}
+      {canEdit ? (
+        <Button asChild variant={works || off ? "glass" : "default"} size="pill" className={SNUG}>
+          <Link href={`${OFFERS_PATH}/${id}/edit`}>Edit</Link>
         </Button>
       ) : null}
       {canEdit ? (
@@ -112,59 +110,63 @@ export function OfferActions({
               variant="glass"
               size="icon-round"
               className="size-10"
-              aria-label={`More for ${code}`}
+              aria-label={`More actions for ${code}`}
             >
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem asChild>
-              <Link href={`${OFFERS_PATH}/new?from=${id}`}>Copy into a new offer</Link>
+              <Link href={`${OFFERS_PATH}/new?from=${id}`}>Duplicate</Link>
             </DropdownMenuItem>
+            {canDeactivate || !offer.locked ? <DropdownMenuSeparator /> : null}
+            {canDeactivate ? (
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onSelect={() => ask("off")}
+              >
+                Deactivate
+              </DropdownMenuItem>
+            ) : null}
             {!offer.locked ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onSelect={() => ask("delete")}
-                >
-                  Delete
-                </DropdownMenuItem>
-              </>
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onSelect={() => ask("delete")}
+              >
+                Delete
+              </DropdownMenuItem>
             ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
       {failure && asking === null ? (
-        <p role="alert" className="basis-full text-meta text-destructive">
+        <p role="alert" className="basis-full text-sm text-destructive">
           {failure}
         </p>
       ) : null}
 
       <Confirm
         open={asking === "off"}
-        title={`Turn ${code} off?`}
+        title={`Deactivate ${code}?`}
         line={
           offer.used > 0
-            ? `Nobody new can use it. The ${plural(offer.used, "trip")} that ${offer.used === 1 ? "has" : "have"} it keep${offer.used === 1 ? "s" : ""} the price.`
-            : "Nobody can use it until you turn it on again."
+            ? `The promo code can't be redeemed until the offer is activated again. ${plural(offer.used, "existing trip")} will keep the discount.`
+            : "The promo code can't be redeemed until the offer is activated again."
         }
         failure={failure}
         onClose={() => setAsking(null)}
-        keep="Leave it on"
         action={
           <Button type="button" size="pill" disabled={busy} onClick={() => void turn(false)}>
-            {busy ? "Turning it off…" : "Turn it off"}
+            {busy ? "Deactivating…" : "Deactivate"}
           </Button>
         }
       />
       <Confirm
         open={asking === "delete"}
         title={`Delete ${code}?`}
-        line="No trip has it. This can't be undone."
+        line="This can't be undone."
         failure={failure}
         onClose={() => setAsking(null)}
-        keep="Keep it"
         action={
           <Button
             type="button"
@@ -174,12 +176,12 @@ export function OfferActions({
             onClick={() =>
               void run(deleteOffer({ offerId: id }), () => {
                 // The button stays busy until the list is up: this page is gone.
-                toast({ title: `${code} is deleted` });
+                toast({ title: `${code} deleted` });
                 router.replace(OFFERS_PATH);
               })
             }
           >
-            {busy ? "Deleting…" : "Delete it"}
+            {busy ? "Deleting…" : "Delete offer"}
           </Button>
         }
       />
@@ -187,14 +189,13 @@ export function OfferActions({
   );
 }
 
-/** A question with two buttons: the way back, and the thing itself. */
+/** Asks before it's done: Cancel, and the thing itself. */
 function Confirm({
   open,
   title,
   line,
   failure,
   onClose,
-  keep,
   action,
 }: {
   open: boolean;
@@ -202,7 +203,6 @@ function Confirm({
   line: string;
   failure: string | null;
   onClose: () => void;
-  keep: string;
   action: ReactNode;
 }) {
   return (
@@ -213,13 +213,13 @@ function Confirm({
           <DialogDescription>{line}</DialogDescription>
         </DialogHeader>
         {failure ? (
-          <p role="alert" className="text-meta text-destructive">
+          <p role="alert" className="text-sm text-destructive">
             {failure}
           </p>
         ) : null}
         <DialogFooter>
           <Button type="button" variant="glass" size="pill" onClick={onClose}>
-            {keep}
+            Cancel
           </Button>
           {action}
         </DialogFooter>

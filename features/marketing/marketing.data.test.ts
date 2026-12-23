@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { holdsAdminPortal } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
-import { monthGrid } from "./components/suite/calendar-grid";
+import { monthWeeks } from "./components/suite/calendar-grid";
 
 /**
  * The doors in marketing.data.ts, with the database, the flows and the
@@ -214,7 +214,7 @@ describe("getMarketingCalendar", () => {
     for (const edge of ["2020-01", "2099-12"]) {
       const calendar = await data.getMarketingCalendar(edge);
       expect(calendar.month).toBe(edge);
-      expect(monthGrid(calendar).weeks.length).toBeGreaterThan(3);
+      expect(monthWeeks(calendar).length).toBeGreaterThan(3);
     }
     vi.useRealTimers();
   });
@@ -257,8 +257,10 @@ describe("createCampaign and planCampaign", () => {
   it("takes only a real day", async () => {
     await expect(
       data.createCampaign({ starter: "BLANK", plannedFor: "2027-02-30" })
-    ).rejects.toThrow("Pick a day.");
-    await expect(data.planCampaign({ campaignId: ID, day: "soon" })).rejects.toThrow("Pick a day.");
+    ).rejects.toThrow("Select a date.");
+    await expect(data.planCampaign({ campaignId: ID, day: "soon" })).rejects.toThrow(
+      "Select a date."
+    );
     await data.planCampaign({ campaignId: ID, day: null });
     expect(m.runUseCase).toHaveBeenCalledExactlyOnceWith(
       "planCampaign",
@@ -278,7 +280,7 @@ describe("duplicateCampaign", () => {
     m.user = staff(["ops"]);
     await expect(data.duplicateCampaign(ID)).rejects.toMatchObject({ status: 403 });
     m.user = staff(["marketing"]);
-    await expect(data.duplicateCampaign("not-an-id")).rejects.toThrow("That id isn't valid.");
+    await expect(data.duplicateCampaign("not-an-id")).rejects.toThrow("This link isn't valid.");
     expect(m.runUseCase).not.toHaveBeenCalled();
   });
 });
@@ -346,7 +348,7 @@ describe("getCampaignEditor", () => {
     const editor = await data.getCampaignEditor(ID);
     expect(m.audienceSizes).toHaveBeenCalledWith({ name: "db" }, true);
     expect(editor?.audiences).toEqual([
-      { value: "ALL", label: "Everyone", size: 3 },
+      { value: "ALL", label: "All subscribers", size: 3 },
       { value: "booking", label: "Bookings", size: 3 },
       { value: "import:Boat show", label: "Boat show", size: 0 },
     ]);
@@ -509,10 +511,10 @@ describe("importContacts", () => {
     const one = [{ email: "robin@guests.test" }];
     await expect(
       data.importContacts({ mode: "ADD", list: "Bookings", people: one })
-    ).rejects.toThrow(/already a list KOS keeps/);
+    ).rejects.toThrow(/is a built-in list/);
     await expect(
       data.importContacts({ mode: "ADD", list: "Boat show", people: Array(251).fill(one[0]) })
-    ).rejects.toThrow("Send up to 250 people at a time.");
+    ).rejects.toThrow("Send up to 250 contacts at a time.");
     await expect(
       data.importContacts({ mode: "RESUBSCRIBE", list: "Boat show", people: one })
     ).rejects.toBeInstanceOf(Error);
@@ -543,12 +545,12 @@ describe("addPersonToList", () => {
 
   it("says on the email field why an address can't be used", async () => {
     for (const [email, message] of [
-      ["", "Enter their email address."],
+      ["", "Enter an email address."],
       ["robin at guests", "Enter a valid email address."],
-      ["robin@mailinator.com", "That address can't be used: it's a throwaway or spam address."],
+      ["robin@mailinator.com", "Disposable and spam addresses can't be added."],
       [
         "abc@reply.boatsetter.com",
-        "That's a booking site's address, not their own. Ask them for theirs.",
+        "This is a booking site address. Enter the customer's own email address.",
       ],
     ]) {
       await expect(data.addPersonToList({ email })).rejects.toMatchObject({
@@ -599,8 +601,8 @@ describe("exportMarketingContacts", () => {
     expect(out.rows).toBe(1);
     expect(out.fileName).toMatch(/^kos-mailing-list-\d{4}-\d{2}-\d{2}\.csv$/);
     expect(out.csv.split("\r\n").slice(0, 2)).toEqual([
-      "Email,First name,Last name,List,Status,Since,How they agreed,Unsubscribed on",
-      "robin@guests.test,Robin,Shore,Added to the list by hand,Subscribed,2026-12-22,,",
+      "Email,First name,Last name,List,Status,Date added,Consent source,Date unsubscribed",
+      "robin@guests.test,Robin,Shore,Added manually,Subscribed,2026-12-22,,",
     ]);
   });
 

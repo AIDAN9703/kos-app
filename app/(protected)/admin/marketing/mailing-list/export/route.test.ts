@@ -49,7 +49,7 @@ describe("GET /admin/marketing/mailing-list/export", () => {
     expect((await GET(request("", "none"))).status).toBe(200);
     const refused = await GET(request("", "cross-site"));
     expect(refused.status).toBe(403);
-    expect(await refused.text()).toBe("Download the list from the Mailing list page.");
+    expect(await refused.text()).toBe("Export contacts from the Mailing list page.");
     expect(exportMarketingContacts).toHaveBeenCalledTimes(1);
   });
 
@@ -68,7 +68,7 @@ describe("GET /admin/marketing/mailing-list/export", () => {
     exportMarketingContacts.mockRejectedValue(new Error("connection refused at 10.0.0.1"));
     const failed = await GET(request(""));
     expect(failed.status).toBe(500);
-    expect(await failed.text()).toBe("Couldn't build the file.");
+    expect(await failed.text()).toBe("The file couldn't be created. Try again.");
     expect(log).toHaveBeenCalled();
     log.mockRestore();
   });

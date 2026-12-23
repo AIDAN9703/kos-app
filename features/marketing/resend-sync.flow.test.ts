@@ -514,7 +514,7 @@ describe("checkUnsubscribesWithResendFlow", () => {
       checked: 0,
       newlyUnsubscribed: 0,
       next: "rc_x",
-      error: "The email service refused the check.",
+      error: "The email service rejected the request. Try again later.",
     });
     expect(log).toHaveBeenCalledWith(expect.any(String), "API key is invalid");
   });

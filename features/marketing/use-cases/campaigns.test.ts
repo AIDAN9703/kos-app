@@ -199,7 +199,7 @@ describe("createCampaign", () => {
       });
     }
     store.offer = { ...holiday };
-    await expect(start("2026-12-21")).rejects.toThrow("That day has passed.");
+    await expect(start("2026-12-21")).rejects.toThrow("This date has passed. Select another date.");
     expect(store.inserted).toEqual([]);
   });
 });
@@ -216,7 +216,7 @@ describe("planCampaign", () => {
   it("refuses a day that has passed, and one that isn't a draft", async () => {
     seed({ status: "SCHEDULED" });
     const plan = (day: string) => planCampaign(ctx(), { campaignId: "camp-1", day });
-    await expect(plan("2026-12-21")).rejects.toThrow("That day has passed.");
+    await expect(plan("2026-12-21")).rejects.toThrow("This date has passed. Select another date.");
     await expect(plan("2026-12-24")).rejects.toBeInstanceOf(ConflictError);
   });
 });
@@ -234,7 +234,7 @@ describe("the offer on a draft", () => {
     store.offer = { ...holiday, status: "ENDED" };
     await save(draft, { offerId: holiday.id, heading: "New words" });
     expect(find("camp-1")?.heading).toBe("New words");
-    await expect(save(draft, { offerId: "offer-2" })).rejects.toThrow(/can't go in an email now/);
+    await expect(save(draft, { offerId: "offer-2" })).rejects.toThrow(/can't be used in an email/);
   });
 });
 

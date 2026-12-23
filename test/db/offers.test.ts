@@ -872,7 +872,7 @@ describe("changing an offer", () => {
     const limit = (maxUses: number) =>
       runUseCase(changeOffer, { offerId, fields: { ...fields, maxUses } }, staff);
     await expect(limit(1)).rejects.toMatchObject({
-      fieldErrors: { maxUses: [expect.stringContaining("2 trips")] },
+      fieldErrors: { maxUses: [expect.stringContaining("2 redemptions")] },
     });
     await limit(2);
     expect(await getOfferSummary(db, offerId, new Date())).toMatchObject({

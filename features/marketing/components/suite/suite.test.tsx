@@ -1,11 +1,13 @@
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { describe, expect, it, vi } from "vitest";
 import type {
   CampaignListItem,
   MarketingCalendar,
   MarketingOverview,
 } from "@/features/marketing/marketing.types";
+import type { OfferListItem } from "@/features/offers/offer.types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }) }));
 vi.mock("@/features/marketing/marketing.actions", () => ({
@@ -18,9 +20,17 @@ vi.mock("@/features/marketing/marketing.actions", () => ({
 
 const { CampaignsTable } = await import("../CampaignsTable");
 const { CampaignCalendar } = await import("./CampaignCalendar");
-const { FirstCampaignPanel, LastCampaignsPanel, NextOutPanel, NumbersPanel, OverviewProblems } =
-  await import("./overview-panels");
+const { DayAgenda } = await import("./DayDialog");
+const {
+  ActiveOffersPanel,
+  GetStartedPanel,
+  NextScheduledPanel,
+  NumbersPanel,
+  OverviewProblems,
+  RecentCampaignsPanel,
+} = await import("./overview-panels");
 const { StartCampaign } = await import("./StartCampaign");
+const { resultsWords } = await import("./suite-words");
 
 const NOW = new Date("2026-12-23T17:00:00Z");
 const LONG = "Holiday charters for everyone who came out with us this year ".repeat(3).trim();
@@ -70,9 +80,9 @@ describe("the Overview's problems", () => {
       />
     );
     expect(out.match(/data-tone="warning"/g)).toHaveLength(1);
-    expect(out).toContain("Add the address");
+    expect(out).toContain("Add mailing address");
     expect(out).toContain("/admin/marketing/campaigns/c1");
-    expect(out).toContain("Sync now");
+    expect(out).toContain("Sync contacts");
   });
 
   it("offers the address only to whoever may set it, and is gone with nothing wrong", () => {
@@ -83,9 +93,9 @@ describe("the Overview's problems", () => {
   });
 });
 
-describe("the first campaign", () => {
+describe("Get started", () => {
   const steps = (p: { peopleCount: number; hasOffer: boolean; canMakeOffer: boolean }) =>
-    html(<FirstCampaignPanel {...p} />);
+    html(<GetStartedPanel {...p} />);
 
   it("has one gold button: the next step", () => {
     const next = (p: Parameters<typeof steps>[0]) => {
@@ -95,7 +105,7 @@ describe("the first campaign", () => {
     };
     expect(next({ peopleCount: 9, hasOffer: false, canMakeOffer: true })).toMatch(/New offer$/);
     expect(next({ peopleCount: 9, hasOffer: true, canMakeOffer: true })).toMatch(/New campaign$/);
-    expect(next({ peopleCount: 0, hasOffer: true, canMakeOffer: true })).toMatch(/Add people$/);
+    expect(next({ peopleCount: 0, hasOffer: true, canMakeOffer: true })).toMatch(/Add contacts$/);
     // Someone who can't make an offer isn't held up by there being none.
     expect(next({ peopleCount: 9, hasOffer: false, canMakeOffer: false })).toMatch(/New campaign$/);
   });
@@ -103,26 +113,28 @@ describe("the first campaign", () => {
   it("doesn't send someone who can't make an offer to the page that makes them", () => {
     const out = steps({ peopleCount: 9, hasOffer: false, canMakeOffer: false });
     expect(out).not.toContain("/admin/marketing/offers/new");
-    expect(out).toContain("An admin makes them");
+    expect(out).toContain("created by an admin");
   });
 });
 
 describe("the Overview's panels", () => {
-  it("says what goes out next, or where to plan it", () => {
+  it("shows what's scheduled next, or where to plan it", () => {
     const next = campaign({
       status: "SCHEDULED",
       sentAt: null,
       results: null,
       scheduledAt: new Date("2026-12-26T15:00:00Z"),
     });
-    expect(html(<NextOutPanel next={next} now={NOW} />)).toContain(
-      "Sat, Dec 26, 10:00 AM ET to about 1,204 people"
+    expect(html(<NextScheduledPanel next={next} now={NOW} />)).toContain(
+      "Scheduled for Sat, Dec 26, 10:00 AM ET. About 1,204 recipients."
     );
-    expect(html(<NextOutPanel next={null} now={NOW} />)).toContain("/admin/marketing/calendar");
+    expect(html(<NextScheduledPanel next={null} now={NOW} />)).toMatch(
+      /href="\/admin\/marketing\/calendar"[^>]*>View calendar</
+    );
     // Its time has passed, and the hourly job hasn't marked it sent yet.
     const going = { ...next, scheduledAt: new Date("2026-12-23T16:55:00Z") };
-    expect(html(<NextOutPanel next={going} now={NOW} />)).toContain(
-      "Going out now to 1,204 people."
+    expect(html(<NextScheduledPanel next={going} now={NOW} />)).toContain(
+      "Sending now to 1,204 recipients."
     );
   });
 
@@ -137,41 +149,128 @@ describe("the Overview's panels", () => {
       bookedCents30: null,
     } as MarketingOverview;
     const out = html(<NumbersPanel overview={overview} />);
-    expect(out).toContain("9 trips");
-    expect(out).toContain("Not counted yet");
+    expect(out).toMatch(/Bookings with a code<.*>9</);
+    expect(out).toContain("Not available");
     expect(out).not.toContain("$");
   });
 
-  it("lists the last campaigns with their results, and is gone with none", () => {
+  it("lists recent campaigns with their results, and is gone with none", () => {
     const out = html(
-      <LastCampaignsPanel recent={[campaign(), campaign({ id: "c2", results: null })]} now={NOW} />
+      <RecentCampaignsPanel
+        recent={[campaign(), campaign({ id: "c2", results: null })]}
+        now={NOW}
+      />
     );
-    expect(out).toContain("1,180 delivered · 96 clicked");
+    expect(out).toContain(resultsWords(campaign().results));
     expect(out).toContain("No results yet");
-    expect(html(<LastCampaignsPanel recent={[]} now={NOW} />)).toBe("");
+    expect(html(<RecentCampaignsPanel recent={[]} now={NOW} />)).toBe("");
+  });
+
+  it("says a rate isn't tracked where nobody counts it, never 0%", () => {
+    const results = { ...campaign().results!, opened: 0, clicked: 0 };
+    const out = html(<RecentCampaignsPanel recent={[campaign({ results })]} now={NOW} />);
+    expect(out.match(/>Not tracked</g)).toHaveLength(2);
+    expect(out).not.toContain("0%");
+  });
+
+  it("says what an active offer's number counts", () => {
+    const offer: OfferListItem = {
+      id: "o1",
+      code: "FIRST10",
+      name: "First charter",
+      openTo: "FIRST_BOOKING",
+      pickedCount: 0,
+      percentBps: 1000 as OfferListItem["percentBps"],
+      amountCents: null,
+      minCharterCents: null,
+      startsAt: new Date("2026-12-01T05:00:00Z"),
+      endsAt: null,
+      maxUses: 50,
+      showOnSite: false,
+      status: "LIVE",
+      used: 0,
+      booked: 0,
+    };
+    const text = (o: OfferListItem) =>
+      html(<ActiveOffersPanel offers={[o]} now={NOW} />)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ");
+    expect(text(offer)).toContain("0 of 50 redeemed");
+    expect(text({ ...offer, maxUses: null, used: 9 })).toContain("9 redeemed");
   });
 });
 
 describe("the Campaigns list", () => {
-  it("shows a campaign's code, people, day and results, its name a link", () => {
-    const out = html(<CampaignsTable campaigns={[campaign({ name: LONG })]} now={NOW} />);
-    for (const words of [LONG, "HOLIDAY", "Everyone · 1,204 people", "Sun, Dec 20", "96 clicked"]) {
+  const list = (campaigns: CampaignListItem[], searchParams = "") =>
+    html(
+      <NuqsTestingAdapter searchParams={searchParams}>
+        <CampaignsTable campaigns={campaigns} now={NOW} />
+      </NuqsTestingAdapter>
+    );
+  const draft = campaign({
+    id: "c2",
+    name: " ",
+    subject: "",
+    status: "DRAFT",
+    sentAt: null,
+    recipientCount: null,
+    offerCode: null,
+    results: null,
+  });
+
+  it("shows a campaign's code, date, recipients and rates, its name a link", () => {
+    const out = list([campaign({ name: LONG })]);
+    for (const words of [LONG, "HOLIDAY", "Sent", "Sun, Dec 20", "1,204", "1,180", "34%", "8%"]) {
       expect(out).toContain(words);
     }
     expect(out).toContain('href="/admin/marketing/campaigns/c1"');
   });
 
-  it("has no Results column before there are any, and names one with no name", () => {
-    const draft = campaign({
-      name: " ",
-      subject: "",
-      status: "DRAFT",
-      sentAt: null,
-      results: null,
-    });
-    const out = html(<CampaignsTable campaigns={[draft]} now={NOW} />);
-    expect(out).not.toContain("Results");
+  it("has a dash where there's no number yet, and names one with no name", () => {
+    const out = list([draft]);
     expect(out).toContain("Untitled campaign");
+    expect(out).toContain("Not scheduled");
+    // Recipients, delivered, open rate and click rate.
+    expect(out.match(/>—</g)).toHaveLength(4);
+  });
+
+  it("keeps every column's place under each pill, and leaves empty what a status has no numbers for", () => {
+    const next = campaign({ id: "c3", status: "SCHEDULED", sentAt: null, results: null });
+    const columns = (searchParams: string) => {
+      const out = list([campaign(), draft, next], searchParams);
+      const heads = [...out.matchAll(/<th class="([^"]*)">([^<]*)</g)];
+      return { out, words: heads.map((h) => h[2]), classes: heads.map((h) => h[1]) };
+    };
+    const all = columns("");
+    expect(all.words).toEqual([
+      "Campaign",
+      "Status",
+      "Date",
+      "Recipients",
+      "Delivered",
+      "Open rate",
+      "Click rate",
+    ]);
+    const drafts = columns("?show=drafts");
+    expect(drafts.words).toEqual(["Campaign", "Status", "Date", "", "", "", ""]);
+    expect(drafts.out).not.toContain("—");
+    const scheduled = columns("?show=scheduled");
+    expect(scheduled.words).toEqual(["Campaign", "Status", "Date", "Recipients", "", "", ""]);
+    expect(scheduled.out).toContain("1,204");
+    for (const view of [drafts, scheduled, columns("?show=sent")]) {
+      expect(view.classes).toEqual(all.classes);
+    }
+  });
+
+  it("counts each status in its pill, and shows the picked one", () => {
+    const pills = (out: string) =>
+      [...out.matchAll(/role="tab"[^>]*>(.*?)<\/button>/g)].map((m) =>
+        m[1].replace(/<[^>]+>/g, " ")
+      );
+    const all = list([campaign(), draft]);
+    expect(pills(all)).toEqual(["All 2 ", "Drafts 1 ", "Scheduled 0 ", "Sent 1 "]);
+    expect(list([campaign(), draft], "?show=drafts")).not.toContain("Holiday offer");
+    expect(list([campaign(), draft], "?show=scheduled")).toContain("No scheduled campaigns");
   });
 
   it("shows a picture from any address", () => {
@@ -180,9 +279,7 @@ describe("the Campaigns list", () => {
       "https://images.example.com/boat.jpg",
     ];
     for (const imageUrl of pictures) {
-      expect(html(<CampaignsTable campaigns={[campaign({ imageUrl })]} now={NOW} />)).toContain(
-        "<img"
-      );
+      expect(list([campaign({ imageUrl })])).toContain("<img");
     }
   });
 });
@@ -191,50 +288,112 @@ describe("the calendar", () => {
   const december: MarketingCalendar = {
     month: "2026-12",
     campaigns: [
-      { id: "c1", label: "Holiday offer", status: "DRAFT", day: "2026-12-23", at: null },
       { id: "c2", label: "New boat", status: "SENT", day: "2026-12-02", at: NOW },
+      { id: "c1", label: "Holiday offer", status: "DRAFT", day: "2026-12-23", at: null },
     ],
-    offers: [{ id: "o1", code: "HOLIDAY", from: "2026-12-18", to: null, live: true }],
-    unplanned: [{ id: "c3", label: "Spring dates" }],
+    offers: [
+      {
+        id: "o1",
+        code: "HOLIDAY",
+        discount: "10% off",
+        from: "2026-12-18",
+        to: null,
+        status: "LIVE",
+      },
+    ],
   };
-  const page = (calendar: MarketingCalendar, readAt = NOW) =>
-    html(<CampaignCalendar calendar={calendar} readAt={readAt} />);
+  const page = (calendar: MarketingCalendar) =>
+    html(<CampaignCalendar calendar={calendar} readAt={NOW} />);
+  const day = (on: string, calendar = december) =>
+    html(
+      <DayAgenda
+        calendar={calendar}
+        day={on}
+        today="2026-12-23"
+        now={NOW}
+        onReschedule={() => {}}
+      />
+    );
 
-  it("opens on today: what's on it, its buttons and the way to start one", () => {
+  it("has a button for every day, saying what's on it, and one tab stop: today", () => {
     const out = page(december);
-    expect(out).toContain("Today, Wed, Dec 23");
-    expect(out).toContain("Change the day");
-    expect(out).toContain("/admin/marketing/offers/o1");
-    expect(gold(out)).toHaveLength(1);
-    expect(out).toContain("/admin/marketing/campaigns/new?day=2026-12-23");
-    expect(out).toContain("Drafts with no day yet");
-    expect(out.match(/aria-pressed/g)).toHaveLength(31);
+    expect(out.match(/role="gridcell"/g)).toHaveLength(35);
     expect(out).toContain('aria-label="Wed, Dec 2: New boat, sent"');
+    expect(out.match(/<button[^>]*tabindex="0"[^>]*>/gi)).toEqual([
+      expect.stringContaining('aria-label="Wed, Dec 23: Holiday offer, draft; offer HOLIDAY"'),
+    ]);
+    expect(out.match(/aria-current="date"/g)).toHaveLength(1);
   });
 
-  it("starts nothing on a day that has passed", () => {
-    const out = page(
-      { ...december, campaigns: [], offers: [], unplanned: [] },
-      new Date("2027-01-05T17:00:00Z")
+  it("opens a campaign from its block, which says its status", () => {
+    const out = page(december);
+    expect(out).toContain('aria-label="New boat, sent, 12:00 PM ET"');
+    expect(out).toContain('href="/admin/marketing/campaigns/c2"');
+    // New campaign is the page's gold button, over the panel.
+    expect(gold(out)).toHaveLength(0);
+  });
+
+  it("has an offer in the week it starts, with its code, discount and dates, and not in the weeks after", () => {
+    const out = page(december);
+    const strips = out.match(/<a [^>]*title="HOLIDAY[^>]*>/g) ?? [];
+    expect(strips).toHaveLength(1);
+    expect(strips[0]).toContain('title="HOLIDAY · 10% off · From Dec 18"');
+    expect(strips[0]).toContain('aria-label="Offer HOLIDAY, 10% off, From Dec 18"');
+    expect(strips[0]).toContain('href="/admin/marketing/offers/o1"');
+  });
+
+  it("says when an offer has ended", () => {
+    const ended = { ...december.offers[0], to: "2026-12-20", status: "ENDED" } as const;
+    expect(page({ ...december, offers: [ended] })).toContain(
+      'aria-label="Offer HOLIDAY, 10% off, Dec 18–Dec 20, Expired"'
     );
-    expect(out).toContain("Nothing went out in December.");
+  });
+
+  it("lists the month for a phone, and says so when there's nothing in it", () => {
+    expect(page(december)).toContain("Wed, Dec 2</h3>");
+    expect(page({ ...december, campaigns: [] })).toContain("No campaigns in December.");
+  });
+
+  it("opens a day with what's on it, a draft to move, and a new campaign for it", () => {
+    const out = day("2026-12-23");
+    for (const words of ["Holiday offer", "Planned, not scheduled", "Reschedule", "10% off"]) {
+      expect(out).toContain(words);
+    }
+    expect(out).toContain('href="/admin/marketing/offers/o1"');
+    expect(gold(out)).toEqual([
+      expect.stringMatching(/campaigns\/new\?day=2026-12-23.*New campaign$/),
+    ]);
+  });
+
+  it("starts nothing on a day that has passed, and moves nothing that was sent", () => {
+    const out = day("2026-12-02");
+    expect(out).toContain("View campaign");
+    expect(out).not.toContain("Reschedule");
     expect(out).not.toContain("campaigns/new");
-    expect(out).not.toContain("Drafts with no day yet");
   });
 });
 
 describe("New campaign", () => {
-  const start = { day: null, offerId: null, holidayOfferId: null, sent: [], problem: null };
+  const start = {
+    day: null,
+    offerId: null,
+    holidayOfferId: null,
+    sent: [],
+    problem: null,
+    now: NOW,
+  };
 
-  it("offers the starters and the welcome email, and something to copy once one was sent", () => {
+  it("offers the templates and the welcome email, and past campaigns once there are any", () => {
     const out = html(<StartCampaign {...start} />);
-    for (const title of ["Holiday offer", "New boat", "Start from scratch", "Welcome email"]) {
+    for (const title of ["Holiday offer", "New boat", "Blank email", "Welcome email"]) {
       expect(out).toContain(title);
     }
     expect(out).toContain('href="/admin/marketing/welcome"');
-    expect(out).not.toContain("copy one");
-    const sent = [{ id: "c1", label: LONG, line: "Sent Sun, Dec 20" }];
-    expect(html(<StartCampaign {...start} sent={sent} />)).toContain(`aria-label="Copy ${LONG}"`);
+    expect(out).not.toContain("Duplicate a past campaign");
+    const past = html(<StartCampaign {...start} sent={[campaign({ name: LONG })]} />);
+    expect(past).toContain(`aria-label="Duplicate ${LONG}"`);
+    expect(past).toContain("Sun, Dec 20");
+    expect(past).toContain(resultsWords(campaign().results));
   });
 
   it("says what's wrong at once when the offer it was opened for can't go in an email", () => {

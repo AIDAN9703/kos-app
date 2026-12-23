@@ -15,14 +15,14 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import { exportHref } from "@/features/marketing/lib/contact-export";
 import { contactSearchParams } from "@/features/marketing/searchParams";
 import { saveList } from "./save-list";
-import { checkingLabel, checkStoppedLine, people } from "./screen-words";
+import { checkingLabel, checkStoppedLine, contacts } from "./screen-words";
 import { useUnsubscribeCheck } from "./use-unsubscribe-check";
 
 /**
- * Mailing list's ⋯, at the toolbar's end: Download this list (exactly what
- * the search, the pills and the list filter show; the server checks access
- * and logs it) and Check unsubscribes. What they're doing, and what a check
- * found, shows beside the button, since the menu closes on a click.
+ * Mailing list's ⋯, at the toolbar's end: Export contacts (exactly what the
+ * search, the pills and the list filter show; the server checks access and
+ * logs it) and Sync unsubscribes. What they're doing, and what a sync found,
+ * shows beside the button, since the menu closes on a click.
  */
 export function MailingListMenu() {
   const { toast } = useToast();
@@ -37,12 +37,12 @@ export function MailingListMenu() {
     setSaving(false);
     toast(
       result.ok
-        ? { title: `${people(result.people)} downloaded` }
-        : { title: "Not downloaded", description: result.error, variant: "destructive" }
+        ? { title: `${contacts(result.contacts)} exported` }
+        : { title: "Export failed", description: result.error, variant: "destructive" }
     );
   }
 
-  const status = saving ? "Downloading…" : checking ? checkingLabel(check.checking!) : check.done;
+  const status = saving ? "Exporting…" : checking ? checkingLabel(check.checking!) : check.done;
   return (
     <>
       {check.stopped && !checking && !saving ? (
@@ -52,24 +52,24 @@ export function MailingListMenu() {
           </RetryPill>
         </span>
       ) : status ? (
-        <span role="status" className="text-meta text-muted-foreground">
+        <span role="status" className="text-[13px] text-muted-foreground">
           {status}
         </span>
       ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="glass" size="icon" aria-label="More for this list">
+          <Button variant="glass" size="icon" aria-label="Mailing list actions">
             {saving || checking ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem disabled={saving} onSelect={() => void download()}>
             <Download className="size-4" />
-            Download this list
+            Export contacts
           </DropdownMenuItem>
           <DropdownMenuItem disabled={checking} onSelect={() => void check.run(null)}>
             <UserCheck className="size-4" />
-            Check unsubscribes
+            Sync unsubscribes
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

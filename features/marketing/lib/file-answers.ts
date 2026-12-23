@@ -41,7 +41,7 @@ const MENTIONS_OUT =
 const TURNED_DOWN =
   /^(declined|refused|denied|rejected|not interested|no,? (thanks|thank you|thx))$/;
 /** Means in, whichever way round the heading asks. */
-const IN_WORD = /^(subscribed|opt(ed)?[ -]?in)$/;
+const IN_WORD = /^(in|subscribed|opt(ed)?[ -]?in)$/;
 /** Beside "Bounced" in a column about email: an address that works. */
 const WORKS = /^(valid|verified|deliverable|delivered|engaged)$/;
 /** Under "Unsubscribed" any other text is a reason, but not these. */
@@ -68,11 +68,13 @@ export const saysNothing = (cell: string | undefined) => BLANK.has(cellWords(cel
 /**
  * What a cell answers, by itself (cellWords). A yes or a no is to whatever
  * the heading asks; OUT and IN mean the same under any heading ("Declined"
- * is a no to the email, not to "No marketing emails").
+ * is a no to the email, not to "No marketing emails"), a plain "in" aside
+ * (readCell).
  */
 function answerOf(cell: string): "YES" | "NO" | "OUT" | "IN" | null {
   if (YES.has(cell) || YES_AND_WHY.test(cell)) return "YES";
-  if (TURNED_DOWN.test(cell) || OUT_WORD.test(cell) || OUT_STATUS.test(cell)) return "OUT";
+  // A plain "out" only here: as a trip's status it's the boat that is.
+  if (cell === "out" || [TURNED_DOWN, OUT_WORD, OUT_STATUS].some((w) => w.test(cell))) return "OUT";
   if (NO.has(cell) || NO_AND_WHY.test(cell)) return "NO";
   return IN_WORD.test(cell) ? "IN" : null;
 }
@@ -82,11 +84,16 @@ const isAddress = (cell: string) => /\S@\S/.test(cell);
 /** The column holds addresses, not answers: "Newsletter email", or "Secondary email" with a "no" here and there. */
 function holdsAddresses({ onlyEmail }: HeadingQuestion, filled: string[]): boolean {
   const addresses = filled.filter(isAddress).length;
-  if (addresses === 0) return false;
+  // A plain "out" is somebody's answer, whatever the heading or else was typed in the column.
+  if (addresses === 0 || filled.includes("out")) return false;
   return (
     addresses * 2 >= filled.length || (onlyEmail && !filled.some((c) => answerOf(c) === "YES"))
   );
 }
+
+/** Headings that could be the mailing list's or a trip's: an "Out" under one may be off the list, or on a boat. */
+const COULD_BE_THE_LIST =
+  /^(on (the |our )?list|((contact|customer|client|guest) )?(list|status)|contact|comms)$/;
 
 /** Its numbers go past 1 and it has no other answers: it counts something ("Emails": 0, 1, 12). */
 const counts = (filled: string[]) =>
@@ -96,7 +103,7 @@ const counts = (filled: string[]) =>
 interface Column {
   /** What a yes in it means, or that it holds the status of something else ("Trip status"). */
   kind: "OUT" | "IN" | "STATUS";
-  /** What a cell means that is neither a yes nor a no. */
+  /** What a cell means that is neither a yes nor a no; in a STATUS, what a plain "out" does. */
   other: "OUT" | "IN" | "UNREADABLE";
 }
 
@@ -111,8 +118,10 @@ function columnOf(
   cells: () => { all: string[]; filled: string[] }
 ): Column | "HOLD" | null {
   const question = questionOf(heading);
-  const none: Column | null =
-    /\bstatus\b/.test(headingWords(heading)) && !notAboutEmail(headingWords(heading))
+  const words = headingWords(heading);
+  const none: Column | null = COULD_BE_THE_LIST.test(words)
+    ? { kind: "STATUS", other: "UNREADABLE" }
+    : /\bstatus\b/.test(words) && !notAboutEmail(words)
       ? { kind: "STATUS", other: "IN" }
       : null;
   if (!question) return none;
@@ -128,6 +137,7 @@ function columnOf(
     if (answers.some((a) => a === "YES" || a === "NO") || filled.some((c) => A_DATE.test(c))) {
       return "HOLD";
     }
+    if (question.turned && all.includes("in")) return "HOLD";
     if (answered) return { kind: "IN", other: "UNREADABLE" };
     return question.sure && filled.length > 0 ? "HOLD" : none;
   }
@@ -142,9 +152,12 @@ function readCell({ kind, other }: Column, cell: string): "OUT" | "IN" | "UNREAD
   if (BLANK.has(cell)) return "IN";
   if (kind === "STATUS") {
     if (OUT_WORD.test(cell) || OUT_STATUS.test(cell)) return "OUT";
+    if (cell === "out") return other;
     return MENTIONS_OUT.test(cell) ? "UNREADABLE" : "IN";
   }
   const answer = answerOf(cell);
+  // "Do not contact: In" may be in that list, or still on ours.
+  if (kind === "OUT" && cell === "in") return "UNREADABLE";
   if (answer === "OUT" || answer === "IN") return answer;
   // "Do not contact: No, he asked" may be a no to either.
   if (answer === "NO" && kind === "OUT" && !NO.has(cell)) return "UNREADABLE";

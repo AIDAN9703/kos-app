@@ -11,22 +11,23 @@ import {
   offerStatus,
   type OfferExample,
 } from "../../domain/offer-rules";
-import type { OfferFields, OfferGuest, OfferListItem, OfferPage } from "../../offer.types";
+import type { OfferFields, OfferGuest, OfferPage } from "../../offer.types";
 import { offerFieldsSchema, type OfferFormInput } from "../../offers.validation";
+import type { DraftOffer } from "./offer-words";
 
 /**
- * What Make an offer holds while it's being filled in, and what it makes of it: the fields it
- * sends, the next thing missing (the gold button names it), what's wrong under each field, the
- * ticket and the money example. Pure. The rules are offerFieldsSchema's, so the form never
- * refuses what the door takes, or the other way round.
+ * What the offer form holds while it's being filled in, and what it makes of it: the fields it
+ * sends, what's missing, what's wrong under each field, the Summary's offer and the money example.
+ * Pure. The rules are offerFieldsSchema's, so the form never refuses what the door takes, or the
+ * other way round.
  */
 
-/** The four big answers to "What do they get?". The last two are typed. */
-export type DealChoice = "FIVE" | "TEN" | "PERCENT" | "DOLLARS";
+/** "Percentage" or "Fixed amount". */
+export type DiscountType = "PERCENT" | "DOLLARS";
 
 export interface OfferDraft {
-  /** Null until one is picked: a discount is never the default. */
-  deal: DealChoice | null;
+  discountType: DiscountType;
+  /** The discount value, one for each type: switching back finds it as it was typed. */
   percent: string;
   amount: string;
   minimum: string;
@@ -35,7 +36,7 @@ export interface OfferDraft {
   openTo: OfferOpenTo;
   picked: OfferGuest[];
   startsOn: LocalDate;
-  /** Null: no last day. */
+  /** Null: no end date. */
   bookBy: LocalDate | null;
   /** Null: no limit. */
   limit: string | null;
@@ -44,10 +45,13 @@ export interface OfferDraft {
   name: string;
 }
 
-/** Starts nearly done: today, anyone, no last day, no limit. The deal and the code are left to pick. */
+/**
+ * Starts nearly done: today, all customers, no end date, unlimited. The discount and the code are
+ * left to fill in.
+ */
 export function newDraft(today: LocalDate): OfferDraft {
   return {
-    deal: null,
+    discountType: "PERCENT",
     percent: "",
     amount: "",
     minimum: "",
@@ -77,18 +81,11 @@ type SavedOffer = Pick<
   | "picked"
 >;
 
-function dealOf(percentBps: Bps | null): DealChoice {
-  if (percentBps === null) return "DOLLARS";
-  if (percentBps === 500) return "FIVE";
-  return percentBps === 1000 ? "TEN" : "PERCENT";
-}
-
 /** An offer as the form opens it. */
 export function draftOf(o: SavedOffer): OfferDraft {
-  const deal = dealOf(o.percentBps);
   return {
-    deal,
-    percent: deal === "PERCENT" ? String(o.percentBps! / 100) : "",
+    discountType: o.percentBps === null ? "DOLLARS" : "PERCENT",
+    percent: o.percentBps === null ? "" : String(o.percentBps / 100),
     amount: centsToDollarsInput(o.amountCents),
     minimum: centsToDollarsInput(o.minCharterCents),
     code: o.code,
@@ -102,7 +99,7 @@ export function draftOf(o: SavedOffer): OfferDraft {
   };
 }
 
-/** "Copy into a new offer": the same deal from today, with a code and a name of its own to give. */
+/** "Duplicate": the same terms from today, with a code and a name of its own to give. */
 export function copyDraft(o: SavedOffer, today: LocalDate): OfferDraft {
   const draft = draftOf(o);
   return {
@@ -114,7 +111,7 @@ export function copyDraft(o: SavedOffer, today: LocalDate): OfferDraft {
   };
 }
 
-/** The last day the form offers first, when someone wants one. */
+/** The end date the form offers first, when someone wants one. */
 export const suggestedLastDay = (startsOn: LocalDate): LocalDate => addDays(startsOn, 14);
 
 /** "7.5" or "7.5%" → 750; blank → null; anything else NaN, for the schema to refuse. */
@@ -129,22 +126,12 @@ type DraftDeal = Pick<OfferFields, "percentBps" | "amountCents" | "minCharterCen
 const NO_DEAL: DraftDeal = { percentBps: null, amountCents: null, minCharterCents: null };
 
 function dealFields(d: OfferDraft): DraftDeal {
-  switch (d.deal) {
-    case null:
-      return NO_DEAL;
-    case "FIVE":
-      return { ...NO_DEAL, percentBps: 500 };
-    case "TEN":
-      return { ...NO_DEAL, percentBps: 1000 };
-    case "PERCENT":
-      return { ...NO_DEAL, percentBps: percentToBps(d.percent) };
-    case "DOLLARS":
-      return {
-        percentBps: null,
-        amountCents: dollarsToCentsInput(d.amount),
-        minCharterCents: dollarsToCentsInput(d.minimum),
-      };
-  }
+  if (d.discountType === "PERCENT") return { ...NO_DEAL, percentBps: percentToBps(d.percent) };
+  return {
+    percentBps: null,
+    amountCents: dollarsToCentsInput(d.amount),
+    minCharterCents: dollarsToCentsInput(d.minimum),
+  };
 }
 
 /** A whole number typed in a box; blank → null, anything else NaN. */
@@ -173,58 +160,72 @@ export function fieldsOf(d: OfferDraft): OfferFormInput {
 export type OfferField = keyof OfferFields;
 export type OfferFieldErrors = Partial<Record<OfferField, string>>;
 
-interface MissingStep {
-  field: OfferField;
-  /** The gold button's words until it's done. */
-  button: string;
-  /** Under the field, once the button has been pressed. */
-  message: string;
+/** What the form hands each part of itself. */
+export interface OfferFormPart {
+  draft: OfferDraft;
+  /** Changes the draft, and drops what the server refused of `fields`. */
+  set: (change: Partial<OfferDraft>, ...fields: OfferField[]) => void;
+  /** They've been through the field. */
+  left: (field: OfferField) => () => void;
+  /** What to say under it. */
+  wrong: (field: OfferField) => string | undefined;
 }
 
-/** Everything still to fill in, in the form's order. The gold button names the first and goes there. */
-export function missingSteps(d: OfferDraft): MissingStep[] {
+/** Everything still to fill in, in the form's order, and what to say under each once it's asked for. */
+export function missingFields(d: OfferDraft): { field: OfferField; message: string }[] {
   const fields = fieldsOf(d);
-  const steps: MissingStep[] = [];
-  const missing = (field: OfferField, button: string, message: string) =>
-    steps.push({ field, button, message });
-  if (d.deal === null) missing("percentBps", "Pick what they get", "Pick one of these.");
-  if (d.deal === "PERCENT" && fields.percentBps === null) {
-    missing("percentBps", "Type the percent", "Type a percent, 1 to 50.");
+  const steps: { field: OfferField; message: string }[] = [];
+  const missing = (field: OfferField, message: string) => steps.push({ field, message });
+  if (d.discountType === "PERCENT" && fields.percentBps === null) {
+    missing("percentBps", "Enter a percentage from 1 to 50.");
   }
-  if (d.deal === "DOLLARS" && fields.amountCents === null) {
-    missing("amountCents", "Type how much off", "Type how much comes off.");
+  if (d.discountType === "DOLLARS" && fields.amountCents === null) {
+    missing("amountCents", "Enter a discount amount.");
   }
-  if (d.deal === "DOLLARS" && fields.minCharterCents === null) {
-    missing("minCharterCents", "Type the smallest charter", "Type the smallest charter it's for.");
+  if (d.discountType === "DOLLARS" && fields.minCharterCents === null) {
+    missing("minCharterCents", "Enter a minimum charter price.");
   }
-  if (fields.code === "") missing("code", "Type a code", "Type a code.");
+  if (fields.code === "") missing("code", "Enter a promo code.");
   if (d.openTo === "PICKED" && d.picked.length === 0) {
-    missing("pickedCustomerIds", "Pick a guest", "Pick at least one guest.");
+    missing("pickedCustomerIds", "Select at least one customer.");
   }
   if (d.limit !== null && fields.maxUses === null) {
-    missing("maxUses", "Type the limit", "Type how many times.");
+    missing("maxUses", "Enter the total number of uses.");
   }
   return steps;
 }
 
+/** What the bar at the bottom calls each field. */
+const FIELD_NAMES: Record<OfferField, string> = {
+  percentBps: "discount value",
+  amountCents: "discount value",
+  minCharterCents: "minimum charter price",
+  code: "promo code",
+  name: "offer name",
+  openTo: "eligibility",
+  pickedCustomerIds: "customers",
+  maxUses: "total uses",
+  startsOn: "start date",
+  bookBy: "end date",
+  showOnSite: "website",
+};
+
 /** The form's fields in order, to go to the first that's wrong. */
-const FIELD_ORDER: readonly OfferField[] = [
-  "percentBps",
-  "amountCents",
-  "minCharterCents",
-  "code",
-  "openTo",
-  "pickedCustomerIds",
-  "startsOn",
-  "bookBy",
-  "maxUses",
-  "showOnSite",
-  "name",
-];
+const FIELD_ORDER = Object.keys(FIELD_NAMES) as readonly OfferField[];
+
+/** What's left to do: "Missing: discount value, promo code", "Check: end date". Null: it can be sent. */
+export function leftToDo(d: OfferDraft): string | null {
+  const missing = missingFields(d);
+  if (missing.length > 0) {
+    return `Missing: ${missing.map(({ field }) => FIELD_NAMES[field]).join(", ")}`;
+  }
+  const wrong = firstWrong(offerErrors(d));
+  return wrong && `Check: ${FIELD_NAMES[wrong]}`;
+}
 
 /**
- * The server's refusals, one for each field. One sentence about several fields ("HOLIDAY is on a
- * trip, so what it gives can't change…") is said once, at the first of them.
+ * The server's refusals, one for each field. One sentence about several fields ("HOLIDAY has been
+ * used on a trip, so its terms can't be changed…") is said once, at the first of them.
  */
 export function refusedFields(refused: Record<string, readonly string[]>): OfferFieldErrors {
   const under: OfferFieldErrors = {};
@@ -241,7 +242,7 @@ export function refusedFields(refused: Record<string, readonly string[]>): Offer
 export const firstWrong = (errors: OfferFieldErrors): OfferField | null =>
   FIELD_ORDER.find((field) => errors[field] !== undefined) ?? null;
 
-/** What's wrong with each field, missing ones in the form's own words. Empty: it can be sent. */
+/** What's wrong with each field, the missing ones included. Empty: it can be sent. */
 export function offerErrors(d: OfferDraft): OfferFieldErrors {
   const errors: OfferFieldErrors = {};
   const parsed = offerFieldsSchema.safeParse(fieldsOf(d));
@@ -249,9 +250,11 @@ export function offerErrors(d: OfferDraft): OfferFieldErrors {
     const field = issue.path[0] as OfferField;
     errors[field] ??= issue.message;
   }
-  // Dollars off have no percent to be wrong.
-  if (d.deal === "DOLLARS") delete errors.percentBps;
-  for (const step of [...missingSteps(d)].reverse()) errors[step.field] = step.message;
+  // A fixed amount has no percentage to be wrong.
+  if (d.discountType === "DOLLARS") delete errors.percentBps;
+  // A blank name is the code's, so only the code is missing.
+  if (d.name.trim() === "") delete errors.name;
+  for (const { field, message } of missingFields(d)) errors[field] = message;
   // Said as they type it: a dash or an accent never works, however long the code gets.
   const code = cleanOfferCode(d.code);
   if (/[^A-Z0-9]/.test(code)) errors.code = "Use only letters and numbers.";
@@ -272,10 +275,14 @@ function dealSoFar(d: OfferDraft): DraftDeal | null {
   };
 }
 
-/** What the deal does on one usual charter, or null until there's a deal to work out. */
+/**
+ * What the deal does on one usual charter, or null until there's a deal to work out. A fixed amount
+ * waits for its minimum charter price: what it leaves KOS depends on it.
+ */
 export function draftExample(d: OfferDraft, serviceFeeBps: Bps): OfferExample | null {
   const deal = dealSoFar(d);
-  return deal && offerExample(deal, serviceFeeBps);
+  if (deal === null || (deal.amountCents !== null && deal.minCharterCents === null)) return null;
+  return offerExample(deal, serviceFeeBps);
 }
 
 /** A saved offer whose deal the form hasn't touched: saving its dates never asks about money again. */
@@ -288,36 +295,31 @@ export function sameDeal(a: OfferDraft, b: OfferDraft): boolean {
   );
 }
 
-type Counts = Pick<OfferListItem, "used" | "booked">;
-
-/** The offer as its ticket shows it, filled in as far as the form is. */
-export type TicketOffer = Omit<OfferListItem, "id" | "name">;
-
-export function draftTicket(
+/** The offer as its Summary shows it, filled in as far as the form is. */
+export function draftOffer(
   d: OfferDraft,
   now: Date,
-  counts: Counts & { turnedOff: boolean } = { used: 0, booked: 0, turnedOff: false }
-): TicketOffer {
+  { used, turnedOff }: { used: number; turnedOff: boolean } = { used: 0, turnedOff: false }
+): DraftOffer {
   const fields = fieldsOf(d);
-  const deal = dealSoFar(d) ?? NO_DEAL;
   const maxUses = inRange(fields.maxUses, 1, 1_000_000) ? fields.maxUses : null;
   const startsAt = offerStartsAt(d.startsOn);
   const endsAt = d.bookBy === null ? null : offerEndsAt(d.bookBy);
   return {
-    ...deal,
+    ...(dealSoFar(d) ?? NO_DEAL),
     code: fields.code,
     openTo: d.openTo,
     pickedCount: d.openTo === "PICKED" ? d.picked.length : 0,
     startsAt,
     endsAt,
     maxUses,
+    limitMissing: d.limit !== null && maxUses === null,
     showOnSite: d.showOnSite,
     status: offerStatus(
-      { startsAt, endsAt, maxUses, turnedOffAt: counts.turnedOff ? now : null },
-      counts.used,
+      { startsAt, endsAt, maxUses, turnedOffAt: turnedOff ? now : null },
+      used,
       now
     ),
-    used: counts.used,
-    booked: counts.booked,
+    used,
   };
 }

@@ -5,15 +5,15 @@ import {
   teamToday,
   type LocalDate,
 } from "@/shared/domain/local-time";
-import type { CampaignFieldId } from "./send-blockers";
+import type { BlockerName, CampaignFieldId } from "./send-blockers";
 
 /**
- * "When it goes" on a draft. The day is saved as the draft's planned day, a note on the calendar;
+ * A draft's schedule. The day is saved as the draft's planned day, a note on the calendar;
  * the time isn't kept anywhere until it's scheduled, so a draft opened again asks for it instead
  * of guessing one. Days and times are the team's (Miami). Pure.
  */
 export interface CampaignWhen {
-  /** False: as soon as it's been reviewed. */
+  /** False: sent as soon as it's been reviewed. */
   later: boolean;
   day: LocalDate | null;
   /** Minutes after midnight: 600 is 10:00 AM. */
@@ -49,33 +49,55 @@ export function likelyAt(when: CampaignWhen, now: Date): Date {
   return at < now ? now : at;
 }
 
-/** What the day and time still need, the control it's in and what to do there; null when they're fine. */
-export function whenProblem(
-  when: CampaignWhen,
-  now: Date
-): { field: CampaignFieldId; message: string; fix: string } | null {
-  if (!when.later) return null;
-  if (when.day === null) return { field: "send-day", message: "Pick a day.", fix: "pick a day" };
-  if (when.day < teamToday(now)) {
-    return {
-      field: "send-day",
-      message: "That day has passed. Pick another.",
-      fix: "pick another day",
-    };
-  }
+/** What a date or time still needs, and the control it's in. */
+type WhenProblem = { field: CampaignFieldId; message: string } & BlockerName;
+
+const NO_DAY: WhenProblem = {
+  field: "send-day",
+  message: "Select a date.",
+  what: "send date",
+  missing: true,
+};
+const DAY_PASSED: WhenProblem = {
+  field: "send-day",
+  message: "This date has passed. Select another date.",
+  what: "Send date has passed",
+  missing: false,
+};
+const NO_TIME: WhenProblem = {
+  field: "send-time",
+  message: "Select a time.",
+  what: "send time",
+  missing: true,
+};
+
+/**
+ * What the date and time still need, the date's first; none when they're fine. An empty time is
+ * said along with a date to pick again, so nobody fixes one to be told of the other.
+ */
+export function whenProblems(when: CampaignWhen, now: Date): WhenProblem[] {
+  if (!when.later) return [];
+  const noTime = when.minutes === null ? [NO_TIME] : [];
+  if (when.day === null) return [NO_DAY, ...noTime];
+  if (when.day < teamToday(now)) return [DAY_PASSED, ...noTime];
   const at = goesAt(when);
   if (when.day > teamToday(now)) {
-    // Said before its time is asked for: with none yet, even the day's first one is too far.
+    // Said instead of asking for its time: with none yet, even the day's first one is too far.
     const tooFar = scheduleProblem(at ?? firstTime(when.day), now);
     if (tooFar) {
-      return {
-        field: "send-day",
-        message: `${tooFar} Until then, this day is on your calendar.`,
-        fix: "pick a sooner day",
-      };
+      return [
+        {
+          field: "send-day",
+          message: `${tooFar} This date is saved on the calendar only.`,
+          what: "Send date too far ahead",
+          missing: false,
+        },
+      ];
     }
   }
-  if (at === null) return { field: "send-time", message: "Pick a time.", fix: "pick a time" };
+  if (at === null) return noTime;
   const tooSoon = scheduleProblem(at, now);
-  return tooSoon ? { field: "send-time", message: tooSoon, fix: "pick a later time" } : null;
+  return tooSoon
+    ? [{ field: "send-time", message: tooSoon, what: "Send time too soon", missing: false }]
+    : [];
 }

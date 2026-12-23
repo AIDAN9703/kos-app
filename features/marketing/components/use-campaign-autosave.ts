@@ -59,8 +59,8 @@ export function useCampaignAutosave(campaignId: string, initial: () => CampaignF
       void autosave.leave().then((saved) => {
         if (!saved) {
           toast({
-            title: "Your last change to the campaign wasn't saved",
-            description: "Open it again to check it.",
+            title: "Latest changes not saved",
+            description: "Open the campaign again to check it.",
             variant: "destructive",
           });
         }

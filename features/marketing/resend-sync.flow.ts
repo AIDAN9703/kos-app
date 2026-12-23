@@ -30,7 +30,7 @@ const DEFAULT_LIMIT = 1000;
 const TIME_BUDGET_MS = 240_000;
 
 /**
- * What a contact sync claims in job_run, so the hourly job and "Sync now" never push the same
+ * What a contact sync claims in job_run, so the hourly job and "Sync contacts" never push the same
  * people at once: one would find a contact the other had just replaced, and read that as the
  * person's own unsubscribe. Its row says only that a sync ran: what went wrong is in the job's own.
  */
@@ -50,7 +50,7 @@ function messageOf(error: unknown): string {
 export const EMAIL_SERVICE_BUSY = "The email service is busy. Wait a minute before you retry.";
 
 /** What staff read when a sync stopped on our side (the database, say); the cause is in the server log. */
-export const SYNC_FAILED = "Something went wrong on our side. Try again in a minute.";
+export const SYNC_FAILED = "Something went wrong. Try again in a minute.";
 
 /** What staff read when the hourly sync, or someone else's, is going. */
 export const SYNC_RUNNING = "A sync is already running. Try again in a few minutes.";
@@ -279,11 +279,11 @@ async function syncSlice(o: { limit: number; skipIds?: readonly string[] }): Pro
   };
 }
 
-/** How long one "Check with Resend" call reads before handing back where it got to. */
+/** How long one "Sync unsubscribes" call reads before handing back where it got to. */
 const CHECK_TIME_BUDGET_MS = 20_000;
 
 /**
- * "Check with Resend", once, for unsubscribes KOS missed (a webhook that
+ * "Sync unsubscribes", once, for unsubscribes KOS missed (a webhook that
  * never arrived): reads the contacts in Resend's Everyone segment a page at
  * a time, from `after`, and records each one Resend shows unsubscribed whom
  * KOS doesn't have as unsubscribed, through the sync's own path (recordResendSync:
@@ -344,8 +344,10 @@ export async function checkUnsubscribesWithResendFlow(
     if (!(error instanceof ResendCallError)) throw error;
     // `next` is still the page that failed: the next call reads it again. Staff read plain
     // words beside Retry; Resend's own message is for the server log.
-    console.error("[marketing] Check unsubscribes stopped:", error.message);
-    result.error = error.retryable ? EMAIL_SERVICE_BUSY : "The email service refused the check.";
+    console.error("[marketing] Sync unsubscribes stopped:", error.message);
+    result.error = error.retryable
+      ? EMAIL_SERVICE_BUSY
+      : "The email service rejected the request. Try again later.";
   }
   return result;
 }

@@ -3,7 +3,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { CampaignOffer } from "@/features/marketing/marketing.types";
 import { daysWords } from "@/features/offers/components/admin/offer-words";
-import { KeyValueList, KeyValueRow } from "@/shared/components/blocks/key-value";
 import { Notice } from "@/shared/components/blocks/notice";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
@@ -15,9 +14,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
-import { newContactsLine, people, teamTime } from "./screen-words";
+import { plural } from "@/shared/lib/utils/plural";
+import { StopsNotice, UnsyncedNotice } from "./draft-parts";
+import { teamTime } from "./screen-words";
 import type { SendBlocker } from "./send-blockers";
-import { SyncContactsButton } from "./SyncContactsButton";
 
 /** Why a send was refused. `mayHaveGone`: nobody can say it didn't go out. */
 export interface SendRefusal {
@@ -25,14 +25,37 @@ export interface SendRefusal {
   mayHaveGone: boolean;
 }
 
-const long = (words: string): ReactNode => <span className="wrap-anywhere">{words}</span>;
+/** One line of the summary: its name, the answer, and a quieter line under it. */
+function Row({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-5 py-3 text-sm">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right font-medium wrap-anywhere">
+        {value}
+        {sub ? (
+          <span className="mt-0.5 block text-[13px] font-normal text-muted-foreground">{sub}</span>
+        ) : null}
+      </dd>
+    </div>
+  );
+}
+
+/** What a send that failed is called. Only what's sure is said for sure. */
+function refusalTitle(refusal: SendRefusal, scheduling: boolean): string {
+  if (refusal.mayHaveGone) {
+    return scheduling
+      ? "The campaign may already be scheduled"
+      : "The campaign may already be sending";
+  }
+  return scheduling ? "Campaign not scheduled" : "Campaign not sent";
+}
 
 /**
- * Review and send: everything about to happen, on one card, and the one button that does it. It
- * opens only once nothing stops the campaign. When something does meanwhile (the offer was turned
- * off, its time came too close) it says that instead, and Fix it goes there. A send that fails
- * says why here, and "It didn't go out." only when that's sure. `onSend` saves the draft first; it
- * returns what went wrong, or null.
+ * Review and send: everything about to happen, as a summary, and the one button that does it. It
+ * opens only once nothing stops the campaign. When something does meanwhile (the offer was
+ * deactivated, its time came too close) that sits at the top with its fix, in the button's place.
+ * A send that fails says why here. `onSend` saves the draft first; it returns what went wrong, or
+ * null.
  */
 export function CampaignSendDialog({
   open,
@@ -42,37 +65,32 @@ export function CampaignSendDialog({
   subject,
   offer,
   goesAt,
-  from,
   now,
   blockers,
-  newContacts,
   pending,
   onFix,
   onSend,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The list's name. */
+  /** The audience's name. */
   audience: string;
   recipients: number;
   subject: string;
   offer: CampaignOffer | null;
   /** Null: right away. */
   goesAt: Date | null;
-  from: string;
   now: Date;
   blockers: SendBlocker[];
-  /** People on the list whom the email service doesn't have yet: they'd miss it. */
-  newContacts: number;
-  /** Every change it doesn't have yet. */
+  /** Contact changes the email service doesn't have yet: the send goes without them. */
   pending: number;
   /** Once closed: takes them to what stops it. */
-  onFix: () => void;
+  onFix: (blocker: SendBlocker) => void;
   onSend: () => Promise<SendRefusal | null>;
 }) {
   const [sending, setSending] = useState(false);
   const [refusal, setRefusal] = useState<SendRefusal | null>(null);
-  const fixing = useRef(false);
+  const fixing = useRef<SendBlocker | null>(null);
   const stopped = blockers.length > 0;
 
   function change(next: boolean) {
@@ -95,97 +113,69 @@ export function CampaignSendDialog({
       <DialogContent
         className="sm:max-w-md"
         onCloseAutoFocus={(e) => {
-          if (!fixing.current) return;
-          fixing.current = false;
+          const blocker = fixing.current;
+          if (!blocker) return;
+          fixing.current = null;
           e.preventDefault();
-          onFix();
+          onFix(blocker);
         }}
       >
         <DialogHeader>
-          <DialogTitle>{goesAt ? "Schedule it?" : "Send it now?"}</DialogTitle>
+          <DialogTitle>{goesAt ? "Schedule campaign" : "Send campaign"}</DialogTitle>
           <DialogDescription>
-            {goesAt
-              ? "You can cancel it until it goes out."
-              : "Once it starts going out, it can't be called back."}
+            {goesAt ? "You can cancel it until it's sent." : "This can't be undone."}
           </DialogDescription>
         </DialogHeader>
 
         {stopped ? (
-          <Notice tone="warning" role="alert">
-            <ul className="flex flex-col gap-1.5 font-semibold">
-              {blockers.map((b) => (
-                <li key={b.message}>{long(b.message)}</li>
-              ))}
-            </ul>
-          </Notice>
+          <StopsNotice
+            inDialog
+            disabled={sending}
+            stops={blockers}
+            pending={pending}
+            onFix={(blocker) => {
+              // Nothing closes while it's sending: kept, this would move the cursor after the send.
+              if (sending) return;
+              fixing.current = blocker;
+              change(false);
+            }}
+          />
         ) : refusal ? (
           <Notice
             tone="warning"
             role="alert"
-            title={
-              !refusal.mayHaveGone
-                ? "It didn't go out."
-                : goesAt
-                  ? "It may be scheduled already."
-                  : "It may be going out already."
-            }
+            title={refusalTitle(refusal, goesAt !== null)}
+            className="text-sm wrap-anywhere"
           >
-            {long(refusal.words)}
+            {refusal.words}
           </Notice>
         ) : null}
+        {stopped ? null : <UnsyncedNotice pending={pending} />}
 
-        <KeyValueList>
-          <KeyValueRow label="To" value={long(`${audience}, ${people(recipients)}`)} />
-          <KeyValueRow label="Subject" value={long(subject.trim() || "None yet")} />
-          <KeyValueRow
+        <dl className="divide-y divide-border border-y border-border">
+          <Row label="Audience" value={audience} sub={plural(recipients, "recipient")} />
+          <Row
             label="Offer"
-            value={
-              offer ? (
-                <span className="flex flex-col items-end gap-1">
-                  <Badge tone="offer">{offer.code}</Badge>
-                  <span>{offer.gives}</span>
-                  <span className="text-meta font-normal">{daysWords(offer, now)}</span>
-                </span>
-              ) : (
-                "No offer"
-              )
-            }
+            value={offer ? <Badge tone="offer">{offer.code}</Badge> : "No offer"}
+            sub={offer ? `${offer.gives} · ${daysWords(offer, now)}` : null}
           />
-          <KeyValueRow label="Goes out" value={goesAt ? teamTime(goesAt, now) : "Right away"} />
-          <KeyValueRow label="From" value={long(from)} />
-        </KeyValueList>
-
-        {!stopped && newContacts > 0 ? (
-          <Notice tone="note" className="flex flex-col items-start gap-2.5">
-            {newContactsLine(newContacts)}
-            <SyncContactsButton pending={pending} />
-          </Notice>
-        ) : null}
+          <Row label="Subject line" value={subject.trim() || "None"} />
+          <Row label="Send time" value={goesAt ? teamTime(goesAt, now) : "Immediately"} />
+        </dl>
 
         <DialogFooter>
           <Button variant="glass" size="pill" onClick={() => change(false)} disabled={sending}>
-            Keep editing
+            Cancel
           </Button>
-          {stopped ? (
-            <Button
-              size="pill"
-              disabled={sending}
-              onClick={() => {
-                fixing.current = true;
-                change(false);
-              }}
-            >
-              Fix it
-            </Button>
-          ) : (
+          {stopped ? null : (
             <Button size="pill" disabled={sending} onClick={() => void send()}>
               {goesAt
                 ? sending
                   ? "Scheduling…"
-                  : "Schedule it"
+                  : "Schedule campaign"
                 : sending
                   ? "Sending…"
-                  : `Send to ${people(recipients)}`}
+                  : `Send to ${plural(recipients, "recipient")}`}
             </Button>
           )}
         </DialogFooter>

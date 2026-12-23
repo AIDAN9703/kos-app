@@ -7,6 +7,8 @@ import {
   exportHref,
   type ExportRow,
 } from "./contact-export";
+import { parseCsv } from "./contact-import";
+import { peopleIn } from "./import-file";
 
 const row = (o: Partial<ExportRow> = {}): ExportRow => ({
   email: "robin@guests.test",
@@ -26,7 +28,7 @@ describe("contactsCsv", () => {
   it("writes the header and a line per person", () => {
     const csv = contactsCsv([row()]);
     expect(lines(csv)).toEqual([
-      "Email,First name,Last name,List,Status,Since,How they agreed,Unsubscribed on",
+      "Email,First name,Last name,List,Status,Date added,Consent source,Date unsubscribed",
       "robin@guests.test,Robin,Shore,Boat show,Subscribed,2026-10-22,Signed up at our booth (agreed Mar 2026),",
       "",
     ]);
@@ -60,9 +62,7 @@ describe("contactsCsv", () => {
         row({ source: "added", marketingConsentAt: null, marketingConsentSource: null }),
       ])
     );
-    expect(line).toBe(
-      "robin@guests.test,Robin,Shore,Added to the list by hand,Subscribed,2026-03-02,,"
-    );
+    expect(line).toBe("robin@guests.test,Robin,Shore,Added manually,Subscribed,2026-03-02,,");
   });
 
   it("quotes commas and quotes, and never lets a cell start a formula", () => {
@@ -86,6 +86,21 @@ describe("contactsCsv", () => {
         "",
       ].join(",")
     );
+  });
+
+  it("reads back in as the same people, with who unsubscribed still out", () => {
+    const csv = contactsCsv([
+      row(),
+      row({
+        email: "dana@guests.test",
+        status: "UNSUBSCRIBED",
+        marketingUnsubscribedAt: new Date("2026-11-03T15:00:00Z"),
+      }),
+    ]);
+    const read = peopleIn(parseCsv(csv), "ADD");
+    expect(read.people.map((p) => p.email)).toEqual(["robin@guests.test"]);
+    expect(read.skipped.askedOut).toBe(1);
+    expect(read.unreadColumns).toEqual([]);
   });
 
   it("is only the header for an empty list", () => {

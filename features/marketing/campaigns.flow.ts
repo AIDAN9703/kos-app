@@ -137,7 +137,9 @@ export async function sendCampaignFlow(
     }
     console.error(`[marketing] Campaign ${campaign.id}: Resend refused it:`, error);
     await runUseCase(releaseCampaignSend, { campaignId: campaign.id }, actor);
-    throw new UserFacingError("The email service didn't take it. Try again in a few minutes.");
+    throw new UserFacingError(
+      "Resend, the email service, rejected this campaign. Try again in a few minutes."
+    );
   }
   await runUseCase(
     recordCampaignBroadcast,
@@ -160,14 +162,14 @@ export async function sendCampaignTestFlow(
 ): Promise<void> {
   requireActorCan(actor, { marketing: ["send"] });
   const [campaign, policy] = await Promise.all([campaignOr404(input.campaignId), getPolicy(db)]);
-  if (!campaign.subject.trim()) throw new UserFacingError("Add a subject line first.");
+  if (!campaign.subject.trim()) throw new UserFacingError("Enter a subject line.");
   // Marketing's own "live site" (marketingIsProduction): messaging's takes a production build on
   // a laptop for it.
   const env = { ...messagingEnv(), production: marketingIsProduction() };
   const delivery = resolveDelivery(input.to, "EMAIL", "team", env);
   if (!delivery.deliverTo || delivery.redirected) {
     throw new UserFacingError(
-      "Outside production, a test can go only to the team alert inbox or an @resend.dev address."
+      "Test emails from this test site can only be sent to the team alert inbox or an @resend.dev address."
     );
   }
   const email = renderCampaignEmail(contentOf(campaign, new Date()), {
@@ -203,12 +205,13 @@ export async function cancelScheduledCampaignFlow(
   }
   const outcome = await cancelBroadcast(campaign.resendBroadcastId);
   if (outcome === "not_ours") {
-    throw new ConflictError("This was scheduled on the live site. Cancel it there.");
+    throw new ConflictError("This campaign was scheduled on the live site. Cancel it there.");
   }
-  if (outcome === "sent")
-    throw new ConflictError("It has already gone out, so it can't be cancelled.");
+  if (outcome === "sent") {
+    throw new ConflictError("This campaign has already been sent and can't be cancelled.");
+  }
   if (outcome === "queued") {
-    throw new ConflictError("It has started going out, so it can't be cancelled.");
+    throw new ConflictError("This campaign is already sending and can't be cancelled.");
   }
   await runUseCase(
     unscheduleCampaign,

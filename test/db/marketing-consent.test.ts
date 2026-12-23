@@ -229,7 +229,7 @@ describe("the Marketing level", () => {
     await signInAsMarketing();
     const colleague = await makeStaff(["ops"]);
     await expect(marketingDoor.addPersonToList({ email: colleague.email })).rejects.toThrow(
-      /They work with KOS/
+      /This contact works with KOS/
     );
     expect(await byEmail(colleague.email)).toBeUndefined();
   });

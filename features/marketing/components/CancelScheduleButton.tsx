@@ -32,9 +32,9 @@ export function CancelScheduleButton({ campaignId }: { campaignId: string }) {
     setConfirming(false);
     toast(
       result?.success
-        ? { title: result.message ?? "Schedule cancelled. It's a draft again." }
+        ? { title: result.message ?? "Schedule cancelled" }
         : {
-            title: "Not cancelled",
+            title: "Schedule not cancelled",
             description: result?.error ?? "Couldn't reach the server. Try again.",
             variant: "destructive",
           }
@@ -50,8 +50,10 @@ export function CancelScheduleButton({ campaignId }: { campaignId: string }) {
       <Dialog open={confirming} onOpenChange={(o) => !cancelling && setConfirming(o)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Cancel the schedule?</DialogTitle>
-            <DialogDescription>Nobody gets it, and it goes back to a draft.</DialogDescription>
+            <DialogTitle>Cancel schedule?</DialogTitle>
+            <DialogDescription>
+              The campaign will not be sent. It returns to your drafts.
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
@@ -60,7 +62,7 @@ export function CancelScheduleButton({ campaignId }: { campaignId: string }) {
               disabled={cancelling}
               onClick={() => setConfirming(false)}
             >
-              Keep it
+              Keep schedule
             </Button>
             <Button size="pill" disabled={cancelling} onClick={() => void cancel()}>
               {cancelling ? "Cancelling…" : "Cancel schedule"}

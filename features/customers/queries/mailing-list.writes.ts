@@ -5,7 +5,7 @@ import type { CustomerRow, NewCustomer } from "../customer.types";
 
 /**
  * Writes for a whole batch of mailing-list people at once (Marketing >
- * Mailing list > Add people), so a list of 5,000 goes in without a query per
+ * Mailing list > Add contacts), so a list of 5,000 goes in without a query per
  * person. Emails are already normalized.
  */
 

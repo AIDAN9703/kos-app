@@ -11,7 +11,7 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 const TO_ID = "test-to";
 
 /**
- * "Send a test": the draft as it is now, to one address. `savedFirst` saves the latest words
+ * "Send test email": the draft as it is now, to one address. `savedFirst` saves the latest words
  * before it goes and, when they don't land, says why itself.
  */
 export function SendTestButton({
@@ -30,7 +30,7 @@ export function SendTestButton({
   const [error, setError] = useState<string | null>(null);
 
   async function send() {
-    if (!to.trim()) return setError("Type an email address.");
+    if (!to.trim()) return setError("Enter an email address.");
     setSending(true);
     setError(null);
     if (!(await savedFirst())) {
@@ -44,14 +44,14 @@ export function SendTestButton({
       return setError(result?.error ?? "Couldn't reach the server. Try again.");
     }
     setOpen(false);
-    toast({ title: result.message ?? "Test sent" });
+    toast({ title: result.message ?? "Test email sent" });
   }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant="glass" size="pill-sm">
-          Send a test
+          Send test email
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
@@ -63,7 +63,7 @@ export function SendTestButton({
             void send();
           }}
         >
-          <Field label="Send a test to" htmlFor={TO_ID} error={error}>
+          <Field label="Email address" htmlFor={TO_ID} error={error}>
             <Input
               id={TO_ID}
               type="email"
@@ -77,7 +77,7 @@ export function SendTestButton({
             />
           </Field>
           <Button type="submit" variant="glass" size="pill" className="w-full" disabled={sending}>
-            {sending ? "Sending…" : "Send the test"}
+            {sending ? "Sending…" : "Send test email"}
           </Button>
         </form>
       </PopoverContent>
