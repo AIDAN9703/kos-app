@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/components/ui/select";
-import { SEND_TIMES } from "./campaign-when";
+import { timesWith } from "./campaign-when";
 
 const NONE = "none";
 
@@ -37,7 +37,7 @@ export function TimeSelect({
       </SelectTrigger>
       <SelectContent>
         {none ? <SelectItem value={NONE}>{none}</SelectItem> : null}
-        {SEND_TIMES.map((t) => (
+        {timesWith(value).map((t) => (
           <SelectItem key={t.minutes} value={String(t.minutes)}>
             {t.label} ET
           </SelectItem>

@@ -107,7 +107,7 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   gets one left rail. Each section's page renders `SectionFrame`
   (`shared/admin/components/section-frame/`) with its area
   (`ADMIN_SETTINGS_AREA` or `ADMIN_MARKETING_AREA`, navigation-data.ts;
-  Marketing's are Calendar, Campaigns, Offers, Mailing list and Blog)
+  Marketing's are Calendar, Idea Studio, Campaigns, Offers, Mailing list and Blog)
   inside its one `GlassPage` (`fill` on both for a list section), with its
   own `requirePage`. The frame draws the rail from lg (a sticky column of
   words under the area's name, one list with no group headings, the
@@ -490,7 +490,7 @@ instead of repeating classes:
 
 ## Exceptions
 
-- The Assistant (`/admin/assistant`) keeps its own violet look on purpose;
+- The KOS Agent (`/admin/assistant`) keeps its own violet look on purpose;
   only the text-size and round-button rules apply.
 
 ## Phones

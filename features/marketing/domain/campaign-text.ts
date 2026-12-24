@@ -13,6 +13,7 @@ import { RULES } from "@/shared/domain/policy";
 import { gsmSafe, smsLength, withStopLine } from "@/shared/domain/sms";
 import { assertCents } from "@/shared/money/cents";
 import type { Cents } from "@/shared/money/types";
+import { placeholderProblems } from "./placeholder";
 
 /**
  * The text that can go with a campaign's email (rule 14.9): what it says, whether it can go, and
@@ -49,8 +50,6 @@ export function campaignText(body: string, offer: CampaignEmailOffer | null): st
   return withStopLine(gsmSafe(lines.join("\n")));
 }
 
-/** "[add the boat's name]", as the starters leave it. */
-const GAP = /\[add [^\]\n]+\]/i;
 /** Anything a phone turns into a link. */
 const LINK =
   /(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|co|io|ly|me|link|app|us|gl|to|info|biz)\b\S*/gi;
@@ -73,8 +72,8 @@ const isOurs = (link: string) => {
 /** What stops this text, as one sentence, or null. Blank words are no text at all, so nothing stops them. */
 export function textProblem(body: string, offer: CampaignEmailOffer | null): string | null {
   if (!body.trim()) return null;
-  const gap = GAP.exec(body)?.[0];
-  if (gap) return `Replace the placeholder ${gap}.`;
+  const [gap] = placeholderProblems(body);
+  if (gap) return gap;
   const foreign = linksIn(body).find((link) => !isOurs(link));
   if (foreign) return `Remove ${foreign}. Text messages can only link to kosyachts.com.`;
   const drink = ALCOHOL.exec(body)?.[0];

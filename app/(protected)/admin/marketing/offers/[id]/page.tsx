@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { newCampaignPath } from "@/features/marketing/components/suite/suite-words";
 import { canGoInEmail } from "@/features/marketing/domain/campaign-offer";
+import { offerButton } from "@/features/marketing/lib/campaign-email";
 import { getCampaignsPage } from "@/features/marketing/marketing.data";
 import { OfferActions } from "@/features/offers/components/admin/OfferActions";
 import { OfferMade } from "@/features/offers/components/admin/OfferMade";
+import { OfferShare } from "@/features/offers/components/admin/OfferShare";
 import { offerGroup, STATUS_CHIP } from "@/features/offers/components/admin/offer-words";
 import { OfferBody, OfferFigures } from "@/features/offers/components/admin/offer-panels";
 import { offerDayWords } from "@/features/offers/domain/offer-rules";
@@ -17,7 +19,8 @@ import { can, requirePage } from "@/shared/lib/utils/auth-utils";
 export const metadata: Metadata = { title: "Offer · Marketing · Admin" };
 
 /**
- * One offer: its buttons, how it's going, its redemptions, its terms and the campaigns with it.
+ * One offer: its buttons, how it's going, its link and QR code while it works, its redemptions,
+ * its terms and the campaigns with it.
  * What a viewer may not see (KOS's money, the customers, their trips) comes as null from the door,
  * and its panel isn't drawn. ?made=1, once, right after it's created.
  */
@@ -70,6 +73,7 @@ export default async function OfferPage({
       ) : null}
       <div className="flex flex-col gap-5">
         <OfferFigures offer={offer} now={now} />
+        {works ? <OfferShare code={offer.code} url={offerButton(offer.code).url} /> : null}
         <OfferBody offer={offer} campaigns={campaigns} works={works} now={now} />
       </div>
     </GlassPage>

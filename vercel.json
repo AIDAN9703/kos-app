@@ -6,6 +6,11 @@
       "main": true
     }
   },
+  "functions": {
+    "app/api/admin/assistant/route.ts": {
+      "supportsCancellation": true
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/tick",

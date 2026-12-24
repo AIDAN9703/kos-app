@@ -90,9 +90,9 @@ function sentence(parts: (string | null)[]): string {
  * What each portal's bar searches and offers. The admin's follows the
  * viewer's role (`may`): the kinds of record it may read (searchScopesFor),
  * the pages it opens, the + items it may start, and Ask KOS only with the
- * Assistant. Marketing's goes to its Marketing sections. The broker's (PORTALS
+ * KOS Agent. Marketing's goes to its Marketing sections. The broker's (PORTALS
  * 5.1): their own trips and leads, their pages (Clients only when they take
- * clients) and Messages, and New trip or lead; no Ask KOS (the Assistant
+ * clients) and Messages, and New trip or lead; no Ask KOS (the Agent
  * reads the whole company).
  */
 const BARS: Record<CommandBarPortal, (showsClients: boolean, may: MayDo) => Bar> = {
@@ -206,7 +206,7 @@ const groupClass =
  * Search (PORTALS 3.3): trips by number, guest or amount, leads, people (one
  * hit per person), owners and boats, ranked by the server; then the pages
  * and the + actions that match; and last, "Ask KOS", which opens the
- * Assistant with the question typed in. The broker portal's bar (5.1) finds
+ * KOS Agent with the question typed in. The broker portal's bar (5.1) finds
  * only their trips and leads (BARS).
  */
 export function CommandBar({

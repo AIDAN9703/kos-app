@@ -1,4 +1,5 @@
 import { WHY_THIS_EMAIL } from "@/features/marketing/domain/email-words";
+import { emailPhoto } from "@/features/marketing/domain/photo-sizes";
 import { offerPath } from "@/features/offers/domain/offer-rules";
 import { escapeHtml, GOLD, NAVY } from "@/features/messaging/templates/layout";
 
@@ -156,7 +157,7 @@ export function renderCampaignEmail(
 <tr><td align="center" style="padding:28px 24px 20px;border-bottom:3px solid ${GOLD};">
 <img src="${LOGO_URL}" width="64" height="64" alt="KOS Yachts" style="display:block;width:64px;height:64px;border-radius:50%;">
 </td></tr>
-${image ? `<tr><td><img src="${escapeHtml(image)}" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;"></td></tr>` : ""}
+${image ? `<tr><td><img src="${escapeHtml(emailPhoto(image))}" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;"></td></tr>` : ""}
 <tr><td style="padding:32px 32px 14px;">
 ${content.heading.trim() ? `<h1 style="margin:0 0 18px;font-size:26px;line-height:32px;font-weight:800;color:${NAVY};">${inlineHtml(content.heading.trim(), mode)}</h1>` : ""}
 ${bodyHtml}

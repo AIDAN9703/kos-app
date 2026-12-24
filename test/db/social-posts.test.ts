@@ -30,6 +30,8 @@ const fields = (over: Partial<SocialPostFields> = {}): SocialPostFields => ({
   channels: ["INSTAGRAM", "TIKTOK"],
   day: DAY,
   minutes: 18 * 60,
+  format: "REEL",
+  visual: "Wide shot of the bow",
   caption: "Golden hour",
   imageUrl: null,
   campaignId: null,

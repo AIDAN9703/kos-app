@@ -68,7 +68,7 @@ type CommandPage = PageRow & { access: readonly PermissionRequest[]; pill?: Admi
  * Every admin page the bar goes to, with what its page asks: the seven
  * pills, Messages, Settings (its Business rules section) and the other
  * settings sections, in the rail's order, then Marketing's sections, and the
- * Assistant.
+ * KOS Agent.
  */
 const ADMIN_COMMAND_PAGES: CommandPage[] = [
   ...ADMIN_NAV_ITEMS.map((p) => ({
@@ -121,10 +121,10 @@ const ADMIN_COMMAND_PAGES: CommandPage[] = [
     access: t.access,
   })),
   {
-    label: "Assistant",
+    label: "KOS Agent",
     href: "/admin/assistant",
     icon: Sparkles,
-    keywords: "ask kos ai chat",
+    keywords: "ask kos ai chat assistant",
     always: true,
     access: ADMIN_PAGE_ACCESS.assistant,
   },
@@ -145,7 +145,7 @@ export function adminCommandPagesFor(may: MayDo): PageRow[] {
   return pages.some((p) => p.always) ? pages : pages.map((p) => ({ ...p, always: true }));
 }
 
-/** "Ask KOS" opens the Assistant, so it's offered only to staff whose role opens it. */
+/** "Ask KOS" opens the KOS Agent, so it's offered only to staff whose role opens it. */
 export function asksKos(may: MayDo): boolean {
   return mayAny(may, ADMIN_PAGE_ACCESS.assistant);
 }

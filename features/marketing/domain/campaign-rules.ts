@@ -1,4 +1,5 @@
 import { plural } from "@/shared/lib/utils/plural";
+import { placeholderProblems } from "./placeholder";
 
 /**
  * What a campaign needs before it goes out, as one plain sentence each. Pure:
@@ -14,8 +15,6 @@ interface CampaignWords {
   buttonLabel: string | null;
 }
 
-/** "[add the boat's name]", as the starters leave it. One with "(" right after it is a link. */
-const GAP = /\[add [^\]\n]+\](?!\()/i;
 const GAP_FIELDS = ["subject", "previewText", "heading", "body", "buttonLabel"] as const;
 
 /** The first gap still to fill, and the field it's in. */
@@ -23,8 +22,8 @@ export function campaignGap(
   c: CampaignWords
 ): { field: (typeof GAP_FIELDS)[number]; message: string } | null {
   for (const field of GAP_FIELDS) {
-    const gap = GAP.exec(c[field] ?? "")?.[0];
-    if (gap) return { field, message: `Replace the placeholder ${gap}.` };
+    const [message] = placeholderProblems(c[field] ?? "");
+    if (message) return { field, message };
   }
   return null;
 }

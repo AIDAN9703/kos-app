@@ -326,6 +326,12 @@ export const ADMIN_MARKETING_SECTIONS: AdminSection[] = [
     access: ADMIN_PAGE_ACCESS.campaigns,
   },
   {
+    label: "Idea Studio",
+    href: `${ADMIN_MARKETING_HREF}/ideas`,
+    keywords: "ai generate captions copy content brainstorm brand voice",
+    access: ADMIN_PAGE_ACCESS.campaigns,
+  },
+  {
     label: "Campaigns",
     href: `${ADMIN_MARKETING_HREF}/campaigns`,
     keywords: "email broadcasts newsletter",
@@ -453,8 +459,8 @@ export type AdminPill = AdminNavItem &
 
 /**
  * The admin's seven pills (PORTALS 3.2): the daily nouns, then Marketing,
- * always labelled. Settings is the gear, and the Assistant is opened from
- * search. Each shows only to staff whose role opens its page (adminNavFor).
+ * always labelled. Settings is the gear, and the KOS Agent the round
+ * button beside it. Each shows only to staff whose role opens its page (adminNavFor).
  */
 export const ADMIN_NAV_ITEMS: AdminPill[] = [
   {

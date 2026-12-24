@@ -19,6 +19,7 @@ import {
   profileAreasFor,
   type PortalKey,
 } from "@/shared/lib/constants/navigation-data";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { initials } from "@/shared/lib/utils/people-display";
 
 export interface TopNavUser {
@@ -39,14 +40,16 @@ export interface TopNavUser {
 export function AccountMenuLink({
   href,
   icon: Icon,
+  className,
   children,
 }: {
   href: string;
   icon: LucideIcon;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <DropdownMenuItem asChild className="cursor-pointer">
+    <DropdownMenuItem asChild className={cn("cursor-pointer", className)}>
       <Link href={href}>
         <Icon />
         {children}

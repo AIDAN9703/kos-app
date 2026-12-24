@@ -53,11 +53,12 @@ describe("the calendar's facts", () => {
     expect(campaignFact({ at: null })).toBe("Planned, not scheduled");
   });
 
-  it("says a post's time and channels, or its channels alone", () => {
-    expect(postFact({ day: "2026-12-26", minutes: 600, channels: ["TIKTOK", "INSTAGRAM"] })).toBe(
-      "10:00 AM ET · Instagram, TikTok"
-    );
-    expect(postFact({ day: "2026-12-26", minutes: null, channels: ["YOUTUBE"] })).toBe("YouTube");
+  it("says a post's time, format and channels, or only what's set", () => {
+    const post = { day: "2026-12-26", minutes: null, format: null } as const;
+    expect(
+      postFact({ ...post, minutes: 600, format: "REEL", channels: ["TIKTOK", "INSTAGRAM"] })
+    ).toBe("10:00 AM ET · Reel · Instagram, TikTok");
+    expect(postFact({ ...post, channels: ["YOUTUBE"] })).toBe("YouTube");
   });
 
   it("says an offer's dates as the Offers list does", () => {

@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 /**
  * The Dashboard's Hide money switch (PORTALS 9.1, BUSINESS-RULES 13): a
  * cookie on this browser, sent only under /admin, so no other page or API
- * route ever receives it (KOS Command's /api/admin/assistant included). A
+ * route ever receives it (the KOS Agent's /api/admin/assistant included). A
  * display preference, not a permission: it can only take money off the
  * Dashboard, never grant anything, and the money doors still check the
  * money permission for themselves. No database row: the browser holds it,

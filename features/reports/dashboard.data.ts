@@ -228,7 +228,7 @@ const upcomingInput = z
  * tabs' numbers. Every region; needs every trip (trip:view-all). The money
  * chips name the balance only when the viewer sees the money (getMoneyView,
  * decided here, never by the caller); otherwise they say Balance due or
- * Balance overdue. KOS Command reads it too: its route never gets the
+ * Balance overdue. The KOS Agent reads it too: its route never gets the
  * Dashboard's cookie, so it keeps the amounts its money-only users see.
  */
 export async function getUpcomingTrips(raw?: unknown): Promise<UpcomingVM> {

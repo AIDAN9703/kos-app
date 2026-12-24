@@ -152,6 +152,8 @@ export const EVENT_TYPES = {
   MARKETING_RESUBSCRIBED: "marketing.resubscribed",
   /** The welcome email was turned on or off, or its offer changed (before/after, the code in data). */
   WELCOME_EMAIL_CHANGED: "marketing.welcome_changed",
+  /** The brand voice Idea Studio writes in was changed (before/after). */
+  BRAND_VOICE_CHANGED: "marketing.voice_changed",
 } as const;
 
 /**

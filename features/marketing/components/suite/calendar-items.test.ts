@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CalendarCampaign, SocialPost } from "@/features/marketing/marketing.types";
+import type { SocialShareStatus } from "@/shared/domain/values";
 import {
   canMove,
   canMoveTo,
@@ -34,13 +35,24 @@ const post = (p: Partial<SocialPost> = {}): CalendarItem => ({
     channels: ["INSTAGRAM", "TIKTOK"],
     day: "2026-12-26",
     minutes: 600,
+    format: null,
+    visual: "",
     caption: "",
     imageUrl: null,
     campaign: null,
     publishedAt: null,
+    buffer: null,
     ...p,
   },
 });
+
+const inBuffer = (status: SocialShareStatus): CalendarItem =>
+  post({
+    buffer: {
+      shares: [{ id: "s1", postId: "p1", channel: "INSTAGRAM", status, dueAt: TEN, error: null }],
+      hold: "This post is scheduled in Buffer. Change it in Buffer first.",
+    },
+  });
 
 const draft = campaign();
 const scheduled = campaign({ status: "SCHEDULED", at: TEN });
@@ -93,6 +105,23 @@ describe("a block", () => {
     expect(itemLine(post({ minutes: null }), TODAY)).toBeNull();
   });
 
+  it("shows a post that Buffer has as scheduled, or in words what it still needs", () => {
+    const items = (["SCHEDULED", "NEEDS_APPROVAL", "UNKNOWN"] as const).map(inBuffer);
+    expect(items.map((item) => itemLook(item, TODAY))).toEqual([
+      "SCHEDULED",
+      "ATTENTION",
+      "ATTENTION",
+    ]);
+    expect(items.map((item) => itemLine(item, TODAY))).toEqual([
+      "10:00 AM",
+      "Needs approval",
+      "Check Buffer",
+    ]);
+    expect(itemLabel(items[1], TODAY)).toBe(
+      "Sunset reel, needs approval, 10:00 AM, Instagram, TikTok"
+    );
+  });
+
   it("says all of it to a screen reader", () => {
     expect(itemLabel(scheduled, TODAY)).toBe("Holiday offer, scheduled, 10:00 AM");
     expect(itemLabel(notSent, TODAY)).toBe("Holiday offer, not sent");
@@ -107,6 +136,12 @@ describe("dragging", () => {
   it("moves a draft and an unpublished post, and nothing that's scheduled or out", () => {
     expect([draft, notSent, planned, overdue].map(canMove)).toEqual([true, true, true, true]);
     expect([scheduled, sent, published].map(canMove)).toEqual([false, false, false]);
+  });
+
+  it("leaves a post where it is while Buffer has it", () => {
+    const hold = "This post is scheduled in Buffer. Change it in Buffer first.";
+    expect(canMove(post({ buffer: { shares: [], hold } }))).toBe(false);
+    expect(canMove(post({ buffer: { shares: [], hold: null } }))).toBe(true);
   });
 
   it("puts a draft on today or later, a post on any day, and neither where it is", () => {

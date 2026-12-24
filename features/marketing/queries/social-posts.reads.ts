@@ -3,7 +3,7 @@ import type { Queryable } from "@/database/client";
 import { marketingCampaigns, socialPosts } from "@/database/schema";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { campaignLabel } from "../domain/campaign-words";
-import type { SocialPost } from "../marketing.types";
+import type { StoredPost } from "../marketing.types";
 
 /** The social posts on Marketing's calendar. Not access-checked: the doors are. */
 
@@ -14,7 +14,7 @@ const c = marketingCampaigns;
 export async function listSocialPosts(
   q: Queryable,
   where: { from: LocalDate; to: LocalDate } | { campaignId: string }
-): Promise<SocialPost[]> {
+): Promise<StoredPost[]> {
   const rows = await q
     .select({
       id: p.id,
@@ -22,6 +22,8 @@ export async function listSocialPosts(
       channels: p.channels,
       day: p.day,
       minutes: p.minutes,
+      format: p.format,
+      visual: p.visual,
       caption: p.caption,
       imageUrl: p.imageUrl,
       publishedAt: p.publishedAt,

@@ -77,6 +77,7 @@ import {
 import * as contactReads from "./queries/contacts.reads";
 import { listSocialPosts } from "./queries/social-posts.reads";
 import { checkUnsubscribesWithResendFlow, syncResendSliceFlow } from "./resend-sync.flow";
+import { withBuffer } from "./social-publish.flow";
 import * as marketingUseCases from "./use-cases";
 
 /**
@@ -131,7 +132,7 @@ export async function getMarketingCalendar(
   const days = calendarDays(month);
   const [campaigns, posts, offers] = await Promise.all([
     listCampaigns(db),
-    listSocialPosts(db, { from: days[0], to: days[days.length - 1] }),
+    listSocialPosts(db, { from: days[0], to: days[days.length - 1] }).then(withBuffer),
     listOffers(db, now),
   ]);
   return {
@@ -471,7 +472,7 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
     contactReads.audienceSizes(db, testAddressesOnly()),
     getPolicy(db),
     contactReads.pendingCount(db, testAddressesOnly(), { removalsOnly: true }),
-    listSocialPosts(db, { campaignId: id.data }),
+    listSocialPosts(db, { campaignId: id.data }).then(withBuffer),
     textableSizes(db),
   ]);
   if (!campaign) return null;

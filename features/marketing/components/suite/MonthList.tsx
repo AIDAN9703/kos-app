@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { MarketingCalendar, SocialPost } from "@/features/marketing/marketing.types";
+import { keyDatesByDay, type KeyDate } from "@/features/marketing/domain/key-dates";
 import { postStatus } from "@/features/marketing/domain/social-posts";
 import {
   offerGroup,
@@ -19,7 +20,11 @@ import { itemLook, itemName, type CalendarItem } from "./calendar-items";
 import { LOOK_FILL } from "./calendar-key";
 import { campaignFact, CAMPAIGNS_PATH, offerFact, postFact } from "./suite-words";
 
-/** The month on a phone, under its grid: the campaigns and posts by day, then the offers. */
+/** A day with nothing planned lists only what starts on it, so an event of a week isn't seven lines. */
+const starting = (day: LocalDate, dates: KeyDate[]) =>
+  dates.filter((d) => d.from === day || day.endsWith("-01"));
+
+/** The month on a phone, under its grid: its campaigns, posts and key dates by day, then the offers. */
 export function MonthList({
   calendar,
   now,
@@ -31,19 +36,27 @@ export function MonthList({
   today: LocalDate;
   onOpenPost: (post: SocialPost) => void;
 }) {
-  const days = monthWeeks(calendar)
+  const month = monthWeeks(calendar)
     .flat()
-    .filter((d) => d.inMonth && d.items.length > 0);
+    .filter((d) => d.inMonth);
+  const keyDates = keyDatesByDay(month.map((d) => d.day));
+  const days = month
+    .map(({ day, items }) => {
+      const dates = keyDates.get(day) ?? [];
+      return { day, items, dates: items.length > 0 ? dates : starting(day, dates) };
+    })
+    .filter(({ items, dates }) => items.length + dates.length > 0);
   const offers = offersInMonth(calendar);
   return (
     <div className="flex flex-col gap-4 p-5">
-      {days.length === 0 ? (
+      {days.every((d) => d.items.length === 0) ? (
         <EmptyLine>{`No campaigns or posts in ${monthName(calendar.month)}.`}</EmptyLine>
       ) : null}
-      {days.map(({ day, items }) => (
+      {days.map(({ day, items, dates }) => (
         <Group
           key={day}
           title={day === today ? "Today" : shortDayWords(day)}
+          note={dates.map((d) => d.name).join(" · ")}
           className={cn(
             day === today ? "text-primary-strong" : day < today && "text-muted-foreground"
           )}
@@ -103,17 +116,23 @@ function ItemRow({
 
 function Group({
   title,
+  note,
   className,
   children,
 }: {
   title: string;
+  /** Beside the title: a day's key dates. */
+  note?: string;
   className?: string;
-  children: ReactNode;
+  children: ReactNode[];
 }) {
   return (
     <section>
-      <h3 className={cn("text-sm font-semibold", className)}>{title}</h3>
-      <ul className="mt-1.5 flex flex-col gap-1.5">{children}</ul>
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h3 className={cn("text-sm font-semibold", className)}>{title}</h3>
+        {note ? <p className="text-[13px] text-muted-foreground">{note}</p> : null}
+      </div>
+      {children.length > 0 ? <ul className="mt-1.5 flex flex-col gap-1.5">{children}</ul> : null}
     </section>
   );
 }

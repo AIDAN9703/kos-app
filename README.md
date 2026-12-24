@@ -46,7 +46,8 @@ These names are read by the app and listed nowhere else (names only; values neve
 this repository): `TWILIO_ACCOUNT_SID`, `TWILIO_PHONE_NUMBER`,
 `TWILIO_VERIFY_SERVICE_SID`, `IMAGEKIT_PRIVATE_KEY`, `NEXT_PUBLIC_IMAGEKIT_PUBLIC_KEY`,
 `NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`,
-`GOOGLE_PLACES_API_KEY`, `GOOGLE_PLACE_ID`, `RESEND_FROM_NAME`,
+`GOOGLE_PLACES_API_KEY`, `GOOGLE_PLACE_ID`, `RESEND_FROM_NAME`, `BUFFER_API_KEY`,
+`BUFFER_ORGANIZATION_ID` (only when the key sees more than one Buffer organization),
 `STRIPE_LIVE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`. Never set
 `NEXT_PUBLIC_IMAGEKIT_PRIVATE_KEY`: the app ignores it, because a name that starts
 `NEXT_PUBLIC_` is one the browser may see.

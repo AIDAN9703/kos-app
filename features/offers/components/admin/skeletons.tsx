@@ -145,6 +145,12 @@ export function OfferPageSkeleton() {
             ))}
           </div>
         </GlassPanel>
+        <GlassPanel title="Share">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
+            <Bar className="size-28 shrink-0 rounded-control" />
+            <Bar className="h-5 w-56 max-w-full" />
+          </div>
+        </GlassPanel>
         <GlassColumns sideFirst sideLabel="Terms" side={<Facts title="Terms" count={6} />}>
           <GlassPanel title="Redemptions" flush>
             <Rows count={4} />

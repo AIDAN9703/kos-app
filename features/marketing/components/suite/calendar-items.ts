@@ -1,5 +1,6 @@
 import {
   channelWords,
+  POST_STATUS_LABEL,
   postStatus,
   type PostStatus,
 } from "@/features/marketing/domain/social-posts";
@@ -41,11 +42,14 @@ export function itemsOn(
   ];
 }
 
-/** What an item's color says. ATTENTION: a campaign that wasn't sent, or a post that's overdue. */
+/** What an item's color says. ATTENTION: a campaign that wasn't sent, or a post that needs someone. */
 export type ItemLook = "DRAFT" | "SCHEDULED" | "DONE" | "POST" | "ATTENTION";
 
 const POST_LOOK: Record<PostStatus, ItemLook> = {
   PLANNED: "POST",
+  SCHEDULED: "SCHEDULED",
+  NEEDS_APPROVAL: "ATTENTION",
+  UNKNOWN: "ATTENTION",
   OVERDUE: "ATTENTION",
   PUBLISHED: "DONE",
 };
@@ -59,7 +63,8 @@ export function itemLook(item: CalendarItem, today: LocalDate): ItemLook {
 /** The line under its name: what's wrong with it, else its time. Null for a post with no time. */
 export function itemLine(item: CalendarItem, today: LocalDate): string | null {
   if (item.kind === "post") {
-    return postStatus(item.of, today) === "OVERDUE" ? "Overdue" : postTime(item.of);
+    const status = postStatus(item.of, today);
+    return POST_LOOK[status] === "ATTENTION" ? POST_STATUS_LABEL[status] : postTime(item.of);
   }
   const { at, notSent } = item.of;
   if (notSent) return "Not sent";
@@ -74,7 +79,7 @@ export function itemLabel(item: CalendarItem, today: LocalDate): string {
   const facts =
     item.kind === "post"
       ? [
-          postStatus(item.of, today).toLowerCase(),
+          POST_STATUS_LABEL[postStatus(item.of, today)].toLowerCase(),
           postTime(item.of),
           channelWords(item.of.channels),
         ]
@@ -85,9 +90,10 @@ export function itemLabel(item: CalendarItem, today: LocalDate): string {
   return [itemName(item), ...facts].filter(Boolean).join(", ");
 }
 
-/** A campaign with a send time, or one that went, stays put, and so does a post that's out. */
+/** A campaign with a send time, or one that went, stays put, and so does a post that's out or in Buffer. */
 export function canMove(item: CalendarItem): boolean {
-  return item.kind === "post" ? item.of.publishedAt === null : item.of.status === "DRAFT";
+  if (item.kind === "campaign") return item.of.status === "DRAFT";
+  return item.of.publishedAt === null && !item.of.buffer?.hold;
 }
 
 /** A draft can only be planned ahead. A post may be put on any day: it's a note of when it went. */

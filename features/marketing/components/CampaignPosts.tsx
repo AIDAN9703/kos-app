@@ -79,7 +79,7 @@ export function CampaignPosts({
       )}
       {open !== null ? (
         <PostSheet
-          post={open === "new" ? null : open}
+          post={open === "new" ? null : (posts.find((p) => p.id === open.id) ?? open)}
           start={{ day: day !== null && day >= today ? day : undefined, campaignId: campaign.id }}
           campaigns={[campaign]}
           now={now}

@@ -3,6 +3,7 @@
 import { useState, type DragEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { Mail, Plus } from "lucide-react";
+import { keyDatesByDay } from "@/features/marketing/domain/key-dates";
 import type { MarketingCalendar, SocialPost } from "@/features/marketing/marketing.types";
 import { offerGroup, OFFERS_PATH } from "@/features/offers/components/admin/offer-words";
 import { monthOf, type LocalDate } from "@/shared/domain/local-time";
@@ -49,7 +50,7 @@ interface Blocks {
  * starts or ends. A press on any of them opens it, and anywhere else on a day opens the day. The
  * mouse can drag a draft or an unpublished post to another day; without one, the day's dialog has
  * Reschedule, and a post its date. One day is a tab stop, and the arrows move between them. On a
- * phone a day has a dot for each color its blocks would be.
+ * phone a day has a dot for each color its blocks would be, and its key dates are in the list.
  */
 export function MonthGrid({
   calendar,
@@ -69,6 +70,7 @@ export function MonthGrid({
   const { month } = calendar;
   const weeks = monthWeeks(calendar);
   const days = weeks.flat().map((d) => d.day);
+  const keyDates = keyDatesByDay(days);
   const [last, setLast] = useState<LocalDate | null>(null);
   const drag = useDayDrag(today, onMove);
   const tabStop =
@@ -113,6 +115,8 @@ export function MonthGrid({
               key={d.day}
               day={d}
               label={dayLabel(d, { now, today })}
+              // What starts that day comes first: the line is cut at its end.
+              keyDates={(keyDates.get(d.day) ?? []).map((k) => k.name).toReversed()}
               // The days of another month start with its name: "Nov 29", "Jan 1".
               namesMonth={!d.inMonth && (column === 0 || d.day.endsWith("-01"))}
               tabStop={d.day === tabStop}
@@ -131,6 +135,7 @@ export function MonthGrid({
 function DayCell({
   day: { day, inMonth, items, marks },
   label,
+  keyDates,
   namesMonth,
   tabStop,
   draggedOver,
@@ -140,6 +145,8 @@ function DayCell({
 }: {
   day: CalendarDay;
   label: string;
+  /** "Presidents' Day" */
+  keyDates: string[];
   namesMonth: boolean;
   tabStop: boolean;
   /** Something that may go here is held over it. */
@@ -165,7 +172,7 @@ function DayCell({
       <button
         type="button"
         id={dayId(day)}
-        aria-label={label}
+        aria-label={[label, ...keyDates].join("; ")}
         aria-current={isToday ? "date" : undefined}
         tabIndex={tabStop ? 0 : -1}
         onFocus={onFocus}
@@ -194,6 +201,18 @@ function DayCell({
           className="ml-auto size-6 rounded-full bg-glass-strong p-1 text-foreground opacity-0 transition-opacity max-md:hidden"
         />
       </span>
+      {keyDates.length > 0 ? (
+        <span
+          // The day's button says it.
+          aria-hidden
+          className={cn(
+            "pointer-events-none relative truncate px-1 text-xs text-muted-foreground max-md:hidden",
+            inMonth ? null : "opacity-60"
+          )}
+        >
+          {keyDates.join(" · ")}
+        </span>
+      ) : null}
       {items.length > 0 ? (
         // A press between its items, or on a phone's dots, is a press on the day behind them.
         <div className={cn("pointer-events-none relative", inMonth ? null : "opacity-60")}>

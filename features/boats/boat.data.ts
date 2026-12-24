@@ -16,6 +16,7 @@ import type {
   BoatCard,
   BoatDetail,
   BoatForAdminSelect,
+  MarketingBoat,
   PaginatedBoatsResponse,
   PublicBoat,
 } from "@/features/boats/boat.types";
@@ -32,6 +33,7 @@ import { allInFromCents } from "@/shared/money";
  *
  * - Public: active boats only, public columns, active rates without owner nets.
  * - Staff pickers (boat:view, admins and brokers): picker fields.
+ * - Marketing (marketing:send): active boats, what their pages say of them.
  * - Fleet management (boat:edit / boat:delete, admins): everything, but the
  *   markup, the owner's nets and the add-ons' costs and vendors are blank
  *   without trip:view-economics, and an add-on's cost changes only with
@@ -95,6 +97,16 @@ export async function getBoatsForPicker(search?: string): Promise<BoatForAdminSe
 export async function getBoatForPicker(id: string): Promise<BoatForAdminSelect | null> {
   await assertCan({ boat: ["view"] });
   return isUuid(id) ? boatService.getBoatForAdminSelect(id) : null;
+}
+
+// ========================================
+// MARKETING (marketing:send)
+// ========================================
+
+/** Every active boat, by name: what a post or a campaign may say of it, and its photos. */
+export async function getBoatsForMarketing(): Promise<MarketingBoat[]> {
+  await assertCan({ marketing: ["send"] });
+  return boatService.getMarketingBoats();
 }
 
 // ========================================

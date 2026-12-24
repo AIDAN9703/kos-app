@@ -21,6 +21,8 @@ vi.mock("@/features/marketing/social-posts.actions", () => ({
   markSocialPost: vi.fn(),
   deleteSocialPost: vi.fn(),
 }));
+vi.mock("@/features/marketing/studio.actions", () => ({}));
+vi.mock("@/features/marketing/social-shares.actions", () => ({}));
 
 const { CampaignsTable } = await import("../CampaignsTable");
 const { CampaignCalendar } = await import("./CampaignCalendar");
@@ -160,10 +162,13 @@ describe("the calendar", () => {
     channels: ["INSTAGRAM", "TIKTOK"],
     day: "2026-12-23",
     minutes: 600,
+    format: null,
+    visual: "",
     caption: "",
     imageUrl: null,
     campaign: { id: "c1", label: "Holiday offer" },
     publishedAt: null,
+    buffer: null,
   };
   const december: MarketingCalendar = {
     month: "2026-12",
@@ -294,6 +299,14 @@ describe("the calendar", () => {
   it("doesn't ask to mark a published post again", () => {
     const out = day("2026-12-23", { ...december, posts: [{ ...reel, publishedAt: NOW }] });
     expect(out).toContain("Published");
+    expect(out).not.toContain("Mark as published");
+  });
+
+  it("doesn't ask to publish one by hand that Buffer has, and says it's scheduled", () => {
+    expect(day("2026-12-23")).toContain("Mark as published");
+    const buffer = { shares: [], hold: "This post is scheduled in Buffer." };
+    const out = day("2026-12-23", { ...december, posts: [{ ...reel, buffer }] });
+    expect(out).toContain("Scheduled");
     expect(out).not.toContain("Mark as published");
   });
 });

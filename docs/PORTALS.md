@@ -162,23 +162,47 @@ role) has nothing else.
       "HOLIDAY starts" or "HOLIDAY ends" on those two days. A press opens the offer.
     - **A day** shows its campaigns, then its social posts, each by time: three, then "+2
       more". A campaign shows its name and its time, or Draft; a post its title, its time and
-      its channels' icons. The color is the state: Draft dashed, Scheduled blue, Sent and
-      Published green, a planned post violet, Not sent and Overdue amber.
-    - **Dragging** moves a draft or a post that isn't published yet to another day; a draft
-      never to one that has passed. A draft's day is only a plan: it sends nothing, and a
+      its channels' icons. The color is the state: Draft dashed, Scheduled blue (a post too,
+      while Buffer has it), Sent and Published green, a planned post violet; Not sent, Overdue,
+      Needs approval and Check Buffer amber, each in words.
+    - **Dragging** moves a draft or a post that isn't published or in Buffer to another day; a
+      draft never to one that has passed. A draft's day is only a plan: it sends nothing, and a
       draft with no date isn't on the calendar. A campaign that wasn't sent stays on the day
       it should have gone until it's sent again or deleted.
     - **A press on a day** opens everything on it, with New post and New campaign for that
       day (only New post once it has passed).
     - **A post** opens in a sheet: Title, Channels (Instagram, Facebook, TikTok, YouTube),
-      Date, Time, Campaign, Caption with Copy, and Image; Mark as published, and Delete post
-      in its ⋯. KOS publishes nothing itself (BUSINESS-RULES 14.8).
+      Format (Photo, Carousel, Reel), Date, Time, Campaign, Visual direction, Caption with
+      Generate, and Image (an upload, or Fleet photos); Mark as published, and Delete post
+      in its ⋯. Its Publish row (since 2026-12-24) has Copy caption, Download image (4:5, square
+      or story) and, on a phone, Share.
+    - **Schedule in Buffer** is there once KOS's Buffer account is connected (rule 14.8): each
+      channel's account by name, the time, the image and the caption, before one press schedules
+      it. Then the sheet shows each channel's status with Check status, and the post is locked:
+      it can't be marked as published either, on the sheet or in the day's dialog. A new time set
+      in Buffer moves it on the calendar.
+    - **Key dates** (holidays, the Miami Boat Show, the Grand Prix) are a small line on their
+      day. A day's dialog also has Generate ideas.
     - On a phone the month is dots, with its days listed under it.
+  - **Idea Studio** (`/admin/marketing/ideas`, since 2026-12-24; rule 14.10): New ideas on one
+    side, Ideas on the other.
+    - **New ideas:** Content type (Social posts or Email campaign), Brief, Channels, Theme,
+      Boat, Promo code, Key date, the Brand voice with Edit, and the gold Generate ideas. Only
+      the channels are needed. It stays as it was after a run.
+    - **A post idea** has its photo, title, format, channels and time, Caption with Copy, and
+      Visual direction; **an email idea** its day, subject line and how it starts, with Show
+      email for the rest, its SMS and two social posts. What to check (a boat no longer listed,
+      a code that ended) is said in amber.
+    - Its button is Add to calendar or Create campaign, then View in calendar or View campaign;
+      Add all to calendar plans a run's posts at once, with Undo. Save shares an idea with the
+      team; Revise and Delete are in the ⋯.
+    - Recent has the viewer's own last five runs, Saved the team's ideas.
+    - It also starts from a day on the calendar, and from New campaign's Idea Studio tile.
   - **Campaigns** (`/admin/marketing/campaigns`): email broadcasts, under All / Drafts /
     Scheduled / Sent, each with its picture, code, status, date, recipients and rates; under
     them the welcome email (On or Off, and the way to its page) and the sender details. **New campaign**
     (`/admin/marketing/campaigns/new`, since 2026-12-23) has the templates (Holiday offer,
-    New boat, Blank email, Welcome email) and Duplicate a past campaign. `?day=` plans it for
+    New boat, Blank email, Welcome email), Idea Studio and Duplicate a past campaign. `?day=` plans it for
     that day (one that has passed is left out, and the page says
     so), `?offer=` puts that offer in it. A campaign (since 2026-12-22) saves as you type, can be duplicated whatever its status, says who sent or scheduled it, and asks
     before Cancel schedule. Its status is the stored one: the hourly sync moves a schedule
@@ -215,9 +239,11 @@ role) has nothing else.
       first, then one panel with what can still change. From a draft campaign (`?campaign=`) it goes
       back to that draft with the new offer in it. If KOS would lose money it says so in
       amber and takes a second press.
-    - One offer (`/admin/marketing/offers/[id]`): Copy link, New campaign and Edit, with
+    - One offer (`/admin/marketing/offers/[id]`): New campaign and Edit, with
       Duplicate, Deactivate and Delete (only while no trip and no email has it) in the ⋯ and
-      Activate in plain sight once it's deactivated; its figures; its redemptions, the campaigns
+      Activate in plain sight once it's deactivated; its figures; while it's active or scheduled,
+      a Share panel (since 2026-12-24) with its link, Copy link and Download QR code (PNG or SVG);
+      its redemptions, the campaigns
       with it and its specific customers, beside its terms. Once any trip has the code, or it was emailed, the
       code, the discount, the minimum charter price and the eligibility are fixed; its name, dates, limit, specific customers and
       the website switch can change.
@@ -248,15 +274,16 @@ role) has nothing else.
   - people, **one hit per person**
   - owners and boats
   - the + actions
-  - and, as the last row, **"Ask KOS: …"**, which opens the Assistant with the question.
+  - and, as the last row, **"Ask KOS: …"**, which opens the KOS Agent with the question.
 
-  The Assistant pill goes away; `/admin/assistant` stays as the full view.
+  The KOS Agent (`/admin/assistant`, the Assistant until 2026-12-24) has no pill: it's a round
+  button before Messages, an item in the account menu on a phone, and in search.
 
   Search asks kind by kind (`SEARCH_SCOPE_ACCESS`, `features/admin/search-access.ts`), so
   each role finds only what it may read and open: trips need every trip, leads every lead,
   guests and people the person page's permissions, owners the owner page's, boats the
   boat page's (Finance find no boats). The pages, + actions and Ask KOS it offers follow
-  the role too (Ask KOS only with the Assistant). Marketing's sections are
+  the role too (Ask KOS only with the KOS Agent). Marketing's sections are
   found by name (or "marketing"), labelled Marketing. Marketing's bar finds no records:
   it reads "Go to a page" and lists the Marketing pill, its sections when typed.
 - **The bell** is Needs you: every group (Now, Today, This week), with Mine or Everyone
@@ -333,7 +360,7 @@ Marketing), not the Admin label. Each page asks the permission its main door che
 page's lands on `/admin/not-for-your-role`: "Not part of your role", "This page is for
 another role. If you need it for your work, ask a super admin." and
 a button back to their own first page (Back to Dashboard; Back to Marketing, which
-opens on its Calendar, for Marketing). The Assistant also needs the money permissions (it reads KOS's figures).
+opens on its Calendar, for Marketing). The KOS Agent also needs the money permissions (it reads KOS's figures).
 Links and buttons that would only lead there, or to a refusal, aren't shown to that role
 (BUSINESS-RULES 13.11).
 
@@ -422,7 +449,7 @@ Broker. A super admin gives one in Settings > Workspace members (Invite member, 
 on a member), where
 each is a card beside Admin and Super admin, its badge with its Can and Can't lists
 ("Finance": Can "Trip money and every Money tab", "The accountant's CSV", "Record
-Zelle, cash and check", "Read trips, leads and the Directory", "Ask KOS and Open as
+Zelle, cash and check", "Read trips, leads and the Directory", "KOS Agent and Open as
 owner", Can't "Enter company income or overhead"…; "Marketing": Can "Campaigns",
 "Offers (to see, not to make)", "Mailing list (guests' names, emails)", "Blog"; Admin's Can is "Everything Operations
 can", then what an admin adds: "Discounts, pay later, paid cancels", "Boat rates, owner
@@ -1125,8 +1152,8 @@ themselves and send shapes with no amount: chip words, counts, trip slots.
 - On, the page redraws in the same round trip as Operations see it. It's a cookie on this
   browser (`kos_hide_money`, path `/admin`, a year; off deletes it), not an account
   setting: no migration. Only someone who sees the money can set it (`setHideMoney`).
-- It covers the Dashboard only: trip pages, Money, People, the bell and KOS Command still
-  show amounts (KOS Command's `/api/admin/assistant` never receives the cookie).
+- It covers the Dashboard only: trip pages, Money, People, the bell and the KOS Agent still
+  show amounts (the KOS Agent's `/api/admin/assistant` never receives the cookie).
 
 **Blocks**
 1. **Upcoming trips** (everyone, row 2's main column): four figure tabs in Performance's

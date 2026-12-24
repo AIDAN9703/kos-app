@@ -1,5 +1,5 @@
 import { clicksCounted, shareWords } from "@/features/marketing/domain/campaign-results";
-import { channelWords } from "@/features/marketing/domain/social-posts";
+import { channelWords, FORMAT_LABEL } from "@/features/marketing/domain/social-posts";
 import type {
   CalendarCampaign,
   CalendarOffer,
@@ -7,6 +7,7 @@ import type {
   CampaignResults,
   SocialPost,
 } from "@/features/marketing/marketing.types";
+import type { IdeaKind } from "@/features/marketing/studio.validation";
 import { datesWords } from "@/features/offers/components/admin/offer-words";
 import { offerEndsAt, offerStartsAt } from "@/features/offers/domain/offer-rules";
 import { atLocalMinutes, TEAM_TIMEZONE, type LocalDate } from "@/shared/domain/local-time";
@@ -24,6 +25,15 @@ export const MAILING_LIST_PATH = "/admin/marketing/mailing-list";
 export function newCampaignPath(with_: { day?: LocalDate; offer?: string } = {}): string {
   const query = new URLSearchParams(with_).toString();
   return `${CAMPAIGNS_PATH}/new${query ? `?${query}` : ""}`;
+}
+
+/** Idea Studio, its brief started for a day, a kind of content or an offer. */
+export function ideaStudioPath(with_: {
+  date?: LocalDate;
+  kind?: IdeaKind;
+  offer?: string;
+}): string {
+  return `/admin/marketing/ideas?${new URLSearchParams(with_)}`;
 }
 
 const count = (n: number): string => n.toLocaleString("en-US");
@@ -70,10 +80,12 @@ export function postTime(p: Pick<SocialPost, "day" | "minutes">): string | null 
   return timeWords(atLocalMinutes(p.day, p.minutes, TEAM_TIMEZONE), TEAM_TIMEZONE);
 }
 
-/** A post's time and channels: "10:00 AM ET · Instagram, TikTok". */
-export function postFact(p: Pick<SocialPost, "day" | "minutes" | "channels">): string {
+/** A post's time, format and channels: "10:00 AM ET · Reel · Instagram, TikTok". */
+export function postFact(p: Pick<SocialPost, "day" | "minutes" | "format" | "channels">): string {
   const time = postTime(p);
-  return [...(time ? [`${time} ET`] : []), channelWords(p.channels)].join(" · ");
+  return [time && `${time} ET`, p.format && FORMAT_LABEL[p.format], channelWords(p.channels)]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** An offer's dates on the calendar, as the Offers list has them: "Dec 18–Jan 4", "From Dec 18". */

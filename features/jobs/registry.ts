@@ -6,6 +6,7 @@ import { closeStaleLeads } from "@/features/inquiries/use-cases/close-stale-lead
 import { refreshRecentResultsFlow } from "@/features/marketing/campaign-results.flow";
 import { campaignTextsFlow } from "@/features/marketing/campaign-texts.flow";
 import { syncCustomersToResendFlow } from "@/features/marketing/resend-sync.flow";
+import { followBufferPostsFlow } from "@/features/marketing/social-publish.flow";
 import { retryFailedMessagesFlow } from "@/features/messaging/send";
 import {
   auditTripFiguresFlow,
@@ -96,11 +97,13 @@ export const JOBS: Record<JobName, JobStep[]> = {
   /**
    * Hourly: Resend's lists catch up with the mailing list (rule 14.2). Everyone new or
    * changed whom the rule allows goes on, unsubscribes are passed on, and people the
-   * rule now leaves out come off. Then the results of the campaigns that went out lately.
+   * rule now leaves out come off. Then the results of the campaigns that went out lately,
+   * and what became of the posts in Buffer (rule 14.8).
    */
   "marketing-sync": [
     flowStep("marketing-sync", () => syncCustomersToResendFlow()),
     flowStep("campaign-results", refreshRecentResultsFlow),
+    flowStep("buffer-posts", followBufferPostsFlow),
   ],
   /**
    * Daily: owners' held pay goes out on its payout date (payoutDue, PORTALS 8.6).

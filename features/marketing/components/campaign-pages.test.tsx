@@ -9,6 +9,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/features/marketing/marketing.actions", () => ({}));
 vi.mock("@/features/marketing/welcome.actions", () => ({}));
 vi.mock("@/features/marketing/social-posts.actions", () => ({}));
+vi.mock("@/features/marketing/studio.actions", () => ({}));
+vi.mock("@/features/marketing/social-shares.actions", () => ({}));
 
 const { DraftCampaign } = await import("./DraftCampaign");
 const { SentCampaign } = await import("./SentCampaign");
@@ -81,6 +83,7 @@ function draft(o: Partial<Parameters<typeof DraftCampaign>[0]> = {}): string {
       from={from}
       testAddressesOnly={false}
       smsConnected
+      ideaSms={null}
       myEmail="robin@example.com"
       myFirstName="Robin"
       readAt={NOW}

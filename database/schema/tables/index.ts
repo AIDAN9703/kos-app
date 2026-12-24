@@ -47,4 +47,7 @@ export * from "./appSettings.table";
 export * from "./inboundEmails.table";
 export * from "./marketing.table";
 export * from "./socialPosts.table";
+export * from "./socialShares.table";
+export * from "./ideas.table";
+export * from "./aiUse.table";
 export * from "./chat.table";

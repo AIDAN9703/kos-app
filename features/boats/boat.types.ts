@@ -104,6 +104,28 @@ export type BoatCard = Pick<
   startingHourlyRate: number;
 };
 
+/** A listed boat as Marketing writes about it: what its public page says, and nothing internal. */
+export interface MarketingBoat {
+  id: string;
+  /** What its page calls it. */
+  name: string;
+  category: string;
+  make: string | null;
+  model: string | null;
+  lengthFt: number | null;
+  capacity: number;
+  location: string | null;
+  regionId: RegionId | null;
+  /** The "from" price its page shows (rule 4.1), and what it buys: "4 hours"; null without a rate. */
+  from: { cents: number; lasts: string } | null;
+  features: string[];
+  description: string | null;
+  imageUrl: string | null;
+  /** The rest of its photos. */
+  gallery: string[];
+  listedAt: Date;
+}
+
 /** A search map pin. */
 export interface BoatLocation {
   id: string;

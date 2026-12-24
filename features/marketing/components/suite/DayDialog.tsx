@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { keyDatesBetween } from "@/features/marketing/domain/key-dates";
 import { postStatus } from "@/features/marketing/domain/social-posts";
 import type {
   CalendarCampaign,
@@ -32,7 +33,14 @@ import { useMarkPost } from "../posts/use-mark-post";
 import { fullDayWords, offersOn } from "./calendar-grid";
 import { itemsOn } from "./calendar-items";
 import { focusDay } from "./MonthGrid";
-import { campaignFact, CAMPAIGNS_PATH, newCampaignPath, offerFact, postFact } from "./suite-words";
+import {
+  campaignFact,
+  CAMPAIGNS_PATH,
+  ideaStudioPath,
+  newCampaignPath,
+  offerFact,
+  postFact,
+} from "./suite-words";
 
 interface Day {
   calendar: MarketingCalendar;
@@ -55,6 +63,7 @@ export function DayDialog({ onClose, ...of }: Day & { onClose: () => void }) {
     [offersOn(calendar, day).length, "offer"],
   ] as const;
   const said = counts.filter(([n]) => n > 0).map(([n, what]) => plural(n, what));
+  const keyDates = keyDatesBetween(day, day).map((d) => d.name);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -66,7 +75,9 @@ export function DayDialog({ onClose, ...of }: Day & { onClose: () => void }) {
       >
         <DialogHeader className="text-left">
           <DialogTitle>{fullDayWords(day, today)}</DialogTitle>
-          <DialogDescription>{said.join(", ") || "Nothing scheduled."}</DialogDescription>
+          <DialogDescription>
+            {[...keyDates, said.join(", ") || "Nothing scheduled."].join(" · ")}
+          </DialogDescription>
         </DialogHeader>
         <DayAgenda {...of} />
       </DialogContent>
@@ -94,7 +105,13 @@ export function DayAgenda({ calendar, day, today, now, onReschedule, onEditPost,
           ))}
         </ul>
       ) : null}
-      <DialogFooter>
+      {/* Three pills, and room for them to wrap. */}
+      <DialogFooter className="sm:flex-wrap">
+        {day >= today ? (
+          <Button asChild variant="glass" size="pill">
+            <Link href={ideaStudioPath({ date: day })}>Generate ideas</Link>
+          </Button>
+        ) : null}
         <Button type="button" variant="glass" size="pill" onClick={onNewPost}>
           New post
         </Button>
@@ -201,7 +218,8 @@ function PostRow({
           >
             Edit
           </Button>
-          {post.publishedAt === null ? (
+          {/* Buffer publishes the ones it has: their status says so. */}
+          {post.publishedAt === null && !post.buffer?.hold ? (
             <Button
               type="button"
               variant="glass"

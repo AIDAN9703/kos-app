@@ -143,7 +143,8 @@ features/<area>/
 | customers | `customer` |
 | inquiries | `inquiry`, `inbound_email.inquiry_id` |
 | offers | `marketing.offer`, `marketing.offer_guest`, only through `features/offers/queries/offers.writes.ts`. `trip.offer_id` is the trips' (`updateTrip`, called by `claimOffer` and `removeOffer`), and so is `trip_line.offer_id` (`replacePricedLines`). `marketing_campaign.offer_id` is marketing's (`campaigns.writes.ts`). |
-| marketing | `marketing_campaign` (`features/marketing/queries/campaigns.writes.ts`), `marketing.social_post` (`features/marketing/queries/social-posts.writes.ts`) |
+| marketing | `marketing_campaign` (`features/marketing/queries/campaigns.writes.ts`), `marketing.social_post` (`features/marketing/queries/social-posts.writes.ts`), `marketing.social_post_share` (`social-shares.writes.ts`), `marketing.idea` and `app_setting.brand_voice` (`studio.writes.ts`) |
+| ai | `ai_use` (`features/ai/queries/ai-use.writes.ts`) |
 | trips | `trip`, `trip_boat`, `trip_boat_crew`, `trip_line` (all kinds except `REFUND_CREDIT`), `trip_cost`, `legacy_quote_link` (only 0087 writes it; the app reads it) |
 | payments | `payment`, `refund`, `dispute`, `trip_line` of kind `REFUND_CREDIT`, `stripe_event` |
 | availability | `busy_time`, `boat_external_calendar`, `boat_external_calendar_event` |
@@ -945,7 +946,8 @@ off their upcoming trips, sets the profile `INACTIVE` and removes the role, so n
   guest's record joined with the list's record of them (`customer.list_record_joined`).
   The two on a staff member never hold an address. The welcome email turned on or off, or
   its offer or content changed (`marketing.welcome_changed`), is on the staff member too, with
-  the code, or with the old words and the new.
+  the code, or with the old words and the new, and so is a changed brand voice
+  (`marketing.voice_changed`), with the voice before and after.
 - **Deletes** (`person.deleted`, since 2026-11-06). Deleting a guest record, a login or
   a broker record with no login writes one event on whoever did it (`subject_user_id`
   is the admin; `data` holds the kind, the ids and the name, never an email or phone).
@@ -1373,7 +1375,7 @@ doors would be the same `getThread`, `getInbox` and `sendMessage` on the guest's
 | `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`trip-figures`: every trip whose `trip_figures` row is behind (stamped, missing, or from older rules) is worked out again, 100 per transaction. Not ok while a trip can't be worked out; `left` counts what is still behind (section 2)</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`owner-asks`: every open ask to an owner on a trip that hasn't started: the text held through quiet hours, the reminder from halfway through the window, and "no answer" with a team alert at the deadline (PORTALS 7.7)</li><li>`owner-declines`: an owner's no that nobody has acted on within 4 working hours goes to every admin, once per no (PORTALS 7.7.6)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`welcome-email` (rule 14.6): while it's on and the mailing address is filled in, `peopleToWelcome`'s accounts, 1 hour to 3 days old, up to 50 a run, each asked about again right before its send. A failed one is tried again here with fresh words, not by `retry-messages`</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li><li>`campaign-texts` (rule 14.9, 2026-12-24): the text that says someone is signed up, then the texts of campaigns whose email Resend has sent, up to 100 a run, noon to 8 PM in Miami (2 PM on Sundays). Does nothing off the live site or without `TWILIO_MESSAGING_SERVICE_SID`</li></ol> |
 | `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on day 1 of the month, last month's trips, owner pay and payouts per owner (11.6). Not the house account.</li><li>`captain-tomorrow`: the captain of each captained boat on a booked trip that starts tomorrow, local, gets the trip sheet, once per boat, captain and start</li><li>`close-stale-leads`: `NEW` and `REPLIED` leads with nothing on them for 21 days, or whose fixed date has passed, are closed as `NO_ANSWER`</li><li>`clear-old-sessions`: sessions that expired more than 30 days ago are deleted, at most 1,000 a run</li><li>`trip-figures-audit`: every trip's stored figures compared with its facts under its lock, 200 per transaction. A trip that wasn't stamped but had no row or one that differed is drift: it is repaired, named with its columns, and the step fails (section 2). Last, after `stripe-reconcile` has filled late Stripe fees</li></ol> |
 | `calendar-sync` | `0 * * * *` | iCal import, then `flagImportClashes` |
-| `marketing-sync` | `30 * * * *` | Since 2026-12-22, first `followCampaignsFlow`: up to 50 campaigns with a broadcast (`campaignsToFollow`: `SCHEDULED` ones whose time has passed, and since 2026-12-23 `SENT` ones of the last 7 days with no results yet), each asked of Resend (`broadcasts.get`, `scheduledOutcome`): `sent` → `SENT` at Resend's `sent_at`; no broadcast → `DRAFT` with the broadcast cleared; `draft` or `canceled` → `DRAFT` only an hour or more after its time (`OUTCOME_GRACE_MS`: Resend may call a schedule it hasn't started "draft" too, and the job runs the moment a :30 schedule falls due); `failed` (Resend took it and sent it to nobody, as when the plan is full) → `DRAFT` after the same hour, logged as `campaign.failed`; one that stopped (`draft`, `canceled`, `failed`) after any email left (`reachedAnyone`) → `SENT`; `queued`, `scheduled`, a `draft` within the hour, or anything new waits. Only `failed` changes a campaign that is already `SENT`. A failed one makes that run a problem (the bell shows it to admins until the next good run). A rate limit or outage stops that check, one refusal is noted and the rest go on, and its failure never stops the contact sync; its counts are prefixed `campaigns` (`campaignsChecked`, `campaignsSent`, `campaignsBackToDraft`, `campaignsNotSent`, `campaignsWaiting`, `campaignsFailed`). Then bring Resend up to date with who gets marketing email (`resendAction`, 11.14), up to 1,000 customers a run, the ones coming off first: since 2026-12-23 everyone who gets it goes on the lists, new guests included; unsubscribes are passed on; whoever the rule now leaves out comes off, never marked unsubscribed. Counts: `pushed`, `takenOff`, `unsubscribedInResend`, `changedMeanwhile`, `deleted`, `failed`, `left`. Then a second step, `campaign-results` (2026-12-23): Resend's counts for every campaign sent in the last 30 days (`refreshRecentResultsFlow`, 11.14), up to 100 a call. Counts: `campaigns`, `updated`, `failed`. |
+| `marketing-sync` | `30 * * * *` | Since 2026-12-22, first `followCampaignsFlow`: up to 50 campaigns with a broadcast (`campaignsToFollow`: `SCHEDULED` ones whose time has passed, and since 2026-12-23 `SENT` ones of the last 7 days with no results yet), each asked of Resend (`broadcasts.get`, `scheduledOutcome`): `sent` → `SENT` at Resend's `sent_at`; no broadcast → `DRAFT` with the broadcast cleared; `draft` or `canceled` → `DRAFT` only an hour or more after its time (`OUTCOME_GRACE_MS`: Resend may call a schedule it hasn't started "draft" too, and the job runs the moment a :30 schedule falls due); `failed` (Resend took it and sent it to nobody, as when the plan is full) → `DRAFT` after the same hour, logged as `campaign.failed`; one that stopped (`draft`, `canceled`, `failed`) after any email left (`reachedAnyone`) → `SENT`; `queued`, `scheduled`, a `draft` within the hour, or anything new waits. Only `failed` changes a campaign that is already `SENT`. A failed one makes that run a problem (the bell shows it to admins until the next good run). A rate limit or outage stops that check, one refusal is noted and the rest go on, and its failure never stops the contact sync; its counts are prefixed `campaigns` (`campaignsChecked`, `campaignsSent`, `campaignsBackToDraft`, `campaignsNotSent`, `campaignsWaiting`, `campaignsFailed`). Then bring Resend up to date with who gets marketing email (`resendAction`, 11.14), up to 1,000 customers a run, the ones coming off first: since 2026-12-23 everyone who gets it goes on the lists, new guests included; unsubscribes are passed on; whoever the rule now leaves out comes off, never marked unsubscribed. Counts: `pushed`, `takenOff`, `unsubscribedInResend`, `changedMeanwhile`, `deleted`, `failed`, `left`. Then a second step, `campaign-results` (2026-12-23): Resend's counts for every campaign sent in the last 30 days (`refreshRecentResultsFlow`, 11.14), up to 100 a call. Counts: `campaigns`, `updated`, `failed`. Last, a third, `buffer-posts` (2026-12-24, `followBufferPostsFlow`): what became of each post in Buffer. It never creates one, and does nothing without a Buffer key or off the live site. |
 | `owner-payouts` | `0 15 * * *` | `runDailyPayoutsFlow` (route `maxDuration = 300`) |
 
 Every-15-minute crons need Vercel Pro. The project already runs hourly crons, which
@@ -1480,8 +1482,8 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 - **Section rails (Settings and Marketing):** an area made of sections is an
   `AdminSectionArea` (its label and its `AdminSection` list, in the rail's order):
   `ADMIN_SETTINGS_AREA` (Business rules, Workspace members, Add-ons, Regions, Automations, under
-  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Calendar, Campaigns, Offers, Mailing
-  list, Blog, under `/admin/marketing`). `sectionsFor(sections, may)` gives the ones the
+  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Calendar, Idea Studio, Campaigns, Offers,
+  Mailing list, Blog, under `/admin/marketing`). `sectionsFor(sections, may)` gives the ones the
   viewer opens; `activeSectionHref(sections, path)` lights the longest section path the
   page sits under (an editor lights its section; anything else under `/admin/settings`
   lights Business rules, whose path is Settings' own). `SectionFrame`
@@ -1522,8 +1524,9 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   trips (`trip:view-all`), leads (`inquiry:view-all`), guests and people (the person
   page's, read apart by `searchPeople`'s `guests`/`logins`), owners (the owner page's),
   boats (`boat:edit`). No kind, no read: it answers nothing.
-- KOS Command (`/admin/assistant` and its route) needs `USE_ASSISTANT`: the portal,
-  `trip:view-all` and `trip:view-economics`, since it reads money.
+- The KOS Agent (`/admin/assistant` and its route) needs `USE_ASSISTANT`: the portal,
+  `trip:view-all` and `trip:view-economics`, since it reads money. Its campaign results and
+  offers also need `marketing:send` (`READ_MARKETING`), so Finance don't get those two.
 - Only a super admin:
   - refunds (`payment:refund`): Refund and its review on the trip page, Mark sent on a
     guest's hand refund, and any refund in Cancel and refund. An admin cancels a paid
@@ -3967,6 +3970,43 @@ stored recipient count match who gets it. The wording and the Resend status rule
   (`emailWordsSchema`). The welcome email's words are `app_setting.welcome_email_words`, null
   while they're `WELCOME_WORDS` in `domain/welcome-email.ts`.
 
+**The AI** (2026-12-24)
+- **Two things ask Claude,** both through the AI SDK with `CLAUDE_MODEL`
+  (`shared/lib/ai/model.ts`): `askClaude` (`features/ai/ask-claude.ts`), one question answered
+  in a zod schema's shape, and the KOS Agent's route, which streams and calls read-only tools.
+  A request the model's safety check stops is tried on another model first (`fallbacks`).
+- **An answer that fails** is an `AiOutcome` (`provider-failure.ts`), never the provider's
+  words: only that and a status code are logged. `askClaude` tries again once, and only when
+  the answer couldn't be used. The sentences people read are `aiFailureWords`.
+- **Limits** (`features/ai/domain/ai-limits.ts`): `startAiUse` counts a request before it's
+  made, under a lock, by the team's day: Idea Studio 30 a person and 100 for everyone, the KOS
+  Agent 60 and 200. BUSY and FAILED don't count, unless they used tokens. A row in `ai_use` has
+  the tokens, except those of a step or a try that was stopped or timed out, and never what was
+  asked or answered.
+- **Idea Studio** (`features/marketing/studio.*`): the door gathers what's on record
+  (`gather`), `studio.flow.ts` asks with no transaction open, `domain/studio-clean.ts` checks
+  every word that comes back against the record (a boat, a code, a price, a day), and
+  `use-cases/studio.ts` keeps it. The instructions are `domain/studio-prompt.ts`, what KOS is
+  `domain/brand.ts`, the dates `domain/key-dates.ts` (the boat show and the Grand Prix are
+  typed in by year). An idea's warnings are worked out again each time it's read.
+  A post's generated caption gets the same checks (`wordWarnings`), and the facts of the boat in
+  its photo, or else the one its title or visual direction names (`boatOfPost`). A revised idea
+  takes the old one's place only while that one is unused and unchanged (`reviseKeptIdea`).
+
+**Publishing through Buffer** (2026-12-24)
+- `shared/lib/services/buffer.client.ts` is the only caller, `social-publish.flow.ts` the
+  steps. It works on the live site only, and only with `BUFFER_API_KEY`: without it nothing
+  about Buffer shows but one row in Settings > Automations.
+- **Never twice.** `claimShares` writes a `social_post_share` row for each channel as SENDING
+  before Buffer is asked, unique by post and channel. Only a clear no makes it FAILED, which
+  can be sent again; no answer makes it UNKNOWN, and nothing sends it again until Buffer's own
+  list says it isn't there.
+- **Never to the wrong account.** The confirmation names each account, and the server asks
+  Buffer for them again before it sends.
+- `assertNotInBuffer` refuses changing, moving or deleting a post Buffer has or may have, and
+  marking it as published. The hourly job's step `buffer-posts` only reads: published, failed,
+  moved or deleted there. A move there moves the post's own day and time (`recordShare`).
+
 ### 11.15 Doors (W2-0 stubs them, the wave 3 owner fills them)
 
 Each door has a matching `*.actions.ts`.
@@ -3985,7 +4025,10 @@ Each door has a matching `*.actions.ts`.
 | `features/trips/my-trips.data.ts` (W3-3) | `listMyTrips()`, `getMyTrip(id)`, `resolveLegacyQuoteLink(token)`, `returnFromCheckout(tripId, sessionId)` |
 | `features/offers/offers.data.ts`, `features/offers/my-offer.data.ts` (2026-12-23) | Marketing > Offers, and a guest's own code (11.20) |
 | `features/marketing/marketing.data.ts` (Mailing list, 2026-12-23) | `listMarketingContacts(raw)`, `getContactSummary()`, `previewImport(raw)`, `importContacts(raw)`, `addPersonToList(raw)`, `exportMarketingContacts(raw)` (behind `/admin/marketing/mailing-list/export`), `unsubscribeContact(id)`, `syncContactsNow(raw)`, `checkUnsubscribesWithResend(raw)`; every one `marketing:send`. On a person's page: `unsubscribePerson(raw)` in `features/people/people.data.ts` |
-| `features/marketing/social-posts.data.ts` (2026-12-23) | `createSocialPost(raw)`, `saveSocialPost(id, raw)`, `moveSocialPost(raw)`, `markSocialPost(raw)`, `deleteSocialPost(id)`: the planned social posts (rule 14.8), each `marketing:send`. They're read through `getMarketingCalendar` and `getCampaignEditor`. Nothing calls a social network |
+| `features/marketing/social-posts.data.ts` (2026-12-23) | `createSocialPost(raw)`, `saveSocialPost(id, raw)`, `moveSocialPost(raw)`, `markSocialPost(raw)`, `deleteSocialPost(id)`: the planned social posts (rule 14.8), each `marketing:send`. They're read through `getMarketingCalendar` and `getCampaignEditor`. Nothing here calls a social network |
+| `features/marketing/social-shares.data.ts` (2026-12-24) | `getBufferAccounts()`, `schedulePost(raw)`, `checkPost(id)`, each `marketing:send`; `getSocialPublishing()` for Settings > Automations (`settings:view`). A post's shares come with it (`SocialPost.buffer`, filled by `withBuffer` in `social-publish.flow.ts`; null without a Buffer key or off the live site) |
+| `features/marketing/studio.data.ts` (2026-12-24) | Idea Studio, each `marketing:send`: `getStudioPage()`, `runStudio(raw)`, `reviseIdea(raw)`, `writeCaption(raw)` (the three that ask Claude, behind `POST /api/admin/marketing/ideas`; a refusal is an answer, not an error), `saveIdea(raw)`, `deleteIdea(id)`, `planIdeas(raw)`, `undoPlan(raw)`, `createCampaignFromIdea(id)`, `getIdeaSms(campaignId)`, `saveBrandVoice(raw)`, `getFleetPhotos()` |
+| `features/ai/ai-use.data.ts` (2026-12-24) | `startAiUse({ feature, userId })`: null at the day's limit, else `finish(result)`. The caller has checked who's asking |
 | `features/marketing/news-signup.data.ts` (2026-12-23) | `joinNews(raw)`: the news page's form, no session, 5 sends a connection per 10 minutes. It returns nothing, so the answer never says whether KOS knows an address |
 | `features/marketing/welcome.data.ts` (2026-12-23) | `getWelcomeEmail()` (on since when, its words, the offer and why its code isn't going out, how many got it and booked, the mailing address) `saveWelcomeEmail({ on?, offerId?, words? })`, which changes only what it's given, and `sendWelcomeTest(to, words)`, the words on screen to one address; all `marketing:send`. Turning it on sets `welcome_email_on_at` to now, and is refused without a mailing address or with an offer that can't go in an email |
 | `features/marketing/unsubscribe.data.ts` (2026-12-23) | `unsubscribeLinkWorks(token)`, `unsubscribeByLink(token)`: `/unsubscribe/[token]` and the one-click `POST /api/unsubscribe/[token]`, no session or cookie. The token is the customer's id and an HMAC of it (`domain/unsubscribe-token.ts`, `authSecret()`). `recordConsent` as `SYSTEM`, source "unsubscribe link"; when that record was deleted, for whoever has the address the welcome email went to (`nowAtWelcomedAddress`); again changes nothing, and it never says whose link it is |

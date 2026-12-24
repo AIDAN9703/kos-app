@@ -70,6 +70,9 @@ export function CampaignCalendar({
     setShown(month);
     setOpen(null);
   }
+  // Read again, an open post may be on another month's page: its sheet keeps the last it knew.
+  const live = saved.posts.find((p) => p.id === post?.post?.id);
+  if (post && live && live !== post.post) setPost({ ...post, post: live });
 
   function move(item: CalendarItem, day: LocalDate) {
     startMove(async () => {

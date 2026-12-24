@@ -35,6 +35,7 @@ import {
   type BoatDetail,
   type BoatForAdminSelect,
   type BoatLocation,
+  type MarketingBoat,
   type PaginatedBoatsResponse,
   type PublicBoat,
   type PublicBoatAddOn,
@@ -45,6 +46,7 @@ import {
   type BoatSave,
   type CreateBoatInput,
 } from "@/features/boats/boat.validation";
+import { rateLength } from "@/features/boats/boat-presentation";
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
 import type { RegionId } from "@/shared/domain/values";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
@@ -313,6 +315,53 @@ class BoatService {
       .from(boats)
       .where(and(eq(boats.active, true), featuredOnly ? eq(boats.featured, true) : undefined));
     return rows.map((row) => row.id);
+  }
+
+  /** Every active boat with what its page says of it, by name: what Marketing may write about. */
+  async getMarketingBoats(): Promise<MarketingBoat[]> {
+    const rows = await db
+      .select({
+        id: boats.id,
+        name: boats.name,
+        displayTitle: boats.displayTitle,
+        category: boats.category,
+        make: boatMakes.name,
+        model: boatModels.name,
+        lengthFt: boats.lengthFt,
+        capacity: boats.capacity,
+        location: boats.locationLabel,
+        regionId: boats.regionId,
+        features: boats.features,
+        description: boats.description,
+        imageUrl: boats.mainImage,
+        gallery: boats.galleryImages,
+        reviewedAt: boats.listingReviewedAt,
+        createdAt: boats.createdAt,
+        cleaningFeeCents: boats.cleaningFeeCents,
+      })
+      .from(boats)
+      .leftJoin(boatMakes, eq(boatMakes.id, boats.makeId))
+      .leftJoin(boatModels, eq(boatModels.id, boats.modelId))
+      .where(eq(boats.active, true));
+    const rates = await this.getActiveRates(rows.map((row) => row.id));
+    const serviceFeeBps = await this.serviceFeeBps();
+    return rows
+      .map(({ name, displayTitle, reviewedAt, createdAt, cleaningFeeCents, ...boat }) => {
+        const priced = rates.filter((r) => r.boatId === boat.id && r.guestPriceCents > 0);
+        const cents = allInFromCents({ rates: priced, cleaningFeeCents, serviceFeeBps });
+        const [cheapest] = priced.sort((a, b) => a.guestPriceCents - b.guestPriceCents);
+        return {
+          ...boat,
+          name: displayTitle || name,
+          regionId: boat.regionId as RegionId | null,
+          from:
+            cents === null ? null : { cents, lasts: rateLength(cheapest.unit, cheapest.quantity) },
+          gallery: boat.gallery ?? [],
+          // An owner's listing starts when it was approved, any other when it was made.
+          listedAt: reviewedAt ?? createdAt,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   // ========================================

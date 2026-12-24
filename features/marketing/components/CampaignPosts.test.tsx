@@ -4,6 +4,8 @@ import type { SocialPost } from "@/features/marketing/marketing.types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/features/marketing/social-posts.actions", () => ({}));
+vi.mock("@/features/marketing/studio.actions", () => ({}));
+vi.mock("@/features/marketing/social-shares.actions", () => ({}));
 
 const { CampaignPosts } = await import("./CampaignPosts");
 
@@ -17,10 +19,13 @@ const post = (o: Partial<SocialPost> = {}): SocialPost => ({
   channels: ["INSTAGRAM", "TIKTOK"],
   day: "2026-12-26",
   minutes: 600,
+  format: null,
+  visual: "",
   caption: "",
   imageUrl: null,
   campaign: CAMPAIGN,
   publishedAt: null,
+  buffer: null,
   ...o,
 });
 

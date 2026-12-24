@@ -31,7 +31,7 @@ function header(status: OfferStatus, canEdit = true): string {
 describe("an offer's buttons", () => {
   it("shows the next steps, and keeps Deactivate and Delete in the menu", () => {
     const html = header("LIVE");
-    for (const words of ["Copy link", ">New campaign<", ">Edit<", "More actions for HOLIDAY"]) {
+    for (const words of [">New campaign<", ">Edit<", "More actions for HOLIDAY"]) {
       expect(html).toContain(words);
     }
     for (const words of ["Deactivate", "Delete"]) expect(html).not.toContain(words);
@@ -42,9 +42,8 @@ describe("an offer's buttons", () => {
     expect(header("LIVE")).not.toContain(">Activate<");
   });
 
-  it("gives someone who may only look the link and a campaign, and no menu", () => {
+  it("gives someone who may only look a campaign, and no menu", () => {
     const html = header("LIVE", false);
-    expect(html).toContain("Copy link");
     expect(html).toContain(">New campaign<");
     for (const words of [">Edit<", "More actions"]) expect(html).not.toContain(words);
   });

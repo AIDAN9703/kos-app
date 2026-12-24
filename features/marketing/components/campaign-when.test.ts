@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { goesAt, likelyAt, SEND_TIMES, whenProblems, type CampaignWhen } from "./campaign-when";
+import {
+  goesAt,
+  likelyAt,
+  SEND_TIMES,
+  timesWith,
+  whenProblems,
+  type CampaignWhen,
+} from "./campaign-when";
 
 // Noon on Tue, Dec 22, 2026 in Miami.
 const NOW = new Date("2026-12-22T17:00:00Z");
@@ -15,6 +22,8 @@ describe("when a campaign goes", () => {
     expect(SEND_TIMES[0]).toEqual({ minutes: 360, label: "6:00 AM" });
     expect(SEND_TIMES.find((t) => t.minutes === 750)?.label).toBe("12:30 PM");
     expect(SEND_TIMES.at(-1)).toEqual({ minutes: 1320, label: "10:00 PM" });
+    expect(timesWith(600)).toBe(SEND_TIMES);
+    expect(timesWith(607)[9]).toEqual({ minutes: 607, label: "10:07 AM" });
   });
 
   it("is the picked time in Miami, winter and summer", () => {

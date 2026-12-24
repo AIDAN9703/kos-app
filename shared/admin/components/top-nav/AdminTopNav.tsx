@@ -2,18 +2,21 @@
 
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { Sparkles } from "lucide-react";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import {
   ADMIN_SETTINGS_HREF,
   adminHomeFor,
   adminNavFor,
   brokerNavItems,
+  mayAny,
   settingsHomeFor,
   type AdminNavItem,
   type MayDo,
 } from "@/shared/lib/constants/navigation-data";
 import { useToday } from "@/shared/lib/hooks/use-today";
 import { useAdminCan } from "../AdminAccess";
-import { AccountMenu, YourProfileLink, type TopNavUser } from "./AccountMenu";
+import { AccountMenu, AccountMenuLink, YourProfileLink, type TopNavUser } from "./AccountMenu";
 import { PortalNav } from "./PortalNav";
 
 /**
@@ -69,7 +72,8 @@ function isCurrent(pathname: string, page: AdminNavItem, root: string) {
  * +, the bell, the gear)
  * and the account. Below lg (below xl for the admin's seven pills) the
  * pages are a track under the top row; the admin's Settings joins them
- * below md, where its layout hides the gear. Marketing's lone pill shows
+ * below md, where its layout hides the gear; the KOS Agent joins the account
+ * menu there. Marketing's lone pill shows
  * only in the row, from lg.
  */
 export function AdminTopNav({
@@ -97,6 +101,11 @@ export function AdminTopNav({
       actions={actions}
       account={
         <AccountMenu user={user} portal={portal}>
+          {portal === "admin" && mayAny(may, ADMIN_PAGE_ACCESS.assistant) ? (
+            <AccountMenuLink href="/admin/assistant" icon={Sparkles} className="md:hidden">
+              KOS Agent
+            </AccountMenuLink>
+          ) : null}
           <YourProfileLink />
         </AccountMenu>
       }

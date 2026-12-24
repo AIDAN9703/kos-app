@@ -46,6 +46,9 @@ checked in the code, not assumed. Update the date when you check again._
 - **The welcome email is live and off** (rule 14.6; sections 8 and 9).
   Changing its words (section 11) is on `dev` since 2026-12-24 and goes live in two steps:
   migration 0111 first.
+- **Idea Studio, the KOS Agent's button and publishing through Buffer are built on `dev`**
+  (2026-12-24; rules 14.8 and 14.10; section 11). Migration 0113 goes on the live database
+  before the code.
 - **Texts are built on `dev` and wait for a number** (2026-12-24; rules 14.1 and 14.9;
   sections 8 and 11). Migration 0112 goes on the live database before the code. The Twilio
   steps are in BACKLOG, "Texts".
@@ -1041,7 +1044,7 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 | `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Since 2026-12-23, while it's switched on, sends the welcome email to new accounts (rule 14.6), up to 50 people a run. Since 2026-11-07, emails a trip's guest or team about a message unread for 10 minutes (at most hourly). Retries failed messages. Since 2026-12-24, sends offers by text, from noon to 8 PM in Miami (rule 14.9). Since 2026-11-18, right after closing trips, works out again the figures of any trip still marked (section 5). |
 | `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. Since wave 5, closes a New or Replied lead as No answer after 21 days with no activity, or once its fixed date has passed. Since 2026-11-18, last, checks every trip's figures against its money and fails when one was wrong without being marked; it fixes it and names the trip and the figures. |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
-| `marketing-sync` | Hourly, at :30 | Since 2026-12-22, first asks Resend about each campaign still Scheduled after its time (up to 50 a run): sent there becomes Sent, at Resend's time; deleted there becomes a draft again, and so does one Resend calls cancelled or a draft, but only an hour or more after its time (until then it may be a schedule Resend hasn't started); queued waits for the next run. Since 2026-12-23 it also asks about campaigns sent in the last 7 days with no results yet: one Resend took and then sent to nobody (its plan holds fewer contacts than KOS has) becomes a draft again after the same hour. The Campaigns list ("Not sent"), the Calendar and its own page say so until it is sent again or deleted; the bell shows the job until its next good run, to admins only. One that failed or was cancelled after its first emails were out counts as sent, never a draft. A failure there never stops the rest. Then brings Resend's lists up to date, up to 1,000 people a run. Since 2026-12-23 everyone who gets marketing email goes on them, new guests included; whoever unsubscribed is unsubscribed there; and someone the rule now leaves out (a new captain, a broker's client) comes off, never marked unsubscribed. People coming off go first. Off the live site only …@resend.dev addresses go. Last, since 2026-12-23, its own step: asks Resend what became of each campaign sent in the last 30 days (delivered, opened, clicked, bounced, spam, unsubscribed) and keeps the counts on the campaign. An answer it can't read changes nothing and shows as a failed step. |
+| `marketing-sync` | Hourly, at :30 | Since 2026-12-22, first asks Resend about each campaign still Scheduled after its time (up to 50 a run): sent there becomes Sent, at Resend's time; deleted there becomes a draft again, and so does one Resend calls cancelled or a draft, but only an hour or more after its time (until then it may be a schedule Resend hasn't started); queued waits for the next run. Since 2026-12-23 it also asks about campaigns sent in the last 7 days with no results yet: one Resend took and then sent to nobody (its plan holds fewer contacts than KOS has) becomes a draft again after the same hour. The Campaigns list ("Not sent"), the Calendar and its own page say so until it is sent again or deleted; the bell shows the job until its next good run, to admins only. One that failed or was cancelled after its first emails were out counts as sent, never a draft. A failure there never stops the rest. Then brings Resend's lists up to date, up to 1,000 people a run. Since 2026-12-23 everyone who gets marketing email goes on them, new guests included; whoever unsubscribed is unsubscribed there; and someone the rule now leaves out (a new captain, a broker's client) comes off, never marked unsubscribed. People coming off go first. Off the live site only …@resend.dev addresses go. Last, since 2026-12-23, its own step: asks Resend what became of each campaign sent in the last 30 days (delivered, opened, clicked, bounced, spam, unsubscribed) and keeps the counts on the campaign. An answer it can't read changes nothing and shows as a failed step. Then, since 2026-12-24, "Social post status": asks Buffer what became of each post scheduled there, once Buffer is connected. |
 | `owner-payouts` | 15:00 UTC | Releases owners' pay a super admin released, to an approved bank, from the local day after each trip (PORTALS 8.6), and makes up any gap |
 
 Vercel runs these only on production deployments. Locally and on `dev`, someone has
@@ -1302,7 +1305,7 @@ are hidden (Finance's New trip, Operations' Delete boat, New owner's Zelle and c
 Set owner's correction).
 
 **The top bar** (PORTALS 3.1)
-- **Seven labelled pills:** Dashboard (Today until 2026-11-19), Trips, Calendar, Boats, Directory (People until 2026-12-21), Money and Marketing (since 2026-12-22: Calendar, Campaigns, Offers, Mailing list, Blog). Then search,
+- **Seven labelled pills:** Dashboard (Today until 2026-11-19), Trips, Calendar, Boats, Directory (People until 2026-12-21), Money and Marketing (since 2026-12-22: Calendar, Idea Studio, Campaigns, Offers, Mailing list, Blog). Then search,
   +, the bell, Messages (since 2026-11-07), the gear (Settings) and the account. With
   seven, the pills' icons show from 2xl, and a row that doesn't fit scrolls sideways.
 - From `lg` it's one row; the admin's seven pills join it from `xl` (1280px), since
@@ -1311,7 +1314,7 @@ Set owner's correction).
   `md`. Marketing's lone pill shows only in the row, from `lg`.
 - **Search** (Cmd+K) finds trips by number, guest or amount, leads, people (one hit per
   person), owners, boats, the pages and the + actions. Its last row, "Ask KOS", opens the
-  assistant with the question typed in, not sent.
+  KOS Agent with the question typed in, not sent.
 - **+** has New trip or lead (since wave 2, one door), New boat, New owner and New
   person.
 - **The bell** is Needs you (below): Now, Today and This week, every row, with Mine or
@@ -1388,7 +1391,8 @@ Set owner's correction).
 | `/admin/boats/create` (since wave 3) | `/admin/boats?new=1`, the New boat sheet, keeping `?owner=` |
 | *(new)* | `/admin/money`, `/admin/settings/regions`, `/admin/settings/automations` |
 
-`/admin/assistant` hasn't moved, and has no pill.
+`/admin/assistant` hasn't moved. It's the KOS Agent: since 2026-12-24 a button in the top bar
+from md, an item in the account menu below it, and in search.
 
 **Dashboard** (`/admin`, since 2026-11-19, rebuilt 2026-12-21 for the staff roles;
 PORTALS 9.1)
@@ -1624,8 +1628,8 @@ Financials replaced Report on 2026-11-18):
   admin reads them, with "Read-only" in each panel's aside.
 
 **Marketing** (the last pill, `/admin/marketing`, since 2026-12-22; PORTALS 3.3)
-- The same left rail as Settings, with **Calendar**, **Campaigns**, **Offers** (the first
-  and the last of these since 2026-12-23), **Mailing list** and **Blog**, for admins, super
+- The same left rail as Settings, with **Calendar** (since 2026-12-23), **Idea Studio**
+  (2026-12-24), **Campaigns**, **Offers** (2026-12-23), **Mailing list** and **Blog**, for admins, super
   admins and Marketing. The pill opens the viewer's first section (the Calendar) and lights
   on every Marketing page. The older addresses (`/admin/blog`, `/admin/settings/campaigns`
   and `/admin/settings/blog`) are gone, with no redirect. An Overview page was here for a
@@ -1747,9 +1751,22 @@ Financials replaced Report on 2026-11-18):
     holds is in PORTALS 3.3.
   - **Social posts** (rule 14.8): what the team plans to put on Instagram, Facebook, TikTok
     and YouTube, each with a title, its channels, a day, a time if there is one, a caption
-    and a picture. It can belong to a campaign, whose page lists it. KOS publishes nothing:
-    somebody posts it, then presses Mark as published. One whose day has passed says
-    Overdue until then.
+    and a picture; since 2026-12-24 also a format and a visual direction, a caption from
+    Generate, and for whoever posts it Copy caption, Download image (cropped by ImageKit to
+    1080 x 1350, 1080 x 1080 or 1080 x 1920) and, on a phone, Share. It can belong to a campaign, whose page lists it. Somebody posts it, then presses
+    Mark as published. One whose day has passed says Overdue until then.
+  - **Fleet photos (2026-12-24)**, beside Upload image in a campaign, the welcome email and a
+    post, picks one of a boat's own photos: its address is saved, nothing is copied. An email
+    draws its image at most 1200 pixels wide, whatever was picked.
+  - **Key dates on the Calendar (2026-12-24):** US holidays, the Miami Boat Show and the Grand
+    Prix (`domain/key-dates.ts`; the events are typed in each year).
+  - **Publishing through Buffer (2026-12-24)** is built and waits for KOS's Buffer account
+    and its key (`BUFFER_API_KEY`, production only; BACKLOG 7). Until then a post's sheet says
+    nothing of it, and Settings > Automations has one row, "Social publishing". It has never
+    run against the real Buffer.
+  - **Idea Studio (2026-12-24)** writes post and email ideas from the fleet, the offers, the
+    calendar and the brand voice (rule 14.10, PORTALS 3.3). It needs `ANTHROPIC_API_KEY`, the
+    KOS Agent's own.
   - A sent campaign keeps Resend's counts, asked for every hour for 30 days and again when
     someone opens it. Resend's first answer, 0 of everything, isn't kept: every page says
     the results aren't in yet. Until Resend's sending domain has open and click tracking on,
@@ -1760,7 +1777,9 @@ Financials replaced Report on 2026-11-18):
     Redemptions (trips with it that aren't Lost or Cancelled, against the limit), Bookings
     (Reserved or later) and its status: Active, Scheduled, Expired, Limit reached or
     Deactivated. What's about to run out is said in amber ("3 remaining", "Ends today").
-    Copy link gives `/offer/CODE`.
+    Copy link gives `/offer/CODE`. An active or scheduled offer's page has a Share panel
+    (since 2026-12-24): the link its emails carry, and its QR code as a PNG or an SVG. Visits
+    aren't counted.
   - **New offer** (admins and super admins) has two panels. Offer details: the promo code,
     the offer's name, and a percentage or a fixed amount. Availability: its dates, who can
     use it and how often, and whether the website shows it. Enter in a field creates it. The Summary beside the form works one example, after card fees:
@@ -1870,9 +1889,12 @@ Financials replaced Report on 2026-11-18):
   words, in the code too (`kosKeepsCents`, `kosNetCents`).
 - Since 2026-11-18 every report adds up the kept figures (section 5). A trip being
   recalculated is left as it was, and the page says how many there are.
-- **The assistant** (`/admin/assistant`, opened from search) answers questions with
-  read-only tools: search trips, a trip's details, search leads, the months' figures,
-  upcoming departures, the action queue and fleet leaders. Since wave 5 they read Trips'
+- **The KOS Agent** (`/admin/assistant`; "the assistant" until 2026-12-24) answers questions
+  with read-only tools: search trips, a trip's details, search leads, the months' figures,
+  upcoming departures, the action queue, fleet leaders, and for admins campaign results and
+  offers. It opens from the top bar, the account menu on a phone, and search. Its answers show
+  no images and link only to the admin and kosyachts.com. Each person has 60 messages a day and
+  the team 200 (`ai_use` counts them, never what was asked). Since wave 5 they read Trips'
   lanes and Next, the Dashboard's Upcoming trips read (30 days on the page; the tool
   passes its own span, 7 by default) and Needs you (the bell's).
 
@@ -1928,7 +1950,7 @@ this repo (section 16.1).
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0112 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0113 are applied here, so the old tables are gone. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.

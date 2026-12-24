@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SOCIAL_CHANNELS } from "@/shared/domain/values";
+import { POST_FORMATS, SOCIAL_CHANNELS } from "@/shared/domain/values";
 import { TEXT_BODY_MAX } from "./domain/campaign-text";
 import { CAMPAIGN_NAME_MAX } from "./domain/campaign-words";
 import { CAMPAIGN_STARTERS } from "./domain/starters";
@@ -153,6 +153,8 @@ export type PlanCampaignInput = z.input<typeof planCampaignSchema>;
 /** The longest caption any of the channels takes (a YouTube description). */
 export const CAPTION_MAX = 5000;
 export const POST_TITLE_MAX = 120;
+/** What to photograph or film. */
+export const VISUAL_MAX = 600;
 
 export const socialPostSchema = z.object({
   title: z
@@ -166,6 +168,8 @@ export const socialPostSchema = z.object({
     .transform((picked) => SOCIAL_CHANNELS.filter((c) => picked.includes(c))),
   day: daySchema,
   minutes: z.number().int().min(0).max(1439).nullable().default(null),
+  format: z.enum(POST_FORMATS).nullable().default(null),
+  visual: z.string().trim().max(VISUAL_MAX, shorten("visual direction", VISUAL_MAX)).default(""),
   caption: z.string().trim().max(CAPTION_MAX, shorten("caption", CAPTION_MAX)).default(""),
   imageUrl: optionalUrl.nullable().default(null),
   campaignId: idSchema.nullable().default(null),

@@ -489,7 +489,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | See KOS's margin: owner nets, markup, add-on costs and vendors, a captain's usual trip pay, what KOS keeps | | | ✓ (on trips and a captain's page; boat pages and Settings > Add-ons aren't theirs) | | ✓ | ✓ |
 | Change what sets KOS's margin and the rate card: rates and owner nets, markup, cleaning fee, add-on prices (and "Included at no charge"), add-on costs and vendors | | | | | ✓ | ✓ |
 | See how an owner is paid and their payouts; brokers' rates, Zelle and what they're owed | | | ✓ | | ✓ | ✓ |
-| Money > Financials and the accountant's CSV; KOS Command | | | ✓ | | ✓ | ✓ |
+| Money > Financials and the accountant's CSV; the KOS Agent | | | ✓ | | ✓ | ✓ |
 | The Dashboard's money: cash position, owner payouts, performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
 | See the company's own income, overhead and take | | | ✓ | | | ✓ |
 | Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | | | | ✓ |
@@ -614,7 +614,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
     team.
   - Someone in the portal who opens a page that isn't part of their role sees a plain
     "Not part of your role" page with a way back to their own first page, not an error.
-  - KOS Command reads KOS's figures, so it needs the money permissions as well as the
+  - The KOS Agent reads KOS's figures, so it needs the money permissions as well as the
     portal.
 - **13.10** **Operations, Finance and Marketing** (2026-12-21). Three staff roles beside
   Admin and Super admin, each holding only what its work needs (the table above).
@@ -634,7 +634,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
     one or make the balance due after the trip's first day, by the schedule or by
     moving the trip (8.1, 2026-12-22).
   - **Finance** read every trip with all its money, Money's tabs and the CSV, the
-    company's own income and overhead, and KOS Command, and record and correct a Zelle,
+    company's own income and overhead, and the KOS Agent, and record and correct a Zelle,
     cash or check payment: they open the trip to look at it, not to change it. Nothing
     else: no trip, lead, price, boat or owner changes, no refunds, no releasing owner
     pay or paying brokers, no settings. They can read a trip's messages with its guest
@@ -851,12 +851,20 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - **Booked with a code** counts the Reserved, Confirmed and Completed trips with it,
     however the guest came by it, so two campaigns with one code show the same trips.
     Marketing see the count, never the money.
-- **14.8** Social posts are plans (2026-12-23).
+- **14.8** Social posts (2026-12-23).
   - The team plans what goes on Instagram, Facebook, TikTok and YouTube, on the same
     calendar as the campaigns. A post has a day and one or more channels, and can belong to
     a campaign, which can have posts over several days.
-  - **KOS publishes nothing.** Somebody posts it on the network, then marks it published.
-    One whose day has passed unmarked reads Overdue.
+  - **KOS publishes only through Buffer, and only when a person presses the button** (since
+    2026-12-24): a photo post, to the accounts KOS connected there, at the post's own day and
+    time, once for each account. Until Buffer is connected, and for reels, carousels and
+    anything else, somebody posts it on the network, then marks it published. One whose day
+    has passed unmarked reads Overdue.
+  - While Buffer has a post, or may have it, nobody can change, move or delete it in KOS, or
+    mark it published, so it never goes out twice. It reads Scheduled, Needs approval or Check
+    Buffer instead of Planned. It's free again once it's published, refused or deleted there,
+    and a day after its time at the latest.
+  - A new time set in Buffer moves the post on the calendar, to its earliest channel's.
   - Deleting a draft campaign leaves its posts on the calendar.
 - **14.9** Offers by text (2026-12-24) ⚖️.
   - **Who gets them:** only someone who said yes in the offers box itself: on the home
@@ -881,6 +889,17 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - STOP ends both kinds. START brings back trip texts only: offers need the box again.
   - The words of the boxes and what a text may say are what the carriers approved. Change
     them only with a new registration.
+- **14.10** Idea Studio (2026-12-24).
+  - It writes ideas for posts and emails from what KOS has: the boats and their prices, the
+    offers that are on, the brand voice, the dates coming up, and what's planned already. It's
+    given no customer, trip or money that isn't public.
+  - **An idea is only words.** Nothing is planned, sent or published until someone makes a
+    post or a draft campaign from it, and those go by rules 14.7 to 14.9. A text it suggests
+    is never put in a campaign by itself: Add SMS does that.
+  - It says a price only as the boat page does, with its hours, and a code only while that
+    offer is on. It never calls a price all-in and says nothing about gratuity.
+  - The person who publishes it checks it: it can be wrong.
+  - Each person has 30 requests a day and the team 100. The KOS Agent has 60 and 200.
 
 ## 15. Reports
 - **15.1** Reports are per region, in that region's local time.

@@ -29,11 +29,14 @@ import { useMarkPost } from "./use-mark-post";
 export function PostActions({
   post,
   status,
+  held,
   onMarked,
   onDeleted,
 }: {
   post: SocialPost;
   status: PostStatus;
+  /** Buffer has it: deleting it here would leave it there, and marking it published wouldn't stop it. */
+  held: boolean;
   onMarked: (published: boolean) => void;
   onDeleted: () => void;
 }) {
@@ -71,7 +74,7 @@ export function PostActions({
           type="button"
           variant="glass"
           size="pill-sm"
-          disabled={marking}
+          disabled={marking || (held && !published)}
           onClick={async () => {
             if (await mark(post.id, !published)) onMarked(!published);
           }}
@@ -87,6 +90,7 @@ export function PostActions({
           <DropdownMenuContent align="end">
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
+              disabled={held}
               onSelect={() => setAsking(true)}
             >
               <Trash2 className="size-4" />

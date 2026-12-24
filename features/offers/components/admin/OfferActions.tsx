@@ -25,16 +25,15 @@ import type { ActionResponse } from "@/shared/lib/types/types";
 import { plural } from "@/shared/lib/utils/plural";
 import type { OfferPage } from "../../offer.types";
 import { deleteOffer, turnOffer } from "../../offers.actions";
-import { CopyOfferLink } from "./CopyOfferLink";
-import { activatedWords, offerGroup, OFFERS_PATH } from "./offer-words";
+import { activatedWords, OFFERS_PATH } from "./offer-words";
 
 /** On a phone, a little less padding, so the row and its ⋯ fit on one line. */
 const SNUG = "max-sm:px-4";
 
 /**
- * One offer's buttons. The gold one is the next thing to do with it: copy its link while it's
- * active or scheduled, activate it when it was deactivated, else edit it (new dates, a higher
- * limit). Duplicate, Deactivate and Delete (only while no trip has it) are in the ⋯.
+ * One offer's buttons. The gold one is the next thing to do with it: a campaign while it can go in
+ * one, Activate when it was deactivated, else edit it (new dates, a higher limit). Its link is on
+ * its Share panel. Duplicate, Deactivate and Delete (only while no trip has it) are in the ⋯.
  */
 export function OfferActions({
   offer,
@@ -53,7 +52,6 @@ export function OfferActions({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const { id, code, status, canEdit } = offer;
-  const works = offerGroup(status) !== "over";
   const off = status === "TURNED_OFF";
   const canDeactivate = !off && status !== "ENDED";
 
@@ -80,7 +78,6 @@ export function OfferActions({
 
   return (
     <>
-      {works ? <CopyOfferLink code={code} variant="default" className={SNUG} /> : null}
       {canEdit && off ? (
         <Button
           type="button"
@@ -93,12 +90,17 @@ export function OfferActions({
         </Button>
       ) : null}
       {emailHref ? (
-        <Button asChild variant="glass" size="pill" className={SNUG}>
+        <Button asChild size="pill" className={SNUG}>
           <Link href={emailHref}>New campaign</Link>
         </Button>
       ) : null}
       {canEdit ? (
-        <Button asChild variant={works || off ? "glass" : "default"} size="pill" className={SNUG}>
+        <Button
+          asChild
+          variant={emailHref || off ? "glass" : "default"}
+          size="pill"
+          className={SNUG}
+        >
           <Link href={`${OFFERS_PATH}/${id}/edit`}>Edit</Link>
         </Button>
       ) : null}

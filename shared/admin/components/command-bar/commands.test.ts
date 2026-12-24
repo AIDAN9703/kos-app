@@ -56,15 +56,17 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     "Automations (typed)",
     "Business rules (typed)",
     "Calendar (typed)",
+    "Idea Studio (typed)",
     "Campaigns (typed)",
     "Offers (typed)",
     "Mailing list (typed)",
     "Blog (typed)",
-    "Assistant",
+    "KOS Agent",
   ];
   const MARKETING_PAGES = [
     "Marketing",
     "Calendar (typed)",
+    "Idea Studio (typed)",
     "Campaigns (typed)",
     "Offers (typed)",
     "Mailing list (typed)",
@@ -78,14 +80,14 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     }
   });
 
-  it("lists Operations' pages: no Marketing, Campaigns, Mailing list, Blog or Assistant, and no Ask KOS", () => {
+  it("lists Operations' pages: no Marketing, Campaigns, Mailing list, Blog or KOS Agent, and no Ask KOS", () => {
     expect(pagesOf("ops")).toEqual(
-      EVERY_PAGE.filter((p) => ![...MARKETING_PAGES, "Assistant"].includes(p))
+      EVERY_PAGE.filter((p) => ![...MARKETING_PAGES, "KOS Agent"].includes(p))
     );
     expect(asksKos(mayFor("ops"))).toBe(false);
   });
 
-  it("lists Finance's reading pages and the Assistant, which reads money", () => {
+  it("lists Finance's reading pages and the KOS Agent, which reads money", () => {
     expect(pagesOf("finance")).toEqual([
       "Dashboard",
       "Trips",
@@ -98,7 +100,7 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
       "Regions (typed)",
       "Automations (typed)",
       "Business rules (typed)",
-      "Assistant",
+      "KOS Agent",
     ]);
     expect(asksKos(mayFor("finance"))).toBe(true);
   });
@@ -110,7 +112,7 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
 
   it("says Marketing where its sections were Settings', and finds them by the word", () => {
     const rows = adminCommandPagesFor(mayFor("admin"));
-    for (const label of ["Campaigns", "Offers", "Mailing list", "Blog"]) {
+    for (const label of ["Idea Studio", "Campaigns", "Offers", "Mailing list", "Blog"]) {
       const row = rows.find((r) => r.label === label);
       expect(row?.hint, label).toBe("Marketing");
       expect(row?.href, label).toMatch(/^\/admin\/marketing\//);
@@ -118,7 +120,9 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     }
     const found = matchCommands("marketing", rows).map((r) => r.label);
     expect(found[0]).toBe("Marketing");
-    expect(found).toEqual(expect.arrayContaining(["Campaigns", "Offers", "Mailing list", "Blog"]));
+    expect(found).toEqual(
+      expect.arrayContaining(["Idea Studio", "Campaigns", "Offers", "Mailing list", "Blog"])
+    );
   });
 
   it("sends the Marketing row where the pill goes for the viewer: their first section", () => {

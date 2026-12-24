@@ -95,7 +95,7 @@ describe("TEAM_ACCESS_LISTS", () => {
     // Trip money, not "all the money": Finance open no boat page, rates or add-on costs.
     expect(words("finance", "can")).toContain("Trip money and every Money tab");
     expect(words("finance", "can")).toContain("The accountant's CSV");
-    expect(words("finance", "can")).toContain("Ask KOS and Open as owner");
+    expect(words("finance", "can")).toContain("KOS Agent and Open as owner");
     expect(words("finance", "cant")).toContain("Enter company income or overhead");
     // The Marketing pill's sections, by the names its rail shows, each line starting with
     // its section's name; one may add what the section holds in brackets. The Calendar
@@ -110,6 +110,7 @@ describe("TEAM_ACCESS_LISTS", () => {
     });
     // The Mailing list holds people's names and emails: whoever gives the level sees it.
     expect(lines).toEqual([
+      "Idea Studio",
       "Campaigns",
       "Offers (to see, not to make)",
       "Mailing list (guests' names, emails)",

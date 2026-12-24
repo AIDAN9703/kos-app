@@ -176,9 +176,9 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
         words: "Read trips, leads and the Directory",
         check: [may({ trip: ["view-all"] }), may({ inquiry: ["view-all"] }), page("people")],
       },
-      // Both read only: the assistant (search's "Ask KOS") only reads, and Open as owner
+      // Both read only: the KOS Agent only reads, and Open as owner
       // refuses every write.
-      { words: "Ask KOS and Open as owner", check: [page("assistant"), may(OPEN_AS_OWNER)] },
+      { words: "KOS Agent and Open as owner", check: [page("assistant"), may(OPEN_AS_OWNER)] },
     ],
     cant: [
       {
@@ -210,7 +210,8 @@ export const TEAM_ACCESS_LISTS: Record<TeamAccess, AccessLevelLists> = {
   marketing: {
     // The Marketing pill's sections, by their names there (a line may add what the section holds).
     can: [
-      // The Calendar shows the campaigns, by the same permission.
+      // Idea Studio drafts campaigns and the Calendar shows them, all three by one permission.
+      { words: "Idea Studio", check: [page("campaigns")] },
       { words: "Campaigns", check: [page("campaigns")] },
       { words: "Offers (to see, not to make)", check: [page("offers")] },
       // Its section's name, and what it holds: people's names and emails, many of them guests'.

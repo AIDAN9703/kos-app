@@ -4,6 +4,7 @@ import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { DraftCampaign } from "@/features/marketing/components/DraftCampaign";
 import { SentCampaign } from "@/features/marketing/components/SentCampaign";
 import { getCampaignEditor, getCampaignOffers } from "@/features/marketing/marketing.data";
+import { getIdeaSms } from "@/features/marketing/studio.data";
 import { GlassPage } from "@/shared/admin/components/glass";
 import { can, requirePage } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
@@ -28,7 +29,11 @@ export default async function CampaignPage({
   const session = await requirePage(...ADMIN_PAGE_ACCESS.campaigns);
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [editor, offers] = await Promise.all([getCampaignEditor(id), getCampaignOffers()]);
+  const [editor, offers, ideaSms] = await Promise.all([
+    getCampaignEditor(id),
+    getCampaignOffers(),
+    getIdeaSms(id),
+  ]);
   if (!editor) notFound();
   const { sentBy, bookings, textResults, pending, pendingRemovals, ...draft } = editor;
   const { testAddressesOnly, smsConnected, ...shown } = draft;
@@ -46,6 +51,7 @@ export default async function CampaignPage({
           pendingRemovals={pendingRemovals}
           testAddressesOnly={testAddressesOnly}
           smsConnected={smsConnected}
+          ideaSms={ideaSms}
           canEditAddress={can(session.user, { settings: ["edit"] })}
           myEmail={session.user.email}
           myFirstName={myFirstName}

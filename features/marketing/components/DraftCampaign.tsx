@@ -112,6 +112,7 @@ export function DraftCampaign({
   from,
   testAddressesOnly,
   smsConnected,
+  ideaSms,
   myEmail,
   myFirstName,
   readAt,
@@ -134,6 +135,8 @@ export function DraftCampaign({
   testAddressesOnly: boolean;
   /** Text messages can go out. */
   smsConnected: boolean;
+  /** The text of the idea it was made from (Idea Studio), for Add SMS. */
+  ideaSms: string | null;
   myEmail: string;
   myFirstName: string;
   /** When the page was read. */
@@ -451,6 +454,7 @@ export function DraftCampaign({
           <SmsPanel
             campaignId={campaign.id}
             value={fields.textBody}
+            suggested={ideaSms}
             onChange={(textBody) => set("textBody", textBody)}
             offer={emailOffer}
             recipients={audience?.texts ?? 0}
@@ -459,7 +463,9 @@ export function DraftCampaign({
             problem={sectionProblem(blockers, "SMS")}
             error={
               // What it says is wrong as it's typed; the offer's end date is the amber block's.
-              fields.textBody.trim() ? (textProblem(fields.textBody, emailOffer) ?? errorOf("sms-message")) : null
+              fields.textBody.trim()
+                ? (textProblem(fields.textBody, emailOffer) ?? errorOf("sms-message"))
+                : null
             }
             savedFirst={() => savedFirst("Test SMS not sent")}
           />

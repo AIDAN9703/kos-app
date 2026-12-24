@@ -20,18 +20,23 @@ export interface CampaignWhen {
   minutes: number | null;
 }
 
+/** A time of day and its words: 750 is "12:30 PM". */
+function sendTime(minutes: number): { minutes: number; label: string } {
+  const hour = Math.floor(minutes / 60);
+  return {
+    minutes,
+    label: `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`,
+  };
+}
+
 /** The times offered: every half hour while people are up, 6:00 AM to 10:00 PM. */
-export const SEND_TIMES: { minutes: number; label: string }[] = Array.from(
-  { length: 33 },
-  (_, i) => {
-    const minutes = 6 * 60 + i * 30;
-    const hour = Math.floor(minutes / 60);
-    return {
-      minutes,
-      label: `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`,
-    };
-  }
-);
+export const SEND_TIMES = Array.from({ length: 33 }, (_, i) => sendTime(6 * 60 + i * 30));
+
+/** The times offered, with the one already set among them: Buffer can move a post to 10:07 AM. */
+export function timesWith(minutes: number | null): typeof SEND_TIMES {
+  if (minutes === null || SEND_TIMES.some((t) => t.minutes === minutes)) return SEND_TIMES;
+  return [...SEND_TIMES, sendTime(minutes)].sort((a, b) => a.minutes - b.minutes);
+}
 
 /** The moment picked; null while something is missing, and for one that goes right away. */
 export function goesAt(when: CampaignWhen): Date | null {

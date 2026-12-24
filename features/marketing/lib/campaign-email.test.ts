@@ -40,6 +40,23 @@ describe("the foot of a campaign", () => {
   });
 });
 
+describe("the image", () => {
+  const src = (imageUrl: string) =>
+    renderCampaignEmail({ ...content, imageUrl }, sample)
+      .html.split('<tr><td><img src="')[1]
+      ?.split('"')[0];
+
+  it("goes at a size a phone opens fast, whatever was uploaded", () => {
+    expect(src("https://ik.imagekit.io/test/boat.png?updatedAt=1")).toBe(
+      "https://ik.imagekit.io/test/boat.png?updatedAt=1&amp;tr=w-1200%2Cc-at_max%2Cf-jpg%2Cq-80"
+    );
+  });
+
+  it("stays as it is from another host", () => {
+    expect(src("https://example.com/boat.jpg")).toBe("https://example.com/boat.jpg");
+  });
+});
+
 describe("the offer in an email", () => {
   const holiday = { code: "HOLIDAY", gives: "10% off the charter", bookBy: "Mon, Jan 4" };
   const render = (c: Partial<CampaignEmailContent>) =>

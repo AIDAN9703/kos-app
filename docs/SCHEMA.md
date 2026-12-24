@@ -4,7 +4,7 @@ _Status: **Built (rebuild complete on branch dev, 2026-10-23)**. 0084–0107 are
 applied to the Neon `dev` branch and, since the switch-over night (2026-12-22, section
 13), to prod. 0108 (the offers), 0109 (campaigns) and 0110 (social posts) are on
 both since 2026-12-23. 0111 (the welcome email's words) is on `dev`
-since 2026-12-24, not on prod yet, and so is 0112 (offers by text).
+since 2026-12-24, not on prod yet, and so are 0112 (offers by text) and 0113 (Idea Studio).
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
 records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
 constraints, the migration files, and the old-to-new mapping. When it and the code
@@ -57,7 +57,8 @@ export const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
   `timestamptz` read as `Date`. Calendar dates are `date` read as strings ("YYYY-MM-DD").
 - **Postgres schemas.** Everything is in `public` except marketing's own tables, which
   are in `marketing` (`database/schema/marketing.schema.ts`, since 0108): `marketing.offer`,
-  `marketing.offer_guest` and `marketing.social_post`. It stays exported from `database/schema/index.ts` (without
+  `marketing.offer_guest`, `marketing.social_post`, and since 0113 `marketing.social_post_share` and
+  `marketing.idea`. It stays exported from `database/schema/index.ts` (without
   that drizzle-kit writes no `CREATE SCHEMA`), and is listed in `schemaFilter`
   (`drizzle.config.ts`) and `SCHEMAS` (`schema-sync.ts`).
 - **Files.** One table per `database/schema/tables/<camelName>.table.ts`, as today.
@@ -160,6 +161,10 @@ export const COMPANY_CATEGORIES = {
 export const OFFER_OPEN_TO = ["ANYONE", "FIRST_BOOKING", "PICKED"] as const;
 // Where a planned social post goes (social_post.channels).
 export const SOCIAL_CHANNELS = ["INSTAGRAM", "FACEBOOK", "TIKTOK", "YOUTUBE"] as const;
+export const POST_FORMATS = ["PHOTO", "CAROUSEL", "REEL"] as const;                       // social_post.format
+export const SOCIAL_SHARE_STATUSES = ["SENDING", "SCHEDULED", "NEEDS_APPROVAL", "PUBLISHED", "FAILED", "UNKNOWN"] as const; // UNKNOWN: Buffer never said
+export const AI_FEATURES = ["STUDIO", "AGENT"] as const;                                   // ai_use.feature
+export const AI_OUTCOMES = ["STARTED", "OK", "REFUSED", "CUT_OFF", "UNUSABLE", "TIMED_OUT", "BUSY", "FAILED"] as const; // ai_use.outcome
 // The owner's answer (PORTALS 7, 12.1).
 export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO: an older yes, never written now
 export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                                // staff answering for the owner
@@ -225,7 +230,7 @@ imports left out. `users`, `boats`, `ownerAccounts` and `addOns` are the existin
 `trip_figures` and `trip.figures_stale_at`, 0106 the two company tables, 0107 renamed
 `trip.channel` and `inquiry.channel` to `source`, and 0108 added the offers with
 `trip.offer_id` and `trip_line.offer_id` (§6), 0109 the campaigns' offer, planned day
-and results and the welcome email's switch (§5, §6), 0110 the planned social posts (§6), 0111 the welcome email's words (§5), and 0112 the texts (§3, §5, §14). The chat tables (0097) are in §14. Regenerate this section from the files
+and results and the welcome email's switch (§5, §6), 0110 the planned social posts (§6), 0111 the welcome email's words (§5), 0112 the texts (§3, §5, §14), and 0113 Idea Studio's ideas, publishing and the AI's use (§6). The chat tables (0097) are in §14. Regenerate this section from the files
 when a table changes.
 
 ```ts
@@ -399,9 +404,10 @@ export const offerGuests = marketingSchema.table("offer_guest", {
 
 // socialPosts.table.ts
 /**
- * A post the team plans for KOS's social accounts, on Marketing's calendar. KOS publishes nothing
- * itself: someone posts it, then marks it published. One post can go on several channels, and can
- * be part of an email campaign, which is how a campaign has posts over several days.
+ * A post the team plans for KOS's social accounts, on Marketing's calendar. Someone posts it, then
+ * marks it published, or schedules it through Buffer (social_post_share). One post can go on
+ * several channels, and can be part of an email campaign, which is how a campaign has posts over
+ * several days.
  */
 export const socialPosts = marketingSchema.table("social_post", {
   id: pk(),
@@ -409,6 +415,8 @@ export const socialPosts = marketingSchema.table("social_post", {
   channels: text("channels", { enum: SOCIAL_CHANNELS }).array().notNull(),
   day: date("day", { mode: "string" }).notNull(),            // the team's day
   minutes: integer("minutes"),                               // past midnight on the team's clock; null: no time set
+  format: text("format", { enum: POST_FORMATS }),            // null: not decided
+  visual: text("visual").notNull().default(""),              // what to photograph or film
   caption: text("caption").notNull().default(""),
   imageUrl: text("image_url"),
   /** A deleted draft leaves its posts on the calendar. */
@@ -421,9 +429,96 @@ export const socialPosts = marketingSchema.table("social_post", {
   check("social_post_title", sql`btrim(${t.title}) <> ''`),
   check("social_post_channels", sql`cardinality(${t.channels}) > 0
     AND ${t.channels} <@ ARRAY[${sql.raw(SOCIAL_CHANNELS.map((c) => `'${c}'`).join(", "))}]::text[]`),
+  check("social_post_format", sql`${t.format} IS NULL
+    OR ${t.format} IN (${sql.raw(POST_FORMATS.map((f) => `'${f}'`).join(", "))})`),
   check("social_post_minutes", sql`${t.minutes} IS NULL OR ${t.minutes} BETWEEN 0 AND 1439`),
   index("social_post_day_idx").on(t.day),
   index("social_post_campaign_idx").on(t.campaignId).where(sql`${t.campaignId} IS NOT NULL`),
+]);
+
+// socialShares.table.ts
+const oneOf = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
+
+/**
+ * One planned post on one of KOS's accounts, published through Buffer. The row is written before
+ * Buffer is asked, and there's one a channel, so a second press can't publish it twice.
+ */
+export const socialShares = marketingSchema.table("social_post_share", {
+  id: pk(),
+  postId: uuid("post_id").notNull().references(() => socialPosts.id, { onDelete: "cascade" }),
+  channel: text("channel", { enum: SOCIAL_CHANNELS }).notNull(),
+  bufferChannelId: text("buffer_channel_id").notNull(),      // the very account it was sent to
+  status: text("status", { enum: SOCIAL_SHARE_STATUSES }).notNull(),
+  dueAt: ts("due_at").notNull(),
+  bufferPostId: text("buffer_post_id").unique("social_post_share_buffer_key"),
+  /** Why it wasn't published, in Buffer's words. */
+  error: text("error"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  unique("social_post_share_channel_key").on(t.postId, t.channel),
+  check("social_post_share_channel", sql`${t.channel} IN (${oneOf(SOCIAL_CHANNELS)})`),
+  check("social_post_share_status", sql`${t.status} IN (${oneOf(SOCIAL_SHARE_STATUSES)})`),
+  check("social_post_share_scheduled", sql`${t.status} NOT IN ('SCHEDULED', 'NEEDS_APPROVAL', 'PUBLISHED')
+    OR ${t.bufferPostId} IS NOT NULL`),
+  index("social_post_share_open_idx").on(t.status, t.dueAt),
+]);
+
+// ideas.table.ts
+/**
+ * What Idea Studio came up with, kept as soon as it arrives. An idea is only words: nothing goes
+ * out until someone makes a post or a campaign from it.
+ */
+export const ideas = marketingSchema.table("idea", {
+  id: pk(),
+  runId: uuid("run_id").notNull(),                           // one press of Generate
+  position: integer("position").notNull(),                   // its place in the run
+  kind: text("kind", { enum: ["POST", "EMAIL"] }).notNull(),
+  content: jsonb("content").notNull(),                       // ideaContentSchema (features/marketing/studio.validation.ts)
+  /** What the run was about, for its heading: "Sunset cruises". */
+  topic: text("topic").notNull().default(""),
+  savedAt: ts("saved_at"),                                   // when the team saved it; null: only in its maker's recent ones
+  campaignId: uuid("campaign_id").references(() => marketingCampaigns.id, { onDelete: "set null" }),
+  socialPostId: uuid("social_post_id").references(() => socialPosts.id, { onDelete: "set null" }),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  check("idea_kind", sql`${t.kind} IN ('POST', 'EMAIL')`),
+  check("idea_position", sql`${t.position} >= 0`),
+  index("idea_owner_idx").on(t.createdByUserId, t.createdAt),
+  index("idea_saved_idx").on(t.savedAt).where(sql`${t.savedAt} IS NOT NULL`),
+  index("idea_campaign_idx").on(t.campaignId).where(sql`${t.campaignId} IS NOT NULL`),
+  index("idea_post_idx").on(t.socialPostId).where(sql`${t.socialPostId} IS NOT NULL`),
+]);
+
+// aiUse.table.ts
+const oneOf = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
+
+/**
+ * One request to the AI: who asked, for what, and what it used. It's what the daily limits count,
+ * and roughly what was spent: a step or a try that was stopped or timed out has no tokens. Never
+ * what was asked or answered.
+ */
+export const aiUses = pgTable("ai_use", {
+  id: pk(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  feature: text("feature", { enum: AI_FEATURES }).notNull(),
+  model: text("model").notNull(),
+  /** STARTED until it's over; one left at STARTED counts as used. */
+  outcome: text("outcome", { enum: AI_OUTCOMES }).notNull().default("STARTED"),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  cachedTokens: integer("cached_tokens").notNull().default(0),
+  createdAt: createdAt(),
+  finishedAt: ts("finished_at"),
+}, (t) => [
+  check("ai_use_feature", sql`${t.feature} IN (${oneOf(AI_FEATURES)})`),
+  check("ai_use_outcome", sql`${t.outcome} IN (${oneOf(AI_OUTCOMES)})`),
+  check("ai_use_tokens", sql`${t.inputTokens} >= 0 AND ${t.outputTokens} >= 0 AND ${t.cachedTokens} >= 0`),
+  index("ai_use_created_idx").on(t.createdAt),
+  index("ai_use_user_idx").on(t.userId, t.createdAt),
 ]);
 
 // trips.table.ts
@@ -1094,7 +1189,7 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | Table | Verdict | Change (TS and 0085, unless marked 0087, 0088, 0089, 0094, 0096, 0098, 0100, 0102 or 0104) |
 |---|---|---|
 | `boat` | kept, changed | <ul><li>**Adds:**<ul><li>`region_id text` FK `region` restrict, null</li><li>`cleaning_fee_cents bigint` (CHECK ≥ 0)</li><li>`operating_start_minute smallint`, `operating_end_minute smallint`: minutes after local midnight, both null = no limit. CHECK `boat_operating_hours`: both null, or `0 ≤ start < end ≤ 1440`.</li><li>`advance_notice_hours integer` (CHECK ≥ 0)</li><li>`feed_token_version integer NOT NULL DEFAULT 1`</li></ul></li><li>**In 0087, after the backfill:** `markup_percent` becomes `NOT NULL DEFAULT 15` (the 0..50 CHECK is kept), and CHECK `boat_live_requires_region`: `NOT active OR region_id IS NOT NULL`.</li><li>**Dropped in 0088:** `deposit_amount`, `cleaning_fee`, `currency`, `timezone`, `advance_booking_days`.</li><li>**In 0089:** `location` becomes `geometry(Point,4326)`, the type the TS has (§6).</li><li>**Dropped in 0094:** `showers`, `range`, `available_destinations`, `special_instructions`, `minimum_charter_days`, `crew_required`, `crew_included` (empty, or true on every boat: every boat comes with its captain and crew).</li><li>**Dropped in 0098:** `owner_approval` (0091's Ask or Pre-approved) with its checks: every booking asks the owner.</li><li>**Dropped in 0100:** `average_rating`, `total_reviews` (never set; the site shows Google reviews).</li><li>**In 0104:** `featured` becomes `NOT NULL` (an empty one is set to false first), and `boat_markup_range` is `markup_percent BETWEEN 0 AND 50` without its `IS NULL OR` (the column is NOT NULL since 0087).</li><li>`capacity` is the legal passenger limit (3.5). `listing_status` and its CHECK stay. Only the review queue screen goes.</li></ul> |
-| `app_setting` | kept, grows | <ul><li>**Adds (integers, NOT NULL, with defaults and range CHECKs):**<ul><li>`deposit_bps` 5000 (0..10000)</li><li>`balance_due_days` 7 (0..60)</li><li>`quote_hold_hours` 48 (1..336)</li><li>`balance_reminder_days` 3 (0..30)</li><li>`not_confirmed_alert_hours` 48 (1..336)</li><li>`broker_max_discount_bps` 1000 (0..10000); dropped with its CHECK in 0094 (brokers may not discount since 2026-11-03)</li><li>`price_rounding_cents` 500 (1..10000)</li></ul></li><li>CHECK `app_setting_service_fee_range` (0..2000) on the existing `service_fee_bps`.</li><li>0086 inserts row 1 if it's missing, and sets `service_fee_fixed_cents = 0`. 0088 drops that column.</li><li>0109 adds the welcome email (rule 14.6): `welcome_email_on_at` (timestamptz, null while it's off; only people who sign up after it get one) and `welcome_offer_id` (FK `offer` restrict, null: no code).</li><li>0111 adds `welcome_email_words` (jsonb, null: the words in `domain/welcome-email.ts`), every word of it the team can change.</li></ul> |
+| `app_setting` | kept, grows | <ul><li>**Adds (integers, NOT NULL, with defaults and range CHECKs):**<ul><li>`deposit_bps` 5000 (0..10000)</li><li>`balance_due_days` 7 (0..60)</li><li>`quote_hold_hours` 48 (1..336)</li><li>`balance_reminder_days` 3 (0..30)</li><li>`not_confirmed_alert_hours` 48 (1..336)</li><li>`broker_max_discount_bps` 1000 (0..10000); dropped with its CHECK in 0094 (brokers may not discount since 2026-11-03)</li><li>`price_rounding_cents` 500 (1..10000)</li></ul></li><li>CHECK `app_setting_service_fee_range` (0..2000) on the existing `service_fee_bps`.</li><li>0086 inserts row 1 if it's missing, and sets `service_fee_fixed_cents = 0`. 0088 drops that column.</li><li>0109 adds the welcome email (rule 14.6): `welcome_email_on_at` (timestamptz, null while it's off; only people who sign up after it get one) and `welcome_offer_id` (FK `offer` restrict, null: no code).</li><li>0111 adds `welcome_email_words` (jsonb, null: the words in `domain/welcome-email.ts`), every word of it the team can change.</li><li>0113 adds `brand_voice` (jsonb, null: `DEFAULT_VOICE` in `features/marketing/domain/brand.ts`), what Idea Studio writes like.</li></ul> |
 | `add_on` | kept, changed | Adds `default_cost_cents bigint` (≥ 0) and `vendor text`. 0104 adds CHECK `add_on_default_price`: `default_price_cents` ≥ 0, as the cost has. |
 | `boat_add_on` | kept, changed | Adds `cost_cents bigint` (≥ 0). 0102 drops `boat_add_on_boat_idx` (the unique key on `boat_id, add_on_id` covers it). 0104 adds CHECK `boat_add_on_price`: `price_cents` ≥ 0, as the cost has. |
 | `captain_profile` | kept, changed | Adds `default_trip_cost_cents bigint` (≥ 0). 0100 drops the wish-list fields nothing reads or writes: `emergency_contact_name`, `emergency_contact_phone`, `city`, `state`, `zip` (with `captain_profile_location_idx`), `license_image_url`, `certifications`, `specialties`, `languages`, `bio`, `preferred_boat_types`, `availability`, `agreement_signed`, `agreement_signed_at` and `total_trips_completed` (always 0; the captain's page counts real trips). 0102 drops `captain_profile_license_expiry_idx` (the expiry is only read, never searched on). |
@@ -1147,9 +1242,10 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0110_marketing_social_posts.sql` | generated | social posts (2026-12-23) | (none) | The social posts the team plans (BUSINESS-RULES 14.8): one new table, `marketing.social_post` (a title for the team; one or more channels, each on the list; a day, and minutes past midnight or none; a caption and a picture; `campaign_id`, FK `marketing_campaign` set null, so deleting a draft keeps its posts; `published_at`, set by hand; `created_by_user_id`), with `social_post_day_idx` and the partial `social_post_campaign_idx`. It touches no other table and starts empty. On `dev` and prod since 2026-12-23. |
 | `0111_welcome_email_words.sql` | generated | welcome email (2026-12-24) | (none) | The welcome email's words, the team's to change (BUSINESS-RULES 14.6): `app_setting.welcome_email_words` (jsonb), null while they're the ones in `domain/welcome-email.ts`. Additive, no backfill. On `dev` since 2026-12-24, not on prod yet. |
 | `0112_marketing_texts.sql` | generated | offers by text (2026-12-24) | (none) | Texts that go with campaigns, and guests' own texts (BUSINESS-RULES 14.1, 14.9). `customer.marketing_sms_consent_at`, `_source` and `_phone`: the yes to offers by text, all three set or none (`customer_marketing_sms_consent_set`). `message.campaign_id` (FK `marketing_campaign` set null; one text per campaign and customer, `message_campaign_customer_idx`) and `message.delivered_at`. `marketing_campaign.text_body` (blank: no text), `text_recipient_count`, `text_due_at` and `text_finished_at` (never without a due time). `chat_message.by_text`: it came in as a text. Additive, no backfill. **It must be on the live database before the code that reads it: every insert names every column.** On `dev` since 2026-12-24, not on prod yet. |
+| `0113_idea_studio.sql` | generated | Idea Studio (2026-12-24) | (none) | Idea Studio, publishing through Buffer and the AI's use (BUSINESS-RULES 14.8 and 14.10). Three new tables: `marketing.idea` (what a run came up with, saved or not, and the post or campaign made from it), `marketing.social_post_share` (one planned post on one account through Buffer, unique per post and channel, written before Buffer is asked) and `ai_use` (one request to the AI: who, for what, how it ended and its tokens, never the words; the daily limits count it). `social_post.format` and `visual`, `app_setting.brand_voice`. Additive, no backfill. **It must be on the live database before the code that reads it: `app_setting` is read whole.** On `dev` since 2026-12-24, not on prod yet. |
 
-**Numbering.** The folder holds 109 files, 0000 to 0112. Four numbers are skipped:
-0029, 0037, 0043 and 0044. Nothing is missing. 0058 and 0059 have no snapshot in `meta/`. The journal lists the 107
+**Numbering.** The folder holds 110 files, 0000 to 0113. Four numbers are skipped:
+0029, 0037, 0043 and 0044. Nothing is missing. 0058 and 0059 have no snapshot in `meta/`. The journal lists the
 files that exist, and the runner goes by the journal.
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check

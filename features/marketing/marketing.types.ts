@@ -3,10 +3,11 @@
 import type { marketingCampaigns } from "@/database/schema";
 import type { OfferStatus } from "@/features/offers/offer.types";
 import type { LocalDate } from "@/shared/domain/local-time";
-import type { OfferOpenTo, SocialChannel } from "@/shared/domain/values";
+import type { OfferOpenTo, PostFormat, SocialChannel } from "@/shared/domain/values";
 import type { Cents } from "@/shared/money/types";
 import type { WhyNotMailed } from "./domain/mailable";
 import type { ListStatus } from "./queries/contacts.reads";
+import type { SocialShare } from "./social-shares.types";
 
 type CampaignStatus = (typeof marketingCampaigns.$inferSelect)["status"];
 
@@ -172,7 +173,7 @@ export interface CalendarCampaign {
   notSent: boolean;
 }
 
-/** A post the team plans for KOS's social accounts. KOS doesn't publish it. */
+/** A post the team plans for KOS's social accounts. */
 export interface SocialPost {
   id: string;
   title: string;
@@ -180,13 +181,26 @@ export interface SocialPost {
   day: LocalDate;
   /** Minutes after midnight on the team's clock: 600 is 10:00 AM. Null: no time set. */
   minutes: number | null;
+  /** Null: not decided. */
+  format: PostFormat | null;
+  /** What to photograph or film. */
+  visual: string;
   caption: string;
   imageUrl: string | null;
   /** The campaign it's part of. */
   campaign: CampaignChoice | null;
-  /** When someone marked it published. */
+  /** When it was marked published, by someone or because Buffer published it. */
   publishedAt: Date | null;
+  /** What Buffer has of it; null when KOS has no Buffer account connected. */
+  buffer: {
+    shares: SocialShare[];
+    /** Why it can't be changed, moved, deleted or marked as published now; null when it can. */
+    hold: string | null;
+  } | null;
 }
+
+/** A post as it's stored, before anything is asked about Buffer. */
+export type StoredPost = Omit<SocialPost, "buffer">;
 
 /** A campaign a post can be part of. */
 export interface CampaignChoice {

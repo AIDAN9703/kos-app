@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, isToolUIPart, type UIMessage } from "ai";
+import { APICallError, DefaultChatTransport, isToolUIPart } from "ai";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Anchor,
   ArrowUp,
   Check,
+  ChartNoAxesColumn,
   CircleDollarSign,
   Copy,
   Loader2,
@@ -18,31 +19,32 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 
+import { aiFailureWords } from "@/features/ai/domain/ai-words";
+import { useCopy } from "@/shared/lib/hooks/use-copy";
 import { cn } from "@/shared/lib/utils/general-utils";
+import { AnswerMarkdown } from "./AnswerMarkdown";
+import { QUESTION_MAX, recentTurns, type AgentMessage } from "./conversation";
 
-/* ── Quick prompts — the questions the desk asks every day ─────────── */
+/* ── Quick prompts: a name on the button, the full question in the chat ── */
 const QUICK_PROMPTS = [
   {
     icon: Radar,
-    label: "What's going on today?",
+    label: "Today's briefing",
     prompt:
       "What's going on today? Give me the desk briefing: departures, anything that needs attention, new leads, money owed.",
     tone: "from-fuchsia-500/25 to-fuchsia-500/5 text-fuchsia-300 group-hover:from-fuchsia-500/40",
   },
   {
     icon: CircleDollarSign,
-    label: "Who still owes money?",
+    label: "Open balances",
     prompt: "Which booked trips still owe money, how much, and when do they sail?",
     tone: "from-emerald-500/25 to-emerald-500/5 text-emerald-300 group-hover:from-emerald-500/40",
   },
   {
     icon: TrendingUp,
-    label: "How did last month do?",
-    prompt:
-      "How did last month do versus the month before: booked value, KOS keeps and trip count?",
+    label: "Last month's results",
+    prompt: "How did last month do versus the month before: GMV, revenue and trip count?",
     tone: "from-amber-400/25 to-amber-400/5 text-amber-300 group-hover:from-amber-400/40",
   },
   {
@@ -59,13 +61,18 @@ const QUICK_PROMPTS = [
       "Show me the leads that came in this week: who they are, where from, and whether anyone has claimed them.",
     tone: "from-cyan-400/25 to-cyan-400/5 text-cyan-300 group-hover:from-cyan-400/40",
   },
-  {
-    icon: Sparkles,
-    label: "Top boats this month",
-    prompt: "Which boats are earning the most this month?",
-    tone: "from-violet-500/25 to-violet-500/5 text-violet-300 group-hover:from-violet-500/40",
-  },
 ] as const;
+
+/** Only for those whose role reads Marketing. */
+const MARKETING_PROMPT = {
+  icon: ChartNoAxesColumn,
+  label: "Campaign results",
+  prompt:
+    "How did our latest campaigns do: people reached, open and click rates, and bookings with their offer codes?",
+  tone: "from-violet-500/25 to-violet-500/5 text-violet-300 group-hover:from-violet-500/40",
+} as const;
+
+type QuickPrompt = (typeof QUICK_PROMPTS)[number] | typeof MARKETING_PROMPT;
 
 /* ── Tool-call labels shown as the assistant works ───────────────────── */
 const TOOL_LABELS: Record<string, { running: string; done: string; tone: string }> = {
@@ -100,20 +107,64 @@ const TOOL_LABELS: Record<string, { running: string; done: string; tone: string 
     done: "Ranked the fleet",
     tone: "bg-violet-500/15 text-violet-300",
   },
+  campaign_results: {
+    running: "Checking campaigns",
+    done: "Checked campaigns",
+    tone: "bg-violet-500/15 text-violet-300",
+  },
+  list_offers: {
+    running: "Checking offers",
+    done: "Checked offers",
+    tone: "bg-amber-400/15 text-amber-300",
+  },
 };
 
+const NOT_SET_UP = aiFailureWords("NOT_SET_UP", "KOS Agent");
+const NOT_REACHED = "KOS Agent couldn't be reached. Check your connection and try again.";
+
+/** Mostly answered before the route (proxy.ts), in words that aren't for people. */
+const NO_ACCESS: Record<number, string> = {
+  401: "Your session has ended. Sign in again.",
+  403: "Your access level doesn't include KOS Agent.",
+};
+
+/** The route's own refusals and errors come as sentences; the rest is the network's or the host's. */
+function errorWords(error: Error): string {
+  if (!APICallError.isInstance(error)) {
+    return error instanceof TypeError ? NOT_REACHED : error.message;
+  }
+  const status = error.statusCode ?? 500;
+  return NO_ACCESS[status] ?? (status < 500 ? error.message : NOT_REACHED);
+}
+
 export function AssistantView({
-  firstName,
+  greeting,
   configured,
+  readsMarketing,
   question = "",
 }: {
-  firstName: string | null;
+  /** "Good morning, Robin", by the team's clock. */
+  greeting: string;
   configured: boolean;
+  /** May ask about campaigns and offers. */
+  readsMarketing: boolean;
   /** A question to start from (search's "Ask KOS"): typed in, not sent. */
   question?: string;
 }) {
-  const transport = useMemo(() => new DefaultChatTransport({ api: "/api/admin/assistant" }), []);
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport<AgentMessage>({
+        api: "/api/admin/assistant",
+        prepareSendMessagesRequest: ({ messages: all }) => ({
+          body: { messages: recentTurns(all) },
+        }),
+      }),
+    []
+  );
   const { messages, sendMessage, setMessages, status, stop, error } = useChat({ transport });
+  const prompts: readonly QuickPrompt[] = readsMarketing
+    ? [...QUICK_PROMPTS, MARKETING_PROMPT]
+    : QUICK_PROMPTS;
   const [input, setInput] = useState(question);
   const [askedFor, setAskedFor] = useState(question);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -149,7 +200,7 @@ export function AssistantView({
 
   function send(text: string) {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || !configured) return;
     void sendMessage({ text: trimmed });
     setInput("");
   }
@@ -177,7 +228,7 @@ export function AssistantView({
         <div className="mx-auto flex min-h-9 w-full max-w-[1680px] items-center justify-end gap-2">
           {!configured ? (
             <span className="rounded-full bg-warning/15 px-2.5 py-0.5 text-xs font-semibold text-warning">
-              ANTHROPIC_API_KEY not set
+              {NOT_SET_UP}
             </span>
           ) : null}
           {!empty ? (
@@ -203,16 +254,23 @@ export function AssistantView({
         className="relative z-10 min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6 xl:px-12"
       >
         {empty ? (
-          <Hero firstName={firstName} onPick={send} />
+          <Hero greeting={greeting} prompts={prompts} disabled={!configured} onPick={send} />
         ) : (
           <div className="mx-auto flex max-w-3xl flex-col gap-6">
             {messages.map((m) => (
-              <MessageRow key={m.id} message={m} />
+              <MessageRow
+                key={m.id}
+                message={m}
+                answering={status === "streaming" && m === messages.at(-1)}
+              />
             ))}
             {status === "submitted" ? <ThinkingRow /> : null}
             {error ? (
-              <p className="rounded-xl bg-destructive-soft px-4 py-3 text-sm text-destructive">
-                {error.message}
+              <p
+                role="alert"
+                className="rounded-xl bg-destructive-soft px-4 py-3 text-sm text-destructive"
+              >
+                {errorWords(error)}
               </p>
             ) : null}
           </div>
@@ -236,8 +294,10 @@ export function AssistantView({
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={onKeyDown}
                 rows={1}
-                placeholder={busy ? "Working…" : "Ask the desk anything…"}
-                disabled={busy}
+                maxLength={QUESTION_MAX}
+                aria-label="Message KOS Agent"
+                placeholder={busy ? "Working…" : "Ask about trips, leads and money"}
+                disabled={busy || !configured}
                 className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-1 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
               />
               {busy ? (
@@ -252,7 +312,7 @@ export function AssistantView({
               ) : (
                 <button
                   type="submit"
-                  disabled={!input.trim()}
+                  disabled={!input.trim() || !configured}
                   className="flex size-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-violet-500 to-fuchsia-500 text-white shadow-[0_6px_20px_-6px_rgb(217_70_239)] transition-all hover:brightness-110 disabled:opacity-30 disabled:shadow-none"
                   aria-label="Send"
                 >
@@ -263,13 +323,13 @@ export function AssistantView({
           </div>
 
           <p className="mt-2 px-1 text-center text-xs text-muted-foreground/80">
-            Enter to send · Shift + Enter for a new line · read-only, answers come from live data
+            Read-only. Answers come from live data.
           </p>
 
           {/* Quick prompts live under the composer once a chat has started */}
           {!empty ? (
             <div className="mt-3 flex gap-2 overflow-x-auto pb-1 hide-scrollbar">
-              {QUICK_PROMPTS.map((q) => (
+              {prompts.map((q) => (
                 <button
                   key={q.label}
                   type="button"
@@ -288,8 +348,18 @@ export function AssistantView({
   );
 }
 
-/* ── Empty state: the orb + the six questions ───────────────────────── */
-function Hero({ firstName, onPick }: { firstName: string | null; onPick: (p: string) => void }) {
+/* ── Empty state: the orb + the quick prompts ───────────────────────── */
+function Hero({
+  greeting,
+  prompts,
+  disabled,
+  onPick,
+}: {
+  greeting: string;
+  prompts: readonly QuickPrompt[];
+  disabled: boolean;
+  onPick: (p: string) => void;
+}) {
   return (
     <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center text-center">
       <motion.div
@@ -313,7 +383,7 @@ function Hero({ firstName, onPick }: { firstName: string | null; onPick: (p: str
         transition={{ delay: 0.15, duration: 0.5 }}
         className="bg-linear-to-r from-fuchsia-300 via-violet-200 to-cyan-300 bg-clip-text text-3xl font-semibold tracking-tight text-transparent sm:text-4xl"
       >
-        {firstName ? `Evening, ${firstName}.` : "KOS Command"}
+        {greeting}
       </motion.h1>
       <motion.p
         initial={{ opacity: 0, y: 10 }}
@@ -321,8 +391,7 @@ function Hero({ firstName, onPick }: { firstName: string | null; onPick: (p: str
         transition={{ delay: 0.25, duration: 0.5 }}
         className="mt-3 max-w-md text-sm text-muted-foreground sm:text-base"
       >
-        Ask anything about the desk: trips, leads, money, who&apos;s sailing, who&apos;s waiting.
-        Answers come straight from today&apos;s data.
+        KOS Agent answers questions about trips, leads, money and departures.
       </motion.p>
 
       <motion.div
@@ -331,18 +400,19 @@ function Hero({ firstName, onPick }: { firstName: string | null; onPick: (p: str
         transition={{ delay: 0.4, duration: 0.5 }}
         className="mt-10 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
       >
-        {QUICK_PROMPTS.map((q, i) => {
+        {prompts.map((q, i) => {
           const Icon = q.icon;
           return (
             <motion.button
               key={q.label}
               type="button"
+              disabled={disabled}
               onClick={() => onPick(q.prompt)}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.45 + i * 0.05 }}
               whileHover={{ y: -2 }}
-              className="group flex items-center gap-3 rounded-xl border border-border/50 bg-card/60 px-4 py-3 text-left text-sm backdrop-blur transition-all hover:-translate-y-px hover:border-violet-400/50 hover:bg-violet-500/10 hover:shadow-[0_10px_30px_-14px_rgb(167_139_250)]"
+              className="group flex items-center gap-3 rounded-xl border border-border/50 disabled:pointer-events-none disabled:opacity-50 bg-card/60 px-4 py-3 text-left text-sm backdrop-blur transition-all hover:-translate-y-px hover:border-violet-400/50 hover:bg-violet-500/10 hover:shadow-[0_10px_30px_-14px_rgb(167_139_250)]"
             >
               <span
                 className={cn(
@@ -362,7 +432,15 @@ function Hero({ firstName, onPick }: { firstName: string | null; onPick: (p: str
 }
 
 /* ── Message rendering ──────────────────────────────────────────────── */
-function MessageRow({ message }: { message: UIMessage }) {
+
+/** Between a tool and the next words nothing is sent, sometimes for many seconds. */
+function isThinking(message: AgentMessage): boolean {
+  const last = message.parts.at(-1);
+  if (last && isToolUIPart(last)) return last.state.startsWith("output");
+  return last?.type !== "text";
+}
+
+function MessageRow({ message, answering }: { message: AgentMessage; answering: boolean }) {
   const isUser = message.role === "user";
   if (isUser) {
     const text = message.parts
@@ -386,12 +464,13 @@ function MessageRow({ message }: { message: UIMessage }) {
     .filter((p) => p.type === "text")
     .map((p) => (p as { text: string }).text)
     .join("\n");
+  const early = message.metadata?.endedShort;
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="group flex gap-3"
+      className="flex gap-3"
     >
       <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-fuchsia-500/30 via-violet-500/30 to-cyan-400/30 text-violet-200 ring-1 ring-violet-400/30">
         <Sparkles className="h-3.5 w-3.5" />
@@ -399,38 +478,51 @@ function MessageRow({ message }: { message: UIMessage }) {
       <div className="min-w-0 flex-1 space-y-2">
         {message.parts.map((part, i) => {
           if (part.type === "text") {
-            return <Markdown key={i} text={part.text} />;
+            return <AnswerMarkdown key={i} text={part.text} />;
           }
           if (isToolUIPart(part)) {
-            return <ToolChip key={i} part={part} />;
+            return <ToolChip key={i} part={part} answering={answering} />;
           }
           return null;
         })}
-        {fullText ? <CopyButton text={fullText} /> : null}
+        {answering && isThinking(message) ? <ThinkingDots /> : null}
+        {early ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {aiFailureWords(early, "KOS Agent")}
+          </p>
+        ) : null}
+        {fullText && !answering ? <CopyButton text={fullText} /> : null}
       </div>
     </motion.div>
   );
 }
 
 function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   return (
     <button
       type="button"
-      onClick={async () => {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
-      className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground/70 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+      onClick={() =>
+        void copy(text, {
+          title: "Nothing copied",
+          description: "Select the text and copy it instead.",
+        })
+      }
+      className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground/70 transition-colors hover:text-foreground"
     >
       {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-      {copied ? "Copied" : "Copy"}
+      <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
     </button>
   );
 }
 
-function ToolChip({ part }: { part: { type: string; state: string } }) {
+function ToolChip({
+  part,
+  answering,
+}: {
+  part: { type: string; state: string };
+  answering: boolean;
+}) {
   const name = part.type.replace(/^tool-/, "");
   const labels = TOOL_LABELS[name] ?? {
     running: `Running ${name}`,
@@ -439,6 +531,8 @@ function ToolChip({ part }: { part: { type: string; state: string } }) {
   };
   const done = part.state === "output-available";
   const failed = part.state === "output-error";
+  // An answer that was stopped or dropped leaves its last tool without an ending.
+  const running = answering && !done && !failed;
   return (
     <AnimatePresence>
       <motion.span
@@ -448,17 +542,18 @@ function ToolChip({ part }: { part: { type: string; state: string } }) {
           "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
           failed
             ? "bg-destructive-soft text-destructive"
-            : done
-              ? "bg-foreground/[0.06] text-muted-foreground"
-              : labels.tone
+            : running
+              ? labels.tone
+              : "bg-foreground/[0.06] text-muted-foreground"
         )}
       >
-        {failed ? null : done ? (
-          <Check className="h-3 w-3" />
-        ) : (
-          <Loader2 className="h-3 w-3 animate-spin" />
-        )}
-        {failed ? `${labels.running} failed` : done ? labels.done : `${labels.running}…`}
+        {done ? <Check className="h-3 w-3" /> : null}
+        {running ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+        {done
+          ? labels.done
+          : running
+            ? `${labels.running}…`
+            : `${labels.running} ${failed ? "failed" : "stopped"}`}
       </motion.span>
     </AnimatePresence>
   );
@@ -470,42 +565,26 @@ function ThinkingRow() {
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-fuchsia-500/30 via-violet-500/30 to-cyan-400/30 text-violet-200 ring-1 ring-violet-400/30">
         <Sparkles className="h-3.5 w-3.5" />
       </span>
-      <span className="flex items-center gap-1">
-        {[0, 1, 2].map((i) => (
-          <motion.span
-            key={i}
-            className={cn(
-              "h-1.5 w-1.5 rounded-full",
-              ["bg-fuchsia-400", "bg-violet-400", "bg-cyan-400"][i]
-            )}
-            animate={{ opacity: [0.3, 1, 0.3] }}
-            transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.18 }}
-          />
-        ))}
-      </span>
+      <ThinkingDots />
     </div>
   );
 }
 
-function Markdown({ text }: { text: string }) {
+function ThinkingDots() {
   return (
-    <div
-      className={cn(
-        "max-w-none text-sm leading-relaxed text-foreground",
-        "[&_p]:my-1.5 [&_strong]:font-semibold [&_strong]:text-foreground",
-        "[&_h1]:mt-3 [&_h1]:mb-1.5 [&_h1]:text-base [&_h1]:font-semibold",
-        "[&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-foreground",
-        "[&_h3]:mt-2.5 [&_h3]:mb-1 [&_h3]:text-sm [&_h3]:font-semibold",
-        "[&_a]:text-cyan-300 [&_a]:underline-offset-2 hover:[&_a]:underline",
-        "[&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5",
-        "[&_code]:rounded [&_code]:bg-foreground/10 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12px]",
-        "[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_table]:text-[13px]",
-        "[&_th]:border-b [&_th]:border-border/60 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-muted-foreground",
-        "[&_td]:border-b [&_td]:border-border/30 [&_td]:px-2 [&_td]:py-1.5 [&_td]:align-top [&_td]:tabular-nums",
-        "[&_hr]:my-3 [&_hr]:border-border/50"
-      )}
-    >
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
-    </div>
+    <span className="flex h-7 items-center gap-1">
+      <span className="sr-only">Working</span>
+      {[0, 1, 2].map((i) => (
+        <motion.span
+          key={i}
+          className={cn(
+            "h-1.5 w-1.5 rounded-full",
+            ["bg-fuchsia-400", "bg-violet-400", "bg-cyan-400"][i]
+          )}
+          animate={{ opacity: [0.3, 1, 0.3] }}
+          transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.18 }}
+        />
+      ))}
+    </span>
   );
 }

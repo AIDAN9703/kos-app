@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ReactNode } from "react";
-import { MessageSquare, Settings } from "lucide-react";
+import { MessageSquare, Settings, Sparkles } from "lucide-react";
+import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { getChatRoot } from "@/features/chat/chat.data";
 import type { ChatRootData } from "@/features/chat/chat.types";
 import { ChatRoot, UnreadCount } from "@/features/chat/components/ChatRoot";
@@ -35,16 +36,16 @@ export const metadata: Metadata = {
 const NO_CHAT: ChatRootData = { realtimeUrl: null, unread: null };
 
 /**
- * The admin area: the top bar (search, +, the bell, Messages with the
- * team's unread count, then the gear and the account; PORTALS 3.1) over
+ * The admin area: the top bar (search, +, the bell, the KOS Agent, Messages with
+ * the team's unread count, then the gear and the account; PORTALS 3.1) over
  * every admin page. Search (⌘K) and the New owner sheet live in
  * CommandBarProvider; ChatRoot holds the page's Neon Realtime connection,
  * where the environment has one, and the count.
  *
  * The bar follows the viewer's permissions (PORTALS 3.3): the pills, the +
  * items, search's rows and the gear's tabs are filtered in the browser from
- * the same roles (AdminAccessProvider, useAdminCan); the bell, Messages and
- * the gear here. Each shows only to a role that may open what it leads to.
+ * the same roles (AdminAccessProvider, useAdminCan); the bell, the KOS
+ * Agent, Messages and the gear here. Each shows only to a role that may open what it leads to.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   // Staff only (portal:admin). The proxy checks it too, but never rely on it alone; the
@@ -52,6 +53,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const { user } = await requireStaffPortal();
   const may: MayDo = (request) => can(user, request);
   const showsBell = mayAny(may, ADMIN_BELL_ACCESS);
+  const showsAgent = mayAny(may, ADMIN_PAGE_ACCESS.assistant);
   const showsMessages = mayAny(may, ADMIN_MESSAGES_ACCESS);
   // The gear opens the role's first settings section (Business rules); Marketing has no gear.
   const settingsHref = settingsHomeFor(may);
@@ -77,6 +79,16 @@ export default async function AdminLayout({ children }: { children: ReactNode })
                   <SearchButton />
                   <QuickActions />
                   {showsBell ? <NotificationsBell /> : null}
+                  {showsAgent ? (
+                    // Below md it's in the account menu.
+                    <CircleLink
+                      href="/admin/assistant"
+                      label="KOS Agent"
+                      className="hidden md:flex"
+                    >
+                      <Sparkles />
+                    </CircleLink>
+                  ) : null}
                   {showsMessages ? (
                     <CircleLink href={ADMIN_MESSAGES_HREF} label="Messages">
                       <MessageSquare />

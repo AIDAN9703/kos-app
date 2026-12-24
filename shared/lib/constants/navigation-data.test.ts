@@ -129,7 +129,7 @@ describe("the admin shell follows the viewer's permissions", () => {
   const DAILY_PILLS = ALL_PILLS.filter((pill) => pill !== "Marketing");
   // The rail's order, one list.
   const ALL_TABS = ["Business rules", "Workspace members", "Add-ons", "Regions", "Automations"];
-  const ALL_MARKETING = ["Calendar", "Campaigns", "Offers", "Mailing list", "Blog"];
+  const ALL_MARKETING = ["Calendar", "Idea Studio", "Campaigns", "Offers", "Mailing list", "Blog"];
   const ALL_NEW = ["New trip or lead", "New boat", "New owner", "New person"];
 
   it("gives admins and super admins every pill, section and + item, as today", () => {
@@ -223,8 +223,9 @@ describe("the admin shell follows the viewer's permissions", () => {
       Boats: ADMIN_PAGE_ACCESS.boats,
       Directory: ADMIN_PAGE_ACCESS.people,
       Money: ADMIN_PAGE_ACCESS.money,
-      // Any one of its sections: Calendar and Campaigns ask the same.
+      // Any one of its sections: Calendar, Idea Studio and Campaigns ask the same.
       Marketing: [
+        ...ADMIN_PAGE_ACCESS.campaigns,
         ...ADMIN_PAGE_ACCESS.campaigns,
         ...ADMIN_PAGE_ACCESS.campaigns,
         ...ADMIN_PAGE_ACCESS.offers,
@@ -234,6 +235,7 @@ describe("the admin shell follows the viewer's permissions", () => {
       "Business rules": ADMIN_PAGE_ACCESS.settings,
       "Workspace members": ADMIN_PAGE_ACCESS.team,
       "Add-ons": ADMIN_PAGE_ACCESS.addOns,
+      "Idea Studio": ADMIN_PAGE_ACCESS.campaigns,
       Campaigns: ADMIN_PAGE_ACCESS.campaigns,
       Offers: ADMIN_PAGE_ACCESS.offers,
       "Mailing list": ADMIN_PAGE_ACCESS.mailingList,
@@ -302,11 +304,12 @@ describe("the Directory and the Mailing list", () => {
 describe("the Marketing pill", () => {
   const pill = ADMIN_NAV_ITEMS.find((item) => item.label === "Marketing")!;
 
-  it("is the last pill, after Money, and opens Calendar, Campaigns, Offers, Mailing list and Blog", () => {
+  it("is the last pill, after Money, and opens its sections, the Calendar first", () => {
     expect(ADMIN_NAV_ITEMS.at(-1)).toBe(pill);
     expect(ADMIN_NAV_ITEMS.at(-2)?.label).toBe("Money");
     expect(labels(ADMIN_MARKETING_SECTIONS)).toEqual([
       "Calendar",
+      "Idea Studio",
       "Campaigns",
       "Offers",
       "Mailing list",
@@ -314,6 +317,7 @@ describe("the Marketing pill", () => {
     ]);
     expect(ADMIN_MARKETING_SECTIONS.map((s) => s.href)).toEqual([
       "/admin/marketing/calendar",
+      "/admin/marketing/ideas",
       "/admin/marketing/campaigns",
       "/admin/marketing/offers",
       "/admin/marketing/mailing-list",
@@ -388,6 +392,7 @@ describe("the section rails", () => {
       ]);
       expect(railOf(ADMIN_MARKETING_AREA, ...VIEWERS[name]), name).toEqual([
         "Calendar",
+        "Idea Studio",
         "Campaigns",
         "Offers",
         "Mailing list",
@@ -415,6 +420,7 @@ describe("the section rails", () => {
     expect(railOf(ADMIN_SETTINGS_AREA, "marketing")).toEqual([]);
     expect(railOf(ADMIN_MARKETING_AREA, "marketing")).toEqual([
       "Calendar",
+      "Idea Studio",
       "Campaigns",
       "Offers",
       "Mailing list",
@@ -456,6 +462,7 @@ describe("activeSectionHref", () => {
     expect(settingsActive("/admin/settings/regions")).toBe("/admin/settings/regions");
     expect(settingsActive("/admin/settings/automations")).toBe("/admin/settings/automations");
     expect(marketingActive("/admin/marketing/calendar")).toBe("/admin/marketing/calendar");
+    expect(marketingActive("/admin/marketing/ideas")).toBe("/admin/marketing/ideas");
     expect(marketingActive("/admin/marketing/campaigns")).toBe("/admin/marketing/campaigns");
     expect(marketingActive("/admin/marketing/campaigns/123")).toBe("/admin/marketing/campaigns");
     expect(marketingActive("/admin/marketing/mailing-list")).toBe("/admin/marketing/mailing-list");

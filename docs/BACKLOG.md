@@ -1175,6 +1175,10 @@ variables.
   outside production (`features/media/upload.data.ts`, and `insuranceFolder` in
   `features/media/domain/insurance-file.ts` with it). Until then, upload only test
   files there (WORKING-TOGETHER says so).
+- **Update the packages `npm audit` names** (seen 2026-12-24): better-auth 1.7.7 to the newest
+  1.7 (the fault is in its phone-number sign-in, which this app doesn't use), and axios and
+  es-toolkit, which come with ImageKit and the charts. A change of its own: run the sign-in
+  tests and sign in once with a code after it.
 
 ## 5. Accounts and staff (Better Auth)
 - **Two-factor for brokers (AUTH-8): closed.** Two-factor sign-in was removed for
@@ -1308,6 +1312,29 @@ and the welcome email (off until someone turns it on).
 5. The mailing address is filled in, and the lawyer has seen the rule (APP-STATE 16).
 6. **Turn on open and click tracking** for the sending domain in Resend. Until then a
    campaign's open and click rates say tracking is off.
+
+**Social accounts, to connect** (built 2026-12-24, rule 14.8). Aidan's or Luke's to do:
+1. Make a Buffer account that holds only KOS's channels, and connect Instagram (a business or
+   creator account), Facebook and TikTok there. Three channels are free.
+2. Make an API key in Buffer (account:read, posts:read, posts:write, assets:read,
+   assets:write), and set it as `BUFFER_API_KEY` in Vercel, Production only.
+3. Schedule one real photo post, and check that it went out once, on the right account.
+
+**Idea Studio and the KOS Agent, to settle** (built 2026-12-24, rule 14.10)
+- The newest model needs the Anthropic account to keep data for 30 days. When it can't, the
+  model is changed by hand to `BACKUP_MODEL` (`shared/lib/ai/model.ts`).
+- Set a monthly spend limit in the Anthropic console.
+- Put KOS's own best captions in the Brand voice. The default ones were written for it.
+- Confirm the seasons (`REGION_SEASONS`): Miami all year, Chicago May to September,
+  Connecticut and Greece May to October.
+- Once a year, type in the new dates of the Miami Boat Show and the Grand Prix
+  (`features/marketing/domain/key-dates.ts`). A year without them just doesn't show them.
+- Say in the privacy policy that KOS uses AI tools to run the business.
+- Boat owners' OK for their boats' photos in marketing, if the agreement doesn't cover it.
+
+**Next for marketing: what our own Instagram posts did.** Reading KOS's own account (reach,
+likes, saves) needs only Meta's standard access, no app review. Idea Studio could then learn
+from what worked.
 
 **Still to do.** Most need a migration, which goes live in two steps (AGENTS.md).
 - **The same line in the iPhone app.** Its sign-up doesn't say that offers and news come by

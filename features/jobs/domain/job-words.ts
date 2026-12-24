@@ -38,6 +38,7 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
   "trip-figures-audit": "Trip figures: check",
   "calendar-sync": "Import boat calendars",
   "marketing-sync": "Update the mailing list in Resend",
+  "buffer-posts": "Social post status",
   "owner-payouts": "Release owner pay",
 };
 

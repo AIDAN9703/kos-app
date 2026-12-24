@@ -6,10 +6,13 @@ import type { SocialPostFields } from "../marketing.validation";
 import { getCampaign } from "../queries/campaigns.reads";
 import * as writes from "../queries/social-posts.writes";
 import { requireMarketing } from "./campaign-drafts";
+import { assertNotInBuffer } from "./social-shares";
 
 /**
- * The social posts the team plans (marketing:send). KOS publishes nothing: marking one published
- * is a note that someone did. Nobody outside the team sees any of it, so it isn't logged.
+ * The social posts the team plans (marketing:send). Marking one published is a note that someone
+ * did. One that Buffer has, or may have, can't be changed, moved, deleted or marked published here:
+ * that would change nothing there, and Buffer publishes it anyway. Nobody outside the team sees any
+ * of it, so it isn't logged.
  */
 
 const CAMPAIGN_GONE = "This campaign no longer exists. Select another.";
@@ -45,6 +48,7 @@ export const saveSocialPost: UseCase<{ postId: string; fields: SocialPostFields 
   { postId, fields }
 ) => {
   requireMarketing(ctx);
+  await assertNotInBuffer(ctx, postId);
   await assertCampaign(ctx, fields.campaignId);
   assertFound(await writes.updateSocialPost(ctx.tx, postId, { ...fields, updatedAt: ctx.now }));
 };
@@ -55,6 +59,7 @@ export const moveSocialPost: UseCase<{ postId: string; day: LocalDate }, void> =
   { postId, day }
 ) => {
   requireMarketing(ctx);
+  await assertNotInBuffer(ctx, postId);
   assertFound(await writes.updateSocialPost(ctx.tx, postId, { day, updatedAt: ctx.now }));
 };
 
@@ -64,11 +69,13 @@ export const markSocialPost: UseCase<{ postId: string; published: boolean }, voi
   { postId, published }
 ) => {
   requireMarketing(ctx);
+  if (published) await assertNotInBuffer(ctx, postId);
   const publishedAt = published ? ctx.now : null;
   assertFound(await writes.updateSocialPost(ctx.tx, postId, { publishedAt, updatedAt: ctx.now }));
 };
 
 export const deleteSocialPost: UseCase<{ postId: string }, void> = async (ctx, { postId }) => {
   requireMarketing(ctx);
+  await assertNotInBuffer(ctx, postId);
   assertFound(await writes.removeSocialPost(ctx.tx, postId));
 };

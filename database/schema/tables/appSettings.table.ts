@@ -22,6 +22,14 @@ export interface WelcomeEmailWords {
   buttonUrl: string | null;
 }
 
+/** How KOS sounds, for Idea Studio, as the team wrote it. */
+export interface BrandVoiceWords {
+  voice: string;
+  avoid: string;
+  samples: string[];
+  hashtags: string[];
+}
+
 /**
  * Global app settings — a single-row table (id is always 1; 0086 makes sure it exists).
  *
@@ -62,6 +70,8 @@ export const appSettings = pgTable(
     welcomeOfferId: uuid("welcome_offer_id").references(() => offers.id, { onDelete: "restrict" }),
     /** The welcome email's words, once the team has changed them; null: the ones in the code (WELCOME_WORDS). */
     welcomeEmailWords: jsonb("welcome_email_words").$type<WelcomeEmailWords>(),
+    /** The brand voice, once the team has written one; null: the one in the code (DEFAULT_VOICE). */
+    brandVoice: jsonb("brand_voice").$type<BrandVoiceWords>(),
     updatedBy: uuid("updated_by").references(() => users.id, {
       onDelete: "set null",
     }),

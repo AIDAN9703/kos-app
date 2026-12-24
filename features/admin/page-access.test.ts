@@ -25,7 +25,7 @@ describe("ADMIN_PAGE_ACCESS", () => {
     }
   });
 
-  it("keeps the assistant behind the portal and KOS's economics, which a broker never holds", () => {
+  it("keeps the KOS Agent behind the portal and KOS's economics, which a broker never holds", () => {
     expect(ADMIN_PAGE_ACCESS.assistant).toEqual([
       { portal: ["admin"], trip: ["view-all", "view-economics"] },
     ]);
@@ -65,7 +65,7 @@ describe("ADMIN_PAGE_ACCESS", () => {
     expect(mayOpen(["finance"], ADMIN_PAGE_ACCESS.offers)).toBe(false);
   });
 
-  it("opens the day's work for Operations, and Workspace members to read: no Money's KOS side, no assistant, no Campaigns or Blog", () => {
+  it("opens the day's work for Operations, and Workspace members to read: no Money's KOS side, no KOS Agent, no Campaigns or Blog", () => {
     expect(pagesFor(["ops"])).toEqual(
       [
         "addOns",

@@ -20,7 +20,13 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { CampaignPicture } from "../campaign-picture";
 import { ResultRate } from "../rate";
-import { CAMPAIGNS_PATH, openRateWords, WELCOME_PATH, whenWords } from "./suite-words";
+import {
+  CAMPAIGNS_PATH,
+  ideaStudioPath,
+  openRateWords,
+  WELCOME_PATH,
+  whenWords,
+} from "./suite-words";
 import { TemplateSketch } from "./template-sketch";
 
 const TEMPLATES: { starter: CampaignStarter; title: string; line: string }[] = [
@@ -47,7 +53,7 @@ function CardWords({ title, line, aside }: { title: string; line: string; aside?
 /**
  * New campaign: a template, or a past campaign to duplicate. A press makes the draft and opens
  * it, on the day and with the offer the page was opened for. The draft has its own offer
- * section, so nothing is asked here.
+ * section, so nothing is asked here. Idea Studio opens for the same day and offer.
  */
 export function StartCampaign({
   day,
@@ -118,7 +124,7 @@ export function StartCampaign({
         </Notice>
       ) : null}
       <GlassPanel title="Templates">
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           {TEMPLATES.map(({ starter, title, line }) => (
             <li key={starter}>
               <button
@@ -132,6 +138,19 @@ export function StartCampaign({
               </button>
             </li>
           ))}
+          <li>
+            <Link
+              href={ideaStudioPath({
+                kind: "EMAIL",
+                ...(day && { date: day }),
+                ...(offerId && { offer: offerId }),
+              })}
+              className={cn(CARD, busy && "opacity-60")}
+            >
+              <TemplateSketch of="IDEAS" />
+              <CardWords title="Idea Studio" line="Generate an email from a brief" />
+            </Link>
+          </li>
           <li>
             <Link href={WELCOME_PATH} className={cn(CARD, busy && "opacity-60")}>
               <TemplateSketch of="WELCOME" />

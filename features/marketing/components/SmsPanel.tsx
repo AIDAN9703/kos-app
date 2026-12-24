@@ -35,6 +35,7 @@ function lengthWords(text: string): string {
 export function SmsPanel({
   campaignId,
   value,
+  suggested,
   onChange,
   offer,
   recipients,
@@ -46,6 +47,8 @@ export function SmsPanel({
 }: {
   campaignId: string;
   value: string;
+  /** What Add SMS starts with: the text of the idea this campaign was made from. */
+  suggested: string | null;
   onChange: (value: string) => void;
   offer: CampaignEmailOffer | null;
   /** How many phones it reaches. */
@@ -76,6 +79,7 @@ export function SmsPanel({
               size="pill-sm"
               onClick={() => {
                 setOpen(true);
+                if (suggested) onChange(suggested);
                 // Once the field is there.
                 requestAnimationFrame(() => focusField(MESSAGE_ID));
               }}

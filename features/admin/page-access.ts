@@ -38,7 +38,7 @@ export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> 
   // (adminHomeFor: Marketing to Marketing > Calendar), since "not for your role" leads
   // back here.
   dashboard: [{ trip: ["view-all"] }],
-  // KOS Command reads money: the admin portal, every trip and the economics.
+  // The KOS Agent reads money: the admin portal, every trip and the economics.
   assistant: [USE_ASSISTANT],
   // listBoats, getBoatDetail.
   boats: [{ boat: ["edit"] }],

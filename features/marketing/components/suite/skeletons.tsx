@@ -112,8 +112,8 @@ export function NewCampaignSkeleton() {
       <GlassHeader back="/admin/marketing/campaigns" title="New campaign" />
       <div aria-busy className="flex flex-col gap-5">
         <GlassPanel title="Templates">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+            {[0, 1, 2, 3, 4].map((i) => (
               <Bar key={i} className="h-22 w-full rounded-card" />
             ))}
           </div>

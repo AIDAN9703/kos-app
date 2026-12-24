@@ -34,9 +34,10 @@ import { INQUIRY_STATUSES, REGION_IDS } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
 import { PAYMENT_METHOD_LABELS } from "@/shared/money/method-words";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { marketingTools } from "./marketing-tools";
 
 /**
- * The assistant's toolbox: the admin's own doors, thinly wrapped. Every tool
+ * The KOS Agent's toolbox: the admin's own doors, thinly wrapped. Every tool
  * runs the same access-checked reads the screens use (the Trips list with
  * its lanes and Next column, the trip page, the leads, the dashboard's
  * figures and Upcoming trips, Needs you); the model never touches the database and
@@ -46,7 +47,8 @@ import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 const money = (cents: number | null | undefined) => (cents == null ? null : formatCents(cents));
 
-const companyTime = (at: Date) => formatInTimeZone(at, TEAM_TIMEZONE, "EEE MMM d, yyyy · h:mm a zzz");
+const companyTime = (at: Date) =>
+  formatInTimeZone(at, TEAM_TIMEZONE, "EEE MMM d, yyyy · h:mm a zzz");
 
 /** The Next cell in words: the move, and whose it is (Us, Owner or Guest). */
 function nextWords(cell: NextCell): { next: string | null; whoseMove: string | null } {
@@ -90,19 +92,28 @@ async function tripIdForRef(ref: string): Promise<string | null> {
   return found.rows.find((r) => r.kind === "trip" && parseTripRef(r.ref) === number)?.id ?? null;
 }
 
-export const assistantTools = {
+const deskTools = {
   search_trips: tool({
     description:
       "Search the Trips list: every lead and trip in one list, as the Trips page shows it. Filter by lane, by whose move it is, by dates still to come or past, by region. Each row says its Next move and whose move it is, the total (or a lead's budget), how it's paid, and who it's assigned to.",
     inputSchema: z.object({
-      query: z.string().max(200).optional().describe("Free text: guest name, email, phone, boat name or KOS-1234. A search looks across every lane."),
+      query: z
+        .string()
+        .max(200)
+        .optional()
+        .describe(
+          "Free text: guest name, email, phone, boat name or KOS-1234. A search looks across every lane."
+        ),
       lane: z
         .enum(LANES)
         .optional()
         .describe(
           "open = new + quoted + booked (the default); new = new leads and requests not priced yet; quoted = priced and sent, dates held; booked = Reserved or Confirmed; done = sailed; closed = lost or cancelled."
         ),
-      waitingOn: z.enum(WAITING_ON).optional().describe("Whose move it is: us (KOS), owner, or guest"),
+      waitingOn: z
+        .enum(WAITING_ON)
+        .optional()
+        .describe("Whose move it is: us (KOS), owner, or guest"),
       time: z.enum(["upcoming", "past"]).optional().describe("Trip dates relative to now"),
       region: z.enum(REGION_IDS).optional(),
       limit: z.number().int().min(1).max(50).default(15),
@@ -139,7 +150,8 @@ export const assistantTools = {
 
       const t = await getTripPage(tripId).catch(() => null);
       if (!t) return { error: "No trip with that id" };
-      const when = (start: Date, end: Date) => formatBoatWhen(start, end, t.timezone, { zone: true, year: true });
+      const when = (start: Date, end: Date) =>
+        formatBoatWhen(start, end, t.timezone, { zone: true, year: true });
       return {
         tripId: t.tripId,
         ref: t.tripRef,
@@ -149,12 +161,19 @@ export const assistantTools = {
         nextStep: t.next.kind === "none" ? null : t.next.label,
         needsAttention: t.attention.map((f) => ATTENTION_FLAG_LABELS[f]),
         source: BOOKING_SOURCE_LABELS[t.source],
-        customer: { name: t.customer.name, email: t.customer.email, phone: t.customer.phone, hasAccount: t.customer.hasAccount },
+        customer: {
+          name: t.customer.name,
+          email: t.customer.email,
+          phone: t.customer.phone,
+          hasAccount: t.customer.hasAccount,
+        },
         assignedTo: t.staff?.name ?? null,
         region: t.regionId,
         occasion: t.occasion,
         guestNotes: t.guestNotes,
-        hold: t.hold ? { expires: t.hold.expiresAt ? when(t.hold.expiresAt, t.hold.expiresAt) : null } : null,
+        hold: t.hold
+          ? { expires: t.hold.expiresAt ? when(t.hold.expiresAt, t.hold.expiresAt) : null }
+          : null,
         closed: t.close ? { reason: t.close.reason, note: t.close.note } : null,
         boats: t.boats
           .filter((b) => b.removedAt === null)
@@ -169,7 +188,11 @@ export const assistantTools = {
             ownerConfirmed: b.ownerConfirmedAt !== null,
             ownerPay: money(b.ownerPayCents),
           })),
-        lines: t.lines.map((l) => ({ kind: LINE_KIND_LABELS[l.kind], label: l.label, amount: money(l.amountCents) })),
+        lines: t.lines.map((l) => ({
+          kind: LINE_KIND_LABELS[l.kind],
+          label: l.label,
+          amount: money(l.amountCents),
+        })),
         money: {
           total: money(t.money.totalCents),
           serviceFee: money(t.money.feeCents),
@@ -188,7 +211,11 @@ export const assistantTools = {
           method: p.method ? PAYMENT_METHOD_LABELS[p.method] : null,
           state: p.state,
           received: p.receivedAt ? when(p.receivedAt, p.receivedAt) : null,
-          refunds: p.refunds.map((r) => ({ amount: money(r.amountCents), status: r.status, reason: r.reason })),
+          refunds: p.refunds.map((r) => ({
+            amount: money(r.amountCents),
+            status: r.status,
+            reason: r.reason,
+          })),
           disputes: p.disputes.map((d) => ({ amount: money(d.amountCents), status: d.status })),
         })),
         latestHistory: t.timeline.slice(0, 10).map((e) => ({
@@ -208,7 +235,9 @@ export const assistantTools = {
       status: z
         .array(z.enum(INQUIRY_STATUSES))
         .optional()
-        .describe("NEW = nobody replied yet; REPLIED; CONVERTED = became a trip; CLOSED. Omit for NEW and REPLIED."),
+        .describe(
+          "NEW = nobody replied yet; REPLIED; CONVERTED = became a trip; CLOSED. Omit for NEW and REPLIED."
+        ),
       unassigned: z.boolean().optional().describe("true = only inquiries nobody has claimed"),
       limit: z.number().int().min(1).max(50).default(15),
     }),
@@ -280,8 +309,7 @@ export const assistantTools = {
           revenue: money(totals.revenue),
           trips: totals.trips,
         },
-        note:
-          "By the month each trip sails. GMV = what guests pay for Reserved, Confirmed and Completed trips, plus what cancelled trips kept. Revenue = KOS net: what KOS keeps after owner pay, captains, add-on and trip costs and tax, less broker commission and card fees. Expenses = GMV less revenue (tax, owner pay, captains, add-ons, trip costs, commissions and card fees). Trips = booked trips only; a cancelled trip is never counted.",
+        note: "By the month each trip sails. GMV = what guests pay for Reserved, Confirmed and Completed trips, plus what cancelled trips kept. Revenue = KOS net: what KOS keeps after owner pay, captains, add-on and trip costs and tax, less broker commission and card fees. Expenses = GMV less revenue (tax, owner pay, captains, add-ons, trip costs, commissions and card fees). Trips = booked trips only; a cancelled trip is never counted.",
       };
     },
   }),
@@ -334,7 +362,8 @@ export const assistantTools = {
   }),
 
   fleet_leaders: tool({
-    description: "This sail month's boats by what KOS keeps from them, with booked trips: which boats are earning.",
+    description:
+      "This sail month's boats by what KOS keeps from them, with booked trips: which boats are earning.",
     inputSchema: z.object({ limit: z.number().int().min(1).max(20).default(5) }),
     execute: async ({ limit }) => {
       const leaders = await getFleetLeaders({ limit });
@@ -348,3 +377,10 @@ export const assistantTools = {
     },
   }),
 };
+
+/**
+ * The tools for this viewer. Campaigns and offers only for those whose role reads Marketing:
+ * their doors would refuse Finance.
+ */
+export const assistantToolsFor = (readsMarketing: boolean) =>
+  readsMarketing ? { ...deskTools, ...marketingTools } : deskTools;

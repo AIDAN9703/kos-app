@@ -54,6 +54,9 @@ vi.mock("@/features/inquiries/use-cases/close-stale-leads", () => ({
 vi.mock("@/features/auth/use-cases/clear-old-sessions", () => ({
   clearOldSessions: m.clearOldSessions,
 }));
+vi.mock("@/features/marketing/social-publish.flow", () => ({
+  followBufferPostsFlow: vi.fn(async () => ({ ok: true, counts: {} })),
+}));
 vi.mock("@/features/marketing/campaign-results.flow", () => ({
   refreshRecentResultsFlow: m.refreshRecentResultsFlow,
 }));
@@ -134,7 +137,7 @@ describe("JOBS", () => {
       "trip-figures-audit",
     ]);
     expect(names("calendar-sync")).toEqual(["calendar-sync"]);
-    expect(names("marketing-sync")).toEqual(["marketing-sync", "campaign-results"]);
+    expect(names("marketing-sync")).toEqual(["marketing-sync", "campaign-results", "buffer-posts"]);
     expect(names("owner-payouts")).toEqual(["owner-payouts"]);
   });
 

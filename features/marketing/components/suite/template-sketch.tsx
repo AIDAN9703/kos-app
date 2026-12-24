@@ -4,11 +4,15 @@ import { cn } from "@/shared/lib/utils/general-utils";
 /** What stands where in an email: its image, its headline, its lines, its code and its button. */
 type Block = "image" | "headline" | "lines" | "code" | "button";
 
-const BLOCKS: Record<CampaignStarter | "WELCOME", Block[]> = {
+/** The New campaign tiles: a starter each, and the two that open a page of their own. */
+type Tile = CampaignStarter | "WELCOME" | "IDEAS";
+
+const BLOCKS: Record<Tile, Block[]> = {
   HOLIDAY: ["headline", "lines", "code", "button"],
   NEW_BOAT: ["image", "headline", "button"],
   BLANK: [],
   WELCOME: ["headline", "lines", "button"],
+  IDEAS: ["headline", "lines", "headline", "lines"],
 };
 
 const LOOK: Record<Block, string> = {
@@ -20,7 +24,7 @@ const LOOK: Record<Block, string> = {
 };
 
 /** A template's layout, drawn as a small page: what tells the cards apart before the words do. */
-export function TemplateSketch({ of }: { of: CampaignStarter | "WELCOME" }) {
+export function TemplateSketch({ of }: { of: Tile }) {
   const blocks = BLOCKS[of];
   return (
     <span
@@ -30,8 +34,8 @@ export function TemplateSketch({ of }: { of: CampaignStarter | "WELCOME" }) {
         blocks.length > 0 ? "bg-foreground/85" : "border border-dashed border-muted-foreground/60"
       )}
     >
-      {blocks.map((block) => (
-        <span key={block} className={LOOK[block]} />
+      {blocks.map((block, i) => (
+        <span key={i} className={LOOK[block]} />
       ))}
     </span>
   );
