@@ -2,7 +2,7 @@
 
 _Last checked: **2026-12-23** for discount codes (sections 1, 3, 4, 5, 10, 11 and 13) and
 for marketing email and the Mailing list (sections 1, 4, 8, 9, 10, 11, 12, 14 and 16),
-both built and not live yet, **2026-12-22** for the cutover, which ran that night
+both live since that evening, **2026-12-22** for the cutover, which ran that night
 (sections 1 and 16.8),
 **2026-12-22** for the marketing area (sections 8, 9, 10 and 11),
 **2026-12-19** for the boat and trip counts (sections 13 and 15),
@@ -35,18 +35,15 @@ checked in the code, not assumed. Update the date when you check again._
   scheduled job runs on the new model: customers, inquiries and trips. The old booking
   code is deleted.
 - **It is live.** www.kosyachts.com runs the rebuilt app from `main` on the production
-  database at 0107, since the switch-over night of 2026-12-22 (section 16.8).
-- **Discount codes are on the dev site, not live** (2026-12-23, sections 4, 5 and 11).
-  They need migration 0108, applied before the code that needs it goes to `main`
-  (`WORKING-TOGETHER.md`).
-- **Marketing email for everyone who gives their email is on the dev site, not live** (2026-12-23,
-  rule 14.2; sections 4, 8, 9 and 11). It needs no migration of its own. What to do
-  before the first campaign is in BACKLOG section 7.
-- **The welcome email is on the dev site, not live, and off** (2026-12-23, rule 14.6; sections 8
-  and 9). It needs migration 0109.
-- **Campaigns with a code, a calendar with planned social posts, and results are on the dev
-  site, not live** (2026-12-23, rules 14.7 and 14.8; section 11). They need migrations 0109
-  and 0110.
+  database, since the switch-over night of 2026-12-22 (section 16.8). The database is at
+  0110 since 2026-12-23. The copy from just before that release is the Neon branch
+  `pre-marketing-20261223`.
+- **Marketing is live since the evening of 2026-12-23:** discount codes (sections 4, 5 and
+  11), marketing email for everyone who gives their email (rule 14.2; sections 4, 8, 9 and
+  11), and campaigns with a code, a calendar with planned social posts, and results (rules
+  14.7 and 14.8; section 11). No campaign has been sent from the live app yet: what to do
+  before the first one is in BACKLOG section 7.
+- **The welcome email is live and off** (rule 14.6; sections 8 and 9).
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80

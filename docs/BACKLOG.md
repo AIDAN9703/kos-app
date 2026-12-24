@@ -1236,8 +1236,7 @@ variables.
 
 **Offers, done 2026-12-23** (BUSINESS-RULES 4.4 to 4.10; APP-STATE 11, Marketing).
 Promo codes: Marketing > Offers, the code on the booking page and on a trip, the link
-`/offer/CODE` and the slim line on the website. To put it
-live: 0108 is applied first, then the code goes to `main` (`WORKING-TOGETHER.md`).
+`/offer/CODE` and the slim line on the website. Live since that evening.
 
 **Offers, left for later:**
 - **Perks:** an offer that adds something (a free add-on) instead of money off.
@@ -1248,7 +1247,7 @@ live: 0108 is applied first, then the code goes to `main` (`WORKING-TOGETHER.md`
   commission counts it.
 
 **Marketing email for everyone, done 2026-12-23** (rule 14.2; APP-STATE 11, Marketing; no
-migration, not live yet):
+migration; live since that evening):
 - Marketing email is on for everyone who gives KOS their email. One rule says who is left
   out, a line by each button says so, and the hourly sync keeps Resend's lists right.
 - Add contacts (a single contact or a file) took the place of Import CSV, with Import as
@@ -1259,9 +1258,9 @@ migration, not live yet):
 - Unsubscribe on the person page, and News and offers in the profile on by default.
 
 **Campaigns with a code, a calendar with planned social posts, and results, done
-2026-12-23** (rules 4.10, 14.6, 14.7 and 14.8; APP-STATE 11, Marketing; not live yet). An offer in the email, templates, a planned day,
-Resend's counts on the campaign, trips booked with the code, and the welcome email. To put
-it live: 0109 and 0110 are applied after 0108, then the code goes to `main` (`WORKING-TOGETHER.md`).
+2026-12-23** (rules 4.10, 14.6, 14.7 and 14.8; APP-STATE 11, Marketing; live since that evening). An offer in the
+email, templates, a planned day, Resend's counts on the campaign, trips booked with the code,
+and the welcome email (off until someone turns it on).
 
 **Campaigns, left for later:**
 - **Email only an offer's specific customers.** A campaign goes to everyone or one list, so
@@ -1280,30 +1279,26 @@ it live: 0109 and 0110 are applied after 0108, then the code goes to `main` (`WO
   hand. Sending them ourselves needs each network's approval and a business login for each.
 
 **Before the first campaign:**
-1. **The terms' and privacy dates are the release day.** `TERMS_VERSION` and
-   `PRIVACY_VERSION` (`shared/domain/terms.ts`) say 2026-12-23. If this goes live on
-   another day, change both to that day first: their pages show them, and every trip keeps
-   the version of the terms its guest agreed to.
-2. **The people who asked not to be emailed go in first.** Import that file (Add contacts >
+1. **The people who asked not to be emailed go in first.** Import that file (Add contacts >
    Import file) with Import as set to Unsubscribed, before the old list, so nobody on both
    gets a campaign. If the old list itself marks who unsubscribed, import it that way first
    too, and read the sheet before pressing the button. File details should name the right
    "Opt-out column", and the number should look right. If the sheet says "No opt-out column
    found", KOS found nobody marked and would unsubscribe **everyone** in the file, which
    staff can't undo. Fix the contacts it lists, then import the file again.
-3. **Then the old list,** as people who already said yes.
-4. **Keep the proof of the old yeses** (the forms, waivers and exports the list came from).
+2. **Then the old list,** as people who already said yes.
+3. **Keep the proof of the old yeses** (the forms, waivers and exports the list came from).
    Resend's own policy asks for an explicit yes from the people on a list, and the app
    doesn't record one for them: Add contacts asks nobody how or when they agreed.
-5. **Check Resend by hand.** Its plan has to hold everyone: every guest becomes a contact
+4. **Check Resend by hand.** Its plan has to hold everyone: every guest becomes a contact
    there, roughly 450 to 900 an hour from the first sync after the release. While the
    account holds more contacts than its plan allows, Resend takes new contacts but refuses
    every campaign (the send says so). Never delete contacts in Resend to make room: KOS
    records each as that person's own unsubscribe. Then look at its
    "KOS · Everyone" list: the number should be close to Subscribed on the Mailing list, and
    nobody should be on it who shouldn't be.
-6. The mailing address is filled in, and the lawyer has seen the rule (APP-STATE 16).
-7. **Turn on open and click tracking** for the sending domain in Resend. Until then a
+5. The mailing address is filled in, and the lawyer has seen the rule (APP-STATE 16).
+6. **Turn on open and click tracking** for the sending domain in Resend. Until then a
    campaign's open and click rates say tracking is off.
 
 **Still to do.** Most need a migration, which goes live in two steps (AGENTS.md).

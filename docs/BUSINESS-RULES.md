@@ -2,8 +2,8 @@
 
 _Status: **For Luke's sign-off** (updated 2026-12-23). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and has been live since
-2026-12-22; discount codes (4.4), marketing email for everyone who gives their email
-(14.2) and the welcome email (14.6) are built and not live yet. Where a rule is still open, the app uses the default
+2026-12-22, with discount codes (4.4) and Marketing (14.2, 14.6 to 14.8) since 2026-12-23;
+the welcome email (14.6) is off until someone turns it on. Where a rule is still open, the app uses the default
 shown, and section 16 lists every one for Luke to confirm or change._
 
 **How to read it**
