@@ -889,6 +889,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - STOP ends both kinds. START brings back trip texts only: offers need the box again.
   - The words of the boxes and what a text may say are what the carriers approved. Change
     them only with a new registration.
+  - KOS gives nobody a mobile number, or that someone agreed to texts, for marketing. The
+    privacy page promises it (section 3), and the carriers refuse a registration without it.
 - **14.10** Idea Studio (2026-12-24).
   - It writes ideas for posts and emails from what KOS has: the boats and their prices, the
     offers that are on, the brand voice, the dates coming up, and what's planned already. It's

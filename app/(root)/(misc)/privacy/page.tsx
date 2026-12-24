@@ -172,9 +172,9 @@ export default function PrivacyPage() {
 
               <ul className="space-y-3">
                 {[
-                  "Service Providers: Payment processors, yacht crew, and customer support providers",
+                  "Service Providers: Payment processors, yacht crew, and customer support, messaging and software providers",
                   "Legal Authorities: If required by law or to protect our rights",
-                  "Marketing Partners: Only with consent for promotional campaigns",
+                  "Marketing Partners: Only with consent for promotional campaigns, and never your mobile number or your consent to text messages",
                 ].map((item, index) => (
                   <li key={index} className="flex items-start">
                     <div className="w-2 h-2 bg-primary rounded-full mr-3 mt-2 shrink-0" />
@@ -182,6 +182,14 @@ export default function PrivacyPage() {
                   </li>
                 ))}
               </ul>
+
+              {/* Twilio refuses to register texts without this (its error 30932). */}
+              <p className="text-gray-600 mt-4 font-light">
+                We do not share, sell or rent mobile numbers or consent to text messages to third
+                parties or affiliates for marketing or promotional purposes. Only the providers that
+                deliver our text messages receive them. Message frequency varies. Message and data
+                rates may apply.
+              </p>
             </div>
 
             {/* Section 4: Data Security */}

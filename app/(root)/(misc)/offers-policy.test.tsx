@@ -35,4 +35,12 @@ describe("the privacy page and the terms on offers by email", () => {
     );
     expect(terms).toContain("Consent is not a condition of purchase");
   });
+
+  it("promise not to pass on mobile numbers, which the carriers ask for", () => {
+    const privacy = words(<PrivacyPage />);
+    expect(privacy).toContain(
+      "We do not share, sell or rent mobile numbers or consent to text messages to third parties or affiliates for marketing or promotional purposes."
+    );
+    expect(privacy).toContain("Message and data rates may apply.");
+  });
 });

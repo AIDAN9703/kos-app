@@ -7,7 +7,7 @@
 export const TERMS_VERSION = "2026-12-24";
 
 /** The effective date /privacy shows. Change it in the same change as that page's words. */
-export const PRIVACY_VERSION = "2026-12-23";
+export const PRIVACY_VERSION = "2026-12-24";
 
 /** "5/22/25", as the terms page says it. */
 export function termsEffectiveLabel(version: string = TERMS_VERSION): string {
