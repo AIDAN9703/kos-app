@@ -20,6 +20,7 @@ Keep these current when you change what they describe.
 | `WORKING-TOGETHER.md` | How Aidan and Luke work on the app together: the loop and the rules                    |
 | `TRIAL-GUIDE.md`      | A walk-through for trying the rebuilt app, page by page                                |
 | `FLOW-TEST-PLAN.md`   | Every way a booking can be made and what can happen to it, to tick off                 |
+| `TWILIO-REGISTRATION.md` | What KOS tells the carriers about its texts, ready to send in                       |
 | `MOBILE.md`           | The iPhone app trial (its code is in `~/kos-mobile` on Aidan's Mac, not on GitHub yet) |
 
 ## Plans that are not built

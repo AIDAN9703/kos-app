@@ -22,7 +22,8 @@ is live (APP-STATE 16.8).** What it left open:
   since September (Twilio error 21660), on the old app or the new. The code is ready
   (2026-12-24). In this order:
   1. Put this version on the live site, so the two sign-up boxes are there to be seen.
-  2. Register a second A2P campaign with Twilio, on its own messaging service: links and
+  2. Register a second A2P campaign with Twilio (its words are ready in
+     `TWILIO-REGISTRATION.md`), on its own messaging service: links and
      phone numbers yes, the two boxes as the opt-in, sample texts with no alcohol. $15 once
      and $1.50 a month, up to 5 business days. The one from 2025 says no links and can't be
      edited, and trip texts have links.
