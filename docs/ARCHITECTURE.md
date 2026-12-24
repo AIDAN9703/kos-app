@@ -944,7 +944,8 @@ off their upcoming trips, sets the profile `INACTIVE` and removes the role, so n
   (`marketing.resubscribed`, so the same yes never lifts a later unsubscribe), and a
   guest's record joined with the list's record of them (`customer.list_record_joined`).
   The two on a staff member never hold an address. The welcome email turned on or off, or
-  its offer changed (`marketing.welcome_changed`), is on the staff member too, with the code.
+  its offer or content changed (`marketing.welcome_changed`), is on the staff member too, with
+  the code, or with the old words and the new.
 - **Deletes** (`person.deleted`, since 2026-11-06). Deleting a guest record, a login or
   a broker record with no login writes one event on whoever did it (`subject_user_id`
   is the admin; `data` holds the kind, the ids and the name, never an email or phone).
@@ -3928,7 +3929,10 @@ stored recipient count match who gets it. The wording and the Resend status rule
   Review and send goes. The day it goes is saved with `planCampaign`; its time lives only on
   the page until it's scheduled (`campaign-when.ts`). `campaign-outcome.ts` is the other
   page's figures, notes and deliverability. `EmailPreview`, `OfferPicker` and
-  `StopsNotice` are shared with the welcome email's page (`WelcomeScreen`).
+  `StopsNotice` are shared with the welcome email's page (`WelcomeScreen`), and so are
+  `EmailFields`, `SendTestButton` and `contentBlockers`: both write an `EmailWords`
+  (`emailWordsSchema`). The welcome email's words are `app_setting.welcome_email_words`, null
+  while they're `WELCOME_WORDS` in `domain/welcome-email.ts`.
 
 ### 11.15 Doors (W2-0 stubs them, the wave 3 owner fills them)
 
@@ -3950,7 +3954,7 @@ Each door has a matching `*.actions.ts`.
 | `features/marketing/marketing.data.ts` (Mailing list, 2026-12-23) | `listMarketingContacts(raw)`, `getContactSummary()`, `previewImport(raw)`, `importContacts(raw)`, `addPersonToList(raw)`, `exportMarketingContacts(raw)` (behind `/admin/marketing/mailing-list/export`), `unsubscribeContact(id)`, `syncContactsNow(raw)`, `checkUnsubscribesWithResend(raw)`; every one `marketing:send`. On a person's page: `unsubscribePerson(raw)` in `features/people/people.data.ts` |
 | `features/marketing/social-posts.data.ts` (2026-12-23) | `createSocialPost(raw)`, `saveSocialPost(id, raw)`, `moveSocialPost(raw)`, `markSocialPost(raw)`, `deleteSocialPost(id)`: the planned social posts (rule 14.8), each `marketing:send`. They're read through `getMarketingCalendar` and `getCampaignEditor`. Nothing calls a social network |
 | `features/marketing/news-signup.data.ts` (2026-12-23) | `joinNews(raw)`: the news page's form, no session, 5 sends a connection per 10 minutes. It returns nothing, so the answer never says whether KOS knows an address |
-| `features/marketing/welcome.data.ts` (2026-12-23) | `getWelcomeEmail()` (on since when, the offer and why its code isn't going out, how many got it and booked, the mailing address) and `saveWelcomeEmail({ on?, offerId? })`, which changes only what it's given; both `marketing:send`. Turning it on sets `welcome_email_on_at` to now, and is refused without a mailing address or with an offer that can't go in an email |
+| `features/marketing/welcome.data.ts` (2026-12-23) | `getWelcomeEmail()` (on since when, its words, the offer and why its code isn't going out, how many got it and booked, the mailing address) `saveWelcomeEmail({ on?, offerId?, words? })`, which changes only what it's given, and `sendWelcomeTest(to, words)`, the words on screen to one address; all `marketing:send`. Turning it on sets `welcome_email_on_at` to now, and is refused without a mailing address or with an offer that can't go in an email |
 | `features/marketing/unsubscribe.data.ts` (2026-12-23) | `unsubscribeLinkWorks(token)`, `unsubscribeByLink(token)`: `/unsubscribe/[token]` and the one-click `POST /api/unsubscribe/[token]`, no session or cookie. The token is the customer's id and an HMAC of it (`domain/unsubscribe-token.ts`, `authSecret()`). `recordConsent` as `SYSTEM`, source "unsubscribe link"; when that record was deleted, for whoever has the address the welcome email went to (`nowAtWelcomedAddress`); again changes nothing, and it never says whose link it is |
 | `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option, shownCents, agreed)` (`shownCents`: the amount on the button), `startInstantBook(raw)`, `requestToBook(raw)` (both need `termsAgreed: true`; the door adds the request's IP and user agent; one with a code runs under `withCodeTry`), `quoteBoatPrice(raw)` (what it says about `offerCode` is in `offer`, never in `problems`), `requoteBooking(raw, error)` (the price now, after a booking refused for its price or its code), `verifyLegacyCheckout(sessionId)` |
 | `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (rate-limited, no account) |

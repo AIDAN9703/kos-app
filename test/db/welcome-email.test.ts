@@ -13,6 +13,8 @@ import {
 import { deleteGuest, linkCustomerToUser, recordConsent } from "@/features/customers/use-cases";
 import { dedupeKeys } from "@/features/jobs/jobs/dedupe-keys";
 import { welcomeEmails } from "@/features/jobs/jobs/welcome-email";
+import { WELCOME_WORDS } from "@/features/marketing/domain/welcome-email";
+import type { EmailWords } from "@/features/marketing/marketing.types";
 import {
   getWelcomeSettings,
   peopleToWelcome,
@@ -57,6 +59,7 @@ let admin: StaffActor;
 let before: {
   welcomeEmailOnAt: Date | null;
   welcomeOfferId: string | null;
+  welcomeEmailWords: EmailWords | null;
   mailingAddress: string | null;
 };
 
@@ -71,6 +74,7 @@ beforeAll(async () => {
     .select({
       welcomeEmailOnAt: appSettings.welcomeEmailOnAt,
       welcomeOfferId: appSettings.welcomeOfferId,
+      welcomeEmailWords: appSettings.welcomeEmailWords,
       mailingAddress: appSettings.mailingAddress,
     })
     .from(appSettings)
@@ -80,7 +84,12 @@ afterAll(() => setSettings(before));
 
 /** On since 10 days ago, with no offer. */
 beforeEach(() =>
-  setSettings({ welcomeEmailOnAt: ago(240), welcomeOfferId: null, mailingAddress: ADDRESS })
+  setSettings({
+    welcomeEmailOnAt: ago(240),
+    welcomeOfferId: null,
+    welcomeEmailWords: null,
+    mailingAddress: ADDRESS,
+  })
 );
 
 /** Someone who signed up two hours ago: their login, and the guest record made with it. */
@@ -419,6 +428,32 @@ describe("turning it on and off", () => {
     expect(await getWelcomeSettings(db)).toMatchObject({ onAt, offerId });
     await runUseCase(saveWelcomeEmail, { on: false }, marketing);
     expect(await getWelcomeSettings(db)).toMatchObject({ onAt: null, offerId });
+  });
+
+  it("keeps the team's words, sends them, and goes back to its own", async () => {
+    const someone = (await makeStaff(["marketing"])).actor;
+    const kept = () =>
+      db
+        .select({ words: appSettings.welcomeEmailWords })
+        .from(appSettings)
+        .where(eq(appSettings.id, 1));
+    expect((await getWelcomeSettings(db)).words).toEqual(WELCOME_WORDS);
+
+    const words = { ...WELCOME_WORDS, subject: "Welcome aboard", body: "Hello {{first_name}}." };
+    await runUseCase(saveWelcomeEmail, { words }, someone);
+    expect((await getWelcomeSettings(db)).words).toEqual(words);
+    const guest = await signUp();
+    await run();
+    expect(await rowsOf(guest.customerId)).toMatchObject([
+      { status: "SENT", subject: "Welcome aboard", data: { payload: { words } } },
+    ]);
+
+    await runUseCase(saveWelcomeEmail, { words: WELCOME_WORDS }, someone);
+    expect(await kept()).toEqual([{ words: null }]);
+    expect((await changes(someone.userId)).map((e) => e.summary)).toEqual([
+      "Welcome email's content changed",
+      "Welcome email's content changed",
+    ]);
   });
 
   it("needs the company's mailing address", async () => {

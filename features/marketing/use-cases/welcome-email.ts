@@ -10,7 +10,8 @@ import {
   offerSendProblem,
   toCampaignOffer,
 } from "../domain/campaign-offer";
-import { welcomeProblem } from "../domain/welcome-email";
+import { sameWords, welcomeProblem, welcomeWordsProblem } from "../domain/welcome-email";
+import type { EmailWords } from "../marketing.types";
 import { lockWelcomeSettings, updateWelcomeSettings } from "../queries/welcome.writes";
 import { requireMarketing } from "./campaign-drafts";
 
@@ -23,47 +24,58 @@ async function usableCode(ctx: Ctx, offerId: string): Promise<string> {
   throw new InvalidFields({ offerId: [problem] }, problem);
 }
 
-function summaryOf(turned: "on" | "off" | null, code: string | null): string {
+function summaryOf(turned: "on" | "off" | null, newOffer: boolean, code: string | null): string {
   if (turned === "off") return "Welcome email turned off";
   if (turned === "on") return `Welcome email turned on, with ${code ?? "no offer"}`;
+  if (!newOffer) return "Welcome email's content changed";
   return code ? `Welcome email's offer changed to ${code}` : "Welcome email's offer taken out";
 }
 
 /**
- * Turns the welcome email on or off, or picks its offer (rule 14.6; marketing:send). What's left
- * out stays as it is: the page that asks may be old, so pressing one never undoes someone else's
- * other. Turned on, it goes to people who sign up from then: off and on again starts over, so nobody from while it was
+ * Turns the welcome email on or off, picks its offer or changes its words (rule 14.6;
+ * marketing:send). What's left out stays as it is: the page that asks may be old, so pressing one
+ * never undoes someone else's other. Words that couldn't go out aren't saved, on or off, since
+ * they go to the next person who signs up. Turned on, it goes to people who sign up from then: off and on again starts over, so nobody from while it was
  * off gets one. It can't be turned on without the company's mailing address. An offer that has
  * ended since it was picked can stay, and never keeps it from being turned off. Saving what's
  * already there writes nothing.
  */
-export const saveWelcomeEmail: UseCase<{ on?: boolean; offerId?: string | null }, void> = async (
-  ctx,
-  input
-) => {
+export const saveWelcomeEmail: UseCase<
+  { on?: boolean; offerId?: string | null; words?: EmailWords },
+  void
+> = async (ctx, input) => {
   requireMarketing(ctx);
   const before = await lockWelcomeSettings(ctx.tx);
   const on = input.on ?? before.onAt !== null;
   const offerId = input.offerId === undefined ? before.offerId : input.offerId;
   const turned = on === (before.onAt !== null) ? null : on ? "on" : "off";
   const newOffer = offerId !== before.offerId;
-  if (!turned && !newOffer) return;
+  const words = input.words ?? before.words;
+  const newWords = !sameWords(words, before.words);
+  if (!turned && !newOffer && !newWords) return;
 
-  if (turned === "on") {
-    const problem = welcomeProblem(before.mailingAddress);
-    if (problem) throw new UserFacingError(problem);
-  }
+  const problem =
+    turned === "on"
+      ? welcomeProblem(words, before.mailingAddress)
+      : newWords
+        ? welcomeWordsProblem(words)
+        : null;
+  if (problem) throw new UserFacingError(problem);
   const code =
     offerId !== null && (newOffer || turned === "on") ? await usableCode(ctx, offerId) : null;
 
   const after = { onAt: on ? (before.onAt ?? ctx.now) : null, offerId };
-  await updateWelcomeSettings(ctx.tx, after);
+  await updateWelcomeSettings(ctx.tx, { ...after, words });
   await logEvent(ctx, {
     subjectUserId: actorFields(ctx.actor).actorUserId ?? undefined,
     type: EVENT_TYPES.WELCOME_EMAIL_CHANGED,
-    summary: summaryOf(turned, code),
-    before: { onAt: before.onAt, offerId: before.offerId },
-    after,
+    summary: summaryOf(turned, newOffer, code),
+    before: {
+      onAt: before.onAt,
+      offerId: before.offerId,
+      ...(newWords && { words: before.words }),
+    },
+    after: { ...after, ...(newWords && { words }) },
     data: code ? { code } : undefined,
   });
 };

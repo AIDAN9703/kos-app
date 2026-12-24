@@ -3,6 +3,8 @@ import type { Tx } from "@/database/client";
 import type { Actor } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
+import { WELCOME_WORDS } from "../domain/welcome-email";
+import type { EmailWords } from "../marketing.types";
 import type { WelcomeSettings } from "../queries/welcome.reads";
 
 /** Turning the welcome email on and off, against an in-memory settings row and history log. */
@@ -48,9 +50,11 @@ const offer = (code: string, over: Record<string, unknown> = {}) => ({
   status: "LIVE",
   ...over,
 });
-const save = (input: { on?: boolean; offerId?: string | null }, actor?: Actor) =>
-  saveWelcomeEmail(ctx(actor), input);
-const refusal = (input: { on: boolean; offerId: string | null }) =>
+const save = (
+  input: { on?: boolean; offerId?: string | null; words?: EmailWords },
+  actor?: Actor
+) => saveWelcomeEmail(ctx(actor), input);
+const refusal = (input: Parameters<typeof save>[0]) =>
   save(input).then(
     () => null,
     (error: Error) => error
@@ -60,6 +64,7 @@ beforeEach(() => {
   store.settings = {
     onAt: null,
     offerId: null,
+    words: WELCOME_WORDS,
     mailingAddress: "1 Test Dock, Miami, FL 33101",
   } satisfies WelcomeSettings;
   store.events = [];
@@ -128,8 +133,41 @@ describe("saveWelcomeEmail (rule 14.6)", () => {
     expect(store.settings).toMatchObject({ onAt: NOW, offerId: "SOON" });
   });
 
+  it("changes its words, on or off, and says so with the old ones beside them", async () => {
+    const words = { ...WELCOME_WORDS, subject: "Welcome aboard" };
+    await save({ words });
+    expect(store.settings).toMatchObject({ onAt: null, offerId: null, words });
+    expect(store.events).toEqual([
+      expect.objectContaining({
+        summary: "Welcome email's content changed",
+        before: { onAt: null, offerId: null, words: WELCOME_WORDS },
+        after: { onAt: null, offerId: null, words },
+      }),
+    ]);
+    // Turned on with new words at once: one event, and the switch leaves them alone after.
+    await save({ on: true, words: WELCOME_WORDS });
+    expect(store.settings).toMatchObject({ onAt: NOW, words: WELCOME_WORDS });
+    expect(store.events[1].summary).toBe("Welcome email turned on, with no offer");
+    await save({ on: false });
+    expect(store.settings.words).toBe(WELCOME_WORDS);
+    expect(store.events[2].after).toEqual({ onAt: null, offerId: null });
+  });
+
+  it("keeps no words that couldn't go out", async () => {
+    for (const [over, message] of [
+      [{ subject: " " }, "Enter a subject line."],
+      [{ heading: "", body: "" }, "Enter a headline or body."],
+      [{ buttonLabel: "Book" }, "Enter a button link."],
+    ] as const) {
+      const words = { ...WELCOME_WORDS, ...over };
+      expect((await refusal({ words }))?.message).toBe(message);
+    }
+    expect(store.settings.words).toBe(WELCOME_WORDS);
+    expect(store.events).toEqual([]);
+  });
+
   it("writes nothing when nothing changed", async () => {
-    await save({ on: false, offerId: null });
+    await save({ on: false, offerId: null, words: { ...WELCOME_WORDS } });
     expect(store.events).toEqual([]);
   });
 

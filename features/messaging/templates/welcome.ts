@@ -1,4 +1,4 @@
-import { WELCOME_SUBJECT, welcomeEmailContent } from "@/features/marketing/domain/welcome-email";
+import { welcomeEmailContent } from "@/features/marketing/domain/welcome-email";
 import { renderCampaignEmail } from "@/features/marketing/lib/campaign-email";
 import type { Built } from "./guest";
 import type { RenderedEmail, TemplateData } from "./index";
@@ -8,10 +8,10 @@ import type { RenderedEmail, TemplateData } from "./index";
  * like the trip emails: why they got it, the company's address and an Unsubscribe link at its foot.
  */
 export function guestWelcome(d: TemplateData["guest.welcome"]): Built<RenderedEmail> {
-  const content = welcomeEmailContent(d.offer);
+  const content = welcomeEmailContent(d.words, d.offer);
   return {
     email: {
-      subject: WELCOME_SUBJECT,
+      subject: d.words.subject,
       previewText: content.previewText,
       ...renderCampaignEmail(content, {
         kind: "single",
@@ -22,6 +22,6 @@ export function guestWelcome(d: TemplateData["guest.welcome"]): Built<RenderedEm
       oneClickUnsubscribe: d.unsubscribe.oneClick,
     },
     // Email only: a marketing text would need its own agreement (rule 14.1).
-    sms: `${WELCOME_SUBJECT}. Pick a boat and a day on kosyachts.com.`,
+    sms: `${d.words.subject}. Pick a boat and a day on kosyachts.com.`,
   };
 }

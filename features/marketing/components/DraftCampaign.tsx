@@ -14,7 +14,12 @@ import {
   mayHaveGoneOut,
   SEND_UNKNOWN,
 } from "@/features/marketing/domain/campaign-words";
-import { planCampaign, sendCampaign } from "@/features/marketing/marketing.actions";
+import { offerButton } from "@/features/marketing/lib/campaign-email";
+import {
+  planCampaign,
+  sendCampaign,
+  sendCampaignTest,
+} from "@/features/marketing/marketing.actions";
 import type {
   Campaign,
   CampaignAudience,
@@ -71,6 +76,11 @@ import { draftInput, useCampaignAutosave } from "./use-campaign-autosave";
 import { WhenFields } from "./WhenFields";
 
 const PREVIEW_ID = "email-preview";
+/** In the empty button fields of a campaign with no offer: it goes out without a button. */
+const BUTTON_EXAMPLE = {
+  label: "Book your trip",
+  url: "https://www.kosyachts.com/boats/search",
+};
 const UNREACHED = "Couldn't reach the server. Try again.";
 
 /** "All subscribers (4,812)" */
@@ -331,9 +341,9 @@ export function DraftCampaign({
             overBar
             actions={
               <SendTestButton
-                campaignId={campaign.id}
                 myEmail={myEmail}
                 savedFirst={() => savedFirst("Test email not sent")}
+                send={(to) => sendCampaignTest(campaign.id, to)}
               />
             }
           />
@@ -424,7 +434,7 @@ export function DraftCampaign({
           <DraftSection title="Content" problem={sectionProblem(blockers, "CONTENT")}>
             <EmailFields
               fields={fields}
-              offerCode={offer?.code ?? null}
+              button={offer ? offerButton(offer.code) : BUTTON_EXAMPLE}
               set={set}
               errorOf={errorOf}
               onUploading={setUploading}

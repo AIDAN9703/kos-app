@@ -47,7 +47,11 @@ export function hasNothingToPress(c: CampaignContent): boolean {
 
 /** The first thing missing, or null when the campaign is ready. */
 export function campaignProblem(c: CampaignContent, mailingAddress: string | null): string | null {
-  if (!mailingAddress?.trim()) return ADDRESS_MISSING;
+  return mailingAddress?.trim() ? contentProblem(c) : ADDRESS_MISSING;
+}
+
+/** The first thing missing in the email itself. */
+export function contentProblem(c: CampaignContent): string | null {
   if (!c.subject.trim()) return "Enter a subject line.";
   if (!c.body.trim() && !c.heading.trim()) return "Enter a headline or body.";
   const gap = campaignGap(c);

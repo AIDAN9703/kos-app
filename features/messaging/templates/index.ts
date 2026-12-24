@@ -1,4 +1,5 @@
 import type { CampaignEmailOffer } from "@/features/marketing/lib/campaign-email";
+import type { EmailWords } from "@/features/marketing/marketing.types";
 import type { UnsubscribeLinks } from "@/features/marketing/unsubscribe-link";
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { LocalDate } from "@/shared/domain/local-time";
@@ -239,6 +240,7 @@ export interface TemplateData {
   "guest.welcome": {
     /** "Robin", or "there". */
     firstName: string;
+    words: EmailWords;
     /** Null with none picked, or when it doesn't work today. */
     offer: CampaignEmailOffer | null;
     mailingAddress: string;

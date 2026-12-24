@@ -1,15 +1,14 @@
 "use client";
 
-import type { CampaignFields } from "@/features/marketing/marketing.types";
-import { offerPath } from "@/features/offers/domain/offer-rules";
+import type { CampaignFields, EmailWords } from "@/features/marketing/marketing.types";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { ImageField } from "./ImageField";
 import type { CampaignFieldId } from "./send-blockers";
 
-/** The draft's fields, changed one at a time (useCampaignAutosave). */
-type SetField = <K extends keyof CampaignFields>(key: K, value: CampaignFields[K]) => void;
+/** The email's words, changed one at a time. */
+export type SetWords = <K extends keyof EmailWords>(key: K, value: CampaignFields[K]) => void;
 
 /** What an input says under it: why the last save was refused, or what Review and send found missing. */
 export type FieldError = (id: CampaignFieldId) => string | null;
@@ -23,18 +22,18 @@ const said = (id: CampaignFieldId, error: string | null, hasHint = false) => ({
   "aria-describedby": error || hasHint ? `${id}-message` : undefined,
 });
 
-/** A draft's content: every word of the email, and its image. */
+/** An email's content, a campaign's or the welcome email's: every word of it, and its image. */
 export function EmailFields({
   fields,
-  offerCode,
+  button,
   set,
   errorOf,
   onUploading,
 }: {
-  fields: CampaignFields;
-  /** The picked offer's: with no button typed, the email's button opens the site with it. */
-  offerCode: string | null;
-  set: SetField;
+  fields: EmailWords;
+  /** What stands in the empty button fields: the button the email gets by itself, or an example. */
+  button: { label: string; url: string };
+  set: SetWords;
   errorOf: FieldError;
   onUploading: (uploading: boolean) => void;
 }) {
@@ -96,7 +95,7 @@ export function EmailFields({
             {...said("button-label", errorOf("button-label"))}
             value={fields.buttonLabel ?? ""}
             onChange={(e) => set("buttonLabel", e.target.value)}
-            placeholder={offerCode ? `Book with ${offerCode}` : "Book your trip"}
+            placeholder={button.label}
           />
         </Field>
         <Field label="Button link" htmlFor="button-url" error={errorOf("button-url")}>
@@ -105,7 +104,7 @@ export function EmailFields({
             inputMode="url"
             value={fields.buttonUrl ?? ""}
             onChange={(e) => set("buttonUrl", e.target.value)}
-            placeholder={`https://www.kosyachts.com${offerCode ? offerPath(offerCode) : "/boats/search"}`}
+            placeholder={button.url}
           />
         </Field>
       </div>

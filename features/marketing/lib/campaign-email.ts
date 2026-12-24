@@ -96,6 +96,12 @@ function paragraphs(body: string): string[] {
     .filter(Boolean);
 }
 
+/** An offer's own button: it opens the site with the code filled in. */
+export const offerButton = (code: string) => ({
+  label: `Book with ${code}`,
+  url: `${ASSET_BASE}${offerPath(code)}`,
+});
+
 /** The button as typed; with an offer and none typed, one that opens the site with the code filled in. */
 function buttonOf(content: CampaignEmailContent): { label: string; url: string } | null {
   const label = content.buttonLabel?.trim();
@@ -103,7 +109,7 @@ function buttonOf(content: CampaignEmailContent): { label: string; url: string }
   if (label && url) return { label, url };
   const code = content.offer?.code;
   if (!code || label || content.buttonUrl?.trim()) return null;
-  return { label: `Book with ${code}`, url: `${ASSET_BASE}${offerPath(code)}` };
+  return offerButton(code);
 }
 
 /** The code, large, over what it gives and its last day. Tables and inline styles, for mail apps. */

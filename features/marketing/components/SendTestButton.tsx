@@ -1,27 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { sendCampaignTest } from "@/features/marketing/marketing.actions";
 import { Button } from "@/shared/components/ui/button";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { useToast } from "@/shared/lib/hooks/use-toast";
+import type { ActionResponse } from "@/shared/lib/types/types";
 
 const TO_ID = "test-to";
 
 /**
- * "Send test email": the draft as it is now, to one address. `savedFirst` saves the latest words
- * before it goes and, when they don't land, says why itself.
+ * "Send test email": the email as it is now, to one address. `savedFirst` saves the latest words
+ * before it goes, or checks them, and when they can't go says why itself.
  */
 export function SendTestButton({
-  campaignId,
   myEmail,
   savedFirst,
+  send,
 }: {
-  campaignId: string;
   myEmail: string;
-  savedFirst: () => Promise<boolean>;
+  savedFirst: () => boolean | Promise<boolean>;
+  send: (to: string) => Promise<ActionResponse<null>>;
 }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -29,7 +29,7 @@ export function SendTestButton({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function send() {
+  async function submit() {
     if (!to.trim()) return setError("Enter an email address.");
     setSending(true);
     setError(null);
@@ -38,7 +38,7 @@ export function SendTestButton({
       setOpen(false);
       return;
     }
-    const result = await sendCampaignTest(campaignId, to).catch(() => null);
+    const result = await send(to).catch(() => null);
     setSending(false);
     if (!result?.success) {
       return setError(result?.error ?? "Couldn't reach the server. Try again.");
@@ -60,7 +60,7 @@ export function SendTestButton({
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            void send();
+            void submit();
           }}
         >
           <Field label="Email address" htmlFor={TO_ID} error={error}>

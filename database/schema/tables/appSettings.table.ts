@@ -1,6 +1,7 @@
 import {
   pgTable,
   integer,
+  jsonb,
   text,
   uuid,
   timestamp,
@@ -9,6 +10,17 @@ import {
 import { sql } from "drizzle-orm";
 import { offers } from "./offers.table";
 import { users } from "./users.table";
+
+/** Everything of the welcome email the team writes, as a campaign's columns hold it. */
+export interface WelcomeEmailWords {
+  subject: string;
+  previewText: string;
+  heading: string;
+  body: string;
+  imageUrl: string | null;
+  buttonLabel: string | null;
+  buttonUrl: string | null;
+}
 
 /**
  * Global app settings — a single-row table (id is always 1; 0086 makes sure it exists).
@@ -48,6 +60,8 @@ export const appSettings = pgTable(
     welcomeEmailOnAt: timestamp("welcome_email_on_at", { mode: "date", withTimezone: true }),
     /** The code the welcome email shows, if any. */
     welcomeOfferId: uuid("welcome_offer_id").references(() => offers.id, { onDelete: "restrict" }),
+    /** The welcome email's words, once the team has changed them; null: the ones in the code (WELCOME_WORDS). */
+    welcomeEmailWords: jsonb("welcome_email_words").$type<WelcomeEmailWords>(),
     updatedBy: uuid("updated_by").references(() => users.id, {
       onDelete: "set null",
     }),

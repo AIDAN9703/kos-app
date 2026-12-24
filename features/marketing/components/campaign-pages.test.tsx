@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { WELCOME_WORDS } from "@/features/marketing/domain/welcome-email";
 import type { Campaign, CampaignOffer } from "@/features/marketing/marketing.types";
 
 vi.mock("next/navigation", () => ({
@@ -305,6 +306,7 @@ describe("the welcome email", () => {
       <WelcomeScreen
         welcome={{
           onAt: new Date("2026-12-20T17:00:00Z"),
+          words: WELCOME_WORDS,
           offer: HOLIDAY,
           sent: 84,
           booked: 5,
@@ -315,10 +317,35 @@ describe("the welcome email", () => {
         offers={[HOLIDAY]}
         canEditAddress
         from={from}
+        myEmail="robin@example.com"
         myFirstName="Robin"
         readAt={NOW}
       />
     );
+
+  it("has every word of the email to change, and a way back to the default", () => {
+    const html = welcome();
+    for (const label of [
+      "Subject line",
+      "Preview text",
+      "Headline",
+      "Body",
+      "Image",
+      "Button text",
+    ]) {
+      expect(words(html)).toContain(label);
+    }
+    expect(html).toContain('value="Welcome to KOS Yachts"');
+    expect(html).toContain('placeholder="Book with HOLIDAY"');
+    expect(words(html)).toContain("Send test email");
+    // Nothing changed yet: nothing to save, and nothing to restore.
+    expect(words(html)).not.toContain("Save changes");
+    expect(words(html)).not.toContain("Restore default");
+    const own = welcome({ words: { ...WELCOME_WORDS, subject: "Welcome aboard" }, offer: null });
+    expect(own).toContain('value="Welcome aboard"');
+    expect(own).toContain('placeholder="See the boats"');
+    expect(words(own)).toContain("Restore default");
+  });
 
   it("says it's on, what it brought in, and shows the code as people get it", () => {
     const html = welcome();

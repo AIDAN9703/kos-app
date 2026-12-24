@@ -1266,7 +1266,6 @@ and the welcome email (off until someone turns it on).
 - **Email only an offer's specific customers.** A campaign goes to everyone or one list, so
   an offer for specific customers can't go in one; staff send them the link.
 - **Which links were clicked.** KOS keeps how many people clicked, not on what.
-- **Editing the welcome email's words.** The team picks its offer; the words are in the code.
 - **An Analytics page.** How many people used each code, what campaigns delivered, and their
   opens and clicks over time (Aidan, 2026-12-23, when the Overview went). The counts are
   already kept on each campaign and offer; clicks wait for Resend's click tracking (step 7

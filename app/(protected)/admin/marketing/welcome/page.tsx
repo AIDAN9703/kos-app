@@ -20,6 +20,7 @@ export default async function WelcomeEmailPage() {
         offers={offers}
         canEditAddress={can(session.user, { settings: ["edit"] })}
         from={MARKETING_FROM}
+        myEmail={session.user.email}
         myFirstName={session.user.name?.split(/\s+/)[0] || "there"}
         readAt={new Date()}
       />

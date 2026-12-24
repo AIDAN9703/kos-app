@@ -112,11 +112,35 @@ export function refusedInput(refused: RefusedSave): CampaignFieldId | null {
 
 const NOT_SAVED = "Not saved";
 
-export function sendBlockers(input: {
-  fields: Pick<
+/** What's still blank in the email itself, a campaign's or the welcome email's. */
+export function contentBlockers(
+  f: Pick<
     CampaignFields,
     "subject" | "previewText" | "heading" | "body" | "buttonLabel" | "buttonUrl" | "offerId"
-  >;
+  >
+): SendBlocker[] {
+  const out: SendBlocker[] = [];
+  const blank = (key: keyof CampaignFields, what: string, message: string) => {
+    const { id, section } = FIELD_INPUTS[key];
+    out.push({ kind: "field", message, section, field: id, what, missing: true });
+  };
+  if (!f.subject.trim()) blank("subject", "subject line", "Enter a subject line.");
+  const unwritten = !f.body.trim() && !f.heading.trim();
+  if (unwritten) blank("body", "headline or body", "Enter a headline or body.");
+  const gap = campaignGap(f);
+  if (gap) blank(gap.field, "template details", gap.message);
+  if (f.buttonLabel?.trim() && !f.buttonUrl?.trim()) {
+    blank("buttonUrl", "button link", "Enter a button link.");
+  }
+  if (f.buttonUrl?.trim() && !f.buttonLabel?.trim()) {
+    blank("buttonLabel", "button text", "Enter button text.");
+  }
+  if (!unwritten && hasNothingToPress(f)) blank("buttonLabel", "offer or button", NOTHING_TO_PRESS);
+  return out;
+}
+
+export function sendBlockers(input: {
+  fields: Parameters<typeof contentBlockers>[0];
   /** The offer picked for it. */
   offer: CampaignOffer | null;
   when: CampaignWhen;
@@ -136,7 +160,7 @@ export function sendBlockers(input: {
   /** The last save, when the server refused it: what's saved isn't what's on screen. */
   refused: RefusedSave | null;
 }): SendBlocker[] {
-  const { fields: f, refused, now } = input;
+  const { refused, now } = input;
   if (refused?.error === NOT_A_DRAFT) {
     return [{ kind: "gone", message: `${NOT_A_DRAFT} Your latest changes weren't included.` }];
   }
@@ -148,22 +172,7 @@ export function sendBlockers(input: {
       message: input.canEditAddress ? ADDRESS_MISSING : NEEDS_SUPER_ADMIN,
     });
   }
-  const blank = (key: keyof CampaignFields, what: string, message: string) => {
-    const { id, section } = FIELD_INPUTS[key];
-    out.push({ kind: "field", message, section, field: id, what, missing: true });
-  };
-  if (!f.subject.trim()) blank("subject", "subject line", "Enter a subject line.");
-  const unwritten = !f.body.trim() && !f.heading.trim();
-  if (unwritten) blank("body", "headline or body", "Enter a headline or body.");
-  const gap = campaignGap(f);
-  if (gap) blank(gap.field, "template details", gap.message);
-  if (f.buttonLabel?.trim() && !f.buttonUrl?.trim()) {
-    blank("buttonUrl", "button link", "Enter a button link.");
-  }
-  if (f.buttonUrl?.trim() && !f.buttonLabel?.trim()) {
-    blank("buttonLabel", "button text", "Enter button text.");
-  }
-  if (!unwritten && hasNothingToPress(f)) blank("buttonLabel", "offer or button", NOTHING_TO_PRESS);
+  out.push(...contentBlockers(input.fields));
   const wrong = (
     at: { id: CampaignFieldId | null; section: CampaignSection | null },
     what: string,

@@ -17,6 +17,7 @@ vi.mock("@/features/offers/queries/offers.reads", () => ({ getOfferSummary: m.ge
 vi.mock("@/features/messaging/send", () => ({ sendMessage: m.sendMessage }));
 vi.mock("@/shared/lib/utils/base-url", () => ({ getBaseUrl: () => "https://kos.test" }));
 
+import { WELCOME_WORDS } from "@/features/marketing/domain/welcome-email";
 import { welcomeEmails } from "./welcome-email";
 
 const NOW = new Date("2026-12-23T15:00:00Z");
@@ -56,6 +57,7 @@ const on = (over: Record<string, unknown> = {}) =>
   m.getWelcomeSettings.mockResolvedValue({
     onAt: new Date("2026-12-20T00:00:00Z"),
     offerId: null,
+    words: WELCOME_WORDS,
     mailingAddress: ADDRESS,
     ...over,
   });
@@ -97,6 +99,13 @@ describe("the welcome-email step (rule 14.6)", () => {
     expect(robin.data.unsubscribe.page).not.toBe(dana.data.unsubscribe.page);
     // "dana" only stands in for a name: an account made with an emailed code is called that.
     expect(dana.data.firstName).toBe("there");
+  });
+
+  it("sends the words the team saved", async () => {
+    const words = { ...WELCOME_WORDS, subject: "Welcome aboard" };
+    on({ words });
+    await welcomeEmails(NOW);
+    expect(sent()[0].data.words).toEqual(words);
   });
 
   it("sends nothing, and reads nobody, while it's off or there's no mailing address", async () => {

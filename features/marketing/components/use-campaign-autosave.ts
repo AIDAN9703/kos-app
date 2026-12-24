@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { saveCampaignDraft } from "@/features/marketing/marketing.actions";
-import type { CampaignFields } from "@/features/marketing/marketing.types";
+import type { CampaignFields, EmailWords } from "@/features/marketing/marketing.types";
 import { toast } from "@/shared/lib/hooks/use-toast";
 import { Autosave, SAVED, saveAnswerOf, type AutosaveState } from "./autosave";
 
-/** The draft as the actions take it: an empty image, button or link is "". */
-export function draftInput(f: CampaignFields) {
+/** A draft, or the welcome email's words, as the actions take them: an empty image, button or link is "". */
+export function draftInput<F extends EmailWords>(f: F) {
   return {
     ...f,
     imageUrl: f.imageUrl ?? "",

@@ -72,6 +72,25 @@ function FieldSkeleton({
   );
 }
 
+/** An email's content, as EmailFields lays it out. */
+function ContentSkeleton() {
+  return (
+    <SectionSkeleton>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FieldSkeleton />
+        <FieldSkeleton hint />
+      </div>
+      <FieldSkeleton />
+      <FieldSkeleton control="h-48" hint />
+      <FieldSkeleton control="h-14" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FieldSkeleton />
+        <FieldSkeleton />
+      </div>
+    </SectionSkeleton>
+  );
+}
+
 /** A campaign: a draft's sections, the page the team waits for most. */
 export function CampaignSkeleton() {
   return (
@@ -85,19 +104,7 @@ export function CampaignSkeleton() {
           </div>
         </div>
       </SectionSkeleton>
-      <SectionSkeleton>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FieldSkeleton />
-          <FieldSkeleton hint />
-        </div>
-        <FieldSkeleton />
-        <FieldSkeleton control="h-48" hint />
-        <FieldSkeleton control="h-14" />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FieldSkeleton />
-          <FieldSkeleton />
-        </div>
-      </SectionSkeleton>
+      <ContentSkeleton />
       <SectionSkeleton>
         <Bar className="h-10 w-58 max-w-full" />
       </SectionSkeleton>
@@ -119,6 +126,7 @@ export function WelcomeSkeleton() {
       <SectionSkeleton>
         <FieldSkeleton hint />
       </SectionSkeleton>
+      <ContentSkeleton />
     </EmailPageSkeleton>
   );
 }

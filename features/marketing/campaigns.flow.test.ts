@@ -67,8 +67,12 @@ vi.mock("./queries/contacts.reads", () => ({
   audienceSizes: m.audienceSizes,
   pendingCount: async () => 0,
 }));
+vi.mock("./queries/welcome.reads", () => ({
+  getWelcomeSettings: async () => ({ offerId: null, mailingAddress: "1 Harbor Way, Miami FL" }),
+}));
 vi.mock("./domain/campaign-rules", () => ({
   campaignProblem: () => null,
+  contentProblem: (c: { subject: string }) => (c.subject.trim() ? null : "Enter a subject line."),
   emptyAudienceProblem: (testOnly: boolean) => (testOnly ? "No test addresses" : "Nobody"),
   NOT_SYNCED: "Nobody is synced",
   pendingProblem: () => null,
@@ -102,8 +106,10 @@ import {
   followCampaignsFlow,
   sendCampaignFlow,
   sendCampaignTestFlow,
+  sendWelcomeTestFlow,
 } from "./campaigns.flow";
 import { CHANGED_SINCE, reviewOf } from "./domain/campaign-review";
+import { WELCOME_BUTTON, WELCOME_WORDS } from "./domain/welcome-email";
 import type { Campaign } from "./marketing.types";
 
 const admin: StaffActor = { kind: "STAFF", userId: "admin-1", roles: ["admin"] };
@@ -327,6 +333,37 @@ describe("sendCampaignTestFlow", () => {
     expect(m.sendTestEmail).not.toHaveBeenCalled();
     await test("delivered@resend.dev");
     expect(m.sendTestEmail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sendWelcomeTestFlow", () => {
+  const test = (words = WELCOME_WORDS, to = "delivered@resend.dev") =>
+    sendWelcomeTestFlow({ words, to, firstName: "Robin" }, admin);
+
+  it("sends the words it's given, with the button they'd go out with", async () => {
+    await test({ ...WELCOME_WORDS, subject: "Welcome aboard" });
+    expect(m.sendTestEmail).toHaveBeenCalledWith(
+      "delivered@resend.dev",
+      expect.objectContaining({ subject: "Welcome aboard" })
+    );
+    expect(m.email).toHaveBeenCalledWith(
+      expect.objectContaining({ buttonLabel: WELCOME_BUTTON.label, offer: null }),
+      { kind: "sample", mailingAddress: "1 Harbor Way, Miami FL", firstName: "Robin" }
+    );
+  });
+
+  it("sends nothing blank, and off the live site nothing to a real address", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await expect(test({ ...WELCOME_WORDS, subject: " " })).rejects.toThrow("Enter a subject line.");
+    await expect(test(WELCOME_WORDS, "someone@example.com")).rejects.toThrow(/test site/);
+    expect(m.sendTestEmail).not.toHaveBeenCalled();
+  });
+
+  it("is Marketing's, admins' and super admins'", async () => {
+    const ops: StaffActor = { kind: "STAFF", userId: "ops-1", roles: ["ops"] };
+    await expect(
+      sendWelcomeTestFlow({ words: WELCOME_WORDS, to: "delivered@resend.dev", firstName: "" }, ops)
+    ).rejects.toThrow();
   });
 });
 

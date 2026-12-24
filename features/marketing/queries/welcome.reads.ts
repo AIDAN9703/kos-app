@@ -5,7 +5,8 @@ import { dedupeKeys } from "@/features/jobs/jobs/dedupe-keys";
 import type { TemplateName } from "@/features/messaging/templates";
 import { RULES } from "@/shared/domain/policy";
 import { BOOKED_STAGES } from "@/shared/domain/values";
-import { WELCOME_AFTER_HOURS, WELCOME_WITHIN_HOURS } from "../domain/welcome-email";
+import { WELCOME_AFTER_HOURS, WELCOME_WITHIN_HOURS, WELCOME_WORDS } from "../domain/welcome-email";
+import type { EmailWords } from "../marketing.types";
 import { mailableSql } from "./mailable-sql";
 
 /** The welcome email's reads (rule 14.6): its settings, who gets it now, and what came of it. */
@@ -16,18 +17,25 @@ export interface WelcomeSettings {
   /** When it was switched on; null while it's off. */
   onAt: Date | null;
   offerId: string | null;
+  /** The team's, or the ones it starts with. */
+  words: EmailWords;
   mailingAddress: string | null;
 }
 
 export const welcomeColumns = {
   onAt: appSettings.welcomeEmailOnAt,
   offerId: appSettings.welcomeOfferId,
+  words: appSettings.welcomeEmailWords,
   mailingAddress: appSettings.mailingAddress,
 };
 
+export const toWelcomeSettings = (
+  row: Omit<WelcomeSettings, "words"> & { words: EmailWords | null }
+): WelcomeSettings => ({ ...row, words: row.words ?? WELCOME_WORDS });
+
 export async function getWelcomeSettings(q: Queryable): Promise<WelcomeSettings> {
   const [row] = await q.select(welcomeColumns).from(appSettings).where(eq(appSettings.id, 1));
-  return row ?? { onAt: null, offerId: null, mailingAddress: null };
+  return toWelcomeSettings(row ?? { onAt: null, offerId: null, words: null, mailingAddress: null });
 }
 
 const hoursBefore = (now: Date, hours: number) => new Date(now.getTime() - hours * 3_600_000);

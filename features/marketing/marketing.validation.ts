@@ -101,9 +101,8 @@ const optionalUrl = z
   .transform((v) => v || null)
   .refine((v) => v === null || safeUrl(v) !== null, "Links must start with https://");
 
-export const campaignDraftSchema = z.object({
-  /** May be empty: the screens show "Untitled campaign". */
-  name: z.string().trim().max(CAMPAIGN_NAME_MAX, shorten("campaign name", CAMPAIGN_NAME_MAX)),
+/** An email's words, a campaign's or the welcome email's. */
+export const emailWordsSchema = z.object({
   subject: z.string().trim().max(150, shorten("subject line", 150)),
   previewText: z.string().trim().max(200, shorten("preview text", 200)),
   heading: z.string().trim().max(150, shorten("headline", 150)),
@@ -115,6 +114,12 @@ export const campaignDraftSchema = z.object({
     .max(40, shorten("button text", 40))
     .transform((v) => v || null),
   buttonUrl: optionalUrl,
+});
+export type EmailWordsInput = z.input<typeof emailWordsSchema>;
+
+export const campaignDraftSchema = emailWordsSchema.extend({
+  /** May be empty: the screens show "Untitled campaign". */
+  name: z.string().trim().max(CAMPAIGN_NAME_MAX, shorten("campaign name", CAMPAIGN_NAME_MAX)),
   audience: z.string().trim().min(1).max(120),
   offerId: idSchema.nullable(),
 });
@@ -182,7 +187,8 @@ export const sendCampaignSchema = z.object({
 });
 export type ReviewedCampaignInput = z.input<typeof sendCampaignSchema>["reviewed"];
 
-export const testSendSchema = z.object({
-  campaignId: idSchema,
-  to: z.string().trim().max(320),
-});
+const testAddress = z.string().trim().max(320);
+
+export const testSendSchema = z.object({ campaignId: idSchema, to: testAddress });
+
+export const welcomeTestSchema = z.object({ words: emailWordsSchema, to: testAddress });

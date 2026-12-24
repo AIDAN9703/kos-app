@@ -1,3 +1,4 @@
+import { WELCOME_WORDS } from "@/features/marketing/domain/welcome-email";
 import { describe, expect, it } from "vitest";
 import type { Role } from "@/shared/lib/auth/permissions";
 import { draftToText, type EmailDraft } from "./draft";
@@ -168,6 +169,21 @@ describe("the welcome email (rule 14.6)", () => {
     expect(text).toContain("See the boats: https://www.kosyachts.com/boats/search");
     expect(text).not.toContain("HOLIDAY");
     expect(text).not.toContain("Book by");
+  });
+
+  it("says what the team wrote, with their button", () => {
+    const words = {
+      ...WELCOME_WORDS,
+      subject: "Welcome aboard",
+      body: "Hello {{first_name}}, see you soon.",
+      buttonLabel: "Pick a day",
+      buttonUrl: "https://www.kosyachts.com/news",
+    };
+    const { email } = run({ name: "guest.welcome", data: { ...SAMPLES["guest.welcome"], words } });
+    expect(email.subject).toBe("Welcome aboard");
+    expect(email.text).toContain("Hello Robin, see you soon.");
+    expect(email.text).toContain("Pick a day: https://www.kosyachts.com/news");
+    expect(email.text).not.toContain("Thanks for signing up");
   });
 
   it("is the only email with a mail app's Unsubscribe button", () => {

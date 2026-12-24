@@ -120,18 +120,12 @@ export interface CampaignBookings {
 }
 
 /** What the team edits on a draft. */
-export type CampaignFields = Pick<
+export type CampaignFields = EmailWords & Pick<Campaign, "name" | "audience" | "offerId">;
+
+/** What the team writes in an email: a campaign's, or the welcome email's. */
+export type EmailWords = Pick<
   Campaign,
-  | "name"
-  | "subject"
-  | "previewText"
-  | "heading"
-  | "body"
-  | "imageUrl"
-  | "buttonLabel"
-  | "buttonUrl"
-  | "audience"
-  | "offerId"
+  "subject" | "previewText" | "heading" | "body" | "imageUrl" | "buttonLabel" | "buttonUrl"
 >;
 
 export interface CampaignAudience {
@@ -198,6 +192,7 @@ export interface MarketingCalendar {
 export interface WelcomeEmail {
   /** When it was switched on; null while it's off. */
   onAt: Date | null;
+  words: EmailWords;
   offer: CampaignOffer | null;
   sent: number;
   /** Null with no offer. */

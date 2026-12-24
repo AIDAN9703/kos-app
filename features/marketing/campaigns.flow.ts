@@ -24,11 +24,14 @@ import {
   scheduledOutcome,
   UNCONFIRMED_SCHEDULE,
 } from "./domain/campaign-words";
+import { welcomeEmailContent, welcomeWordsProblem } from "./domain/welcome-email";
 import { renderCampaignEmail, type CampaignEmailContent } from "./lib/campaign-email";
 import { marketingIsProduction } from "./marketing.config";
-import type { Campaign } from "./marketing.types";
+import type { Campaign, EmailWords } from "./marketing.types";
 import { campaignsToFollow, getCampaign } from "./queries/campaigns.reads";
 import { audienceSizes, pendingCount } from "./queries/contacts.reads";
+import { getWelcomeSettings } from "./queries/welcome.reads";
+import { workingWelcomeOffer } from "./queries/welcome-offer.reads";
 import {
   BroadcastOutcomeUnknownError,
   cancelBroadcast,
@@ -158,20 +161,22 @@ export async function sendCampaignFlow(
   return { recipients, scheduled: input.scheduledAt !== null };
 }
 
+/** Who a test copy goes to, and the first name it greets: the sender's own. */
+interface TestCopy {
+  to: string;
+  firstName: string;
+}
+
 /**
- * A test copy to one inbox, with the sender's own first name filled in.
- * Nothing is recorded. Messaging's rule for team email applies (section 7):
- * off the live site a test goes only to the team alert inbox or a
- * …@resend.dev address, so neither a preview nor a build on a laptop mails
- * anyone else.
+ * A test copy to one inbox. Nothing is recorded. Messaging's rule for team
+ * email applies (section 7): off the live site a test goes only to the team
+ * alert inbox or a …@resend.dev address, so neither a preview nor a build on
+ * a laptop mails anyone else.
  */
-export async function sendCampaignTestFlow(
-  input: { campaignId: string; to: string; firstName: string },
-  actor: StaffActor
+async function sendTestCopy(
+  input: TestCopy,
+  email: { subject: string; content: CampaignEmailContent; mailingAddress: string | null }
 ): Promise<void> {
-  requireActorCan(actor, { marketing: ["send"] });
-  const [campaign, policy] = await Promise.all([campaignOr404(input.campaignId), getPolicy(db)]);
-  if (!campaign.subject.trim()) throw new UserFacingError("Enter a subject line.");
   // Marketing's own "live site" (marketingIsProduction): messaging's takes a production build on
   // a laptop for it.
   const env = { ...messagingEnv(), production: marketingIsProduction() };
@@ -181,12 +186,43 @@ export async function sendCampaignTestFlow(
       "Test emails from this test site can only be sent to the team alert inbox or an @resend.dev address."
     );
   }
-  const email = renderCampaignEmail(contentOf(campaign, new Date()), {
+  const rendered = renderCampaignEmail(email.content, {
     kind: "sample",
-    mailingAddress: policy.mailingAddress ?? "",
+    mailingAddress: email.mailingAddress ?? "",
     firstName: input.firstName,
   });
-  await sendTestEmail(delivery.deliverTo, { subject: campaign.subject, ...email });
+  await sendTestEmail(delivery.deliverTo, { subject: email.subject, ...rendered });
+}
+
+/** A test copy of a campaign, as it's saved. */
+export async function sendCampaignTestFlow(
+  input: { campaignId: string } & TestCopy,
+  actor: StaffActor
+): Promise<void> {
+  requireActorCan(actor, { marketing: ["send"] });
+  const [campaign, policy] = await Promise.all([campaignOr404(input.campaignId), getPolicy(db)]);
+  if (!campaign.subject.trim()) throw new UserFacingError("Enter a subject line.");
+  await sendTestCopy(input, {
+    subject: campaign.subject,
+    content: contentOf(campaign, new Date()),
+    mailingAddress: policy.mailingAddress,
+  });
+}
+
+/** A test copy of the welcome email with the words on screen, saved or not, and its offer today. */
+export async function sendWelcomeTestFlow(
+  input: { words: EmailWords } & TestCopy,
+  actor: StaffActor
+): Promise<void> {
+  requireActorCan(actor, { marketing: ["send"] });
+  const problem = welcomeWordsProblem(input.words);
+  if (problem) throw new UserFacingError(problem);
+  const { offerId, mailingAddress } = await getWelcomeSettings(db);
+  await sendTestCopy(input, {
+    subject: input.words.subject,
+    content: welcomeEmailContent(input.words, await workingWelcomeOffer(db, offerId, new Date())),
+    mailingAddress,
+  });
 }
 
 /**

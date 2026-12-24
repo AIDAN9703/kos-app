@@ -44,6 +44,8 @@ checked in the code, not assumed. Update the date when you check again._
   14.7 and 14.8; section 11). No campaign has been sent from the live app yet: what to do
   before the first one is in BACKLOG section 7.
 - **The welcome email is live and off** (rule 14.6; sections 8 and 9).
+  Changing its words (section 11) is on `dev` since 2026-12-24 and goes live in two steps:
+  migration 0111 first.
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
@@ -1721,8 +1723,11 @@ Financials replaced Report on 2026-11-18):
     and to about how many.
   - **Welcome email** (`/admin/marketing/welcome`, opened from Campaigns): Turn on or Turn
     off, how many were sent and booked with its code, who gets it and when, the offer in
-    it, and the email as people get it today. Each change saves at once, the switch and the
-    offer apart. With no mailing address nothing goes out, and the page says so with the fix.
+    it, its content, and the email as people get it today, with Send test email. The switch
+    and the offer save at once, each apart. The content (since 2026-12-24) is a campaign's
+    fields, and saves with Save changes, since the next person who signs up gets what's
+    saved; Turn on saves it too. Restore default brings back KOS's own words. With no mailing
+    address nothing goes out, and the page says so with the fix.
   - **Calendar** (`/admin/marketing/calendar`), where Marketing opens, shows a month of
     campaigns, social posts and offers, and starts a campaign or a post for a day. What it
     holds is in PORTALS 3.3.
@@ -1909,7 +1914,7 @@ this repo (section 16.1).
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0110 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0111 are applied here, so the old tables are gone. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.

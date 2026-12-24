@@ -194,8 +194,8 @@ role) has nothing else.
     - **Scheduled:** when it goes, to about how many, Details, the email, Cancel schedule and
       Duplicate.
     - **Welcome email** (`/admin/marketing/welcome`, since 2026-12-23): on or off, how many
-      were sent and booked, who gets it and when, the offer in it, and the email as people
-      get it.
+      were sent and booked, who gets it and when, the offer in it, its content (every word,
+      the image and the button, since 2026-12-24), and the email as people get it.
   - **Offers** (`/admin/marketing/offers`, since 2026-12-23): promo codes, off the
     charter (BUSINESS-RULES 4.4 to 4.10).
     - The list is a table under All / Active / Scheduled / Ended, each with its code,

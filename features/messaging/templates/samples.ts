@@ -1,3 +1,4 @@
+import { WELCOME_WORDS } from "@/features/marketing/domain/welcome-email";
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { TripMoney } from "@/shared/money";
 import { accessAlert, oldAddressAlert, type AccessChange } from "../access-change";
@@ -221,6 +222,7 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
   },
   "guest.welcome": {
     firstName: "Robin",
+    words: WELCOME_WORDS,
     offer: { code: "HOLIDAY", gives: "10% off the charter", bookBy: "Mon, Jan 4" },
     mailingAddress: "1 Test Dock\nMiami, FL 33101",
     unsubscribe: {

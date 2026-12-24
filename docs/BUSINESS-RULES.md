@@ -817,10 +817,16 @@ There are three ways, and all three make the same kind of record: a **trip**.
     never more than 3 days after. Once per person, ever.
   - **The offer** is optional: one open to everyone, or for a first booking. On a day its
     code wouldn't work, the email goes without it.
+  - **Its words are the team's** (2026-12-24): subject line, preview text, headline, body,
+    image and button. Until someone changes them it goes out with KOS's own, and Restore
+    default brings those back. A change counts from the next email. It can't be saved with
+    no subject line, nothing written, or a button with no link. With no button of its own
+    it opens the offer, or the boats.
   - It needs the company's mailing address, as a campaign does ⚖️. Turning it off and on
     again starts from that moment: nobody who signed up in between gets it.
   - Marketing sees how many people got it and how many of them booked with its offer, and
-    who turned it on or off is on record. Picking another offer never turns it on or off.
+    who turned it on or off, or changed its offer or its words, is on record. Neither change
+    ever turns it on or off.
 - **14.7** Campaigns (2026-12-23).
   - **A code in the email.** A campaign can carry one offer, open to everyone or for a first
     booking. The email shows the code, what it gives and the last day to book. It can't go

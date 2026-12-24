@@ -18,11 +18,14 @@ import { SyncContactsButton } from "./SyncContactsButton";
 export function DraftSection({
   title,
   problem,
+  action,
   children,
 }: {
   title: string;
   /** "Missing subject line", "Offer unavailable"; null with nothing wrong. */
   problem: string | null;
+  /** A button of the whole panel's, while nothing is wrong. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -31,7 +34,9 @@ export function DraftSection({
       aside={
         problem !== null ? (
           <span className="min-w-0 text-right text-[13px] font-medium text-warning">{problem}</span>
-        ) : null
+        ) : (
+          action
+        )
       }
     >
       {children}
