@@ -134,6 +134,7 @@ export async function getThread(tripId: string, side: ChatSide): Promise<ChatThr
     readMark: side === "guest" ? trip.guestReadAt : trip.teamReadAt,
     readAt: new Date(),
     writes: chatAuthor(actor, side) !== null,
+    canText: trip.canText,
   };
 }
 

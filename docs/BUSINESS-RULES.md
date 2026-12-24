@@ -762,8 +762,16 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - A guest agrees themselves, by ticking the texts box on a booking or inquiry form. A
     guest that staff type in starts without it. There is no way yet for staff to record
     a guest's OK ❓.
-  - A marketing text (none is sent yet) needs both the text agreement and marketing
-    consent. Agreeing to marketing email never lets KOS text someone (2026-12-22).
+  - Offers by text need their own yes (14.9). Neither this agreement nor marketing email
+    stands in for it, nor the other way round.
+  - Someone who texts KOS first has agreed to be answered by text. Staff changing a
+    guest's phone takes the agreement back: it was given for the old number.
+  - Asking to stop in one's own words ("please stop texting me") counts as STOP too ⚖️.
+  - **A guest's text reaches the team (2026-12-24).** One from a guest with an open trip
+    lands in that trip's Messages, and the team's answer there goes back as a text. One
+    from someone with an open lead lands on the lead, an owner's on their account, and
+    anyone else's becomes a new lead. The team gets an email each time, and the bell
+    shows it. Pictures stay in Twilio; the message says how many there are.
 - **14.2** Marketing email is on for everyone who gives KOS their email, until they
   unsubscribe (Aidan, 2026-12-23). One plain line says so wherever someone gives it, and
   every email has an unsubscribe link ⚖️. Nobody needs a yes on record, and the old list
@@ -807,6 +815,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - overdue balances
   - calendar clashes
   - payout problems
+  - a text from a guest, an owner or anyone else (14.1)
   - every change to a staff or broker login's access: to the super admins only (13.14)
 - **14.6** The welcome email is one marketing email to each new account, and the team turns
   it on or off (2026-12-23). It's off until someone turns it on.
@@ -849,6 +858,29 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - **KOS publishes nothing.** Somebody posts it on the network, then marks it published.
     One whose day has passed unmarked reads Overdue.
   - Deleting a draft campaign leaves its posts on the calendar.
+- **14.9** Offers by text (2026-12-24) ⚖️.
+  - **Who gets them:** only someone who said yes in the offers box itself: on the home
+    page's form, the term charters form, or in their profile. The box starts empty, says
+    what they agree to, and isn't needed to send the form. KOS keeps when, where, the
+    number and the exact words. Staff can turn it off for someone, never on, and no list
+    or file can add anyone.
+  - **Who doesn't, whatever they ticked:** a number that texted STOP, on anyone's record;
+    someone whose number changed since; a broker's own client; a deactivated login; and
+    numbers outside the US states, or in Hawaii.
+  - **The first text** says they're signed up and how to stop. Each phone gets it once.
+  - **A campaign's text** goes with its email: its own words, the campaign's offer with its
+    link, KOS Yachts' name first and "Reply STOP to opt out" last. Two messages long at
+    most, links only to kosyachts.com, and no word about alcohol: carriers block it.
+  - **When:** from noon to 8 PM in Miami, on Sundays from 2 PM, which is daytime from New
+    York to Alaska. It starts once the email has gone. An email after 7 PM is followed the
+    next day. Whoever wasn't reached by 8 PM that day gets none.
+  - Each phone gets a campaign once, and a text never goes without the campaign's email.
+  - **Cancel SMS** stops the ones that haven't gone. The code can't be turned off while
+    they're still going out.
+  - A copy of a campaign starts without its text.
+  - STOP ends both kinds. START brings back trip texts only: offers need the box again.
+  - The words of the boxes and what a text may say are what the carriers approved. Change
+    them only with a new registration.
 
 ## 15. Reports
 - **15.1** Reports are per region, in that region's local time.

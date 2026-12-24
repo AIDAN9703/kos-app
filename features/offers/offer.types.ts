@@ -235,7 +235,14 @@ export interface OfferPage extends OfferListItem {
 export interface OfferEmails {
   campaigns: Pick<
     typeof marketingCampaigns.$inferSelect,
-    "name" | "subject" | "status" | "scheduledAt" | "resendBroadcastId" | "updatedAt"
+    | "name"
+    | "subject"
+    | "status"
+    | "scheduledAt"
+    | "resendBroadcastId"
+    | "updatedAt"
+    | "textDueAt"
+    | "textFinishedAt"
   >[];
   /** The welcome email has it. */
   welcome: boolean;

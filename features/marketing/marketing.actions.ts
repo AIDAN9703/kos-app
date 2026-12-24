@@ -12,6 +12,7 @@ import type {
   ImportCheckInput,
   PlanCampaignInput,
   ReviewedCampaignInput,
+  UnsubscribeContactInput,
 } from "@/features/marketing/marketing.validation";
 import type {
   AddPersonOutcome,
@@ -96,9 +97,11 @@ export async function checkUnsubscribesWithResend(
   }
 }
 
-export async function unsubscribeContact(customerId: string): Promise<ActionResponse<null>> {
+export async function unsubscribeContact(
+  input: UnsubscribeContactInput
+): Promise<ActionResponse<null>> {
   try {
-    await data.unsubscribeContact(customerId);
+    await data.unsubscribeContact(input);
     revalidateMarketing();
     return { success: true, data: null, message: "Unsubscribed" };
   } catch (error) {
@@ -215,6 +218,25 @@ export async function sendCampaign(
     // It may have gone out all the same (Resend didn't answer): the page then shows it as sent.
     revalidateMarketing();
     return actionError(error, SEND_UNKNOWN);
+  }
+}
+
+export async function sendCampaignTextTest(id: string): Promise<ActionResponse<null>> {
+  try {
+    await data.sendCampaignTextTest(id);
+    return { success: true, data: null, message: "Test SMS sent to your mobile number" };
+  } catch (error) {
+    return actionError(error, "Couldn't send the test SMS. Try again.");
+  }
+}
+
+export async function cancelCampaignTexts(id: string): Promise<ActionResponse<null>> {
+  try {
+    await data.cancelCampaignTexts(id);
+    revalidateMarketing();
+    return { success: true, data: null, message: "SMS cancelled" };
+  } catch (error) {
+    return actionError(error, "Couldn't cancel the SMS. Try again.");
   }
 }
 

@@ -73,6 +73,7 @@ async function draft(actor: Awaited<ReturnType<typeof marketer>>["actor"], name 
         buttonUrl: "https://example.com/boats",
         audience: "ALL",
         offerId: null,
+        textBody: "",
       },
     },
     actor
@@ -111,13 +112,20 @@ describe("drafts and copies", () => {
           buttonUrl: "https://example.com/boats",
           audience: "ALL",
           offerId: null,
+          textBody: "",
         },
       },
       actor
     );
     await runUseCase(
       claimCampaignSend,
-      { campaignId: id, reviewed: await reviewNow(id), recipientCount: 3, scheduledAt: null },
+      {
+        campaignId: id,
+        reviewed: await reviewNow(id),
+        recipientCount: 3,
+        textRecipientCount: null,
+        scheduledAt: null,
+      },
       actor
     );
     await runUseCase(
@@ -148,6 +156,7 @@ describe("drafts and copies", () => {
       scheduledAt: null,
       sentAt: null,
       recipientCount: null,
+      textRecipientCount: null,
     });
     const [row] = await db
       .select({ createdBy: marketingCampaigns.createdBy })
@@ -174,7 +183,13 @@ describe("the campaign history", () => {
 
     await runUseCase(
       claimCampaignSend,
-      { campaignId: id, reviewed: await reviewNow(id), recipientCount: 2, scheduledAt: at },
+      {
+        campaignId: id,
+        reviewed: await reviewNow(id),
+        recipientCount: 2,
+        textRecipientCount: null,
+        scheduledAt: at,
+      },
       robin.actor
     );
     await runUseCase(
@@ -224,7 +239,13 @@ describe("the hourly job's follow-up", () => {
     ] as const) {
       await runUseCase(
         claimCampaignSend,
-        { campaignId: id, reviewed: await reviewNow(id), recipientCount: 1, scheduledAt: when },
+        {
+          campaignId: id,
+          reviewed: await reviewNow(id),
+          recipientCount: 1,
+          textRecipientCount: null,
+          scheduledAt: when,
+        },
         actor
       );
       await runUseCase(
@@ -302,7 +323,13 @@ describe("a campaign Resend took and sent to nobody", () => {
     const claim = async () =>
       runUseCase(
         claimCampaignSend,
-        { campaignId: id, reviewed: await reviewNow(id), recipientCount: 1, scheduledAt: null },
+        {
+          campaignId: id,
+          reviewed: await reviewNow(id),
+          recipientCount: 1,
+          textRecipientCount: null,
+          scheduledAt: null,
+        },
         actor
       );
     await claim();

@@ -153,6 +153,9 @@ function blankCustomer(c: Partial<CustomerRow>): CustomerRow {
     smsConsentAt: null,
     smsConsentSource: null,
     smsOptedOutAt: null,
+    marketingSmsConsentAt: null,
+    marketingSmsConsentSource: null,
+    marketingSmsConsentPhone: null,
     resendContactId: null,
     resendSyncedAt: null,
     createdAt: new Date("2026-01-01T00:00:00Z"),
@@ -761,7 +764,13 @@ describe("recordResendUnsubscribes", () => {
 describe("campaign sending", () => {
   // The rows here hold only what the send reads: no words, no list, no offer.
   const reviewed = { fields: { offerId: null }, offer: null } as unknown as ReviewedCampaign;
-  const claim = { campaignId: "camp-1", reviewed, recipientCount: 10, scheduledAt: null };
+  const claim = {
+    campaignId: "camp-1",
+    reviewed,
+    recipientCount: 10,
+    textRecipientCount: null,
+    scheduledAt: null,
+  };
 
   it("claims a draft once: a second click is refused", async () => {
     store.campaigns.push({

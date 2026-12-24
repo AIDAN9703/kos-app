@@ -15,6 +15,7 @@ import type {
   MailingListCount,
   MarketingContactRow,
 } from "@/features/marketing/marketing.types";
+import type { ListStatus } from "@/features/marketing/queries/contacts.reads";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { dayWords, localDayWords, timeWords } from "@/shared/domain/when-words";
 import { plural } from "@/shared/lib/utils/plural";
@@ -162,6 +163,13 @@ const YES_PLACES: Readonly<Record<string, string>> = {
   "profile settings": "Profile settings",
   "news form": "News page",
   account: "Account sign-up",
+};
+
+/** Where a contact stands with marketing email, as its tag and the export say it. */
+export const LIST_STATUS_LABEL: Readonly<Record<ListStatus, string>> = {
+  SUBSCRIBED: "Subscribed",
+  UNSUBSCRIBED: "Unsubscribed",
+  LEFT_OUT: "Not subscribed",
 };
 
 /**

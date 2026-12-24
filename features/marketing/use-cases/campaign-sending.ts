@@ -3,7 +3,8 @@ import { lockOffer } from "@/features/offers/queries/offers.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { ConflictError, UserFacingError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { offerSendProblem } from "../domain/campaign-offer";
+import { offerSendProblem, offerTextProblem } from "../domain/campaign-offer";
+import { textDueAt } from "../domain/campaign-text";
 import { CHANGED_SINCE, isAsReviewed, type ReviewedCampaign } from "../domain/campaign-review";
 import {
   campaignLabel,
@@ -36,6 +37,8 @@ export const claimCampaignSend: UseCase<
     /** What they saw, and what the send was checked and counted on. */
     reviewed: ReviewedCampaign;
     recipientCount: number;
+    /** Who its text reaches; null when it has none. */
+    textRecipientCount: number | null;
     scheduledAt: Date | null;
   },
   Campaign
@@ -44,6 +47,7 @@ export const claimCampaignSend: UseCase<
   await campaignOr404(ctx, input.campaignId);
   const claimed = await campaignWrites.claimSend(ctx.tx, input.campaignId, {
     recipientCount: input.recipientCount,
+    textRecipientCount: input.textRecipientCount,
     scheduledAt: input.scheduledAt,
     now: ctx.now,
   });
@@ -53,7 +57,11 @@ export const claimCampaignSend: UseCase<
     await lockOffer(ctx.tx, campaign.offerId);
     campaign = await campaignOr404(ctx, input.campaignId);
   }
-  const problem = campaign.offer && offerSendProblem(campaign.offer, input.scheduledAt ?? ctx.now);
+  const goesAt = input.scheduledAt ?? ctx.now;
+  const problem =
+    campaign.offer &&
+    (offerSendProblem(campaign.offer, goesAt) ??
+      (input.textRecipientCount ? offerTextProblem(campaign.offer, goesAt) : null));
   if (problem) throw new UserFacingError(problem);
   if (!isAsReviewed(campaign, input.reviewed, ctx.now)) throw new ConflictError(CHANGED_SINCE);
   return campaign;
@@ -69,10 +77,14 @@ export const recordCampaignBroadcast: UseCase<
   void
 > = async (ctx, input) => {
   requireMarketing(ctx);
+  const claimed = await getCampaign(ctx.tx, input.campaignId);
   if (input.resendBroadcastId) {
-    await campaignWrites.setBroadcastId(ctx.tx, input.campaignId, input.resendBroadcastId, ctx.now);
+    // Its texts follow the email, in their own hours. With no answer from Resend none go.
+    const due = claimed?.textRecipientCount ? textDueAt(claimed.scheduledAt ?? ctx.now) : null;
+    const { campaignId, resendBroadcastId } = input;
+    await campaignWrites.setBroadcastId(ctx.tx, campaignId, resendBroadcastId, due, ctx.now);
   }
-  const campaign = await getCampaign(ctx.tx, input.campaignId);
+  const campaign = claimed && (await getCampaign(ctx.tx, input.campaignId));
   if (!campaign || campaign.status === "DRAFT") return;
   const scheduledAt = campaign.status === "SCHEDULED" ? campaign.scheduledAt : null;
   await logCampaignEvent(ctx, {
@@ -180,6 +192,26 @@ export const recordFailedSend: UseCase<
     });
   }
   return { changed };
+};
+
+/** Cancel sending, on a campaign whose texts haven't all gone: no more go. The ones sent stay sent. */
+export const cancelCampaignTexts: UseCase<{ campaignId: string }, void> = async (ctx, input) => {
+  requireMarketing(ctx);
+  const campaign = await campaignOr404(ctx, input.campaignId);
+  if (!(await campaignWrites.finishTexts(ctx.tx, input.campaignId, ctx.now))) {
+    throw new ConflictError("This campaign's SMS has already been sent.");
+  }
+  await logCampaignEvent(ctx, {
+    type: EVENT_TYPES.CAMPAIGN_TEXT_CANCELLED,
+    summary: `Cancelled the SMS of “${campaignLabel(campaign)}”`,
+    campaign,
+  });
+};
+
+/** A campaign's texts are done: everyone was tried, or the day's hours ended (campaign-texts.flow.ts). */
+export const finishCampaignTexts: UseCase<{ campaignId: string }, void> = async (ctx, input) => {
+  requireMarketing(ctx);
+  await campaignWrites.finishTexts(ctx.tx, input.campaignId, ctx.now);
 };
 
 /** What Resend counted for a campaign that went out (campaign-results.flow.ts). Not an edit: nothing is logged. */

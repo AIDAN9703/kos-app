@@ -100,6 +100,12 @@ export function goesOutWithCode(c: { name: string; subject: string }, at: Date):
   return `“${campaignLabel(c)}” is scheduled for ${day} with this code. Cancel it first.`;
 }
 
+/** The same, once its email is out and its texts aren't. */
+export function textsGoOutWithCode(c: { name: string; subject: string }, at: Date): string {
+  const day = formatInTimeZone(at, TEAM_TIMEZONE, "EEE, MMM d");
+  return `The SMS of “${campaignLabel(c)}” is going out on ${day} with this code. Cancel it first.`;
+}
+
 /** Resend took a campaign, then sent it to nobody: the history line. */
 export function failedSummary(label: string): string {
   return `Resend didn't send “${label}”`;

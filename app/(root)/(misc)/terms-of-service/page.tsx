@@ -290,15 +290,15 @@ export default function TermsOfServicePage() {
                     2. Types of SMS Communications
                   </h3>
                   <p className="text-gray-600 mb-3 font-light">
-                    If you have consented to receive text messages from KOS
-                    Yachts, you may receive messages related to the following:
+                    KOS Yachts sends two types of text messages, and each needs its
+                    own consent. If you have agreed to messages about your requests
+                    and trips, you may receive:
                   </p>
                   <ul className="space-y-2 mb-4">
                     {[
                       "Appointment or charter reminders",
                       "Follow-up messages and customer service updates",
                       "Billing inquiries and confirmations",
-                      "Promotions, offers, or service alerts (if applicable)",
                     ].map((item, index) => (
                       <li key={index} className="flex items-start">
                         <div className="w-2 h-2 bg-primary rounded-full mr-3 mt-2 shrink-0" />
@@ -306,6 +306,12 @@ export default function TermsOfServicePage() {
                       </li>
                     ))}
                   </ul>
+
+                  <p className="text-gray-600 mb-4 font-light">
+                    If you have separately agreed to marketing messages, you may
+                    also receive offers and news. Agreeing to one type does not sign
+                    you up for the other.
+                  </p>
 
                   <div className="bg-gray-50 rounded-lg p-4">
                     <p className="text-sm font-medium text-primary mb-2">
@@ -324,8 +330,8 @@ export default function TermsOfServicePage() {
                     3. Message Frequency
                   </h3>
                   <p className="text-gray-600 font-light">
-                    Message frequency may vary depending on your engagement with
-                    our services and your communication preferences.
+                    Message frequency varies depending on your engagement with our
+                    services and your communication preferences.
                   </p>
                 </div>
 
@@ -334,7 +340,7 @@ export default function TermsOfServicePage() {
                     4. Potential Fees for SMS Messaging
                   </h3>
                   <p className="text-gray-600 font-light">
-                    Standard message and data rates may apply depending on your
+                    Message and data rates may apply depending on your
                     carrier&apos;s pricing plan. Charges may vary for domestic vs.
                     international messages.
                   </p>
@@ -345,13 +351,14 @@ export default function TermsOfServicePage() {
                     5. Opt-In Method
                   </h3>
                   <p className="text-gray-600 mb-3 font-light">
-                    You may opt-in to receive SMS messages from KOS Yachts
+                    You may opt in to messages about your requests and trips
                     through the following methods:
                   </p>
                   <ul className="space-y-2">
                     {[
                       "Verbally, during a conversation with our team",
-                      "By submitting an online booking or inquiry form",
+                      "By selecting the option for them on an online booking or inquiry form",
+                      "In the notification settings of your KOS Yachts account",
                       "By filling out a paper form at one of our events or offices",
                     ].map((item, index) => (
                       <li key={index} className="flex items-start">
@@ -360,6 +367,12 @@ export default function TermsOfServicePage() {
                       </li>
                     ))}
                   </ul>
+                  <p className="text-gray-600 mt-3 font-light">
+                    You may opt in to marketing messages only by selecting the
+                    option for them on a form on our website or in the notification
+                    settings of your account. Marketing messages are automated.
+                    Consent is not a condition of purchase.
+                  </p>
                 </div>
 
                 <div>
@@ -371,7 +384,8 @@ export default function TermsOfServicePage() {
                   </p>
                   <ul className="space-y-2">
                     {[
-                      'Reply "STOP" to any text message',
+                      'Reply "STOP" to any text message to stop all messages from KOS Yachts',
+                      "Change the notification settings of your account",
                       "Contact us directly via email or phone to request removal from our SMS list",
                     ].map((item, index) => (
                       <li key={index} className="flex items-start">
@@ -380,6 +394,11 @@ export default function TermsOfServicePage() {
                       </li>
                     ))}
                   </ul>
+                  <p className="text-gray-600 mt-3 font-light">
+                    Reply &quot;HELP&quot; to any text message for help. Replying
+                    &quot;START&quot; after opting out resumes messages about your
+                    requests and trips, not marketing messages.
+                  </p>
                 </div>
               </div>
             </div>

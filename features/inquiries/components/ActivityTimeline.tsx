@@ -38,6 +38,7 @@ const STYLES: Record<string, TimelineMarker> = {
   [EVENT_TYPES.QUOTE_SENT]: { Icon: Mail, tone: "milestone", major: true },
   [EVENT_TYPES.INQUIRY_REPLIED]: { Icon: Phone, tone: "comms" },
   [EVENT_TYPES.CONTACT_LOGGED]: { Icon: Phone, tone: "comms" },
+  [EVENT_TYPES.CONTACT_RECEIVED]: { Icon: MessageSquare, tone: "comms" },
   [EVENT_TYPES.NOTE_ADDED]: { Icon: FileText, tone: "comms" },
   [EVENT_TYPES.INQUIRY_CLAIMED]: { Icon: UserCog, tone: "people" },
   [EVENT_TYPES.INQUIRY_ASSIGNED]: { Icon: UserCog, tone: "people" },

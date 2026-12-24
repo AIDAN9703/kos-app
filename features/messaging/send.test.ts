@@ -111,6 +111,7 @@ beforeEach(() => {
   vi.stubEnv("ALLOW_REAL_EMAIL", "");
   vi.stubEnv("ALLOW_REAL_SMS", "");
   vi.stubEnv("ADMIN_ALERT_EMAIL", "");
+  vi.stubEnv("NEXT_PUBLIC_BASE_URL", "https://www.example.com");
   mocks.claimMessage.mockResolvedValue({ id: "msg-1" });
   mocks.deliverEmail.mockResolvedValue({ id: "re_123" });
   mocks.sendSms.mockResolvedValue({ success: true });
@@ -236,9 +237,14 @@ describe("sendMessage", () => {
       marketingUnsubscribedAt: null,
     });
     expect(await sendMessage(guestText)).toBe("sent");
+    // Twilio reports back on its own row.
     expect(mocks.sendSms).toHaveBeenCalledWith(
       "+13055550100",
-      expect.stringContaining("Azimut 60")
+      expect.stringContaining("Azimut 60"),
+      {
+        statusCallback: "https://www.example.com/api/webhook/twilio/status?m=msg-1",
+        validSeconds: undefined,
+      }
     );
     expect(mocks.claimMessage).toHaveBeenCalledWith(
       expect.anything(),
@@ -261,6 +267,89 @@ describe("sendMessage", () => {
     vi.stubEnv("ALLOW_REAL_SMS", "1");
     expect(await sendMessage(guestText)).toBe("sent");
     expect(mocks.sendSms).toHaveBeenCalledTimes(1);
+    // Twilio can't reach this machine, so it's asked for no report.
+    expect(mocks.sendSms.mock.calls[0][2]).toMatchObject({ statusCallback: undefined });
+  });
+
+  describe("an offer by text", () => {
+    const offerText = {
+      dedupeKey: "campaign_text:camp-1:3055550100",
+      channel: "SMS" as const,
+      template: "guest.campaign_text" as const,
+      data: { text: "KOS Yachts: Boats are open this weekend." },
+      to: { address: "+13055550100", name: "Maria Lopez" },
+      audience: "guest" as const,
+      links: { customerId: "cust-1", campaignId: "camp-1" },
+      requireConsent: "sms_marketing" as const,
+      validSeconds: 3600,
+    };
+    beforeEach(() =>
+      mocks.getRecipientConsent.mockResolvedValue({
+        smsConsentAt: null,
+        smsOptedOutAt: null,
+        marketingConsentAt: null,
+        marketingUnsubscribedAt: null,
+        offerTextsConsentAt: new Date(),
+      })
+    );
+
+    it("goes on that yes alone, and Twilio stops trying when the hours end", async () => {
+      expect(await sendMessage(offerText)).toBe("sent");
+      expect(mocks.sendSms).toHaveBeenCalledWith(
+        "+13055550100",
+        expect.stringContaining("Boats are open this weekend."),
+        expect.objectContaining({ validSeconds: 3600 })
+      );
+    });
+
+    it("never leaves a build that isn't the live site, whatever ALLOW_REAL_SMS says", async () => {
+      vi.stubEnv("ALLOW_REAL_SMS", "1");
+      // A production build on a laptop is the live site to everything else.
+      for (const [vercel, node] of [
+        ["preview", "production"],
+        ["development", "development"],
+        ["", "production"],
+      ]) {
+        vi.stubEnv("VERCEL_ENV", vercel);
+        vi.stubEnv("NODE_ENV", node);
+        expect(await sendMessage(offerText)).toBe("skipped");
+        expect(finished()).toMatchObject({ status: "SKIPPED", skippedReason: "not_production" });
+      }
+      expect(mocks.sendSms).not.toHaveBeenCalled();
+    });
+
+    it("is refused for good by a number that can't get texts", async () => {
+      mocks.sendSms.mockResolvedValue({ success: false, badNumber: true, error: "A landline" });
+      expect(await sendMessage(offerText)).toBe("refused");
+      expect(mocks.abandonMessage).toHaveBeenCalledWith(
+        { name: "tx" },
+        "msg-1",
+        expect.objectContaining({ error: "A landline", attemptLimit: 5 })
+      );
+      expect(mocks.finishMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  it("keeps Twilio's id, and never tries again when its answer didn't come", async () => {
+    mocks.getRecipientConsent.mockResolvedValue({
+      smsConsentAt: new Date(),
+      smsOptedOutAt: null,
+      marketingConsentAt: null,
+      marketingUnsubscribedAt: null,
+    });
+    mocks.sendSms.mockResolvedValue({ success: true, sid: "SM_1" });
+    expect(await sendMessage(guestText)).toBe("sent");
+    expect(finished()).toMatchObject({ status: "SENT", providerMessageId: "SM_1" });
+
+    mocks.finishMessage.mockClear();
+    mocks.sendSms.mockResolvedValue({ success: false, unknown: true, error: "No answer" });
+    expect(await sendMessage(guestText)).toBe("failed");
+    expect(mocks.finishMessage).not.toHaveBeenCalled();
+    expect(mocks.abandonMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(String),
+      expect.objectContaining({ error: "No answer", attemptLimit: 5 })
+    );
   });
 
   it("records a STOP when Twilio says the number opted out (error 21610)", async () => {
@@ -431,6 +520,8 @@ describe("retryFailedMessagesFlow", () => {
       "guest.trip_details",
       "guest.thank_you",
       "guest.welcome",
+      "guest.campaign_text",
+      "guest.offer_texts_on",
     ];
     expect(mocks.listRetryableMessages).toHaveBeenCalledWith(
       { name: "db" },

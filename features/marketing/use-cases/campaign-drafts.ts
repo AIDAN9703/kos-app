@@ -9,6 +9,7 @@ import { canGoInEmail, CANT_GO_IN_EMAIL } from "../domain/campaign-offer";
 import { NOT_A_DRAFT, campaignLabel, copyName, deleteSummary } from "../domain/campaign-words";
 import { STARTERS, type CampaignStarter } from "../domain/starters";
 import type { CampaignFields } from "../marketing.types";
+import { hasTexts } from "../queries/campaign-texts.reads";
 import { getCampaign } from "../queries/campaigns.reads";
 import * as campaignWrites from "../queries/campaigns.writes";
 
@@ -107,7 +108,7 @@ export const planCampaign: UseCase<{ campaignId: string; day: LocalDate | null }
 /**
  * A copy of any campaign (a draft, a schedule, one already sent) as a new
  * draft by whoever copied it: the same subject, words, button, list, image
- * and offer, named "<name> (copy)", with no schedule, no planned day and no
+ * and offer, without its text (it costs money, and reaches phones), named "<name> (copy)", with no schedule, no planned day and no
  * broadcast.
  */
 export const duplicateCampaign: UseCase<{ campaignId: string }, { campaignId: string }> = async (
@@ -130,6 +131,7 @@ export const duplicateCampaign: UseCase<{ campaignId: string }, { campaignId: st
       buttonUrl: from.buttonUrl,
       audience: from.audience,
       offerId: from.offerId,
+      textBody: "",
     },
   });
   return { campaignId };
@@ -152,6 +154,9 @@ export const saveCampaignDraft: UseCase<
 export const deleteCampaignDraft: UseCase<{ campaignId: string }, void> = async (ctx, input) => {
   requireMarketing(ctx);
   const campaign = await campaignOr404(ctx, input.campaignId);
+  if (await hasTexts(ctx.tx, input.campaignId)) {
+    throw new ConflictError("This campaign's SMS was already sent to some people, so it's kept.");
+  }
   if (!(await campaignWrites.deleteDraft(ctx.tx, input.campaignId))) {
     throw new ConflictError("Only drafts can be deleted.");
   }

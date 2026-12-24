@@ -29,6 +29,8 @@ const m = vi.hoisted(() => {
     sendTestEmail: vi.fn(),
     runUseCase: vi.fn(),
     audienceSizes: vi.fn(),
+    countTextable: vi.fn(),
+    offerTextsAvailable: vi.fn(),
     campaignsToFollow: vi.fn(),
     email: vi.fn(),
     campaign: {} as Record<string, unknown>,
@@ -49,6 +51,7 @@ const m = vi.hoisted(() => {
       scheduledAt: null,
       offerId: null,
       offer: null,
+      textBody: "",
       ...m.campaign,
     }),
   };
@@ -63,6 +66,8 @@ vi.mock("./queries/campaigns.reads", () => ({
   getCampaign: async (_q: unknown, id: string) => m.read(id),
   campaignsToFollow: m.campaignsToFollow,
 }));
+vi.mock("./queries/campaign-texts.reads", () => ({ countTextable: m.countTextable }));
+vi.mock("./campaign-texts.flow", () => ({ offerTextsAvailable: m.offerTextsAvailable }));
 vi.mock("./queries/contacts.reads", () => ({
   audienceSizes: m.audienceSizes,
   pendingCount: async () => 0,
@@ -130,6 +135,8 @@ beforeEach(() => {
     useCase === "claimCampaignSend" ? m.read(input.campaignId) : undefined
   );
   m.audienceSizes.mockResolvedValue({ all: 12, ready: 12, lists: [] });
+  m.countTextable.mockResolvedValue(7);
+  m.offerTextsAvailable.mockReturnValue(true);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -167,6 +174,33 @@ describe("sendCampaignFlow", () => {
       expect((refused as Error).message).toBe(CHANGED_SINCE);
     }
     expect(m.audienceSizes).not.toHaveBeenCalled();
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
+  it("claims it with how many its text reaches, nobody included", async () => {
+    m.createBroadcast.mockResolvedValue("b_1");
+    m.campaign = { textBody: "Boats are open this weekend.", audience: "booking" };
+    for (const phones of [7, 0]) {
+      m.countTextable.mockResolvedValue(phones);
+      await send();
+      expect(m.countTextable).toHaveBeenLastCalledWith({ name: "db" }, "booking");
+      expect(m.runUseCase).toHaveBeenCalledWith(
+        "claimCampaignSend",
+        expect.objectContaining({ recipientCount: 12, textRecipientCount: phones }),
+        admin,
+        expect.anything()
+      );
+      m.runUseCase.mockClear();
+    }
+  });
+
+  it("stops the campaign when its text can't go, before anything is claimed", async () => {
+    m.campaign = { textBody: "Book at https://example.com" };
+    await expect(send()).rejects.toThrow("Remove https://example.com.");
+    m.campaign = { textBody: "Boats are open this weekend." };
+    m.offerTextsAvailable.mockReturnValue(false);
+    await expect(send()).rejects.toThrow("SMS isn't connected yet. Remove the SMS.");
+    expect(m.countTextable).not.toHaveBeenCalled();
     expect(m.runUseCase).not.toHaveBeenCalled();
   });
 
@@ -241,7 +275,7 @@ describe("sendCampaignFlow", () => {
     expect(m.audienceSizes).toHaveBeenCalledWith({ name: "db" }, true, "ALL");
     expect(m.runUseCase).toHaveBeenCalledWith(
       "claimCampaignSend",
-      expect.objectContaining({ recipientCount: 2 }),
+      expect.objectContaining({ recipientCount: 2, textRecipientCount: null }),
       admin,
       expect.anything()
     );

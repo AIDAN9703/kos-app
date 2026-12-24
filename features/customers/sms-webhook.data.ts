@@ -5,19 +5,20 @@ import { z } from "zod";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { recordSmsKeyword } from "./use-cases";
+import { recordInboundText } from "@/features/pipeline/use-cases";
+import { recordSmsKeyword, recordTextReport } from "./use-cases";
 
 /**
  * app/api/webhook/twilio: texts guests send to the KOS Yachts number
  * (ARCHITECTURE 7, rule 14.1). No session: Twilio proves itself with its
  * X-Twilio-Signature, checked here with node:crypto.
  *
- * Only the opt-out keywords matter. Twilio itself blocks the number on STOP,
- * unblocks it on START and answers STOP, START and HELP with its own reply,
- * so this door only mirrors the opt-out onto the customer (recordSmsKeyword)
- * and answers with an empty TwiML response, so the guest never gets a second
- * reply. HELP changes nothing here. Any other text is acknowledged and left
- * alone.
+ * Twilio itself blocks the number on STOP, unblocks it on START and answers
+ * STOP, START and HELP with its own reply, so for those this door only
+ * mirrors the opt-out onto the customer (recordSmsKeyword). Any other text
+ * goes to the team (recordInboundText): on the trip, the lead or the owner
+ * it's about, or as a new lead. The answer is always an empty TwiML response:
+ * people reply, not the app.
  */
 
 const ACTOR = systemActor("twilio-inbound");
@@ -34,8 +35,9 @@ function lastFour(phone: string): string {
 
 /**
  * Twilio's default opt-out and opt-in keywords (ARCHITECTURE 7), plus REVOKE
- * and OPTOUT, which Twilio added to its defaults in 2025, and YES, which
- * unblocks a long code by default. An opt-out we don't mirror would leave us
+ * and OPTOUT, which Twilio added to its defaults in 2025, "OPT OUT", which the
+ * FCC's list has and Twilio's doesn't, and YES, which unblocks a long code by
+ * default. An opt-out we don't mirror would leave us
  * texting a number Twilio already blocks; an opt-in we don't mirror would
  * leave a guest Twilio resubscribed without texts for good. Clearing the
  * opt-out when Twilio didn't unblock (YES on a toll-free number) costs one
@@ -50,6 +52,7 @@ const STOP_KEYWORDS = new Set([
   "QUIT",
   "REVOKE",
   "OPTOUT",
+  "OPT OUT",
 ]);
 const START_KEYWORDS = new Set(["START", "YES", "UNSTOP"]);
 const HELP_KEYWORDS = new Set(["HELP", "INFO"]);
@@ -60,6 +63,8 @@ type Keyword = "STOP" | "START" | "HELP";
 const inboundSchema = z.object({
   From: z.string().trim().min(1).max(40),
   Body: z.string().max(5_000).default(""),
+  MessageSid: z.string().trim().max(64).default(""),
+  NumMedia: z.coerce.number().int().min(0).catch(0),
   // Set when Advanced Opt-Out runs on the Messaging Service: Twilio's own verdict.
   OptOutType: z
     .string()
@@ -113,6 +118,41 @@ function signedByTwilio(
   });
 }
 
+/** Refuses anything Twilio didn't sign, before the form is read. */
+function assertFromTwilio(form: URLSearchParams, signature: string | null, url: string): void {
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  if (!authToken) throw new Error("TWILIO_AUTH_TOKEN is not set: refusing Twilio's requests");
+  if (!signature || !signedByTwilio(form, signature, url, authToken)) {
+    throw new AccessDenied("Invalid signature", 403);
+  }
+}
+
+/** "these texts", "any more messages" */
+const TEXTS =
+  "(any |all |more |of |these |those |this |the |your )*(text |sms )?(texts?|messages?|sms|spam)";
+/**
+ * "Please stop texting me": not a keyword, so Twilio lets texts through, but it's a request to
+ * stop, and US law says any reasonable one counts. The team reads it as well. It has to be about
+ * the texts: "don't text my wife" and "take me off at the marina" aren't.
+ */
+const ASKS_TO_STOP = new RegExp(
+  [
+    "(stop|quit) (texting|messaging|contacting|spamming)",
+    `(stop|quit) sending (me|us|${TEXTS})`,
+    `(stop|quit|cancel|end|no more|don'?t send( me| us)?) ${TEXTS}`,
+    "(don'?t|do not|never) (text|message|contact) (me|us|this (number|phone))",
+    "unsubscribe",
+    "opt(ing)?[ -]?(me |us )?out",
+    "(remove|delete) my (phone |cell )?number",
+    `(remove|take) (me|us) (off|from) (your|this|the|all|any)? ?((mailing |marketing |contact |phone |text |texting |sms )?lists?|${TEXTS})`,
+  ]
+    .map((asked) => `\\b(${asked})\\b`)
+    // Nothing after it: "Do not text." "Remove me"
+    .concat("\\b((don'?t|do not) (text|contact)|remove me|take me off)\\W*$")
+    .join("|"),
+  "i"
+);
+
 /**
  * The keyword a text is, if it is one. Twilio matches a keyword only when it
  * is the whole message, ignoring case and spaces. An opt-out also counts with
@@ -124,7 +164,7 @@ function keywordOf(body: string, optOutType: Keyword | undefined): Keyword | nul
   const exact = body.trim().toUpperCase();
   if (START_KEYWORDS.has(exact)) return "START";
   if (HELP_KEYWORDS.has(exact)) return "HELP";
-  const word = exact.replace(/^[^A-Z]+|[^A-Z]+$/g, "");
+  const word = exact.replace(/^[^A-Z]+|[^A-Z]+$/g, "").replace(/[\s-]+/g, " ");
   if (STOP_KEYWORDS.has(word)) return "STOP";
   return null;
 }
@@ -136,7 +176,10 @@ function keywordOf(body: string, optOutType: Keyword | undefined): Keyword | nul
  *    in the form is read.
  * 2. STOP (and its synonyms) sets the SMS opt-out on every customer with that
  *    number; START (or YES, UNSTOP) clears it. Repeating either changes nothing.
- * 3. Answers with empty TwiML: Twilio sends the keyword replies itself.
+ * 3. Anything else is passed to the team (recordInboundText), and so is a YES
+ *    that lifted no opt-out: it's an answer. A bare CANCEL is a STOP to the
+ *    carrier, and is also passed on when they have a trip it may be about.
+ * 4. Answers with empty TwiML: Twilio sends the keyword replies itself.
  * Twilio doesn't redeliver an inbound text the route failed, so a failed
  * record is tried once more here (recordSmsKeyword is safe to repeat). If that
  * fails too, the keyword and the number's last 4 digits are logged for staff
@@ -149,38 +192,98 @@ export async function receiveTwilioInbound(
   signature: string | null,
   url: string
 ): Promise<string> {
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-  if (!authToken) throw new Error("TWILIO_AUTH_TOKEN is not set: refusing inbound texts");
-  if (!signature || !signedByTwilio(form, signature, url, authToken)) {
-    throw new AccessDenied("Invalid signature", 403);
-  }
+  assertFromTwilio(form, signature, url);
 
   // Signed by Twilio, so even a shape we don't expect is acknowledged, not refused.
   const parsed = inboundSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return EMPTY_TWIML;
 
-  const keyword = keywordOf(parsed.data.Body, parsed.data.OptOutType);
+  const { From: phone, Body: body, MessageSid: sid, NumMedia: pictures } = parsed.data;
+  const said = body.trim().toUpperCase();
+  const exact = keywordOf(body, parsed.data.OptOutType);
+  const asksToStop =
+    exact === null && ASKS_TO_STOP.test(body.replace(/’/g, "'").replace(/\s+/g, " "));
+  const keyword = asksToStop ? "STOP" : exact;
+  let changed = 0;
   if (keyword === "STOP" || keyword === "START") {
-    const input = { phone: parsed.data.From, keyword } as const;
-    let result: { customers: number };
-    try {
-      result = await runUseCase(recordSmsKeyword, input, ACTOR);
-    } catch (first) {
-      console.warn(`[twilio] Recording ${keyword} failed; trying once more:`, first);
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-      try {
-        result = await runUseCase(recordSmsKeyword, input, ACTOR);
-      } catch (error) {
-        console.error(
-          `[twilio] ${keyword} from the number ending ${lastFour(parsed.data.From)} was NOT recorded; set the customer's text opt-out by hand:`,
-          error
-        );
-        throw error;
-      }
-    }
-    console.info(
-      `[twilio] ${keyword} from a guest's number: ${result.customers} customer(s) updated`
+    const { customers, owners } = await twice(
+      () => runUseCase(recordSmsKeyword, { phone, keyword }, ACTOR),
+      `${keyword} from the number ending ${lastFour(phone)} was NOT recorded; set the customer's text opt-out by hand`
     );
+    changed = customers + owners;
+    console.info(`[twilio] ${keyword}: ${customers} customer(s), ${owners} owner(s) updated`);
+  }
+
+  const answer = keyword === null || asksToStop || (said === "YES" && changed === 0);
+  const tripOnly = keyword === "STOP" && said === "CANCEL";
+  if (sid && (answer || tripOnly)) {
+    const { landed } = await twice(
+      () =>
+        runUseCase(recordInboundText, { phone, body, sid, pictures, tripOnly, asksToStop }, ACTOR),
+      `A text from the number ending ${lastFour(phone)} was NOT saved; read it in Twilio's message log`
+    );
+    console.info(`[twilio] A text came in: ${landed}`);
   }
   return EMPTY_TWIML;
+}
+
+/** What Twilio posts about a text we sent. */
+const statusSchema = z.object({
+  MessageStatus: z.string().trim().toLowerCase(),
+  ErrorCode: z.string().trim().default(""),
+});
+
+/** Twilio's reasons a text didn't arrive, in words the team reads on its row. */
+const FAILURE_WORDS: Readonly<Record<string, string>> = {
+  "30003": "The phone was off or out of reach",
+  "30004": "The number blocks these messages",
+  "30005": "The number isn't in service",
+  "30006": "The number is a landline or can't get texts",
+  "30007": "Blocked by the carrier",
+  "30034": "The sending number isn't registered with carriers",
+  "30036": "It wasn't delivered in time",
+};
+/** Twilio's error for a number that replied STOP: with its Advanced Opt-Out, it comes only here. */
+const OPTED_OUT = "21610";
+
+/**
+ * What became of a text, from Twilio's status callback (send.ts gives it our message's id): it
+ * arrived, it failed and why, or the number had texted STOP, which is then recorded. In-between
+ * reports ("queued", "sent") say nothing we keep. Same signature check as an inbound text.
+ */
+export async function receiveTextStatus(
+  form: URLSearchParams,
+  signature: string | null,
+  url: string
+): Promise<void> {
+  assertFromTwilio(form, signature, url);
+  const id = z.guid().safeParse(new URL(url).searchParams.get("m"));
+  const parsed = statusSchema.safeParse(Object.fromEntries(form));
+  if (!id.success || !parsed.success) return;
+  const { MessageStatus: status, ErrorCode: code } = parsed.data;
+  if (status !== "delivered" && status !== "failed" && status !== "undelivered") return;
+  const words = FAILURE_WORDS[code] ?? "Not delivered";
+  const report =
+    status === "delivered"
+      ? ({ outcome: "DELIVERED" } as const)
+      : code === OPTED_OUT
+        ? ({ outcome: "OPTED_OUT" } as const)
+        : ({ outcome: "FAILED", error: code ? `${words} (Twilio ${code})` : words } as const);
+  await runUseCase(recordTextReport, { messageId: id.data, report }, ACTOR);
+}
+
+/** Once more after a pause when it fails: Twilio won't deliver the text again. `lost` says what to do by hand. */
+async function twice<T>(record: () => Promise<T>, lost: string): Promise<T> {
+  try {
+    return await record();
+  } catch (first) {
+    console.warn("[twilio] Recording a text failed; trying once more:", first);
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    try {
+      return await record();
+    } catch (error) {
+      console.error(`[twilio] ${lost}:`, error);
+      throw error;
+    }
+  }
 }

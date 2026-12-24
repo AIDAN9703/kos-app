@@ -13,6 +13,7 @@ import { AccessDenied, ConflictError, InvalidFields } from "@/shared/lib/errors"
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { blankToNull } from "@/shared/lib/utils/general-utils";
 import { hasUnsubscribed } from "@/features/marketing/domain/mailable";
+import { isSameNumber } from "@/features/marketing/domain/textable";
 import type { CustomerRow, NewCustomer } from "../customer.types";
 import { SamePersonQuestion } from "../domain/same-person";
 import * as customerReads from "../queries/customers.reads";
@@ -77,6 +78,15 @@ async function refuseUnfollowedEmail(
   });
 }
 
+/** A yes to texts was for the old number: whoever has the new one hasn't said it. */
+function textsTakenBack(customer: CustomerRow, phone: string | null): Partial<NewCustomer> {
+  if (customer.phone === null || isSameNumber(customer.phone, phone)) return {};
+  return {
+    ...(customer.smsConsentAt !== null && { smsConsentAt: null, smsConsentSource: null }),
+    ...(customer.marketingSmsConsentAt !== null && customerWrites.NO_OFFER_TEXTS),
+  };
+}
+
 /**
  * Staff edit a customer's details (customer:edit). Logged with before and
  * after. An email someone has only on the mailing list may be this guest's or
@@ -86,7 +96,8 @@ async function refuseUnfollowedEmail(
  * edits only their own client, when the client has no login of their own
  * (then it's the team's); anyone else's is "not found", and an email or a
  * phone that is anyone's but their own clients' is the team's
- * (refuseOthersGuests, as Add client refuses it).
+ * (refuseOthersGuests, as Add client refuses it). A new phone takes back any
+ * yes to texts: it was given for the old one.
  */
 export const updateCustomerDetails: UseCase<
   { customerId: string; patch: DetailsPatch; samePersonAs?: string },
@@ -125,6 +136,7 @@ export const updateCustomerDetails: UseCase<
   if (changed.includes("email") && customer.userId !== null) {
     await refuseUnfollowedEmail(ctx, customer.userId, clean.email ?? null);
   }
+  const texts = changed.includes("phone") ? textsTakenBack(customer, clean.phone ?? null) : {};
   let fromList: Partial<NewCustomer> = {};
   if (changed.includes("email") && clean.email) {
     const found = await whoHasAddress(ctx, customer, clean.email);
@@ -146,9 +158,9 @@ export const updateCustomerDetails: UseCase<
   }
 
   const before = Object.fromEntries(
-    changed.map((k) => [k, customer[k as keyof CustomerRow] ?? null])
+    [...changed, ...Object.keys(texts)].map((k) => [k, customer[k as keyof CustomerRow] ?? null])
   );
-  const after = Object.fromEntries(changed.map((k) => [k, clean[k] ?? null]));
+  const after = { ...Object.fromEntries(changed.map((k) => [k, clean[k] ?? null])), ...texts };
   await customerWrites.updateCustomer(ctx.tx, customer.id, {
     ...fromList,
     ...after,

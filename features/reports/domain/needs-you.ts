@@ -50,6 +50,7 @@ export type NeedsYouGroup = "now" | "today" | "week";
 const NEEDS_YOU_TYPES = {
   LEAD_REPLY: { kind: "guest", alwaysNow: false },
   REQUEST_REPLY: { kind: "guest", alwaysNow: false },
+  GUEST_TEXT: { kind: "guest", alwaysNow: true },
   HOLD_EXPIRING: { kind: "guest", alwaysNow: false },
   OWNER_OK: { kind: "owner", alwaysNow: false },
   OWNER_NO_ANSWER: { kind: "owner", alwaysNow: true },
@@ -230,6 +231,15 @@ export interface LeadFacts {
   assignee: Assignee | null;
 }
 
+/** A guest's text on a lead staff had already answered, with no answer since. */
+export interface LeadTextFacts {
+  inquiryId: string;
+  customerName: string;
+  words: string;
+  at: Date;
+  assignee: Assignee | null;
+}
+
 /** A guest's request to book, still Requested. */
 export interface RequestFacts {
   tripId: string;
@@ -366,6 +376,7 @@ interface LatestJobRunFacts {
 export interface NeedsYouFacts {
   trips: TripFlagFacts[];
   leads: LeadFacts[];
+  leadTexts: LeadTextFacts[];
   requests: RequestFacts[];
   gaps: TripBoatGapFacts[];
   zelle: ZelleDueFacts[];
@@ -708,6 +719,19 @@ function leadRow(l: LeadFacts, o: NeedsYouOptions): NeedsYouRow {
     at: l.replyDueAt,
     assignee: l.assignee,
     // Reply opens the lead with its reply box ready (PORTALS 6.1 b).
+    action: open("Reply", `${href}?reply=1`),
+  });
+}
+
+function leadTextRow(t: LeadTextFacts, o: NeedsYouOptions): NeedsYouRow {
+  const href = `${o.base}/trips/leads/${t.inquiryId}`;
+  const flat = t.words.replace(/\s+/g, " ").trim();
+  return row("GUEST_TEXT", t.inquiryId, {
+    title: `Reply to ${t.customerName}'s text`,
+    detail: `${flat.length > 80 ? `${flat.slice(0, 79).trimEnd()}…` : flat} · ${ago(t.at, o.now)} ago`,
+    href,
+    at: t.at,
+    assignee: t.assignee,
     action: open("Reply", `${href}?reply=1`),
   });
 }
@@ -1072,6 +1096,7 @@ const GAP_TYPES: readonly NeedsYouType[] = [
 export function buildNeedsYouRows(f: NeedsYouFacts, o: NeedsYouOptions): NeedsYouRow[] {
   const rows: NeedsYouRow[] = [
     ...f.leads.map((l) => leadRow(l, o)),
+    ...f.leadTexts.map((t) => leadTextRow(t, o)),
     ...f.requests.map((r) => requestRow(r, o)),
     ...f.gaps.flatMap((g) => gapRows(g, o)),
     ...f.trips.flatMap((t) => tripFlagRows(t, o)),
@@ -1138,6 +1163,7 @@ export type NeedsYouScope = "mine" | "everyone";
 export const BROKER_TYPES: readonly NeedsYouType[] = [
   "LEAD_REPLY",
   "REQUEST_REPLY",
+  "GUEST_TEXT",
   "HOLD_EXPIRING",
   "BALANCE_OVERDUE",
 ];

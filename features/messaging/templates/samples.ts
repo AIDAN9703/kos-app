@@ -230,6 +230,10 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
       oneClick: "https://kos.test/api/unsubscribe/token",
     },
   },
+  "guest.campaign_text": {
+    text: "KOS Yachts: 10% off January charters.\nUse code HOLIDAY by Mon, Jan 4.\nhttps://www.kosyachts.com/offer/HOLIDAY\nReply STOP to opt out.",
+  },
+  "guest.offer_texts_on": {},
   "auth.sign_in_code": { code: "482913", expiresInMinutes: 10, purpose: "sign-in" },
   "auth.reset_password": {
     kind: "reset",

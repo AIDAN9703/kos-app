@@ -1,9 +1,11 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import type { TemplateName } from "@/features/messaging/templates";
 import { alias } from "drizzle-orm/pg-core";
 import type { Queryable } from "@/database/client";
 import {
   boats,
   customers,
+  events,
   inquiries,
   messages,
   ownerAccounts,
@@ -37,6 +39,7 @@ import {
   tripTimezoneSql,
 } from "@/features/trips/queries/trip-sql";
 import { tripsInScope } from "@/features/trips/queries/trips.reads";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { RULES, type Policy } from "@/shared/domain/policy";
 import { formatTripRef } from "@/shared/domain/trip-ref";
@@ -51,6 +54,7 @@ import {
   type FailedStripeEventFacts,
   type GuestContact,
   type LeadFacts,
+  type LeadTextFacts,
   type NeedsYouFacts,
   type PayoutApprovalFacts,
   type ReleaseDueFacts,
@@ -76,6 +80,9 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 /** What failed stays a job this long, then drops off. */
 const SYSTEM_LOOKBACK_DAYS = 7;
+const OFFER_TEXTS_ON: TemplateName = "guest.offer_texts_on";
+/** A guest's text on a lead stays a job this long. */
+const LEAD_TEXT_DAYS = 14;
 /** At most this many failed messages are listed. */
 const MESSAGE_ROWS = 50;
 /** Owner pay is economics: brokers never see these flags (section 9). */
@@ -180,6 +187,43 @@ async function leadsToAnswer(q: Queryable, scope: StaffScope): Promise<LeadFacts
     guestCount: r.guestCount,
     preferredDate: (r.preferredDate as LocalDate | null) ?? null,
     destination: r.destination,
+    assignee: assigneeOf(r),
+  }));
+}
+
+/** Texts on leads staff had answered (a New one has its own row), the newest each, with no answer since. */
+async function leadTexts(q: Queryable, scope: StaffScope, now: Date): Promise<LeadTextFacts[]> {
+  const since = new Date(now.getTime() - LEAD_TEXT_DAYS * DAY_MS);
+  const rows = await q
+    .selectDistinctOn([events.inquiryId], {
+      id: inquiries.id,
+      customerName: customers.name,
+      words: events.content,
+      at: events.createdAt,
+      staffUserId: inquiries.staffUserId,
+      staffName: staff.name,
+      staffEmail: staff.email,
+    })
+    .from(events)
+    .innerJoin(inquiries, eq(inquiries.id, events.inquiryId))
+    .innerJoin(customers, eq(customers.id, inquiries.customerId))
+    .leftJoin(staff, eq(staff.id, inquiries.staffUserId))
+    .where(
+      and(
+        eq(events.type, EVENT_TYPES.CONTACT_RECEIVED),
+        gte(events.createdAt, since),
+        eq(inquiries.status, "REPLIED"),
+        leadsInScope(scope),
+        sql`NOT EXISTS (SELECT 1 FROM event answered WHERE answered.inquiry_id = ${inquiries.id}
+          AND answered.type = ${EVENT_TYPES.INQUIRY_REPLIED} AND answered.created_at > ${events.createdAt})`
+      )
+    )
+    .orderBy(events.inquiryId, desc(events.createdAt));
+  return rows.map((r) => ({
+    inquiryId: r.id,
+    customerName: r.customerName,
+    words: r.words ?? "",
+    at: r.at,
     assignee: assigneeOf(r),
   }));
 }
@@ -402,6 +446,9 @@ async function failedMessages(q: Queryable, now: Date): Promise<FailedMessageFac
       and(
         eq(messages.status, "FAILED"),
         gte(messages.updatedAt, new Date(now.getTime() - SYSTEM_LOOKBACK_DAYS * DAY_MS)),
+        // Offers by text: a dead number is nothing to call anyone about. The campaign counts them.
+        isNull(messages.campaignId),
+        ne(messages.template, OFFER_TEXTS_ON),
         or(
           isNotNull(messages.tripId),
           isNotNull(messages.inquiryId),
@@ -492,6 +539,7 @@ export async function needsYouFacts(
   const facts: NeedsYouFacts = {
     trips: await tripFlags(q, scope, now, policy, o.economics),
     leads: await leadsToAnswer(q, scope),
+    leadTexts: await leadTexts(q, scope, now),
     requests: await requestsToAnswer(q, scope),
     gaps: await tripBoatGaps(q, scope, now, o.admin),
     zelle: [],

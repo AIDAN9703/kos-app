@@ -51,10 +51,14 @@ const campaign = (o: Partial<Campaign> = {}): Campaign => ({
   resendBroadcastId: null,
   offerId: null,
   offer: null,
+  textBody: "",
+  textRecipientCount: null,
+  textDueAt: null,
+  textFinishedAt: null,
   ...o,
 });
 
-const audiences = [{ value: "ALL", label: "All subscribers", size: 4790, ready: 4790 }];
+const audiences = [{ value: "ALL", label: "All subscribers", size: 4790, ready: 4790, texts: 120 }];
 const from = "KOS Yachts <marketing@example.com>";
 const words = (html: string) =>
   html
@@ -76,6 +80,7 @@ function draft(o: Partial<Parameters<typeof DraftCampaign>[0]> = {}): string {
       canEditAddress={false}
       from={from}
       testAddressesOnly={false}
+      smsConnected
       myEmail="robin@example.com"
       myFirstName="Robin"
       readAt={NOW}
@@ -88,7 +93,7 @@ describe("a draft", () => {
   it("has the name, the audience and the offer in one panel, then a panel each for the rest", () => {
     const text = words(draft());
     expect(text).toContain("Details Campaign name Internal only. Audience All subscribers (4,790)");
-    expect(text).toContain("Unsubscribed contacts are excluded. Promo code No offer Content");
+    expect(text).toContain("Unsubscribed contacts are excluded. Promo code No offer Email");
     expect(text).toContain("Schedule Send now Schedule for later Social posts New post");
     expect(text).toContain("All sections complete Saved Review and send");
   });
@@ -100,7 +105,7 @@ describe("a draft", () => {
 
   it("says what's missing at its section and in the bar, with no error or amber block yet", () => {
     const html = draft({ campaign: campaign({ subject: "", heading: "", body: "" }) });
-    expect(words(html)).toContain("Content Missing subject line");
+    expect(words(html)).toContain("Email Missing subject line");
     expect(words(html)).toContain("Missing: subject line, headline or body Saved Review and send");
     expect(words(html)).not.toContain("Enter a subject line.");
     expect(html).not.toContain('data-tone="warning"');
@@ -112,11 +117,11 @@ describe("a draft", () => {
   });
 
   it("sends an empty audience to where contacts are added, when no other has anyone", () => {
-    const nobody = [{ value: "ALL", label: "All subscribers", size: 0, ready: 0 }];
+    const nobody = [{ value: "ALL", label: "All subscribers", size: 0, ready: 0, texts: 0 }];
     const none = words(draft({ audiences: nobody }));
     expect(none).toContain("Details No recipients");
     expect(none).toContain("Add contacts");
-    const some = [...nobody, { value: "news", label: "News page", size: 3, ready: 3 }];
+    const some = [...nobody, { value: "news", label: "News page", size: 3, ready: 3, texts: 0 }];
     expect(words(draft({ audiences: some }))).not.toContain("Add contacts");
   });
 
@@ -133,11 +138,11 @@ describe("a draft", () => {
   });
 
   it("names the people a send now would miss, and stops while Resend has none of them", () => {
-    const some = [{ value: "ALL", label: "All subscribers", size: 4790, ready: 4000 }];
+    const some = [{ value: "ALL", label: "All subscribers", size: 4790, ready: 4000, texts: 0 }];
     expect(words(draft({ audiences: some, pending: 800 }))).toContain(
       "790 contacts in this audience aren't synced yet and won't receive this campaign."
     );
-    const none = [{ value: "ALL", label: "All subscribers", size: 4790, ready: 0 }];
+    const none = [{ value: "ALL", label: "All subscribers", size: 4790, ready: 0, texts: 0 }];
     const text = words(draft({ audiences: none, pending: 4790 }));
     expect(text).toContain("Contacts in this audience aren't synced yet. Sync contacts before");
     expect(text).not.toContain("won't receive this campaign");
@@ -193,6 +198,55 @@ describe("a draft", () => {
   });
 });
 
+describe("a draft's SMS", () => {
+  it("waits for a click, and only once SMS is connected", () => {
+    const text = words(draft());
+    expect(text).toContain("SMS Add SMS Send a text message with this campaign.");
+    expect(text).not.toContain("Send test SMS");
+    const off = words(draft({ smsConnected: false }));
+    expect(off).toContain("SMS isn't connected yet.");
+    expect(off).not.toContain("Add SMS");
+  });
+
+  it("shows the text as phones will, its length, and who it reaches when", () => {
+    const text = words(
+      draft({
+        campaign: campaign({
+          textBody: "Boats are open this weekend.",
+          offerId: HOLIDAY.id,
+          offer: HOLIDAY,
+        }),
+      })
+    );
+    expect(text).toContain(
+      "Preview KOS Yachts: Boats are open this weekend. Use code HOLIDAY by Mon, Jan 4. https://www.kosyachts.com/offer/HOLIDAY Reply STOP to opt out."
+    );
+    expect(text).toContain("135 characters, 1 message");
+    expect(text).toContain(
+      "120 SMS subscribers in All subscribers. Sent between 12 PM and 8 PM ET."
+    );
+    expect(text).toContain("All sections complete");
+  });
+
+  it("says nobody gets it when nobody signed up, and still sends the email", () => {
+    const nobody = [{ ...audiences[0], texts: 0 }];
+    const text = words(
+      draft({ audiences: nobody, campaign: campaign({ textBody: "Boats are open." }) })
+    );
+    expect(text).toContain("No SMS subscribers in All subscribers. Only the email will be sent.");
+    expect(text).toContain("All sections complete");
+  });
+
+  it("says what's wrong with it as it's typed", () => {
+    const html = draft({ campaign: campaign({ textBody: "Book at example.com" }) });
+    expect(words(html)).toContain("SMS SMS not ready");
+    expect(words(html)).toContain(
+      "Remove example.com. Text messages can only link to kosyachts.com."
+    );
+    expect(html).toMatch(/id="sms-message"[^>]*aria-invalid="true"/);
+  });
+});
+
 function sent(o: Partial<Parameters<typeof SentCampaign>[0]> = {}): string {
   return renderToStaticMarkup(
     <SentCampaign
@@ -216,6 +270,7 @@ function sent(o: Partial<Parameters<typeof SentCampaign>[0]> = {}): string {
       audiences={audiences}
       sentBy={{ how: "sent", name: "Robin", at: NOW }}
       bookings={{ trips: 9, bookedCents: null, campaigns: 1 }}
+      textResults={null}
       posts={[]}
       mailingAddress="1 Harbor Way, Miami, FL 33101"
       from={from}
@@ -297,6 +352,62 @@ describe("a campaign that went out", () => {
     expect(text).toContain("Not confirmed as sent");
     expect(text).not.toContain("Open rate");
     expect(text).toContain("Bookings 9 bookings");
+  });
+});
+
+describe("a sent campaign's SMS", () => {
+  const NONE = { sent: 0, delivered: 0, failed: 0, unsubscribed: 0, cancelled: false };
+  const sms = (c: Partial<Campaign>, results: Partial<typeof NONE> = {}) =>
+    words(
+      sent({
+        campaign: campaign({
+          status: "SENT",
+          sentAt: NOW,
+          recipientCount: 1204,
+          resendBroadcastId: "b_1",
+          textBody: "Boats are open this weekend.",
+          textRecipientCount: 120,
+          textDueAt: NOW,
+          ...c,
+        }),
+        textResults: { ...NONE, ...results },
+      })
+    );
+
+  it("isn't there for a campaign without one", () => {
+    expect(words(sent())).not.toContain("SMS");
+  });
+
+  it("can be cancelled until everyone was tried", () => {
+    const going = sms({}, { sent: 40, delivered: 38, failed: 1, unsubscribed: 2 });
+    expect(going).toContain("SMS Cancel SMS Sending");
+    expect(going).toContain("Recipients 120 Started Tue, Dec 22, 12:00 PM ET Sent 40 Delivered 38");
+    expect(going).toContain("Failed 1 Unsubscribed 2");
+    expect(going).toContain("KOS Yachts: Boats are open this weekend. Reply STOP to opt out.");
+    const done = sms({ textFinishedAt: NOW }, { sent: 119, delivered: 110 });
+    expect(done).toContain("SMS Sent Recipients 120");
+    expect(done).not.toContain("Cancel SMS");
+    expect(sms({ textFinishedAt: NOW }, { cancelled: true })).toContain("SMS Cancelled");
+  });
+
+  it("says when it starts, and follows the email's schedule when that's cancelled", () => {
+    const textDueAt = new Date("2026-12-26T17:00:00Z");
+    expect(sms({ textDueAt })).toContain(
+      "SMS Cancel SMS Scheduled Recipients 120 Scheduled for Sat, Dec 26, 12:00 PM ET"
+    );
+    const scheduled = sms({
+      status: "SCHEDULED",
+      scheduledAt: new Date("2026-12-26T15:00:00Z"),
+      textDueAt,
+    });
+    expect(scheduled).toContain("Cancel schedule");
+    expect(scheduled).not.toContain("Cancel SMS");
+  });
+
+  it("says it wasn't sent when nobody could get it", () => {
+    const text = sms({ textRecipientCount: 0, textDueAt: null });
+    expect(text).toContain("SMS Not sent Recipients 0");
+    expect(text).not.toContain("Cancel SMS");
   });
 });
 

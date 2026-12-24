@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { submitGeneralInquiryAction } from "@/features/inquiries/public-inquiry.actions";
 import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
+import { TextConsentBoxes } from "@/features/marketing/components/public/TextConsentBoxes";
 import { toast } from "@/shared/lib/hooks/use-toast";
 import {
   requestToBookSchema,
@@ -72,6 +73,7 @@ export default function RequestToBook() {
       message: "",
       termsAgreed: false,
       smsConsent: false,
+      offerTextsConsent: false,
     },
   });
 
@@ -90,6 +92,7 @@ export default function RequestToBook() {
         message: values.message || undefined,
         termsAgreed: values.termsAgreed,
         smsConsent: values.smsConsent,
+        offerTextsConsent: values.offerTextsConsent,
       });
 
       if (result.success) {
@@ -309,24 +312,11 @@ export default function RequestToBook() {
                       </FormItem>
                     )}
                   />
-                  <FormField
-                    control={form.control}
-                    name="smsConsent"
-                    render={({ field }) => (
-                      <FormItem className="flex flex-row items-start gap-2.5">
-                        <FormControl>
-                          <Checkbox
-                            className={checkboxClass}
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                          />
-                        </FormControl>
-                        <FormLabel className="cursor-pointer text-xs font-normal leading-relaxed text-white/60">
-                          I agree to receive SMS updates. Message &amp; data rates may apply.
-                        </FormLabel>
-                        <FormMessage className="text-red-300" />
-                      </FormItem>
-                    )}
+                  <TextConsentBoxes
+                    itemClassName="gap-2.5"
+                    boxClassName={checkboxClass}
+                    labelClassName="text-xs leading-relaxed text-white/60"
+                    termsClassName="text-white/60"
                   />
                 </div>
 

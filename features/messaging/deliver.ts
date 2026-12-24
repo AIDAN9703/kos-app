@@ -69,27 +69,30 @@ export interface ConsentFacts {
   smsOptedOutAt: Date | null;
   marketingConsentAt: Date | null;
   marketingUnsubscribedAt: Date | null;
+  /** Their yes to offers by text, when it was for the number they have now (rule 14.9). */
+  offerTextsConsentAt: Date | null;
 }
 
 /**
- * The consent a message needs. "marketing": a marketing email, which only an
- * unsubscribe holds back. "sms_and_marketing": a marketing text, which needs both.
+ * The consent a message needs. "sms": a trip text. "marketing": a marketing email, which only an
+ * unsubscribe holds back. "sms_marketing": offers by text, which have a yes of their own.
  */
-export type RequiredConsent = "sms" | "marketing" | "sms_and_marketing";
+export type RequiredConsent = "sms" | "marketing" | "sms_marketing";
 
 /**
  * The consent a message needs: the one asked for, and for every text to a
  * guest (rule 14.1) or an owner (PORTALS 7.3, the owner account's own
- * consent), SMS consent, whatever the caller asked. A marketing text needs
- * marketing consent on top of the text agreement, never instead of it, so
- * someone who only agreed to marketing email is never texted.
+ * consent), SMS consent, whatever the caller asked. Offers by text need the
+ * yes given for them and nothing else: agreeing to trip texts or to marketing
+ * email is never that yes, and that yes brings no trip texts.
  */
 export function requiredConsent(
   m: Pick<OutgoingMessage, "channel" | "audience" | "requireConsent">
 ): RequiredConsent | null {
   const textAgreement = m.channel === "SMS" && (m.audience === "guest" || m.audience === "owner");
   if (!textAgreement) return m.requireConsent ?? null;
-  return m.requireConsent === "marketing" ? "sms_and_marketing" : "sms";
+  const offers = m.requireConsent === "marketing" || m.requireConsent === "sms_marketing";
+  return offers ? "sms_marketing" : "sms";
 }
 
 /**
@@ -98,7 +101,7 @@ export function requiredConsent(
  *   the carrier blocks the number until the guest texts START.
  * - marketing email is on for everyone until they unsubscribe (14.2). Who else is
  *   left out (a broker's client, staff) is for whoever picks the people: mailableSql.
- * - a marketing text needs the text agreement and a yes to marketing on record
+ * - offers by text need a yes to them, for the number they have now, and no STOP (14.9)
  * With no customer to check, it doesn't go.
  */
 export function consentSkipReason(
@@ -107,11 +110,8 @@ export function consentSkipReason(
 ): string | null {
   if (!required) return null;
   if (!facts) return "no_customer";
-  if (required !== "marketing") {
-    if (facts.smsOptedOutAt) return "sms_opted_out";
-    if (!facts.smsConsentAt) return "no_sms_consent";
-    if (required === "sms") return null;
-  }
-  if (hasUnsubscribed(facts)) return "marketing_unsubscribed";
-  return required === "marketing" || facts.marketingConsentAt ? null : "no_marketing_consent";
+  if (required === "marketing") return hasUnsubscribed(facts) ? "marketing_unsubscribed" : null;
+  if (facts.smsOptedOutAt) return "sms_opted_out";
+  if (required === "sms") return facts.smsConsentAt ? null : "no_sms_consent";
+  return facts.offerTextsConsentAt ? null : "no_offer_texts_consent";
 }

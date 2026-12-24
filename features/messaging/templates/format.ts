@@ -112,20 +112,3 @@ export function leftToPaySentence(leftCents: number, dueDate: LocalDate | null):
 export function balanceSentence(trip: TripEmailData): Inline | null {
   return leftToPaySentence(trip.money.balanceCents, trip.money.dueDate);
 }
-
-/**
- * A text message in the GSM 7-bit alphabet where the copy allows: a single
- * curly quote, dash or middle dot makes the carrier send the whole message in
- * 70-character parts instead of 160. " · " reads as ", ", dashes as "-", and
- * the narrow spaces Intl puts before AM/PM as plain ones.
- */
-export function gsmSafe(text: string): string {
-  return text
-    .replace(/\s+·\s+/g, ", ")
-    .replace(/·/g, "-")
-    .replace(/[–—−]/g, "-")
-    .replace(/[‘’‛′]/g, "'")
-    .replace(/[“”″]/g, '"')
-    .replace(/…/g, "...")
-    .replace(/[   ]/g, " ");
-}

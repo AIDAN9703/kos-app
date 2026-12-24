@@ -3,6 +3,7 @@ import type { BrokerPanelVM } from "@/features/commissions/commissions.types";
 import type { NotEarning } from "@/features/commissions/domain/broker-rates";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { WhyNotMailed } from "@/features/marketing/domain/mailable";
+import type { WhyNotTexted } from "@/features/marketing/domain/textable";
 import type { UpcomingJob } from "@/features/profiles/upcoming-jobs";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { AdminUserAccount } from "@/features/users/user.types";
@@ -82,6 +83,12 @@ export interface PersonCustomer {
   marketingUnsubscribedAt: Date | null;
   /** Why they get no marketing email (whyNotMailed), or null when they do. */
   marketingWhyNot: WhyNotMailed | null;
+  /** Offers by text (rule 14.9): only once they said yes to them, for the number on file. */
+  marketingSmsConsentAt: Date | null;
+  marketingSmsConsentSource: string | null;
+  /** Why they get none (whyNotTextedSql), or null when they do. */
+  marketingSmsWhyNot: WhyNotTexted | null;
+  /** Trip texts (rule 14.1). */
   smsConsentAt: Date | null;
   smsConsentSource: string | null;
   smsOptedOutAt: Date | null;

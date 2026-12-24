@@ -42,10 +42,12 @@ import {
 const TABLES = `
   CREATE TABLE customer (id text primary key, name text, email text, phone text, user_id text, broker_id text,
     source text, marketing_consent_at text, marketing_consent_source text, marketing_unsubscribed_at text,
-    resend_contact_id text, resend_synced_at text, created_at text, updated_at text);
+    resend_contact_id text, resend_synced_at text, sms_opted_out_at text, marketing_sms_consent_at text,
+    marketing_sms_consent_source text, marketing_sms_consent_phone text, created_at text, updated_at text);
   CREATE TABLE "user" (id text primary key, email text, role text, banned integer);
   CREATE TABLE broker (id text primary key, user_id text, email text, is_active integer);
-  CREATE TABLE owner_account (id text primary key, contact_email text, is_house integer);
+  CREATE TABLE owner_account (id text primary key, contact_email text, contact_phone text,
+    sms_opted_out_at text, is_house integer);
   CREATE TABLE owner_account_member (owner_account_id text, user_id text, role text);
   CREATE TABLE trip (id text, customer_id text, hidden_until_paid integer);
   CREATE TABLE inquiry (id text, customer_id text);
@@ -194,6 +196,99 @@ describe.skipIf(!available)("the rule in SQL", () => {
     expect(sql).toContain('"c"."email"');
     expect(sql).toContain('"c"."user_id"');
     expect(sql).not.toContain('"customer"');
+  });
+});
+
+describe.skipIf(!available)("offers by text (rule 14.9)", () => {
+  const PHONE = "+13055550123";
+  const person = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    name: id,
+    email: `${id}@example.com`,
+    source: "booking",
+    phone: PHONE,
+    marketing_sms_consent_at: NOW,
+    marketing_sms_consent_phone: PHONE,
+    created_at: NOW,
+    updated_at: NOW,
+    ...over,
+  });
+
+  it("says why someone gets none, and marks and counts only who does", async () => {
+    const cases: [string, Record<string, unknown>, string | null][] = [
+      ["robin", { phone: "(305) 555-0123" }, null],
+      // Off marketing email, or someone who works with KOS: a yes to SMS stands on its own.
+      ["dana", { marketing_unsubscribed_at: NOW }, null],
+      ["captain", { user_id: "u-captain", source: "added" }, null],
+      [
+        "no-box",
+        { marketing_sms_consent_at: null, marketing_sms_consent_phone: null },
+        "NO_CONSENT",
+      ],
+      ["moved", { phone: "+17865550123" }, "NUMBER_CHANGED"],
+      ["no-phone", { phone: null }, "NUMBER_CHANGED"],
+      ...(["+14165550123", "+18085550123", "+447700900123"].map((n) => [
+        `far-${n.slice(1)}`,
+        { phone: n, marketing_sms_consent_phone: n },
+        "NOT_A_US_NUMBER",
+      ]) as [string, Record<string, unknown>, string][]),
+      ["client", { broker_id: "b-1" }, "BROKERS_CLIENT"],
+      ["off", { user_id: "u-off" }, "DEACTIVATED"],
+      [
+        "stopped",
+        {
+          phone: "+13055550199",
+          marketing_sms_consent_phone: "+13055550199",
+          sms_opted_out_at: NOW,
+        },
+        "OPTED_OUT",
+      ],
+      // The STOP is on another record with the same number.
+      [
+        "shares",
+        { phone: "+13055550199", marketing_sms_consent_phone: "3055550199" },
+        "NOT_A_US_NUMBER",
+      ],
+      [
+        "shares-2",
+        { phone: "+13055550199", marketing_sms_consent_phone: "+13055550199" },
+        "OPTED_OUT",
+      ],
+    ];
+    const db = memoryDb(TABLES)!;
+    db.insert("user", {
+      id: "u-captain",
+      email: "cap@example.com",
+      role: "captain",
+      banned: false,
+    });
+    db.insert("user", { id: "u-off", email: "off@example.com", role: null, banned: true });
+    for (const [id, over] of cases) db.insert("customer", person(id, over));
+    for (const [id, , why] of cases) {
+      expect((await marketingStanding(db.q, id))?.whyNotTexted, id).toBe(why);
+    }
+
+    const page = { page: 1, pageSize: 50, testAddressesOnly: false };
+    const { rows: texted } = await listContacts(db.q, { ...page, filter: "sms" });
+    expect(texted.map((r) => [r.id, r.status, Boolean(r.smsSubscribed)]).sort()).toEqual([
+      ["captain", "LEFT_OUT", true],
+      ["dana", "UNSUBSCRIBED", true],
+      ["robin", "SUBSCRIBED", true],
+    ]);
+    // Marketing sees who, never their number.
+    expect(JSON.stringify(texted)).not.toContain("555");
+    const everyone = (await listContacts(db.q, page)).rows;
+    expect(everyone.map((r) => r.id)).not.toContain("captain");
+    expect(
+      everyone
+        .filter((r) => r.smsSubscribed)
+        .map((r) => r.id)
+        .sort()
+    ).toEqual(["dana", "robin"]);
+    expect((await contactSummary(db.q, false)).sms).toEqual({
+      all: 3,
+      bySource: { booking: 2, added: 1 },
+    });
   });
 });
 

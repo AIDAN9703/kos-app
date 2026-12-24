@@ -71,6 +71,7 @@ const dialog = (o: Partial<ComponentProps<typeof CampaignSendDialog>> = {}) =>
       recipients={2}
       subject="Sail into the new year"
       offer={null}
+      sms={null}
       goesAt={null}
       now={NOW}
       blockers={[]}
@@ -93,6 +94,22 @@ describe("the review", () => {
       "Contacts not synced 2 recent changes aren't included in this send. Sync contacts"
     );
     expect(words(dialog())).not.toContain("Sync contacts");
+  });
+
+  it("says how many get the SMS, when it starts and about what it costs", () => {
+    const sms = { text: "KOS Yachts: Boats are open.\nReply STOP to opt out.", recipients: 40 };
+    expect(words(dialog())).not.toContain("SMS");
+    // It's noon: the texts follow the email.
+    expect(words(dialog({ sms }))).toContain(
+      "SMS 40 recipients Starts after the email · About $0.52"
+    );
+    const goesAt = new Date("2026-12-23T14:00:00Z");
+    expect(words(dialog({ sms, goesAt }))).toContain(
+      "SMS 40 recipients Starts Wed, Dec 23, 12:00 PM ET · About $0.52"
+    );
+    expect(words(dialog({ sms: { ...sms, recipients: 0 } }))).toContain(
+      "SMS Not sent No SMS subscribers in this audience"
+    );
   });
 
   it("puts what stops it first, with its fix, and no way to send", () => {

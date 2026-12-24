@@ -405,8 +405,9 @@ vi.mock(
     ({
       sendSms: async (to: string, body: string) => {
         stubs.texts.push({ to, body });
-        return { success: true };
+        return { success: true, sid: `SM_test_${stubs.texts.length}` };
       },
+      offerTextsAreSetUp: () => true,
       sendVerification: async () => unexpected("Twilio sendVerification()"),
       checkVerification: async () => unexpected("Twilio checkVerification()"),
     }) satisfies typeof import("@/shared/lib/services/twilio.service")

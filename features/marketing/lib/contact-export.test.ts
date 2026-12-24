@@ -15,6 +15,7 @@ const row = (o: Partial<ExportRow> = {}): ExportRow => ({
   name: "Robin Shore",
   source: "import:Boat show",
   status: "SUBSCRIBED",
+  smsSubscribed: false,
   createdAt: new Date("2026-03-02T15:00:00Z"),
   marketingConsentAt: new Date("2026-10-22T15:00:00Z"),
   marketingConsentSource: "import:Boat show: Signed up at our booth (agreed Mar 2026)",
@@ -28,8 +29,8 @@ describe("contactsCsv", () => {
   it("writes the header and a line per person", () => {
     const csv = contactsCsv([row()]);
     expect(lines(csv)).toEqual([
-      "Email,First name,Last name,List,Status,Date added,Consent source,Date unsubscribed",
-      "robin@guests.test,Robin,Shore,Boat show,Subscribed,2026-10-22,Signed up at our booth (agreed Mar 2026),",
+      "Email,First name,Last name,List,Status,SMS status,Date added,Consent source,Date unsubscribed",
+      "robin@guests.test,Robin,Shore,Boat show,Subscribed,,2026-10-22,Signed up at our booth (agreed Mar 2026),",
       "",
     ]);
   });
@@ -47,8 +48,13 @@ describe("contactsCsv", () => {
     );
     // 2:30 AM UTC on Nov 3 is still Nov 2 on the team's calendar.
     expect(line).toBe(
-      "robin@guests.test,Robin,Shore,Bookings,Unsubscribed,2026-10-22,Booking form,2026-11-02"
+      "robin@guests.test,Robin,Shore,Bookings,Unsubscribed,,2026-10-22,Booking form,2026-11-02"
     );
+  });
+
+  it("says who gets marketing SMS, and who isn't on the email list at all", () => {
+    const [, line] = lines(contactsCsv([row({ status: "LEFT_OUT", smsSubscribed: true })]));
+    expect(line.split(",").slice(4, 6)).toEqual(["Not subscribed", "Subscribed"]);
   });
 
   it("leaves the name empty when KOS only has a stand-in for one", () => {
@@ -62,7 +68,7 @@ describe("contactsCsv", () => {
         row({ source: "added", marketingConsentAt: null, marketingConsentSource: null }),
       ])
     );
-    expect(line).toBe("robin@guests.test,Robin,Shore,Added manually,Subscribed,2026-03-02,,");
+    expect(line).toBe("robin@guests.test,Robin,Shore,Added manually,Subscribed,,2026-03-02,,");
   });
 
   it("quotes commas and quotes, and never lets a cell start a formula", () => {
@@ -81,6 +87,7 @@ describe("contactsCsv", () => {
         "Shore",
         `"'+Leads, 2026"`,
         "Subscribed",
+        "",
         "2026-10-22",
         `"'@said ""yes"", twice (agreed -1)"`,
         "",
@@ -94,6 +101,8 @@ describe("contactsCsv", () => {
       row({
         email: "dana@guests.test",
         status: "UNSUBSCRIBED",
+        // A yes to SMS doesn't put them back on the email list.
+        smsSubscribed: true,
         marketingUnsubscribedAt: new Date("2026-11-03T15:00:00Z"),
       }),
     ]);

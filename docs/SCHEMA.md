@@ -4,7 +4,7 @@ _Status: **Built (rebuild complete on branch dev, 2026-10-23)**. 0084–0107 are
 applied to the Neon `dev` branch and, since the switch-over night (2026-12-22, section
 13), to prod. 0108 (the offers), 0109 (campaigns) and 0110 (social posts) are on
 both since 2026-12-23. 0111 (the welcome email's words) is on `dev`
-since 2026-12-24, not on prod yet.
+since 2026-12-24, not on prod yet, and so is 0112 (offers by text).
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
 records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
 constraints, the migration files, and the old-to-new mapping. When it and the code
@@ -225,7 +225,7 @@ imports left out. `users`, `boats`, `ownerAccounts` and `addOns` are the existin
 `trip_figures` and `trip.figures_stale_at`, 0106 the two company tables, 0107 renamed
 `trip.channel` and `inquiry.channel` to `source`, and 0108 added the offers with
 `trip.offer_id` and `trip_line.offer_id` (§6), 0109 the campaigns' offer, planned day
-and results and the welcome email's switch (§5, §6), 0110 the planned social posts (§6), and 0111 the welcome email's words (§5). The chat tables (0097) are in §14. Regenerate this section from the files
+and results and the welcome email's switch (§5, §6), 0110 the planned social posts (§6), 0111 the welcome email's words (§5), and 0112 the texts (§3, §5, §14). The chat tables (0097) are in §14. Regenerate this section from the files
 when a table changes.
 
 ```ts
@@ -1146,8 +1146,9 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0109_marketing_campaigns.sql` | generated | campaigns (2026-12-23) | (none) | Campaigns with a code, a calendar and results (BUSINESS-RULES 4.10, 14.6 and 14.7). `marketing_campaign` gains `offer_id` (FK `marketing.offer` restrict, so an offer in a campaign can't be deleted; partial index `marketing_campaign_offer_idx`), `planned_for` (date), six counts in people (`delivered_count`, `opened_count`, `clicked_count`, `bounced_count`, `complained_count`, `unsubscribed_count`) and `results_at`. `app_setting` gains `welcome_email_on_at` and `welcome_offer_id` (FK `marketing.offer` restrict). Additive, no backfill: every new column starts null, so campaigns sent before it show no results until Resend is asked, and the welcome email is off. On `dev` and prod since 2026-12-23. |
 | `0110_marketing_social_posts.sql` | generated | social posts (2026-12-23) | (none) | The social posts the team plans (BUSINESS-RULES 14.8): one new table, `marketing.social_post` (a title for the team; one or more channels, each on the list; a day, and minutes past midnight or none; a caption and a picture; `campaign_id`, FK `marketing_campaign` set null, so deleting a draft keeps its posts; `published_at`, set by hand; `created_by_user_id`), with `social_post_day_idx` and the partial `social_post_campaign_idx`. It touches no other table and starts empty. On `dev` and prod since 2026-12-23. |
 | `0111_welcome_email_words.sql` | generated | welcome email (2026-12-24) | (none) | The welcome email's words, the team's to change (BUSINESS-RULES 14.6): `app_setting.welcome_email_words` (jsonb), null while they're the ones in `domain/welcome-email.ts`. Additive, no backfill. On `dev` since 2026-12-24, not on prod yet. |
+| `0112_marketing_texts.sql` | generated | offers by text (2026-12-24) | (none) | Texts that go with campaigns, and guests' own texts (BUSINESS-RULES 14.1, 14.9). `customer.marketing_sms_consent_at`, `_source` and `_phone`: the yes to offers by text, all three set or none (`customer_marketing_sms_consent_set`). `message.campaign_id` (FK `marketing_campaign` set null; one text per campaign and customer, `message_campaign_customer_idx`) and `message.delivered_at`. `marketing_campaign.text_body` (blank: no text), `text_recipient_count`, `text_due_at` and `text_finished_at` (never without a due time). `chat_message.by_text`: it came in as a text. Additive, no backfill. **It must be on the live database before the code that reads it: every insert names every column.** On `dev` since 2026-12-24, not on prod yet. |
 
-**Numbering.** The folder holds 108 files, 0000 to 0111. Four numbers are skipped:
+**Numbering.** The folder holds 109 files, 0000 to 0112. Four numbers are skipped:
 0029, 0037, 0043 and 0044. Nothing is missing. 0058 and 0059 have no snapshot in `meta/`. The journal lists the 107
 files that exist, and the runner goes by the journal.
 

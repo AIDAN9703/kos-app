@@ -4,6 +4,7 @@ import { syncAllExternalCalendarsFlow } from "@/features/availability/use-cases/
 import { alertRepliesDueFlow } from "@/features/inquiries/use-cases/alert-replies-due.flow";
 import { closeStaleLeads } from "@/features/inquiries/use-cases/close-stale-leads";
 import { refreshRecentResultsFlow } from "@/features/marketing/campaign-results.flow";
+import { campaignTextsFlow } from "@/features/marketing/campaign-texts.flow";
 import { syncCustomersToResendFlow } from "@/features/marketing/resend-sync.flow";
 import { retryFailedMessagesFlow } from "@/features/messaging/send";
 import {
@@ -78,6 +79,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("welcome-email", welcomeEmails),
     flowStep("chat-nudges", chatNudges),
     flowStep("retry-messages", retryFailedMessagesFlow),
+    flowStep("campaign-texts", campaignTextsFlow),
   ],
   /** 13:00 UTC: the same date in every region. */
   daily: [

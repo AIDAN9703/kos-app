@@ -12,6 +12,8 @@ export interface ChatMessageRow {
   id: string;
   sender: ChatSender;
   body: string;
+  /** It came in from the guest's phone as a text, or went out to it as one. */
+  by_text: boolean;
   created_at: Date;
   /** Null for an update, and once the writer's login is deleted. */
   author_user_id: string | null;
@@ -85,6 +87,8 @@ export interface ChatThread extends LiveRows<ChatMessageRow> {
    * opening it marks it read. Finance read the team's side without either.
    */
   writes: boolean;
+  /** The guest can be texted: the team's answer to a text goes back as one (sendChatMessage). */
+  canText: boolean;
 }
 
 /** What a portal's frame holds: the Realtime address (null where it's off) and the person's unread count. */

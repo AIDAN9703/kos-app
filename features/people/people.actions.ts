@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 import * as peopleDoor from "./people.data";
+import type { UnsubscribeFrom } from "./people.validation";
 
 /**
  * People's actions: thin wrappers over people.data.ts, which checks access
@@ -36,10 +37,13 @@ export async function addGuestAction(
   }
 }
 
-/** The person page's Marketing email row: Unsubscribe. All of Marketing counts them too. */
-export async function unsubscribePersonAction(customerId: string): Promise<ActionResponse<null>> {
+/** The person page's Marketing email and Marketing SMS rows: Unsubscribe. All of Marketing counts them too. */
+export async function unsubscribePersonAction(
+  customerId: string,
+  from: UnsubscribeFrom
+): Promise<ActionResponse<null>> {
   try {
-    await peopleDoor.unsubscribePerson({ customerId });
+    await peopleDoor.unsubscribePerson({ customerId, from });
     revalidatePath("/admin/directory");
     revalidatePath(`/admin/directory/${customerId}`);
     revalidatePath("/admin/marketing", "layout");

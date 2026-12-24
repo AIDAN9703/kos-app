@@ -107,6 +107,8 @@ const inCampaign = (
       scheduledAt: at === null ? null : new Date(at),
       resendBroadcastId: status === "DRAFT" ? null : "b_1",
       updatedAt: new Date("2026-12-22T15:00:00Z"),
+      textDueAt: null,
+      textFinishedAt: null,
       ...over,
     },
   ],
@@ -353,6 +355,28 @@ describe("an offer people were emailed", () => {
     // One use left when it goes is enough.
     await change({ name: "Holidays", maxUses: 4 });
     expect(m.updateOffer).toHaveBeenCalledOnce();
+  });
+
+  it("still works while a campaign's texts go out with it", async () => {
+    const texts = (textFinishedAt: Date | null) =>
+      inCampaign("SENT", null, { textDueAt: new Date("2026-12-24T17:00:00Z"), textFinishedAt });
+    const off = () => turnOffer(ctx(admin), { offerId: "offer-1", on: false });
+    m.emails = texts(null);
+    await expect(off()).rejects.toThrow(
+      "The SMS of “Holiday offer” is going out on Thu, Dec 24 with this code. Cancel it first."
+    );
+    m.emails = texts(new Date("2026-12-24T18:00:00Z"));
+    await off();
+    expect(m.updateOffer).toHaveBeenCalledOnce();
+  });
+
+  it("has to have started by the email, not only by its texts the day after", async () => {
+    m.emails = inCampaign("SCHEDULED", "2026-12-29T01:00:00Z", {
+      textDueAt: new Date("2026-12-29T17:00:00Z"),
+    });
+    expect(await fieldsOf(change({ startsOn: "2026-12-29" }))).toEqual({
+      startsOn: ["“Holiday offer” is scheduled for Mon, Dec 28 with this code. Cancel it first."],
+    });
   });
 
   it("isn't held by a schedule Resend never confirmed, which nobody can cancel", async () => {

@@ -29,7 +29,10 @@ describe("the privacy page and the terms on offers by email", () => {
     expect(privacy).toContain("Send promotional offers and updates by text (with your consent)");
     expect(privacy).toContain("To unsubscribe, reply STOP");
     const terms = words(<TermsOfServicePage />);
-    expect(terms).toContain("If you have consented to receive text messages from KOS Yachts");
-    expect(terms).toContain("You may opt-in to receive SMS messages");
+    expect(terms).toContain("each needs its own consent");
+    expect(terms).toContain(
+      "You may opt in to marketing messages only by selecting the option for them"
+    );
+    expect(terms).toContain("Consent is not a condition of purchase");
   });
 });

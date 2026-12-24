@@ -69,29 +69,34 @@ beforeEach(() => {
 
 describe("unsubscribePerson", () => {
   it("records a no from the staff member who pressed it", async () => {
-    await unsubscribePerson({ customerId: ID });
-    expect(m.runUseCase.mock.calls).toEqual([
-      [
+    const kinds = ["MARKETING_EMAIL", "SMS_MARKETING"] as const;
+    for (const from of kinds) await unsubscribePerson({ customerId: ID, from });
+    expect(m.runUseCase.mock.calls).toEqual(
+      kinds.map((kind) => [
         "recordConsent",
-        { customerId: ID, kind: "MARKETING_EMAIL", given: false, source: "staff:staff-dana" },
+        { customerId: ID, kind, given: false, source: "staff:staff-dana" },
         { kind: "STAFF", userId: "staff-dana", roles: ["ops"] },
-      ],
-    ]);
+      ])
+    );
   });
 
   it("is the team's: not a broker's, even for their own client, nor a guest's", async () => {
     m.user = as(["broker"]);
-    await expect(unsubscribePerson({ customerId: ID })).rejects.toThrow(
-      "Only the KOS team can do that."
-    );
+    const robin = { customerId: ID, from: "MARKETING_EMAIL" };
+    await expect(unsubscribePerson(robin)).rejects.toThrow("Only the KOS team can do that.");
     m.user = as(["customer"]);
-    await expect(unsubscribePerson({ customerId: ID })).rejects.toThrow(AccessDenied);
+    await expect(unsubscribePerson(robin)).rejects.toThrow(AccessDenied);
     expect(m.runUseCase).not.toHaveBeenCalled();
   });
 
-  it("checks the id", async () => {
-    await expect(unsubscribePerson({ customerId: "robin" })).rejects.toMatchObject({
+  it("checks the id, and never touches trip texts", async () => {
+    await expect(
+      unsubscribePerson({ customerId: "robin", from: "MARKETING_EMAIL" })
+    ).rejects.toMatchObject({
       fieldErrors: { customerId: ["That person's id isn't valid."] },
+    });
+    await expect(unsubscribePerson({ customerId: ID, from: "SMS" })).rejects.toMatchObject({
+      fieldErrors: { from: [expect.any(String)] },
     });
     expect(m.runUseCase).not.toHaveBeenCalled();
   });

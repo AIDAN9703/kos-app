@@ -75,15 +75,30 @@ export async function updateCustomer(
     .where(eq(customers.id, id));
 }
 
+/** No yes to offers by text. */
+export const NO_OFFER_TEXTS = {
+  marketingSmsConsentAt: null,
+  marketingSmsConsentSource: null,
+  marketingSmsConsentPhone: null,
+} satisfies Partial<NewCustomer>;
+
 /**
  * Sets (or, with null, clears) the SMS opt-out of every customer with these
- * phone digits whose opt-out actually changes. Returns their ids.
+ * phone digits whose opt-out actually changes. Returns their ids. A STOP also
+ * takes back any yes to offers by text given for that number, even on a record
+ * that has another number now: START brings back trip texts, never offers.
  */
 export async function setSmsOptOutByPhone(
   tx: Tx,
   digits: string,
   at: Date | null
 ): Promise<string[]> {
+  if (at !== null) {
+    await tx
+      .update(customers)
+      .set({ ...NO_OFFER_TEXTS, updatedAt: sql`now()` })
+      .where(phoneDigitsMatch(digits, customers.marketingSmsConsentPhone));
+  }
   const rows = await tx
     .update(customers)
     .set({ smsOptedOutAt: at, updatedAt: sql`now()` })

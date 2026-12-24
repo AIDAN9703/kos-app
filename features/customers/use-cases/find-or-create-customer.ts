@@ -1,5 +1,6 @@
 import type { Queryable } from "@/database/client";
 import { logEvent } from "@/features/history/log";
+import { isSameNumber } from "@/features/marketing/domain/textable";
 import {
   normalizeEmail,
   isRelayAddress,
@@ -18,11 +19,13 @@ import * as customerWrites from "../queries/customers.writes";
 import { isListOnlyCustomer } from "../queries/list-only.reads";
 import { brokerOf, refuseOthersGuests } from "./broker-clients";
 import { joinListRecord } from "./join-list-record";
-import { applyConsent } from "./record-consent";
+import { applyConsent, type ConsentKind } from "./record-consent";
 
 export interface FindOrCreateCustomerInput extends ContactInput {
   userId?: string | null;
   smsConsent?: { given: boolean; source: string };
+  /** A yes to offers by text, from its own box (rule 14.9). It's for the phone on the form. */
+  offerTextsConsent?: { given: boolean; source: string; agreedTo?: string };
   /**
    * A yes to marketing email from the news form (NEWS_FORM_CONSENT_SOURCE),
    * the only one that passes it. It's a note of when and how, and never lifts
@@ -115,14 +118,6 @@ function firstDetails(found: CustomerRow, c: CleanContact): Partial<NewCustomer>
   return patch;
 }
 
-/** A US number matches with or without its leading 1, as findCustomersByPhone matches. */
-function samePhone(stored: string | null, digits: string | null): boolean {
-  const s = phoneDigits(stored);
-  if (s === null || digits === null) return false;
-  const us = (d: string) => (d.length === 11 && d.startsWith("1") ? d.slice(1) : d);
-  return us(s) === us(digits);
-}
-
 /**
  * The customer for these contact details (rule 2.1): the user's own customer
  * when a userId is given; else the one with this (non-relay) email; else the
@@ -135,9 +130,9 @@ function samePhone(stored: string | null, digits: string | null): boolean {
  * form (SYSTEM) whose sender proved nothing, only finds the customer: typing
  * someone's email must not set their phone, nor consent to texts on a phone
  * the sender didn't give. Their consent counts only for the address they
- * gave: SMS when the customer's phone is the one on the form, marketing when
- * its email is. What they typed stays on the inquiry's event for staff to
- * review.
+ * gave: texts when the customer's phone is the one on the form, marketing
+ * email when its email is. What they typed stays on the inquiry's event for
+ * staff to review.
  *
  * One exception: someone found by email who is only an address on the mailing
  * list (isListOnly: no login, no trip, no lead). Their first form counts as a
@@ -231,16 +226,20 @@ export const findOrCreateCustomer: UseCase<
     }
   }
 
-  const consents: { kind: "SMS" | "MARKETING_EMAIL"; source: string }[] = [];
+  const consents: { kind: ConsentKind; source: string; phone?: string; agreedTo?: string }[] = [];
   if (input.smsConsent?.given) consents.push({ kind: "SMS", source: input.smsConsent.source });
+  if (input.offerTextsConsent?.given && c.phone) {
+    const { source, agreedTo } = input.offerTextsConsent;
+    consents.push({ kind: "SMS_MARKETING", source, phone: c.phone, agreedTo });
+  }
   if (input.marketingConsent?.given) {
     consents.push({ kind: "MARKETING_EMAIL", source: input.marketingConsent.source });
   }
   for (const consent of consents) {
     const forTheirAddress =
-      consent.kind === "SMS"
-        ? samePhone(customer.phone, c.digits)
-        : c.email !== null && customer.email === c.email;
+      consent.kind === "MARKETING_EMAIL"
+        ? c.email !== null && customer.email === c.email
+        : isSameNumber(customer.phone, c.phone);
     if (!trusted && !created && !forTheirAddress) continue;
     // Re-read under the lock: the row may have just been filled in, or changed by the consent before.
     const current = await customerWrites.lockCustomer(ctx.tx, customer.id);

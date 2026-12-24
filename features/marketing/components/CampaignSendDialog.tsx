@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { textCostCents, textDueAt } from "@/features/marketing/domain/campaign-text";
 import type { CampaignOffer } from "@/features/marketing/marketing.types";
 import { daysWords } from "@/features/offers/components/admin/offer-words";
 import { Notice } from "@/shared/components/blocks/notice";
@@ -15,6 +16,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { plural } from "@/shared/lib/utils/plural";
+import { formatCents } from "@/shared/money/cents";
 import { StopsNotice, UnsyncedNotice } from "./draft-parts";
 import { teamTime } from "./screen-words";
 import type { SendBlocker } from "./send-blockers";
@@ -37,6 +39,32 @@ function Row({ label, value, sub }: { label: string; value: ReactNode; sub?: Rea
         ) : null}
       </dd>
     </div>
+  );
+}
+
+/** The text that goes with it: to how many, when it starts, and what it costs. */
+function SmsRow({
+  text,
+  recipients,
+  emailAt,
+  now,
+}: {
+  text: string;
+  recipients: number;
+  emailAt: Date;
+  now: Date;
+}) {
+  if (recipients === 0) {
+    return <Row label="SMS" value="Not sent" sub="No SMS subscribers in this audience" />;
+  }
+  const dueAt = textDueAt(emailAt);
+  const cost = formatCents(textCostCents(text, recipients));
+  return (
+    <Row
+      label="SMS"
+      value={plural(recipients, "recipient")}
+      sub={`${dueAt > emailAt ? `Starts ${teamTime(dueAt, now)}` : "Starts after the email"} · About ${cost}`}
+    />
   );
 }
 
@@ -64,6 +92,7 @@ export function CampaignSendDialog({
   recipients,
   subject,
   offer,
+  sms,
   goesAt,
   now,
   blockers,
@@ -79,6 +108,8 @@ export function CampaignSendDialog({
   recipients: number;
   subject: string;
   offer: CampaignOffer | null;
+  /** Its text, as it's sent, and how many phones it reaches; null when it has none. */
+  sms: { text: string; recipients: number } | null;
   /** Null: right away. */
   goesAt: Date | null;
   now: Date;
@@ -166,6 +197,7 @@ export function CampaignSendDialog({
           />
           <Row label="Subject line" value={subject.trim() || "None"} />
           <Row label="Send time" value={goesAt ? teamTime(goesAt, now) : "Immediately"} />
+          {sms ? <SmsRow {...sms} emailAt={goesAt ?? now} now={now} /> : null}
         </dl>
 
         <DialogFooter>

@@ -41,6 +41,8 @@ export async function insertMessage(
     sender: ChatSender;
     authorUserId: string | null;
     body: string;
+    /** It came in, or goes out, as a text. */
+    byText?: boolean;
     at: Date;
   }
 ): Promise<{ txid: string } | null> {
@@ -52,6 +54,7 @@ export async function insertMessage(
       sender: line.sender,
       author_user_id: line.authorUserId,
       body: line.body,
+      by_text: line.byText ?? false,
       created_at: line.at,
     })
     .onConflictDoNothing({ target: chatMessages.id })

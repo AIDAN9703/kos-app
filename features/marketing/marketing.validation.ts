@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { SOCIAL_CHANNELS } from "@/shared/domain/values";
+import { TEXT_BODY_MAX } from "./domain/campaign-text";
 import { CAMPAIGN_NAME_MAX } from "./domain/campaign-words";
 import { CAMPAIGN_STARTERS } from "./domain/starters";
 import { safeUrl } from "./lib/campaign-email";
 import { IMPORT_MODES } from "./lib/import-file";
+import { CONTACT_FILTERS } from "./searchParams";
 
 /** The marketing doors' input. */
 
@@ -13,7 +15,7 @@ export const contactListSchema = z.object({
   search: z.string().trim().max(200).optional(),
   /** A list (customer.source); none = every list. */
   list: z.string().trim().max(120).nullish(),
-  filter: z.enum(["subscribed", "unsubscribed", "pending"]).nullish(),
+  filter: z.enum(CONTACT_FILTERS).nullish(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(200).default(25),
 });
@@ -24,6 +26,13 @@ export const contactExportSchema = contactListSchema.pick({
   list: true,
   filter: true,
 });
+
+/** One contact unsubscribed by staff, and from what. */
+export const unsubscribeContactSchema = z.object({
+  customerId: idSchema,
+  from: z.enum(["MARKETING_EMAIL", "SMS_MARKETING"]),
+});
+export type UnsubscribeContactInput = z.input<typeof unsubscribeContactSchema>;
 
 /** Contacts one request adds or unsubscribes: a file goes in batches. */
 export const IMPORT_BATCH_MAX = 250;
@@ -122,6 +131,8 @@ export const campaignDraftSchema = emailWordsSchema.extend({
   name: z.string().trim().max(CAMPAIGN_NAME_MAX, shorten("campaign name", CAMPAIGN_NAME_MAX)),
   audience: z.string().trim().min(1).max(120),
   offerId: idSchema.nullable(),
+  /** The text that goes with it. A page opened before there was one sends none. */
+  textBody: z.string().trim().max(TEXT_BODY_MAX, shorten("message", TEXT_BODY_MAX)).default(""),
 });
 
 export type CampaignDraftInput = z.input<typeof campaignDraftSchema>;

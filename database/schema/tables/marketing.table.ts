@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
-import { date, index, pgTable, text, timestamp, uuid, integer } from "drizzle-orm/pg-core";
+import { check, date, index, pgTable, text, timestamp, uuid, integer } from "drizzle-orm/pg-core";
 import { offers } from "./offers.table";
 import { users } from "./users.table";
 import { marketingCampaignStatusEnum } from "../enums/marketing.enums";
 
-/** One marketing email: written here, sent through a Resend broadcast. */
+/** One marketing email, sent through a Resend broadcast, and the text that can go with it. */
 export const marketingCampaigns = pgTable("marketing_campaign", {
   id: uuid("id").defaultRandom().primaryKey(),
   /** For the team only; recipients never see it. */
@@ -37,9 +37,18 @@ export const marketingCampaigns = pgTable("marketing_campaign", {
   complainedCount: integer("complained_count"),
   unsubscribedCount: integer("unsubscribed_count"),
   resultsAt: timestamp("results_at", { mode: "date", withTimezone: true }),
+  /** The text's words, without the name in front or the STOP line behind. Blank: no text goes. */
+  textBody: text("text_body").notNull().default(""),
+  /** Who could get the text when Send was pressed. */
+  textRecipientCount: integer("text_recipient_count"),
+  /** When texts may start. Set once Resend took the email; null means none may go. */
+  textDueAt: timestamp("text_due_at", { mode: "date", withTimezone: true }),
+  /** Everyone was tried, the day's hours ended, or someone stopped it. */
+  textFinishedAt: timestamp("text_finished_at", { mode: "date", withTimezone: true }),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index("marketing_campaign_offer_idx").on(t.offerId).where(sql`${t.offerId} IS NOT NULL`),
+  check("marketing_campaign_text_finished_after_due", sql`${t.textFinishedAt} IS NULL OR ${t.textDueAt} IS NOT NULL`),
 ]);

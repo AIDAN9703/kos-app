@@ -2,7 +2,8 @@ import { WELCOME_WORDS } from "@/features/marketing/domain/welcome-email";
 import { describe, expect, it } from "vitest";
 import type { Role } from "@/shared/lib/auth/permissions";
 import { draftToText, type EmailDraft } from "./draft";
-import { gsmSafe, lineLabel } from "./format";
+import { gsmSafe } from "@/shared/domain/sms";
+import { lineLabel } from "./format";
 import {
   isTemplateName,
   renderEmail,

@@ -39,9 +39,10 @@ const API_CALLS: [method: string, path: string][] = [
   ["GET", "/api/cron/calendar-sync"],
   ["GET", "/api/cron/marketing-sync"],
   ["GET", "/api/cron/owner-payouts"],
-  // The two other senders: a 503 makes each try again
+  // The other senders. A 503 makes Resend try again
   ["POST", "/api/webhook/resend"],
   ["POST", "/api/webhook/twilio"],
+  ["POST", "/api/webhook/twilio/status"],
   ["POST", "/api/inbound-email"],
   ["POST", "/api/upload"],
   // /api/chat/*

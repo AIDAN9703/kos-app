@@ -224,6 +224,7 @@ describe("every page and route can be paused", () => {
       "app/api/webhook/resend/route.ts",
       "app/api/webhook/stripe/route.ts",
       "app/api/webhook/twilio/route.ts",
+      "app/api/webhook/twilio/status/route.ts",
     ]);
   });
 

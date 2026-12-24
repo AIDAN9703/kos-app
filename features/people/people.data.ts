@@ -93,7 +93,7 @@ import type {
   PersonPageVM,
 } from "./people.types";
 import { brokerInfoFor, brokerPanelFor, captainTripCost } from "./domain/people-money";
-import { newGuestSchema, peopleListSchema, personCustomerSchema } from "./people.validation";
+import { newGuestSchema, peopleListSchema, unsubscribePersonSchema } from "./people.validation";
 import {
   brokerNumbers,
   crewNumbers,
@@ -558,6 +558,9 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
           marketingConsentSource: customer.marketingConsentSource,
           marketingUnsubscribedAt: customer.marketingUnsubscribedAt,
           marketingWhyNot: standing?.whyNot ?? null,
+          marketingSmsConsentAt: customer.marketingSmsConsentAt,
+          marketingSmsConsentSource: customer.marketingSmsConsentSource,
+          marketingSmsWhyNot: standing?.whyNotTexted ?? null,
           smsConsentAt: customer.smsConsentAt,
           smsConsentSource: customer.smsConsentSource,
           smsOptedOutAt: customer.smsOptedOutAt,
@@ -702,17 +705,17 @@ export async function addGuest(
 
 /**
  * The person page's Unsubscribe: the team (staff who can edit any guest)
- * takes someone off marketing email who asked them to, as the Mailing list's
- * own Unsubscribe does. Only the person can put themselves back on. A broker
- * is told it's the team's.
+ * takes someone off marketing email, or marketing SMS, who asked them to, as
+ * the Mailing list's own Unsubscribe does. Only the person can put themselves
+ * back on. A broker is told it's the team's.
  */
 export async function unsubscribePerson(raw: unknown): Promise<void> {
   const me = await assertCan({ customer: ["edit"] });
   if (!can(me, UNSUBSCRIBE_GUEST)) throw new AccessDenied("Only the KOS team can do that.");
-  const { customerId } = parseOrThrow(personCustomerSchema, raw);
+  const { customerId, from } = parseOrThrow(unsubscribePersonSchema, raw);
   await runUseCase(
     recordConsent,
-    { customerId, kind: "MARKETING_EMAIL", given: false, source: staffConsentSource(me.id) },
+    { customerId, kind: from, given: false, source: staffConsentSource(me.id) },
     staffActor(me)
   );
 }

@@ -3,6 +3,7 @@ import type { EmailWords } from "@/features/marketing/marketing.types";
 import type { UnsubscribeLinks } from "@/features/marketing/unsubscribe-link";
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { LocalDate } from "@/shared/domain/local-time";
+import { gsmSafe } from "@/shared/domain/sms";
 import type { CancelReason, PaymentMethod, PayoutMethod } from "@/shared/domain/values";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { Receipt } from "@/shared/money";
@@ -10,7 +11,6 @@ import type { TeamAlert } from "../alerts";
 import { accountTemplates } from "./account";
 import { captainTemplates, type CaptainTripSheet } from "./captain";
 import { draftToText, type EmailAttachment, type EmailDraft } from "./draft";
-import { gsmSafe } from "./format";
 import { guestTemplates, type Built } from "./guest";
 import { ownerTemplates, type OwnerCharterNote, type OwnerPayoutDetailsChanged } from "./owner";
 import { draftToHtml } from "./layout";
@@ -39,6 +39,8 @@ export type TemplateName =
   | "guest.reply"
   | "guest.new_message"
   | "guest.welcome"
+  | "guest.campaign_text"
+  | "guest.offer_texts_on"
   | "auth.sign_in_code"
   | "auth.reset_password"
   | "owner.paid"
@@ -246,6 +248,10 @@ export interface TemplateData {
     mailingAddress: string;
     unsubscribe: UnsubscribeLinks;
   };
+  /** The text that goes with a campaign (rule 14.9), as campaignText wrote it. Text only. */
+  "guest.campaign_text": { text: string };
+  /** The first text after a yes to offers by text (rule 14.9). Text only. */
+  "guest.offer_texts_on": Record<string, never>;
   "team.alert": TeamAlert;
 }
 

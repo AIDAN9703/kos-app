@@ -17,6 +17,7 @@ import {
 import type { Queryable } from "@/database/client";
 import { customers } from "@/database/schema";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
+import type { WhyNotTexted } from "../domain/textable";
 import { AUDIENCE_ALL } from "../domain/lists";
 import {
   PROFILE_CONSENT_SOURCE,
@@ -33,6 +34,7 @@ import {
   whyNotMailedSql,
   worksWithKosSql,
 } from "./mailable-sql";
+import { textableSql, whyNotTextedSql } from "./textable-sql";
 
 /**
  * The marketing list, read from `customer` (rule 14.2). Everyone who gave KOS
@@ -54,6 +56,9 @@ const UNSUBSCRIBED = optedOutSql();
 
 /** One or the other: the list as its page shows it. */
 const ON_LIST = onListSql();
+
+/** Gets offers by text (rule 14.9), whatever they said to email. */
+const SMS_SUBSCRIBED: SQL = sql`(${c.email} IS NOT NULL AND ${textableSql()})`;
 
 /** No push has lifted Resend's copy of an unsubscribe since this yes. */
 const notLiftedSince = (yes: SQL) => sql`NOT EXISTS (SELECT 1 FROM event mk_l
@@ -103,7 +108,8 @@ function likeContains(text: string): string {
   return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
-type ContactFilter = "subscribed" | "unsubscribed" | "pending";
+/** "sms": who gets offers by text, on the email list or not (someone who works with KOS). */
+type ContactFilter = "subscribed" | "unsubscribed" | "sms" | "pending";
 
 /** What the Mailing list shows: a search (name or email), a list, and which contacts. */
 export interface ContactsFilter {
@@ -118,7 +124,7 @@ export interface ContactsFilter {
 function contactsWhere(f: ContactsFilter): SQL {
   const text = f.text?.trim();
   return and(
-    ON_LIST,
+    f.filter === "sms" ? SMS_SUBSCRIBED : ON_LIST,
     text ? or(ilike(c.email, likeContains(text)), ilike(c.name, likeContains(text))) : undefined,
     f.source ? eq(c.source, f.source) : undefined,
     f.filter === "subscribed" ? SUBSCRIBED : undefined,
@@ -130,15 +136,19 @@ function contactsWhere(f: ContactsFilter): SQL {
 /** The newest yes (or customer) first, then by address: the list's order, and its download's. */
 const LIST_ORDER = [desc(sql`coalesce(${c.marketingConsentAt}, ${c.createdAt})`), asc(c.email)];
 
-/** Of someone on the list: gets marketing email, or asked to stop. */
-export type ListStatus = "SUBSCRIBED" | "UNSUBSCRIBED";
+/**
+ * Gets marketing email, or asked to stop. LEFT_OUT: neither, someone the email rule leaves out who
+ * is only shown among the SMS subscribers.
+ */
+export type ListStatus = "SUBSCRIBED" | "UNSUBSCRIBED" | "LEFT_OUT";
 
 const CONTACT_COLUMNS = {
   id: c.id,
   email: sql<string>`${c.email}`,
   name: c.name,
   source: c.source,
-  status: sql<ListStatus>`CASE WHEN ${hasUnsubscribedSql()} THEN 'UNSUBSCRIBED' ELSE 'SUBSCRIBED' END`,
+  status: sql<ListStatus>`CASE WHEN ${hasUnsubscribedSql()} THEN 'UNSUBSCRIBED' WHEN ${SUBSCRIBED} THEN 'SUBSCRIBED' ELSE 'LEFT_OUT' END`,
+  smsSubscribed: sql<boolean>`${textableSql()}`,
   marketingConsentAt: c.marketingConsentAt,
   marketingConsentSource: c.marketingConsentSource,
   marketingUnsubscribedAt: c.marketingUnsubscribedAt,
@@ -152,6 +162,8 @@ export interface ContactRow {
   name: string;
   source: string;
   status: ListStatus;
+  /** Gets offers by text. */
+  smsSubscribed: boolean;
   /** A yes on record, if there is one: nobody needs it to be on the list. */
   marketingConsentAt: Date | null;
   marketingConsentSource: string | null;
@@ -212,20 +224,24 @@ export async function contactSummary(
   total: number;
   subscribed: number;
   unsubscribed: number;
+  /** Who gets offers by text, in all and by list (customer.source). */
+  sms: { all: number; bySource: Record<string, number> };
   pending: number;
   lists: ListCount[];
   allLists: (ListCount & { unsubscribed: number })[];
 }> {
   const subscribed = sql<number>`(count(*) FILTER (WHERE ${SUBSCRIBED}))::int`;
-  const [rows, waiting] = await Promise.all([
+  const [rows, texted, waiting] = await Promise.all([
     q
       .select({ source: c.source, total: count(), subscribed })
       .from(c)
       .where(ON_LIST)
       .groupBy(c.source)
       .orderBy(desc(subscribed), asc(c.source)),
+    q.select({ source: c.source, n: count() }).from(c).where(SMS_SUBSCRIBED).groupBy(c.source),
     pendingCount(q, testAddressesOnly),
   ]);
+  const smsBySource = Object.fromEntries(texted.map((r) => [r.source, Number(r.n)]));
   const allLists = rows.map((r) => ({
     source: r.source,
     subscribed: Number(r.subscribed),
@@ -236,6 +252,7 @@ export async function contactSummary(
     total: sum("subscribed") + sum("unsubscribed"),
     subscribed: sum("subscribed"),
     unsubscribed: sum("unsubscribed"),
+    sms: { all: Object.values(smsBySource).reduce((n, k) => n + k, 0), bySource: smsBySource },
     pending: waiting,
     lists: allLists
       .filter((l) => l.subscribed > 0)
@@ -448,6 +465,8 @@ export async function leftOutByEmail(
 interface MarketingStanding {
   /** Why they get no marketing email on the live site, or null when they do. */
   whyNot: WhyNotMailed | null;
+  /** The same, for offers by text. */
+  whyNotTexted: WhyNotTexted | null;
   /** Staff, captain, crew, an owner or a broker: they get it only once they switch News on. */
   worksWithKos: boolean;
 }
@@ -458,7 +477,11 @@ export async function marketingStanding(
   customerId: string
 ): Promise<MarketingStanding | null> {
   const [row] = await q
-    .select({ whyNot: whyNotMailedSql(), worksWithKos: worksWithKosSql() })
+    .select({
+      whyNot: whyNotMailedSql(),
+      whyNotTexted: whyNotTextedSql(),
+      worksWithKos: worksWithKosSql(),
+    })
     .from(c)
     .where(eq(c.id, customerId));
   return row ?? null;

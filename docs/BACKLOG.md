@@ -19,9 +19,20 @@ One line of work at a time, in this order. The detail of each step is where it p
 **2026-12-22: steps 1 and 2 are done. The switch-over ran that night and the rebuilt app
 is live (APP-STATE 16.8).** What it left open:
 - **Texts.** The Twilio account the app uses owns no phone number, so no text has sent
-  since September (Twilio error 21660), on the old app or the new. Put a number in that
-  account (buy one, or move the old one in), set it as `TWILIO_PHONE_NUMBER` in
-  Production, and point its incoming-message webhook at `/api/webhook/twilio` (POST).
+  since September (Twilio error 21660), on the old app or the new. The code is ready
+  (2026-12-24). In this order:
+  1. Put this version on the live site, so the two sign-up boxes are there to be seen.
+  2. Register a second A2P campaign with Twilio, on its own messaging service: links and
+     phone numbers yes, the two boxes as the opt-in, sample texts with no alcohol. $15 once
+     and $1.50 a month, up to 5 business days. The one from 2025 says no links and can't be
+     edited, and trip texts have links.
+  3. Once it's approved, buy a local number ($1.15 a month) into that messaging service.
+     Set the service's incoming address to
+     `https://www.kosyachts.com/api/webhook/twilio#rc=2&rp=all` (POST), its Advanced Opt-Out
+     replies for STOP and HELP, and turn on auto-recharge.
+  4. Set `TWILIO_MESSAGING_SERVICE_SID` and `TWILIO_PHONE_NUMBER` in Production, and
+     redeploy. Send one test, then reply STOP and START to it.
+  5. Delete the 2025 registration.
 - The live site's `CRON_SECRET` is 11 characters. Vercel sends it to the crons itself,
   so a longer one can be set any time (then redeploy).
 - The rest of step 3 below.
@@ -684,9 +695,7 @@ What's left to build or do:
   Google Pay and US bank debit, and Affirm and Klarna off (Luke #13). Put its id in
   `STRIPE_PAYMENT_METHOD_CONFIGURATION` in Vercel. **Done on 2026-12-18**, in live mode
   for Production and in test mode for the dev site (APP-STATE 16.3 step 12).
-- **Twilio, at the promote and not before.** Point the messaging webhook at
-  `/api/webhook/twilio`, so STOP and START reach the app. The route exists only in the
-  new build.
+- **Twilio.** There was no number to point (see "Texts" at the top).
 - **Vercel production settings.** `ADMIN_ALERT_EMAIL`. `REQUIRE_ADMIN_2FA` is never set
   (two-factor sign-in was removed). Turn off auto-assigning production domains, so the
   merged build waits to be promoted.
@@ -1230,8 +1239,8 @@ variables.
   and leads (marketing-email consent only; since 2026-12-23 an import changes nothing
   about people KOS already has).
 - Off production, "Send to N recipients" counts only the test addresses that really get it.
-- Every text to a guest or owner needs the text agreement; a marketing text would need
-  marketing consent as well.
+- Every text to a guest or owner needs the text agreement; offers by text need their own
+  (since 2026-12-24, BUSINESS-RULES 14.9).
 - One tag style for campaign and blog statuses.
 
 **Offers, done 2026-12-23** (BUSINESS-RULES 4.4 to 4.10; APP-STATE 11, Marketing).
@@ -1270,10 +1279,10 @@ and the welcome email (off until someone turns it on).
   opens and clicks over time (Aidan, 2026-12-23, when the Overview went). The counts are
   already kept on each campaign and offer; clicks wait for Resend's click tracking (step 7
   below).
-- **Texts in a campaign.** A text becomes a second message in the same campaign, beside the
-  email: its own words, the same offer and day, and only the people who said yes to
-  marketing texts. It waits for a KOS phone number in Twilio (the account has none) and for
-  the marketing texts line below.
+- **Texts in a campaign.** Built 2026-12-24 (BUSINESS-RULES 14.9). It waits for the Twilio
+  steps under "Texts" at the top. Nobody on file has said yes to offers by text: the old
+  site's box said "SMS updates". Whether those count is a lawyer's question. Until then the
+  list starts empty, and an email can invite people to turn texts on in their profile.
 - **Publishing social posts from KOS.** The calendar plans them and somebody posts them by
   hand. Sending them ourselves needs each network's approval and a business login for each.
 
@@ -1331,10 +1340,6 @@ and the welcome email (off until someone turns it on).
 - **Templates of the team's own.** New campaign's templates are in the code, and Duplicate
   copies a campaign; the team can't save a template.
 - **The brand look** of the campaign email, to match the site.
-- **Marketing texts with their own consent.** No marketing text is sent. The guard is
-  built (one needs the text agreement and marketing consent), but offers by text need
-  their own clear yes (rule 14.1), recorded with when and how: a migration, and part of
-  the talk with Aidan.
 - **A late unsubscribe after agreeing again (small, pre-existing).** Resend sends
   `contact.updated` for any change to a contact. If someone agreed again in KOS after
   unsubscribing in Resend, and the team edits that contact in Resend (a name, say)

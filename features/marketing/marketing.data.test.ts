@@ -25,6 +25,10 @@ const m = vi.hoisted(() => ({
   mailingAddress: "1 Harbor Way, Miami FL" as string | null,
   pending: 0,
   campaigns: [] as Record<string, unknown>[],
+  textableSizes: vi.fn(),
+  campaignTextResults: vi.fn(),
+  textTestFlow: vi.fn(),
+  offerTextsAvailable: vi.fn(() => true),
 }));
 
 vi.mock("@/database/client", () => ({ db: { name: "db" } }));
@@ -42,6 +46,14 @@ vi.mock("@/features/offers/queries/offer-results.reads", () => ({
   offerMoney: async () => ({ bookedCents: 1_200_000 }),
 }));
 vi.mock("./campaign-results.flow", () => ({ refreshCampaignResultsFlow: m.refreshFlow }));
+vi.mock("./campaign-texts.flow", () => ({
+  offerTextsAvailable: m.offerTextsAvailable,
+  sendCampaignTextTestFlow: m.textTestFlow,
+}));
+vi.mock("./queries/campaign-texts.reads", () => ({
+  textableSizes: m.textableSizes,
+  campaignTextResults: m.campaignTextResults,
+}));
 vi.mock("./campaigns.flow", () => ({
   cancelScheduledCampaignFlow: vi.fn(),
   sendCampaignFlow: vi.fn(),
@@ -63,6 +75,7 @@ vi.mock("./queries/contacts.reads", () => ({
     total: 40,
     subscribed: 30,
     unsubscribed: 10,
+    sms: { all: 0, bySource: {} },
     pending: 0,
     lists: [
       { source: "booking", subscribed: 20 },
@@ -86,6 +99,7 @@ vi.mock("./use-cases", () => ({
   createCampaign: "createCampaign",
   planCampaign: "planCampaign",
   duplicateCampaign: "duplicateCampaign",
+  cancelCampaignTexts: "cancelCampaignTexts",
   importContacts: "importContacts",
   addToMailingList: "addToMailingList",
   exportMailingList: "exportMailingList",
@@ -136,6 +150,7 @@ beforeEach(() => {
   m.mailingAddress = "1 Harbor Way, Miami FL";
   m.pending = 0;
   m.campaigns = [];
+  m.textableSizes.mockResolvedValue({ all: 9, bySource: { booking: 6 } });
   m.runUseCase.mockResolvedValue({ campaignId: "new-1" });
 });
 
@@ -331,9 +346,9 @@ describe("getCampaignEditor", () => {
     const editor = await data.getCampaignEditor(ID);
     expect(m.audienceSizes).toHaveBeenCalledWith({ name: "db" }, true);
     expect(editor?.audiences).toEqual([
-      { value: "ALL", label: "All subscribers", size: 3, ready: 2 },
-      { value: "booking", label: "Bookings", size: 3, ready: 2 },
-      { value: "import:Boat show", label: "Boat show", size: 0, ready: 0 },
+      { value: "ALL", label: "All subscribers", size: 3, ready: 2, texts: 9 },
+      { value: "booking", label: "Bookings", size: 3, ready: 2, texts: 6 },
+      { value: "import:Boat show", label: "Boat show", size: 0, ready: 0, texts: 0 },
     ]);
     expect(editor?.sentBy).toBeNull();
     expect(editor?.testAddressesOnly).toBe(true);
@@ -377,6 +392,42 @@ describe("getCampaignEditor", () => {
     expect(m.offerAsEmailed).toHaveBeenCalledExactlyOnceWith({ name: "db" }, offer, at);
     m.campaign = { id: ID, status: "DRAFT", audience: "ALL", offer };
     expect((await data.getCampaignEditor(ID))?.campaign.offer).toEqual(offer);
+  });
+});
+
+describe("a campaign's SMS", () => {
+  beforeEach(() => m.audienceSizes.mockResolvedValue({ all: 0, ready: 0, lists: [] }));
+
+  it("has results only once a campaign with one went out", async () => {
+    const results = { sent: 40, delivered: 38, failed: 1, unsubscribed: 2, cancelled: false };
+    m.campaignTextResults.mockResolvedValue(results);
+    const read = async (status: string, textBody: string) => {
+      m.campaign = { id: ID, status, audience: "ALL", offerId: null, textBody };
+      return (await data.getCampaignEditor(ID))?.textResults;
+    };
+    expect(await read("DRAFT", "Boats are open.")).toBeNull();
+    expect(await read("SENT", "")).toBeNull();
+    expect(m.campaignTextResults).not.toHaveBeenCalled();
+    expect(await read("SENT", "Boats are open.")).toEqual(results);
+  });
+
+  it("goes as a test only to the number on the sender's own login", async () => {
+    m.user = { ...staff(["marketing"]), phoneNumber: "+13055550100" };
+    await data.sendCampaignTextTest(ID);
+    expect(m.textTestFlow).toHaveBeenCalledExactlyOnceWith(
+      { campaignId: ID, phone: "+13055550100" },
+      robinActor
+    );
+    await data.cancelCampaignTexts(ID);
+    expect(m.runUseCase).toHaveBeenLastCalledWith(
+      "cancelCampaignTexts",
+      { campaignId: ID },
+      robinActor
+    );
+    m.user = staff(["ops"]);
+    await expect(data.sendCampaignTextTest(ID)).rejects.toMatchObject({ status: 403 });
+    await expect(data.cancelCampaignTexts(ID)).rejects.toMatchObject({ status: 403 });
+    expect(m.textTestFlow).toHaveBeenCalledOnce();
   });
 });
 
@@ -561,6 +612,7 @@ describe("exportMarketingContacts", () => {
       name: "Robin Shore",
       source: "added",
       status: "SUBSCRIBED",
+      smsSubscribed: false,
       marketingConsentAt: null,
       marketingConsentSource: null,
       marketingUnsubscribedAt: null,
@@ -585,8 +637,8 @@ describe("exportMarketingContacts", () => {
     expect(out.rows).toBe(1);
     expect(out.fileName).toMatch(/^kos-mailing-list-\d{4}-\d{2}-\d{2}\.csv$/);
     expect(out.csv.split("\r\n").slice(0, 2)).toEqual([
-      "Email,First name,Last name,List,Status,Date added,Consent source,Date unsubscribed",
-      "robin@guests.test,Robin,Shore,Added manually,Subscribed,2026-12-22,,",
+      "Email,First name,Last name,List,Status,SMS status,Date added,Consent source,Date unsubscribed",
+      "robin@guests.test,Robin,Shore,Added manually,Subscribed,,2026-12-22,,",
     ]);
   });
 

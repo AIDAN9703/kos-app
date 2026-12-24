@@ -42,12 +42,15 @@ const READY = {
   buttonLabel: null,
   buttonUrl: null,
   offerId: null,
+  textBody: "",
 };
 
 const blockers = (o: Partial<Parameters<typeof sendBlockers>[0]> = {}) =>
   sendBlockers({
     fields: READY,
     offer: null,
+    textRecipients: 40,
+    smsConnected: true,
     when: { later: false, day: null, minutes: null },
     now: NOW,
     mailingAddress: "1 Harbor Way, Miami, FL 33101",
@@ -297,6 +300,50 @@ describe("the offer and the time", () => {
   });
 });
 
+describe("the SMS", () => {
+  const textStop = (textBody: string, o: Partial<Parameters<typeof sendBlockers>[0]> = {}) =>
+    blockers({ fields: { ...READY, textBody }, ...o }).find(
+      (b) => b.kind === "field" && b.section === "SMS"
+    );
+  const WORDS = "Boats are open this weekend.";
+
+  it("stops nothing when there is none, or when it can go", () => {
+    expect(textStop("  ", { smsConnected: false })).toBeUndefined();
+    expect(blockers({ fields: { ...READY, textBody: WORDS } })).toEqual([]);
+    // Nobody signed up: the email goes without it.
+    expect(blockers({ fields: { ...READY, textBody: WORDS }, textRecipients: 0 })).toEqual([]);
+  });
+
+  it("says what's wrong with it at its own field, not in the amber block", () => {
+    const stop = textStop("Book at https://example.com");
+    expect(stop).toEqual({
+      kind: "field",
+      section: "SMS",
+      field: "sms-message",
+      what: "SMS not ready",
+      missing: false,
+      message: "Remove https://example.com. Text messages can only link to kosyachts.com.",
+    });
+    expect(pageStops([stop!])).toEqual([]);
+    expect(inputProblems([stop!], null, true)).toHaveProperty("sms-message");
+  });
+
+  it("asks to remove it while SMS isn't connected", () => {
+    expect(textStop(WORDS, { smsConnected: false })?.message).toBe(
+      "SMS isn't connected yet. Remove the SMS."
+    );
+  });
+
+  it("stops one whose code ends before the texts may go, if anyone gets it", () => {
+    const evening = { later: true, day: "2027-01-04", minutes: 21 * 60 };
+    const o = { offer: HOLIDAY, when: evening };
+    expect(textStop(WORDS, o)?.message).toMatch(/^HOLIDAY ends on Jan 4, before the SMS is sent\./);
+    expect(textStop(WORDS, { ...o, textRecipients: 0 })).toBeUndefined();
+    // The email's own problem with the offer is said once, at the offer.
+    expect(textStop(WORDS, { ...o, when: { ...evening, day: "2027-01-06" } })).toBeUndefined();
+  });
+});
+
 describe("the bar", () => {
   const PLANNED = { later: true, day: "2026-12-26", minutes: null };
   const next = (o: Partial<Parameters<typeof sendBlockers>[0]> = {}) => {
@@ -394,6 +441,7 @@ describe("refusedInput", () => {
     expect(at({ previewText: ["x"], name: ["x"] })).toBe("preview");
     expect(at({ imageUrl: ["x"] })).toBe("image");
     expect(at({ offerId: ["x"] })).toBe("offer");
+    expect(at({ textBody: ["x"] })).toBe("sms-message");
     expect(at({ toString: ["x"], name: ["x"] })).toBe("campaign-name");
     expect(at({})).toBeNull();
   });

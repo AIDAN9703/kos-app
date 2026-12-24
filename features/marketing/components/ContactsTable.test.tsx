@@ -12,6 +12,7 @@ const robin: MarketingContactRow = {
   name: "Robin Shore",
   email: "robin.shore.charters@example.com",
   status: "SUBSCRIBED",
+  smsSubscribed: false,
   source: "booking",
   consentAt: new Date("2026-10-28T16:00:00Z"),
   consentHow: "booking_form",
@@ -45,6 +46,27 @@ describe("ContactsTable", () => {
     for (const cell of [contact, status]) {
       expect(cell.text).toMatch(/Unsubscribed.*Mon, Nov 2/);
     }
+  });
+
+  it("marks who gets marketing SMS, on the email list or not", () => {
+    expect(html([robin])).not.toContain("Subscribed to marketing SMS");
+    for (const [status, says] of [
+      ["SUBSCRIBED", "Subscribed"],
+      ["LEFT_OUT", "Not subscribed"],
+    ] as const) {
+      const [contact, , tags] = cells(html([{ ...robin, status, smsSubscribed: true }]));
+      for (const cell of [contact, tags]) {
+        expect(cell.text).toMatch(new RegExp(`\\|${says}\\|.*\\|SMS\\|`));
+      }
+    }
+  });
+
+  it("offers Unsubscribe only for what reaches them", () => {
+    const menu = (over: Partial<MarketingContactRow>) =>
+      html([{ ...robin, ...over }]).includes('aria-haspopup="menu"');
+    expect(menu({})).toBe(true);
+    expect(menu({ status: "UNSUBSCRIBED", smsSubscribed: true })).toBe(true);
+    expect(menu({ status: "UNSUBSCRIBED" })).toBe(false);
   });
 
   it("keeps every column but the first to one width", () => {

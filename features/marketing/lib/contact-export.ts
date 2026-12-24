@@ -4,7 +4,7 @@
  * it, the route reads the address back, and the server writes the file.
  */
 
-import { consentHowWords } from "@/features/marketing/components/screen-words";
+import { consentHowWords, LIST_STATUS_LABEL } from "@/features/marketing/components/screen-words";
 import { listLabel, resendNameParts } from "@/features/marketing/domain/lists";
 import type { ContactRow } from "@/features/marketing/queries/contacts.reads";
 import { CONTACT_FILTERS } from "@/features/marketing/searchParams";
@@ -58,6 +58,7 @@ export type ExportRow = Pick<
   | "name"
   | "source"
   | "status"
+  | "smsSubscribed"
   | "marketingConsentAt"
   | "marketingConsentSource"
   | "marketingUnsubscribedAt"
@@ -70,6 +71,7 @@ const HEADER = [
   "Last name",
   "List",
   "Status",
+  "SMS status",
   "Date added",
   "Consent source",
   "Date unsubscribed",
@@ -81,9 +83,10 @@ const day = (at: Date | null) => (at ? localDate(at, TEAM_TIMEZONE) : "");
 /**
  * A line per person under a header: email, first and last name (none when KOS
  * has only a stand-in, as the emails greet them), the list, Subscribed or
- * Unsubscribed, the day they said yes (or KOS first had them), how they
- * agreed when that's on record, and the day they unsubscribed. Every text
- * cell is quoted when it needs it and never read as a formula (csvText).
+ * Unsubscribed, whether they get marketing SMS (never the number), the day
+ * they said yes (or KOS first had them), how they agreed when that's on
+ * record, and the day they unsubscribed. Every text cell is quoted when it
+ * needs it and never read as a formula (csvText).
  */
 export function contactsCsv(rows: readonly ExportRow[]): string {
   const lines = [HEADER.join(",")];
@@ -95,7 +98,8 @@ export function contactsCsv(rows: readonly ExportRow[]): string {
         csvText(firstName ?? ""),
         csvText(lastName ?? ""),
         csvText(listLabel(r.source)),
-        r.status === "SUBSCRIBED" ? "Subscribed" : "Unsubscribed",
+        LIST_STATUS_LABEL[r.status],
+        r.smsSubscribed ? "Subscribed" : "",
         day(r.marketingConsentAt ?? r.createdAt),
         csvText(consentHowWords(r.marketingConsentSource) ?? ""),
         day(r.marketingUnsubscribedAt),

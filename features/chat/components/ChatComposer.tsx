@@ -13,17 +13,20 @@ import { MESSAGE_MAX_LENGTH, messageBodySchema } from "../chat.validation";
  * Enter sends and Shift+Enter starts a new line; on a touch screen Enter
  * starts a new line and Send sends. `onSend` gets the trimmed words and
  * says what went wrong, if anything: an unsent message goes back in the
- * field with the error under it. `glass` draws the phone's rule in the
+ * field with the error under it; `note` says where it goes when that isn't
+ * the thread alone. `glass` draws the phone's rule in the
  * staff panel's hairline.
  */
 export function ChatComposer({
   placeholder,
   onSend,
   glass = false,
+  note = null,
 }: {
   placeholder: string;
   onSend: (body: string) => Promise<string | null>;
   glass?: boolean;
+  note?: string | null;
 }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +112,8 @@ export function ChatComposer({
           <p id={errorId} role="alert" className="px-4 pt-2 text-meta text-destructive">
             {error}
           </p>
+        ) : note ? (
+          <p className="px-4 pt-2 text-meta text-muted-foreground">{note}</p>
         ) : null}
       </div>
     </form>

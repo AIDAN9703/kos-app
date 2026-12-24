@@ -274,7 +274,7 @@ describe("the Marketing level", () => {
       // Synced before: the unsubscribe puts them back in the sync's queue.
       resendSyncedAt: new Date("2026-10-10T00:00:00Z"),
     });
-    await marketingDoor.unsubscribeContact(c.id);
+    await marketingDoor.unsubscribeContact({ customerId: c.id, from: "MARKETING_EMAIL" });
 
     const after = await customer(c.id);
     expect(after.marketingUnsubscribedAt).not.toBeNull();

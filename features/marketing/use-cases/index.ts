@@ -7,7 +7,9 @@ export {
   deleteCampaignDraft,
 } from "./campaign-drafts";
 export {
+  cancelCampaignTexts,
   claimCampaignSend,
+  finishCampaignTexts,
   recordCampaignBroadcast,
   recordCampaignResults,
   recordFailedSend,

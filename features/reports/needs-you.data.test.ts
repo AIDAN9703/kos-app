@@ -103,6 +103,7 @@ function leakyFacts(): NeedsYouFacts {
       { ...lead, assignee: theirs },
       { ...lead, inquiryId: "i9", assignee: { userId: "u-luke", name: "Luke" } },
     ],
+    leadTexts: [],
     requests: [],
     gaps: [
       { ...gap, tripBoatId: "tb1", assignee: theirs },

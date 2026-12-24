@@ -186,6 +186,10 @@ const GRATUITY_TITLE = "Gratuity isn't included in your price";
 const GRATUITY_TEXT =
   "It's up to you, usually 10 to 20%, and you give it to the crew directly after the trip.";
 
+/** What carriers ask the first text after a yes to say. */
+const OFFER_TEXTS_ON =
+  "KOS Yachts: You're signed up for offers and news by text. Msg frequency varies. Msg & data rates may apply. Reply HELP for help.";
+
 export const guestTemplates = {
   "guest.inquiry_received": (d: TemplateData["guest.inquiry_received"]): Built => {
     const rows = [
@@ -683,6 +687,17 @@ export const guestTemplates = {
   "guest.reply": guestReply,
 
   "guest.welcome": guestWelcome,
+
+  // Text only: the email half is what every template has, and nothing sends it.
+  "guest.campaign_text": (d: TemplateData["guest.campaign_text"]): Built => ({
+    email: guestEmail(null, "News from KOS Yachts", d.text, [paragraph(d.text)]),
+    sms: d.text,
+  }),
+
+  "guest.offer_texts_on": (): Built => ({
+    email: guestEmail(null, "Offers by text", OFFER_TEXTS_ON, [paragraph(OFFER_TEXTS_ON)]),
+    sms: OFFER_TEXTS_ON,
+  }),
 
   "guest.new_message": (d: TemplateData["guest.new_message"]): Built => ({
     email: guestEmail(

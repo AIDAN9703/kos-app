@@ -76,9 +76,15 @@ function dateOrNull(value: string | undefined): string | null {
   return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
 }
 
-/** The contact on a form, with SMS consent recorded only when the box was ticked (rule 14.1). */
+/** The contact on a form, with a yes to texts only for the box that was ticked: trips (rule 14.1), offers (14.9). */
 function contactFrom(
-  f: { name: string; email: string; phone?: string | null; smsConsent?: boolean },
+  f: {
+    name: string;
+    email: string;
+    phone?: string | null;
+    smsConsent?: boolean;
+    offerTextsConsent?: boolean;
+  },
   form: WebsiteForm
 ): SubmitInquiryInput["contact"] {
   const source = `website:${form.toLowerCase()}`;
@@ -88,6 +94,7 @@ function contactFrom(
     phone: f.phone?.trim() || null,
     source,
     ...(f.smsConsent ? { smsConsent: { given: true, source } } : {}),
+    ...(f.offerTextsConsent ? { offerTextsConsent: { given: true, source } } : {}),
   };
 }
 

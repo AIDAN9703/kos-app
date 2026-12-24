@@ -154,6 +154,8 @@ export async function offerEmails(q: Queryable, offerId: string): Promise<OfferE
       scheduledAt: marketingCampaigns.scheduledAt,
       resendBroadcastId: marketingCampaigns.resendBroadcastId,
       updatedAt: marketingCampaigns.updatedAt,
+      textDueAt: marketingCampaigns.textDueAt,
+      textFinishedAt: marketingCampaigns.textFinishedAt,
     })
     .from(marketingCampaigns)
     .where(eq(marketingCampaigns.offerId, offerId))

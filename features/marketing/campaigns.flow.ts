@@ -6,6 +6,7 @@ import type { JobResult } from "@/features/jobs/job.types";
 import { requireActorCan, systemActor, type StaffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
+import { offerTextsAvailable } from "./campaign-texts.flow";
 import {
   campaignProblem,
   emptyAudienceProblem,
@@ -15,6 +16,7 @@ import {
   scheduleProblem,
 } from "./domain/campaign-rules";
 import { offerForEmail } from "./domain/campaign-offer";
+import { textProblem, TEXTS_NOT_SET_UP } from "./domain/campaign-text";
 import { CHANGED_SINCE, isAsReviewed, type ReviewedCampaign } from "./domain/campaign-review";
 import {
   campaignLabel,
@@ -28,6 +30,7 @@ import { welcomeEmailContent, welcomeWordsProblem } from "./domain/welcome-email
 import { renderCampaignEmail, type CampaignEmailContent } from "./lib/campaign-email";
 import { marketingIsProduction } from "./marketing.config";
 import type { Campaign, EmailWords } from "./marketing.types";
+import { countTextable } from "./queries/campaign-texts.reads";
 import { campaignsToFollow, getCampaign } from "./queries/campaigns.reads";
 import { audienceSizes, pendingCount } from "./queries/contacts.reads";
 import { getWelcomeSettings } from "./queries/welcome.reads";
@@ -109,6 +112,7 @@ export async function sendCampaignFlow(
   const recipients = reachable(size, input.scheduledAt, now);
   if (size.all === 0) throw new UserFacingError(emptyAudienceProblem(testAddressesOnly));
   if (recipients === 0) throw new UserFacingError(NOT_SYNCED);
+  const texts = await textRecipients(campaign, now);
 
   const claimed = await runUseCase(
     claimCampaignSend,
@@ -116,6 +120,7 @@ export async function sendCampaignFlow(
       campaignId: campaign.id,
       reviewed: input.reviewed,
       recipientCount: recipients,
+      textRecipientCount: texts,
       scheduledAt: input.scheduledAt,
     },
     actor,
@@ -159,6 +164,19 @@ export async function sendCampaignFlow(
     actor
   );
   return { recipients, scheduled: input.scheduledAt !== null };
+}
+
+/**
+ * How many people a campaign's text goes to, or null when it has none. Nobody is fine: the email
+ * goes without it. A text that can't go stops the campaign.
+ */
+async function textRecipients(campaign: Campaign, now: Date): Promise<number | null> {
+  if (!campaign.textBody.trim()) return null;
+  if (!offerTextsAvailable()) throw new UserFacingError(`${TEXTS_NOT_SET_UP} Remove the SMS.`);
+  const offer = campaign.offer && offerForEmail(campaign.offer, now);
+  const problem = textProblem(campaign.textBody, offer);
+  if (problem) throw new UserFacingError(problem);
+  return countTextable(db, campaign.audience);
 }
 
 /** Who a test copy goes to, and the first name it greets: the sender's own. */

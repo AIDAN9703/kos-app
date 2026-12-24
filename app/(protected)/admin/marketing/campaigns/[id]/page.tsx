@@ -30,7 +30,8 @@ export default async function CampaignPage({
   if (!isUuid(id)) notFound();
   const [editor, offers] = await Promise.all([getCampaignEditor(id), getCampaignOffers()]);
   if (!editor) notFound();
-  const { sentBy, bookings, pending, pendingRemovals, testAddressesOnly, ...shown } = editor;
+  const { sentBy, bookings, textResults, pending, pendingRemovals, ...draft } = editor;
+  const { testAddressesOnly, smsConnected, ...shown } = draft;
   const now = new Date();
   const myFirstName = session.user.name?.split(/\s+/)[0] || "there";
   return (
@@ -44,6 +45,7 @@ export default async function CampaignPage({
           pending={pending}
           pendingRemovals={pendingRemovals}
           testAddressesOnly={testAddressesOnly}
+          smsConnected={smsConnected}
           canEditAddress={can(session.user, { settings: ["edit"] })}
           myEmail={session.user.email}
           myFirstName={myFirstName}
@@ -54,6 +56,7 @@ export default async function CampaignPage({
           {...shown}
           sentBy={sentBy}
           bookings={bookings}
+          textResults={textResults}
           myFirstName={myFirstName}
           now={now}
         />

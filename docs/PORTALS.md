@@ -187,10 +187,15 @@ role) has nothing else.
       audience and promo code in one row), Content, Schedule and Social posts, each saying
       only what's missing, the email beside them (Desktop or
       Mobile) with Send test email, and a bar at the bottom with Review and send, which goes
-      to whatever is missing first.
+      to whatever is missing first. **SMS** (since 2026-12-24; rule 14.9) is a panel with only
+      Add SMS until someone presses it: then the message with its length, the text as phones
+      show it, how many SMS subscribers it reaches, Send test SMS (to the sender's own mobile)
+      and Remove SMS. Review and send lists both, with what the texts cost.
     - **Sent:** Delivered, Open rate, Click rate and Bookings, then
       Deliverability (Bounced, Spam complaints, Unsubscribed), Details, the email as it went,
-      and Duplicate. The dollars booked show only for `trip:view-economics`.
+      and Duplicate. The dollars booked show only for `trip:view-economics`. Its SMS has a panel
+      of its own: when it goes or went, sent, delivered and not sent, and Cancel SMS until it
+      starts.
     - **Scheduled:** when it goes, to about how many, Details, the email, Cancel schedule and
       Duplicate.
     - **Welcome email** (`/admin/marketing/welcome`, since 2026-12-23): on or off, how many
@@ -223,8 +228,8 @@ role) has nothing else.
   - **Mailing list** (`/admin/marketing/mailing-list`; it was People's Mailing list
     view): everyone who gets marketing email, which since 2026-12-23 is everyone who
     gave KOS their email (rule 14.2), and everyone who unsubscribed. Its own search
-    ("Search contacts", by name or email), All / Subscribed / Unsubscribed with their
-    counts, and a list picker beside them (each with its subscribed count). The table is laid
+    ("Search contacts", by name or email), All / Subscribed / Unsubscribed / SMS subscribers
+    with their counts (an SMS tag marks who agreed to offers by text), and a list picker beside them (each with its subscribed count). The table is laid
     out as the Directory's: Contact, List, Status, Date added; on a phone, only Contact.
     - **Add contacts** is the gold button by the title (it was Import CSV): Single contact or
       Import file. The file's sheet says what it will do before anything is saved, and
@@ -232,7 +237,7 @@ role) has nothing else.
     - The ⋯ at the toolbar's end has Export contacts and Sync unsubscribes. Sync is
       gone from here: the hourly job does it, and a campaign that waits for it has Sync contacts.
     - Unsubscribe, in a row's ⋯, asks first ("This can't be undone: only the contact can
-      resubscribe."). A row opens the person in the Directory only for a role that opens person
+      resubscribe."); Unsubscribe from SMS is its own item. No phone number shows here. A row opens the person in the Directory only for a role that opens person
       pages; Marketing's rows don't open.
   - **Blog** (`/admin/marketing/blog`), with its New post.
 - **+** opens a menu: **New trip or lead · New boat · New owner · New person**. "New blog
@@ -1773,9 +1778,10 @@ block (with the invite) comes first (since 2026-11-09).
          paid this year keeps the panel read-only, under "No longer a broker". A broker
          record with no login keeps its name, email, phone and notes on Details, and has
          no panel.
-    4. **Consent**: texts and marketing email, read-only but for Unsubscribe in the
-       Marketing email row's ⋯ (since 2026-12-23; the KOS team, not brokers). The row says
-       Subscribed, Unsubscribed and when, or Not sent and why
+    4. **Consent**: Marketing email, Marketing SMS (since 2026-12-24) and Trip SMS,
+       read-only but for Unsubscribe in the first two rows' ⋯ (since 2026-12-23; the KOS team,
+       not brokers). Each row says Subscribed or Agreed, since when and from which form;
+       Unsubscribed and when; or Not sent and why
     5. **Captain details** (the Usual trip pay row is KOS's economics: hidden without
        `trip:view-economics`, read-only without `trip:edit` too; since 2026-12-21)
     6. **Crew notes**

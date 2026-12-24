@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { WHY_NOT_MAILED } from "@/features/marketing/domain/mailable";
-import { consentPlace, marketingEmailWords, samePersonWords } from "./people-presentation";
+import {
+  consentPlace,
+  marketingEmailWords,
+  marketingSmsWords,
+  samePersonWords,
+  tripSmsWords,
+} from "./people-presentation";
 
 /** The Marketing email row's words on a person's page. */
 const NOW = new Date("2026-12-23T17:00:00.000Z");
@@ -47,6 +53,56 @@ describe("marketingEmailWords", () => {
     );
     for (const why of WHY_NOT_MAILED.filter((w) => w !== "UNSUBSCRIBED")) {
       expect(words({ marketingWhyNot: why }), why).toMatch(/^Not sent: /);
+    }
+  });
+});
+
+describe("the SMS rows", () => {
+  type Sms = Parameters<typeof marketingSmsWords>[0];
+  const sms = (over: Partial<Sms> = {}) =>
+    marketingSmsWords(
+      {
+        marketingSmsWhyNot: null,
+        marketingSmsConsentAt: JUNE,
+        marketingSmsConsentSource: "website:home",
+        smsOptedOutAt: null,
+        broker: null,
+        ...over,
+      },
+      NOW
+    );
+  const trips = (over: Partial<Parameters<typeof tripSmsWords>[0]> = {}) =>
+    tripSmsWords({ smsConsentAt: null, smsConsentSource: null, smsOptedOutAt: null, ...over }, NOW);
+
+  it("say when and where each yes came from, and nothing is on without one", () => {
+    expect(sms()).toMatch(/^Subscribed since .*Jun.*, on the home page's form$/);
+    expect(sms({ marketingSmsWhyNot: "NO_CONSENT", marketingSmsConsentAt: null })).toBe(
+      "Not subscribed"
+    );
+    expect(trips()).toBe("Not agreed");
+    expect(trips({ smsConsentAt: JUNE, smsConsentSource: "profile settings" })).toMatch(
+      /^Agreed .*Jun.*, in their profile$/
+    );
+  });
+
+  it("say when a STOP reply ended both, whatever they agreed to before", () => {
+    const stopped = { smsOptedOutAt: JUNE };
+    expect(sms({ ...stopped, marketingSmsWhyNot: "OPTED_OUT" })).toMatch(/^Replied STOP on .*Jun/);
+    expect(
+      sms({ ...stopped, marketingSmsWhyNot: "NO_CONSENT", marketingSmsConsentAt: null })
+    ).toMatch(/^Replied STOP on /);
+    expect(trips({ ...stopped, smsConsentAt: JUNE })).toMatch(/^Replied STOP on /);
+  });
+
+  it("say why someone who said yes still gets none", () => {
+    for (const why of [
+      "NUMBER_CHANGED",
+      "NOT_A_US_NUMBER",
+      "OPTED_OUT",
+      "BROKERS_CLIENT",
+      "DEACTIVATED",
+    ] as const) {
+      expect(sms({ marketingSmsWhyNot: why }), why).toMatch(/^Not sent: /);
     }
   });
 });

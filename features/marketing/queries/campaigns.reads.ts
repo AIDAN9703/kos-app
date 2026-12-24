@@ -131,6 +131,10 @@ export async function getCampaign(
       buttonLabel: c.buttonLabel,
       buttonUrl: c.buttonUrl,
       offerId: c.offerId,
+      textBody: c.textBody,
+      textRecipientCount: c.textRecipientCount,
+      textDueAt: c.textDueAt,
+      textFinishedAt: c.textFinishedAt,
     })
     .from(c)
     .leftJoin(offers, eq(offers.id, c.offerId))

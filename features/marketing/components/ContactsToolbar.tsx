@@ -22,17 +22,17 @@ const ALL_LISTS = "all";
 
 /**
  * Marketing > Mailing list's toolbar, on one row as the Directory's: the
- * search (name or email); everyone, who's on it or who opted out, each with
- * how many; which list (customer.source), the one filter here, so it's picked
- * right in the row; and the ⋯ at the end (export, sync unsubscribes). The
- * counts are the picked list's, and leave with a search, which they don't
- * count. An old link's "Pending sync" view has no pill: it shows as a chip to
- * take off.
+ * search (name or email); everyone, who's on it, who opted out or who gets
+ * marketing SMS, each with how many; which list (customer.source), the one
+ * filter here, so it's picked right in the row; and the ⋯ at the end (export,
+ * sync unsubscribes). The counts are the picked list's, and leave with a
+ * search, which they don't count. An old link's "Pending sync" view has no
+ * pill: it shows as a chip to take off.
  */
 export function ContactsToolbar({
   summary,
 }: {
-  summary: Pick<ContactSummary, "subscribed" | "unsubscribed" | "allLists">;
+  summary: Pick<ContactSummary, "subscribed" | "unsubscribed" | "sms" | "allLists">;
 }) {
   const [filters, setFilters] = useQueryStates(contactSearchParams, {
     clearOnDefault: true,
@@ -49,10 +49,12 @@ export function ContactsToolbar({
         })
       : summary;
   const everyone = counted ? counted.subscribed + counted.unsubscribed : undefined;
+  const sms = filters.source ? (summary.sms.bySource[filters.source] ?? 0) : summary.sms.all;
   const pills: { value: Show; label: string; count?: number }[] = [
     { value: null, label: "All", count: everyone },
     { value: "subscribed", label: "Subscribed", count: counted?.subscribed },
     { value: "unsubscribed", label: "Unsubscribed", count: counted?.unsubscribed },
+    { value: "sms", label: "SMS subscribers", count: filters.search ? undefined : sms },
   ];
 
   return (

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { CANT_GO_IN_EMAIL, offerForEmail } from "@/features/marketing/domain/campaign-offer";
 import { fieldsOf } from "@/features/marketing/domain/campaign-review";
+import { campaignText, textProblem } from "@/features/marketing/domain/campaign-text";
 import { reachable } from "@/features/marketing/domain/campaign-rules";
 import {
   campaignLabel,
@@ -72,6 +73,7 @@ import {
   type SendBlocker,
 } from "./send-blockers";
 import { SendTestButton } from "./SendTestButton";
+import { SmsPanel } from "./SmsPanel";
 import { draftInput, useCampaignAutosave } from "./use-campaign-autosave";
 import { WhenFields } from "./WhenFields";
 
@@ -87,8 +89,8 @@ const UNREACHED = "Couldn't reach the server. Try again.";
 const audienceWords = (a: CampaignAudience) => `${a.label} (${a.size.toLocaleString("en-US")})`;
 
 /**
- * A draft: a panel each for its details (name, audience and offer), its content and its schedule,
- * every one saying what's wrong with it, then its social posts, which it can go out without. The
+ * A draft: a panel each for its details (name, audience and offer), its email, its text and its
+ * schedule, every one saying what's wrong with it, then its social posts, which it can go out without. The
  * email is beside them as people will see it. The bar at the bottom always says whether it's saved
  * and what's missing, and holds the one gold button, Review and send: while something is missing
  * it goes there, and every field left says what it needs. What the amber block says is said only
@@ -109,6 +111,7 @@ export function DraftCampaign({
   canEditAddress,
   from,
   testAddressesOnly,
+  smsConnected,
   myEmail,
   myFirstName,
   readAt,
@@ -129,6 +132,8 @@ export function DraftCampaign({
   from: string;
   /** Off the live site: only test addresses (…@resend.dev) get campaigns, and only they count. */
   testAddressesOnly: boolean;
+  /** Text messages can go out. */
+  smsConnected: boolean;
   myEmail: string;
   myFirstName: string;
   /** When the page was read. */
@@ -192,6 +197,8 @@ export function DraftCampaign({
     canEditAddress,
     pendingRemovals,
     recipients: size,
+    textRecipients: audience?.texts ?? 0,
+    smsConnected,
     unsynced: size > 0 && recipients === 0,
     elsewhere: audiences.some((a) => a.value !== audience?.value && a.size > 0),
     testAddressesOnly,
@@ -431,7 +438,7 @@ export function DraftCampaign({
             ) : null}
           </DraftSection>
 
-          <DraftSection title="Content" problem={sectionProblem(blockers, "CONTENT")}>
+          <DraftSection title="Email" problem={sectionProblem(blockers, "CONTENT")}>
             <EmailFields
               fields={fields}
               button={offer ? offerButton(offer.code) : BUTTON_EXAMPLE}
@@ -440,6 +447,22 @@ export function DraftCampaign({
               onUploading={setUploading}
             />
           </DraftSection>
+
+          <SmsPanel
+            campaignId={campaign.id}
+            value={fields.textBody}
+            onChange={(textBody) => set("textBody", textBody)}
+            offer={emailOffer}
+            recipients={audience?.texts ?? 0}
+            audience={audience?.label ?? "All subscribers"}
+            connected={smsConnected}
+            problem={sectionProblem(blockers, "SMS")}
+            error={
+              // What it says is wrong as it's typed; the offer's end date is the amber block's.
+              fields.textBody.trim() ? (textProblem(fields.textBody, emailOffer) ?? errorOf("sms-message")) : null
+            }
+            savedFirst={() => savedFirst("Test SMS not sent")}
+          />
 
           <DraftSection title="Schedule" problem={sectionProblem(blockers, "SCHEDULE")}>
             <WhenFields
@@ -474,6 +497,11 @@ export function DraftCampaign({
         recipients={recipients}
         subject={fields.subject}
         offer={offer}
+        sms={
+          fields.textBody.trim()
+            ? { text: campaignText(fields.textBody, emailOffer), recipients: audience?.texts ?? 0 }
+            : null
+        }
         goesAt={goesAt(when)}
         now={now}
         blockers={blockers}

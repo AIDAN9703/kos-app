@@ -296,7 +296,7 @@ describe("The Marketing email row", () => {
   it("takes them off when staff press Unsubscribe", async () => {
     const tag = newTag();
     const guest = await person(tag, "guest", "booking");
-    await unsubscribePerson({ customerId: guest });
+    await unsubscribePerson({ customerId: guest, from: "MARKETING_EMAIL" });
     const page = await pageOf(guest);
     expect(page.customer?.marketingWhyNot).toBe("UNSUBSCRIBED");
     expect(page.customer?.marketingUnsubscribedAt).toBeInstanceOf(Date);
@@ -313,8 +313,8 @@ describe("The Marketing email row", () => {
       broker: { name: broker.name },
     });
     request.user = sessionOf(broker.userId, ["broker"]);
-    await expect(unsubscribePerson({ customerId: client.customerId })).rejects.toThrow(
-      "Only the KOS team can do that."
-    );
+    await expect(
+      unsubscribePerson({ customerId: client.customerId, from: "MARKETING_EMAIL" })
+    ).rejects.toThrow("Only the KOS team can do that.");
   });
 });

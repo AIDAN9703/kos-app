@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tx } from "@/database/client";
+import {
+  OFFER_TEXTS_AGREEMENT,
+  offerTextsSwitchAgreement,
+} from "@/features/marketing/domain/text-words";
 import { phoneDigits } from "@/shared/domain/contact";
 import { systemActor, type Actor } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError, InvalidFields, RuleError } from "@/shared/lib/errors";
@@ -109,6 +113,11 @@ vi.mock("@/features/commissions/queries/commissions.reads", () => ({
 }));
 
 vi.mock("@/features/customers/queries/customers.writes", () => ({
+  NO_OFFER_TEXTS: {
+    marketingSmsConsentAt: null,
+    marketingSmsConsentSource: null,
+    marketingSmsConsentPhone: null,
+  },
   insertCustomer: async (_tx: unknown, row: NewCustomer) => {
     const created = blankCustomer({ ...row, id: `cust-${store.nextId++}` } as Partial<CustomerRow>);
     store.customers.push(created);
@@ -222,6 +231,9 @@ function blankCustomer(c: Partial<CustomerRow>): CustomerRow {
     smsConsentAt: null,
     smsConsentSource: null,
     smsOptedOutAt: null,
+    marketingSmsConsentAt: null,
+    marketingSmsConsentSource: null,
+    marketingSmsConsentPhone: null,
     resendContactId: null,
     resendSyncedAt: null,
     createdAt: new Date("2026-01-01T00:00:00Z"),
@@ -308,6 +320,65 @@ describe("findOrCreateCustomer", () => {
     expect(maria.smsConsentAt).toBeNull();
     await findOrCreateCustomer(ctx(), { ...form, phone: "305-555-1234" });
     expect(maria.smsConsentSource).toBe("contact_form");
+  });
+
+  it("keeps a yes to offers by text apart from trip texts, with the number and the words", async () => {
+    const form = {
+      name: "Maria",
+      email: "maria@example.com",
+      phone: "305-555-1234",
+      source: "inquiry",
+      offerTextsConsent: { given: true, source: "website:home" },
+    };
+    await findOrCreateCustomer(ctx(), form);
+    expect(store.customers[0]).toMatchObject({
+      smsConsentAt: null,
+      marketingSmsConsentAt: now,
+      marketingSmsConsentSource: "website:home",
+      marketingSmsConsentPhone: "+13055551234",
+    });
+    expect(store.events.at(-1)).toMatchObject({
+      type: "customer.consent_changed",
+      summary: "Marketing SMS: consent given",
+      data: { kind: "SMS_MARKETING", given: true, agreedTo: OFFER_TEXTS_AGREEMENT },
+    });
+    // The same yes again changes nothing.
+    const events = store.events.length;
+    await findOrCreateCustomer(ctx(), form);
+    expect(store.events).toHaveLength(events);
+  });
+
+  it("doesn't take a yes to offers by text for a number that isn't the customer's", async () => {
+    const maria = seed({ id: "c-maria", email: "maria@example.com", phone: "+13055551234" });
+    const form = {
+      name: "Maria",
+      email: "maria@example.com",
+      phone: "786-555-0000",
+      source: "inquiry",
+      offerTextsConsent: { given: true, source: "website:home" },
+    };
+    await findOrCreateCustomer(ctx(), form);
+    expect(maria.marketingSmsConsentAt).toBeNull();
+    await findOrCreateCustomer(ctx(), { ...form, phone: "(305) 555-1234" });
+    expect(maria.marketingSmsConsentPhone).toBe("+13055551234");
+  });
+
+  it("takes a yes from someone's own profile, with their phone when KOS had none", async () => {
+    const maria = seed({ id: "c-maria", userId: "u-1" });
+    const agreedTo = offerTextsSwitchAgreement("(305) 555-1234");
+    await findOrCreateCustomer(ctx({ kind: "GUEST", userId: "u-1" }), {
+      userId: "u-1",
+      name: "Maria",
+      phone: "+13055551234",
+      source: "account",
+      offerTextsConsent: { given: true, source: "profile settings", agreedTo },
+    });
+    expect(maria).toMatchObject({
+      phone: "+13055551234",
+      marketingSmsConsentAt: now,
+      marketingSmsConsentPhone: "+13055551234",
+    });
+    expect(store.events.at(-1)).toMatchObject({ data: { agreedTo } });
   });
 
   it("never matches on a relay address, and keeps it apart", async () => {
@@ -1184,6 +1255,25 @@ describe("recordConsent", () => {
       smsConsentAt: now,
       smsConsentSource: "booking_form",
     });
+    // Offers by text they can turn off for someone, never on: nor can an admin.
+    Object.assign(store.customers[0], {
+      marketingSmsConsentAt: now,
+      marketingSmsConsentSource: "website:home",
+      marketingSmsConsentPhone: "+13055551234",
+    });
+    const offers = { customerId: "c-1", kind: "SMS_MARKETING" as const, source: "staff:x" };
+    for (const actor of [marketing, admin]) {
+      await expect(recordConsent(ctx(actor), { ...offers, given: true })).rejects.toThrow(
+        "Only the customer can sign up for marketing SMS."
+      );
+    }
+    await recordConsent(ctx(marketing), { ...offers, given: false });
+    expect(store.customers[0]).toMatchObject({
+      marketingSmsConsentAt: null,
+      marketingSmsConsentSource: null,
+      marketingSmsConsentPhone: null,
+      smsConsentAt: now,
+    });
     // Finance has neither customer:edit nor marketing:send.
     const finance: Actor = { kind: "STAFF", userId: "finance-1", roles: ["finance"] };
     await expect(
@@ -1216,6 +1306,35 @@ describe("updateCustomerDetails", () => {
     });
     // The email's lock before the row's, as findOrCreateCustomer takes them.
     expect(store.locks).toEqual(["email:new@example.com", "row:c-1"]);
+  });
+
+  it("takes back a yes to texts with the number it was for, not when only its spelling changes", async () => {
+    const maria = seed({
+      id: "c-1",
+      phone: "+13055551234",
+      smsConsentAt: now,
+      smsConsentSource: "booking_form",
+      marketingSmsConsentAt: now,
+      marketingSmsConsentSource: "website:home",
+      marketingSmsConsentPhone: "+13055551234",
+    });
+    const save = (phone: string) =>
+      updateCustomerDetails(ctx(admin), { customerId: "c-1", patch: { phone } });
+    maria.phone = "305-555-1234";
+    await save("+1 305 555 1234");
+    expect(maria).toMatchObject({ smsConsentAt: now, marketingSmsConsentAt: now });
+    await save("786 555 0000");
+    expect(maria).toMatchObject({
+      phone: "+17865550000",
+      smsConsentAt: null,
+      smsConsentSource: null,
+      marketingSmsConsentAt: null,
+      marketingSmsConsentPhone: null,
+    });
+    expect(store.events.at(-1)).toMatchObject({
+      before: { phone: "+13055551234", smsConsentAt: now, marketingSmsConsentAt: now },
+      after: { phone: "+17865550000", smsConsentAt: null, marketingSmsConsentAt: null },
+    });
   });
 
   it("refuses a relay address, a taken email, a blank name and non-staff", async () => {

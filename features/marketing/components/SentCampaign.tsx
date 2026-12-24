@@ -4,6 +4,7 @@ import type {
   Campaign,
   CampaignAudience,
   CampaignBookings,
+  CampaignTextResults,
   SocialPost,
 } from "@/features/marketing/marketing.types";
 import { GlassColumns, GlassHeader } from "@/shared/admin/components/glass";
@@ -22,6 +23,7 @@ import {
   OutcomeFigures,
   ScheduleFigures,
 } from "./outcome-panels";
+import { SentSms } from "./SentSms";
 import { campaignTime, scheduleConfirmed, teamTime, unansweredNote } from "./screen-words";
 
 /**
@@ -40,6 +42,7 @@ export function SentCampaign({
   mailingAddress,
   from,
   myFirstName,
+  textResults,
   now,
 }: {
   campaign: Campaign;
@@ -52,6 +55,8 @@ export function SentCampaign({
   mailingAddress: string | null;
   from: string;
   myFirstName: string;
+  /** What became of its texts; null with none. */
+  textResults: CampaignTextResults | null;
   now: Date;
 }) {
   const audience = audiences.find((a) => a.value === campaign.audience)?.label ?? campaign.audience;
@@ -59,6 +64,8 @@ export function SentCampaign({
   const unanswered = unansweredNote(campaign);
   const { results } = campaign;
   const at = campaignTime(campaign);
+  // In the words of the day it was sent or scheduled, as the email was made then.
+  const offer = campaign.offer && offerForEmail(campaign.offer, sentBy?.at ?? now);
   return (
     <>
       <GlassHeader
@@ -95,11 +102,7 @@ export function SentCampaign({
             <EmailPreview
               from={from}
               subject={campaign.subject}
-              content={{
-                ...campaign,
-                // In the words of the day it was sent or scheduled, as the email was made then.
-                offer: campaign.offer && offerForEmail(campaign.offer, sentBy?.at ?? now),
-              }}
+              content={{ ...campaign, offer }}
               mailingAddress={mailingAddress}
               firstName={myFirstName}
             />
@@ -107,6 +110,9 @@ export function SentCampaign({
         >
           {scheduleConfirmed(campaign) ? <ScheduleFigures campaign={campaign} now={now} /> : null}
           {results ? <DeliverabilityPanel results={results} /> : null}
+          {textResults ? (
+            <SentSms campaign={campaign} results={textResults} offer={offer} now={now} />
+          ) : null}
           <DetailsPanel
             campaign={campaign}
             audience={audience}

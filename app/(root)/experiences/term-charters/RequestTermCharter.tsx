@@ -7,10 +7,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarDays, Users, DollarSign, Globe, Anchor } from "lucide-react";
 import { submitTermCharterInquiryAction } from "@/features/inquiries/public-inquiry.actions";
 import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
+import { TextConsentBoxes } from "@/features/marketing/components/public/TextConsentBoxes";
 import { toast } from "@/shared/lib/hooks/use-toast";
 import {
   termCharterInquirySchema,
   type TermCharterFormData,
+  type TermCharterFormInput,
 } from "@/features/inquiries/inquiry.validation";
 import {
   Card,
@@ -70,7 +72,7 @@ const inputClass =
 
 export default function RequestTermCharter() {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const form = useForm<TermCharterFormData>({
+  const form = useForm<TermCharterFormInput, unknown, TermCharterFormData>({
     resolver: zodResolver(termCharterInquirySchema),
     defaultValues: {
       name: "",
@@ -84,6 +86,8 @@ export default function RequestTermCharter() {
       accommodations: "",
       message: "",
       termsAgreed: false,
+      smsConsent: false,
+      offerTextsConsent: false,
     },
   });
 
@@ -359,6 +363,8 @@ export default function RequestTermCharter() {
                   </FormItem>
                 )}
               />
+
+              <TextConsentBoxes />
 
               <EmailOffersLine line="also" />
 

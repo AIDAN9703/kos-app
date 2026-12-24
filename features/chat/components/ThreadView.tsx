@@ -117,11 +117,18 @@ export function ThreadBody({
     if (atBottom.current || newestIsMine) el.scrollTop = el.scrollHeight;
   }, [lines.length, newestIsMine]);
 
+  // The guest's newest message came by text, so the team's answer goes back as one.
+  const textsBack =
+    thread.side === "team" &&
+    thread.canText &&
+    rows.find((m) => m.sender === "GUEST")?.by_text === true;
+
   async function send(body: string): Promise<string | null> {
     const message: ChatMessageRow = {
       id: crypto.randomUUID(),
       sender: MINE[thread.side],
       body,
+      by_text: textsBack,
       created_at: new Date(),
       // The writer is the person the page was loaded for, so the line groups with theirs.
       author_user_id: thread.userId,
@@ -204,6 +211,7 @@ export function ThreadBody({
           onSend={send}
           // The team writes from the portals' glass panels.
           glass={thread.side === "team"}
+          note={textsBack ? `Sends as a text to ${guestFirst ?? "the guest"}` : null}
         />
       ) : (
         <p className="border-t border-glass-border px-4 py-3 text-center text-meta text-muted-foreground lg:px-8">
@@ -255,6 +263,7 @@ function Group({
         <span className="sr-only">You </span>
       )}
       {time}
+      {thread.side === "team" && first.by_text ? " · Text message" : null}
     </p>
   );
   const bubble = (m: ChatMessageRow, side: string) => (

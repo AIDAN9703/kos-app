@@ -6,8 +6,9 @@ import { z } from "zod";
 
 import { db } from "@/database/client";
 import { profileUpdateSchema, type ProfileFormValues } from "@/features/profile/profile.validation";
-import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
+import { findCustomerByUser, getCustomer } from "@/features/customers/queries/customers.reads";
 import {
+  findOrCreateCustomer,
   linkCustomerToUser,
   nameCustomerFromAccount,
   recordConsent,
@@ -17,6 +18,8 @@ import {
   PROFILE_CONSENT_SOURCE,
   worksWithKos,
 } from "@/features/marketing/domain/mailable";
+import { offerTextsSwitchAgreement } from "@/features/marketing/domain/text-words";
+import { isSameNumber } from "@/features/marketing/domain/textable";
 import { marketingStanding } from "@/features/marketing/queries/contacts.reads";
 import * as profileService from "@/features/profile/profile.service";
 import type {
@@ -28,7 +31,7 @@ import type {
 import { openBillingPortalFlow } from "@/features/profile/use-cases";
 import { guestActor } from "@/shared/lib/auth/actor";
 import { auth } from "@/shared/lib/auth/auth";
-import { displayName } from "@/shared/lib/auth/session-user";
+import { displayName, type SessionUser } from "@/shared/lib/auth/session-user";
 import { runUseCase } from "@/shared/lib/use-case";
 import {
   AccessDenied,
@@ -37,7 +40,10 @@ import {
   UserFacingError,
 } from "@/shared/lib/errors";
 import { assertSignedIn, authRequestHeaders, hasRole } from "@/shared/lib/utils/auth-utils";
-import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
+import {
+  formatPhoneNumberE164,
+  formatPhoneNumberForDisplay,
+} from "@/shared/lib/utils/general-utils";
 import { passwordSchema } from "@/shared/lib/validation/common";
 
 /**
@@ -66,11 +72,12 @@ const NOTHING_SAID = {
 
 /**
  * How the person hears from KOS, from their customer record: texts about
- * their trips (rule 14.1) and marketing email (14.2), which is on until they
- * turn it off. For someone who works with KOS (staff, a captain, crew, an
- * owner, a broker) it is off until they turn it on. An address nobody has
- * confirmed has no switch yet: nothing could be saved, on or off. A broker's
- * own client has none: KOS sends them no offers, whatever it said.
+ * their trips (rule 14.1) and offers by text (14.9), both off until they turn
+ * them on, and marketing email (14.2), which is on until they turn it off.
+ * For someone who works with KOS (staff, a captain, crew, an owner, a broker)
+ * it is off until they turn it on. An address nobody has confirmed has no
+ * switch yet: nothing could be saved, on or off. A broker's own client has
+ * none, for email or text: KOS sends them no offers, whatever it said.
  */
 export async function getMyContactPreferences(): Promise<ContactPreferences> {
   const me = await assertSignedIn();
@@ -82,6 +89,8 @@ export async function getMyContactPreferences(): Promise<ContactPreferences> {
       textsStopped: false,
       marketing: me.emailVerified && newsSwitchIsOn({ ...NOTHING_SAID, worksWithKos: works }),
       newsRow: me.emailVerified ? "SWITCH" : "CONFIRM_EMAIL",
+      offerTexts: false,
+      offerTextsPhone: formatPhoneNumberForDisplay(me.phoneNumber) || null,
     };
   }
   const standing = await marketingStanding(db, customer.id);
@@ -94,6 +103,11 @@ export async function getMyContactPreferences(): Promise<ContactPreferences> {
     textsStopped: customer.smsOptedOutAt !== null,
     marketing,
     newsRow: customer.brokerId === null ? "SWITCH" : "NONE",
+    offerTexts:
+      customer.marketingSmsConsentAt !== null &&
+      customer.smsOptedOutAt === null &&
+      isSameNumber(customer.marketingSmsConsentPhone, customer.phone),
+    offerTextsPhone: formatPhoneNumberForDisplay(customer.phone ?? me.phoneNumber) || null,
   };
 }
 
@@ -136,11 +150,6 @@ export async function getMySignIn(): Promise<{
 // ACCOUNT CHANGES
 // ============================================================================
 
-/** Same number regardless of formatting ("305-555-0100" vs "+13055550100"). */
-function samePhone(a: string | null | undefined, b: string | null | undefined): boolean {
-  return (a ? formatPhoneNumberE164(a) : null) === (b ? formatPhoneNumberE164(b) : null);
-}
-
 /**
  * Update any subset of the editable account fields. The merged record is
  * validated as a whole (so a required name can't be blanked), but only the
@@ -181,11 +190,10 @@ export async function updateMyAccount(input: Partial<ProfileFormValues>): Promis
   // A new phone is unproven until it's verified again. Keeping the old flag
   // would let someone switch to another person's number and claim their
   // guest bookings.
-  if (
-    "phoneNumber" in patch &&
-    !samePhone(patch.phoneNumber as string | null, current.phoneNumber)
-  ) {
-    patch.phoneVerified = false;
+  if ("phoneNumber" in patch) {
+    const next = patch.phoneNumber as string | null;
+    const removedNothing = !next && !current.phoneNumber;
+    if (!removedNothing && !isSameNumber(next, current.phoneNumber)) patch.phoneVerified = false;
   }
   // The display name follows first + last name.
   if ("firstName" in patch || "lastName" in patch) {
@@ -209,16 +217,16 @@ export async function updateMyAccount(input: Partial<ProfileFormValues>): Promis
 }
 
 const contactPreferencesSchema = z
-  .object({ texts: z.boolean(), marketing: z.boolean() })
+  .object({ texts: z.boolean(), marketing: z.boolean(), offerTexts: z.boolean() })
   .partial()
-  .refine((v) => v.texts !== undefined || v.marketing !== undefined, "Nothing to change.");
+  .refine((v) => Object.values(v).some((on) => on !== undefined), "Nothing to change.");
 
 export type ContactPreferencesInput = z.infer<typeof contactPreferencesSchema>;
 
 /**
- * Turn texts or marketing email on or off. Consent lives on the person's
- * customer record, with when and how it was given (rules 14.1, 14.2); a
- * verified account without one gets it now. Turning News on is the person's
+ * Turn texts, marketing email or offers by text on or off. Consent lives on
+ * the person's customer record, with when and how it was given (rules 14.1,
+ * 14.2, 14.9); a verified account without one gets it now. Turning News on is the person's
  * own act: it lifts an earlier unsubscribe, and puts someone who works with
  * KOS on the list (PROFILE_CONSENT_SOURCE). Turning it off unsubscribes them.
  * Marketing reaches Resend on the next sync. A STOP reply can only be undone
@@ -241,6 +249,7 @@ export async function updateMyContactPreferences(input: ContactPreferencesInput)
     parsed.data.marketing === undefined
       ? null
       : { kind: "MARKETING_EMAIL" as const, given: parsed.data.marketing },
+    parsed.data.offerTexts === false ? { kind: "SMS_MARKETING" as const, given: false } : null,
   ].filter((c): c is NonNullable<typeof c> => c !== null);
   for (const change of changes) {
     await runUseCase(
@@ -249,6 +258,31 @@ export async function updateMyContactPreferences(input: ContactPreferencesInput)
       actor
     );
   }
+  if (parsed.data.offerTexts) await turnOnOfferTexts(me, customerId);
+}
+
+/**
+ * A yes to offers by text, for the number the switch shows: the one KOS has for them, else their
+ * account's, which their customer record then takes (findOrCreateCustomer fills its blanks).
+ */
+async function turnOnOfferTexts(me: SessionUser, customerId: string): Promise<void> {
+  const phone = (await getCustomer(db, customerId))?.phone ?? me.phoneNumber;
+  if (!phone) throw new UserFacingError("Add a mobile number to your profile.");
+  await runUseCase(
+    findOrCreateCustomer,
+    {
+      userId: me.id,
+      name: me.name,
+      phone,
+      source: "account",
+      offerTextsConsent: {
+        given: true,
+        source: PROFILE_CONSENT_SOURCE,
+        agreedTo: offerTextsSwitchAgreement(formatPhoneNumberForDisplay(phone)),
+      },
+    },
+    guestActor(me)
+  );
 }
 
 const changePasswordSchema = z.object({

@@ -2,13 +2,18 @@ import { randomUUID } from "node:crypto";
 import { db } from "@/database/client";
 import { recordSmsKeyword } from "@/features/customers/use-cases";
 import type { JobResult } from "@/features/jobs/job.types";
-import { MARKETING_FROM, MARKETING_REPLY_TO } from "@/features/marketing/marketing.config";
+import {
+  MARKETING_FROM,
+  MARKETING_REPLY_TO,
+  marketingIsProduction,
+} from "@/features/marketing/marketing.config";
 import { RULES } from "@/shared/domain/policy";
 import type { MessageChannel } from "@/shared/domain/values";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { deliverEmail } from "@/shared/lib/services/email-transport";
 import { sendSms } from "@/shared/lib/services/twilio.service";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
+import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { consentSkipReason, requiredConsent, resolveDelivery, TEST_INBOX } from "./deliver";
 import { messagingEnv } from "./env";
 import { getRecipientConsent, listRetryableMessages } from "./queries/messages.reads";
@@ -37,11 +42,21 @@ export interface OutgoingMessage<T extends TemplateName = TemplateName> {
   to: { address: string; name?: string | null };
   /** "crew": a KOS captain or crew member, sent like owner mail (resolveDelivery). */
   audience: "guest" | "owner" | "crew" | "team" | "auth";
-  links: { customerId?: string; tripId?: string; inquiryId?: string; ownerAccountId?: string };
-  requireConsent?: "sms" | "marketing";
+  links: {
+    customerId?: string;
+    tripId?: string;
+    inquiryId?: string;
+    ownerAccountId?: string;
+    /** The campaign a text belongs to: one per person (message_campaign_customer_idx). */
+    campaignId?: string;
+  };
+  requireConsent?: "sms" | "marketing" | "sms_marketing";
+  /** A text only: how long Twilio may keep trying to deliver it. */
+  validSeconds?: number;
 }
 
-export type SendResult = "sent" | "duplicate" | "skipped" | "redirected" | "failed";
+/** "refused": a text to a number that can't get any, which no other try would change. */
+export type SendResult = "sent" | "duplicate" | "skipped" | "redirected" | "refused" | "failed";
 
 /**
  * What a message row's `data` holds: the template payload, so a retry
@@ -50,7 +65,7 @@ export type SendResult = "sent" | "duplicate" | "skipped" | "redirected" | "fail
  */
 interface StoredMessage {
   audience: OutgoingMessage["audience"];
-  requireConsent: "sms" | "marketing" | null;
+  requireConsent: OutgoingMessage["requireConsent"] | null;
   toName: string | null;
   /** Null when the payload carried a secret (a sign-in code or link) and the row is never retried. */
   payload: unknown;
@@ -82,6 +97,13 @@ const marketingMail = (oneClick: string) => ({
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
   },
 });
+
+/** Where Twilio says what became of a text. Only the live site has an address it can reach. */
+const textStatusUrl = (messageId: string): string | undefined => {
+  if (!messagingEnv().production) return undefined;
+  const url = `${getBaseUrl()}/api/webhook/twilio/status?m=${messageId}`;
+  return url.startsWith("https://") ? url : undefined;
+};
 
 const errorText = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).slice(0, 1000);
@@ -133,7 +155,14 @@ async function attempt(m: OutgoingMessage, stored: StoredMessage): Promise<SendR
     return "skipped";
   }
 
-  const route = resolveDelivery(m.to.address, m.channel, m.audience, messagingEnv());
+  // Offers by text leave from the live site only: a build on a laptop never sends one.
+  const env = messagingEnv();
+  const live = consent === "sms_marketing" ? marketingIsProduction() : env.production;
+  const route = resolveDelivery(m.to.address, m.channel, m.audience, {
+    ...env,
+    production: live,
+    allowRealSms: env.allowRealSms && consent !== "sms_marketing",
+  });
   if (!route.deliverTo) {
     if (route.skippedReason === "not_production") {
       console.info(
@@ -166,7 +195,10 @@ async function attempt(m: OutgoingMessage, stored: StoredMessage): Promise<SendR
       providerMessageId = sent.id;
     } else {
       // twilio.service adds "Reply STOP to opt out." to every text.
-      const sent = await sendSms(route.deliverTo, sms ?? "");
+      const sent = await sendSms(route.deliverTo, sms ?? "", {
+        statusCallback: textStatusUrl(claim.id),
+        validSeconds: m.validSeconds,
+      });
       if (sent.optedOut) {
         // Twilio 21610: the number replied STOP. Record it on the customer, and never retry.
         await runUseCase(
@@ -177,7 +209,21 @@ async function attempt(m: OutgoingMessage, stored: StoredMessage): Promise<SendR
         await finish({ status: "SKIPPED", skippedReason: "sms_opted_out" });
         return "skipped";
       }
+      if (sent.unknown || sent.badNumber) {
+        // It may have gone out, and Twilio has no idempotency key; or the number can't get
+        // texts. Never a second try.
+        console.error(`[message] ${m.template} to ${m.to.address}: ${sent.error}`);
+        await inTransaction((tx) =>
+          abandonMessage(tx, claim.id, {
+            error: sent.error ?? "No answer from Twilio",
+            attemptLimit: RULES.messageRetryLimit,
+            at: new Date(),
+          })
+        );
+        return sent.badNumber ? "refused" : "failed";
+      }
       if (!sent.success) throw new Error(sent.error ?? "Twilio refused the text");
+      providerMessageId = sent.sid ?? null;
     }
   } catch (error) {
     const reason = errorText(error);
@@ -248,7 +294,7 @@ const RETRY_BATCH = 100;
 
 /**
  * Templates a time-based job sends again on every tick while they're still due
- * (balance-reminders, trip-details, thank-you, welcome-email), from the trip or the
+ * (balance-reminders, trip-details, thank-you, welcome-email, campaign-texts), from the trip or the
  * person as they are then. The retry job leaves their failures to that job: its stored
  * copy can be stale, such as a balance reminder after the guest paid, trip details
  * after a cancellation, or a welcome with a code that has since ended.
@@ -259,6 +305,8 @@ const JOB_DRIVEN_TEMPLATES: readonly TemplateName[] = [
   "guest.trip_details",
   "guest.thank_you",
   "guest.welcome",
+  "guest.campaign_text",
+  "guest.offer_texts_on",
 ];
 
 /**
@@ -279,6 +327,7 @@ export async function retryFailedMessagesFlow(now: Date): Promise<JobResult> {
     sent: 0,
     redirected: 0,
     skipped: 0,
+    refused: 0,
     failed: 0,
     duplicate: 0,
     unusable: 0,

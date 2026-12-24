@@ -41,6 +41,13 @@ export interface ContactPreferences {
    * address to answer for; or no row at all for a broker's own client, whom KOS sends none.
    */
   newsRow: "SWITCH" | "CONFIRM_EMAIL" | "NONE";
+  /** Offers and news by text: off until they turn them on (rule 14.9), and stopped by a STOP reply. */
+  offerTexts: boolean;
+  /**
+   * The number those go to, as it's shown: the one KOS has for them. Null: none yet, so there's
+   * nothing to turn on. A broker's own client has no row, as for News.
+   */
+  offerTextsPhone: string | null;
 }
 
 export interface ProfileOverview {

@@ -6,7 +6,7 @@ import {
 } from "nuqs/server";
 import { ADMIN_LIST_DEFAULT_PAGE_SIZE } from "@/shared/admin/list-pagination";
 
-export const CONTACT_FILTERS = ["subscribed", "unsubscribed", "pending"] as const;
+export const CONTACT_FILTERS = ["subscribed", "unsubscribed", "sms", "pending"] as const;
 
 /**
  * Marketing > Mailing list's URL state, shared by the page and its toolbar.

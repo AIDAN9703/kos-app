@@ -78,6 +78,7 @@ export async function chatTrip(
   timezone: string;
   guestReadAt: Date | null;
   teamReadAt: Date | null;
+  canText: boolean;
 } | null> {
   const [row] = await q
     .select({
@@ -89,6 +90,8 @@ export async function chatTrip(
       timezone: tripTimezoneSql,
       guestReadAt: chatConversations.guest_read_at,
       teamReadAt: chatConversations.team_read_at,
+      canText: sql<boolean>`(${customers.phone} IS NOT NULL AND ${customers.smsConsentAt} IS NOT NULL
+        AND ${customers.smsOptedOutAt} IS NULL)`,
     })
     .from(trips)
     .innerJoin(customers, eq(customers.id, trips.customerId))
@@ -109,6 +112,36 @@ export async function conversationIdFor(q: Queryable, tripId: string): Promise<s
 }
 
 /**
+ * Where the team's next message on a trip goes besides the thread: the guest's phone, when the
+ * guest's newest line came by text and they haven't replied STOP since. Null when it's the
+ * thread alone.
+ */
+export async function textBackTo(
+  q: Queryable,
+  conversationId: string
+): Promise<{ customerId: string; name: string; phone: string; tripNumber: number } | null> {
+  const [row] = await q
+    .select({
+      byText: chatMessages.by_text,
+      customerId: customers.id,
+      name: customers.name,
+      phone: customers.phone,
+      consentAt: customers.smsConsentAt,
+      optedOutAt: customers.smsOptedOutAt,
+      tripNumber: trips.number,
+    })
+    .from(chatMessages)
+    .innerJoin(chatConversations, eq(chatConversations.id, chatMessages.conversation_id))
+    .innerJoin(trips, eq(trips.id, chatConversations.trip_id))
+    .innerJoin(customers, eq(customers.id, trips.customerId))
+    .where(and(eq(chatMessages.conversation_id, conversationId), eq(chatMessages.sender, "GUEST")))
+    .orderBy(desc(chatMessages.created_at), desc(chatMessages.id))
+    .limit(1);
+  if (!row?.byText || !row.phone || !row.consentAt || row.optedOutAt) return null;
+  return { customerId: row.customerId, name: row.name, phone: row.phone, tripNumber: row.tripNumber };
+}
+
+/**
  * Live: a trip's thread, newest first (empty before its first line). For a
  * broker (`brokerId`, their login; null for anyone else), without other
  * brokers' messages.
@@ -119,6 +152,7 @@ export function threadQuery(q: Queryable, tripId: string, brokerId: string | nul
       id: chatMessages.id,
       sender: chatMessages.sender,
       body: chatMessages.body,
+      by_text: chatMessages.by_text,
       created_at: chatMessages.created_at,
       author_user_id: chatMessages.author_user_id,
       author_name: sql<string | null>`${users.name}`.as("author_name"),

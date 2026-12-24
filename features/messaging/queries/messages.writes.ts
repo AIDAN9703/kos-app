@@ -1,6 +1,7 @@
-import { and, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { messages } from "@/database/schema";
+import { RULES } from "@/shared/domain/policy";
 import type { MessageChannel, MessageStatus } from "@/shared/domain/values";
 import type { OutgoingMessage } from "../send";
 
@@ -11,7 +12,9 @@ export const STALE_SENDING_MINUTES = 10;
  * Claims the message row for one send (section 7):
  * INSERT … ON CONFLICT (dedupe_key) DO UPDATE only for a FAILED row or a
  * SENDING row stale for 10 minutes. Null means it's already sent or in flight
- * (or was skipped), so the caller sends nothing.
+ * (or was skipped), so the caller sends nothing. A text that may have gone out
+ * (stuck in SENDING, or given up on) is never taken over: Twilio has no
+ * idempotency key, so a second try could text someone twice.
  *
  * Taking a row over also refreshes what this try sends (address, subject,
  * payload, links), so the row and a later retry match the latest send, not
@@ -42,6 +45,7 @@ export async function claimMessage(
       tripId: m.links.tripId ?? null,
       inquiryId: m.links.inquiryId ?? null,
       ownerAccountId: m.links.ownerAccountId ?? null,
+      campaignId: m.links.campaignId ?? null,
       status: "SENDING",
       attempts: 1,
     })
@@ -59,13 +63,19 @@ export async function claimMessage(
         inquiryId: sql`excluded.inquiry_id`,
         ownerAccountId: sql`excluded.owner_account_id`,
       },
-      setWhere: sql`${messages.status} = 'FAILED' OR (${messages.status} = 'SENDING' AND ${messages.updatedAt} < now() - make_interval(mins => ${STALE_SENDING_MINUTES}))`,
+      setWhere: sql`CASE WHEN ${messages.channel} = 'SMS'
+        THEN ${messages.status} = 'FAILED' AND ${messages.attempts} < ${RULES.messageRetryLimit}
+        ELSE ${messages.status} = 'FAILED' OR (${messages.status} = 'SENDING' AND ${messages.updatedAt} < now() - make_interval(mins => ${STALE_SENDING_MINUTES}))
+      END`,
     })
     .returning({ id: messages.id });
   return row ?? null;
 }
 
-/** Marks a claimed row SENT (with the provider's id), SKIPPED or FAILED (with the error). */
+/**
+ * Marks a claimed row SENT (with the provider's id), SKIPPED or FAILED (with the error). Only one
+ * still being sent: Twilio's report can come back first (recordTextStatus), and it stands.
+ */
 export async function finishMessage(
   tx: Tx,
   id: string,
@@ -89,7 +99,40 @@ export async function finishMessage(
       ...(r.status === "SENT" ? { sentAt: r.at } : {}),
       updatedAt: r.at,
     })
-    .where(eq(messages.id, id));
+    .where(and(eq(messages.id, id), eq(messages.status, "SENDING")));
+}
+
+/**
+ * What Twilio reports became of a text (its status callback, by our own row's id). Reports come in
+ * any order and more than once: delivered is never undone, and a failure is never tried again.
+ * Null when there's no such text, or it's known to have arrived.
+ */
+export async function recordTextStatus(
+  tx: Tx,
+  id: string,
+  r:
+    | { outcome: "DELIVERED"; at: Date }
+    | { outcome: "FAILED"; error: string; at: Date }
+    | { outcome: "OPTED_OUT"; at: Date }
+): Promise<{ toAddress: string } | null> {
+  const rows = await tx
+    .update(messages)
+    .set(
+      r.outcome === "DELIVERED"
+        ? { deliveredAt: r.at, status: "SENT", error: null, updatedAt: r.at }
+        : r.outcome === "OPTED_OUT"
+          ? { status: "SKIPPED", skippedReason: "sms_opted_out", updatedAt: r.at }
+          : {
+              status: "FAILED",
+              error: r.error,
+              // Twilio had it once: no job sends it again.
+              attempts: sql`greatest(${messages.attempts}, ${RULES.messageRetryLimit})`,
+              updatedAt: r.at,
+            }
+    )
+    .where(and(eq(messages.id, id), eq(messages.channel, "SMS"), isNull(messages.deliveredAt)))
+    .returning({ toAddress: messages.toAddress });
+  return rows[0] ?? null;
 }
 
 /**
@@ -109,7 +152,8 @@ export async function abandonMessage(
       attempts: sql`greatest(${messages.attempts}, ${r.attemptLimit})`,
       updatedAt: r.at,
     })
-    .where(eq(messages.id, id));
+    // Twilio may already have said it got there, while its first answer was lost.
+    .where(and(eq(messages.id, id), isNull(messages.deliveredAt)));
 }
 
 /**

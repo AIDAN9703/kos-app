@@ -46,6 +46,7 @@ const BROKER_ALERTS: ReadonlySet<string> = new Set([
   "new_inquiry",
   "reply_due",
   "request_to_book",
+  "guest_text",
   "overdue",
 ]);
 

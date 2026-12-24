@@ -10,10 +10,12 @@ export const peopleListSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
-/** One person's guest record, by id. */
-export const personCustomerSchema = z.object({
+/** One person's guest record, by id, and what to unsubscribe them from. */
+export const unsubscribePersonSchema = z.object({
   customerId: z.string().guid("That person's id isn't valid."),
+  from: z.enum(["MARKETING_EMAIL", "SMS_MARKETING"]),
 });
+export type UnsubscribeFrom = z.infer<typeof unsubscribePersonSchema>["from"];
 
 /** Add person, guest: a customer with no login (rule 2.1). */
 export const newGuestSchema = z.object({

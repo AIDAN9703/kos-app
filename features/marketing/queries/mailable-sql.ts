@@ -46,7 +46,7 @@ function loginSql(alias: string, where: SQL): SQL {
 }
 
 /** Their login is deactivated. */
-function deactivatedSql(alias: string): SQL {
+export function deactivatedSql(alias: string): SQL {
   return loginSql(alias, sql`coalesce(mk_u.banned, false)`);
 }
 

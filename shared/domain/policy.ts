@@ -66,6 +66,15 @@ export const RULES = Object.freeze({
   /** Texts to owners go only from 8 AM to 9 PM, boat-local (short notice overrides it). */
   ownerTextFromHour: 8,
   ownerTextUntilHour: 21,
+  /**
+   * Offers go by text only from noon to 8 PM in Miami, daytime from New York to Alaska: nobody's
+   * own time zone is on record (rule 14.9). On Sundays from 2 PM: Texas allows none before noon
+   * its time. An email after 7 PM is followed the next day.
+   */
+  offerTextFromHour: 12,
+  offerTextSundayFromHour: 14,
+  offerTextUntilHour: 20,
+  offerTextLastStartHour: 19,
   /** The date stays held this long past the owner's deadline, for staff to call. */
   ownerHoldGraceHours: 2,
 } as const);

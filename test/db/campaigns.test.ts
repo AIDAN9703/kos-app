@@ -80,7 +80,7 @@ const reviewNow = async (campaignId: string) =>
 
 async function claim(staff: StaffActor, campaignId: string, scheduledAt: Date | null = null) {
   const reviewed = await reviewNow(campaignId);
-  const input = { campaignId, reviewed, recipientCount: 1, scheduledAt };
+  const input = { campaignId, reviewed, recipientCount: 1, textRecipientCount: null, scheduledAt };
   return runUseCase(claimCampaignSend, input, staff);
 }
 
@@ -185,7 +185,7 @@ describe("a send and a change to its offer", () => {
     const press = (reviewed: Awaited<ReturnType<typeof reviewNow>>) =>
       runUseCase(
         claimCampaignSend,
-        { campaignId, reviewed, recipientCount: 1, scheduledAt: null },
+        { campaignId, reviewed, recipientCount: 1, textRecipientCount: null, scheduledAt: null },
         staff
       );
 
@@ -236,6 +236,7 @@ describe("a send and a change to its offer", () => {
               ...input,
               reviewed,
               recipientCount: 1,
+              textRecipientCount: null,
               scheduledAt: inDays(2),
             });
             await done();

@@ -35,6 +35,11 @@ export const customers = pgTable("customer", {
   smsConsentAt: ts("sms_consent_at"),
   smsConsentSource: text("sms_consent_source"),
   smsOptedOutAt: ts("sms_opted_out_at"),                      // STOP
+  // Their yes to offers by text, its own box and never part of the trip texts': when, on which form, and the number
+  // it was for (E.164). It counts only while that's still their number; a STOP clears it.
+  marketingSmsConsentAt: ts("marketing_sms_consent_at"),
+  marketingSmsConsentSource: text("marketing_sms_consent_source"),
+  marketingSmsConsentPhone: text("marketing_sms_consent_phone"),
   resendContactId: text("resend_contact_id"),                 // their contact in Resend; null = none, or taken off its lists
   resendSyncedAt: ts("resend_synced_at"),                     // null = a change waits to go to Resend
   createdAt: createdAt(),
@@ -47,4 +52,8 @@ export const customers = pgTable("customer", {
   check("customer_email_normalized", sql`${t.email} IS NULL OR ${t.email} = lower(btrim(${t.email}))`),
   check("customer_marketing_consent_pair", sql`(${t.marketingConsentAt} IS NULL) = (${t.marketingConsentSource} IS NULL)`),
   check("customer_sms_consent_pair", sql`(${t.smsConsentAt} IS NULL) = (${t.smsConsentSource} IS NULL)`),
+  check(
+    "customer_marketing_sms_consent_set",
+    sql`num_nonnulls(${t.marketingSmsConsentAt}, ${t.marketingSmsConsentSource}, ${t.marketingSmsConsentPhone}) IN (0, 3)`
+  ),
 ]);

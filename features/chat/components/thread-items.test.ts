@@ -18,6 +18,7 @@ function line(
     id: `m${next}`,
     sender,
     body: `line ${next}`,
+    by_text: false,
     created_at: new Date(at),
     author_user_id: author,
     author_name: null,

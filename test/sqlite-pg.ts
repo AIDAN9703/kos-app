@@ -66,6 +66,15 @@ export function memoryDb(tables: string): MemoryDb | null {
     )
   );
   db.function("btrim", { varargs: true }, (v) => text(v)?.replace(/^ +| +$/g, "") ?? null);
+  // Postgres writes a group as \1, JavaScript as $1.
+  db.function("regexp_replace", { varargs: true }, (value, pattern, replacement, flags) =>
+    text(value) === null
+      ? null
+      : String(value).replace(
+          new RegExp(String(pattern), text(flags) ?? ""),
+          String(replacement).replace(/\\(\d)/g, "$$$1")
+        )
+  );
   // Postgres's greatest() passes over a NULL; SQLite's max() doesn't.
   db.function("greatest", { varargs: true }, (...values) =>
     values.reduce((a, b) => (a === null || (b !== null && String(b) > String(a)) ? b : a), null)

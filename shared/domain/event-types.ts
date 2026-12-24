@@ -35,6 +35,8 @@ export const EVENT_TYPES = {
   MIGRATED: "trip.migrated",
   NOTE_ADDED: "note.added",
   CONTACT_LOGGED: "contact.logged",
+  /** A guest or an owner texted the KOS number (recordInboundText). */
+  CONTACT_RECEIVED: "contact.received",
   CHECKOUT_STARTED: "payment.checkout_started",
   PAYMENT_RECEIVED: "payment.received",
   PAYMENT_CLEARING: "payment.clearing",
@@ -133,6 +135,7 @@ export const EVENT_TYPES = {
   CAMPAIGN_SCHEDULED: "campaign.scheduled",
   CAMPAIGN_UNSCHEDULED: "campaign.unscheduled",
   CAMPAIGN_FAILED: "campaign.failed",
+  CAMPAIGN_TEXT_CANCELLED: "campaign.text_cancelled",
   CAMPAIGN_DELETED: "campaign.deleted",
   /**
    * An offer (a code guests type) was made; or its name, dates, limit, guests or website switch

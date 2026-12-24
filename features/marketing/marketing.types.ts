@@ -18,6 +18,8 @@ export interface MarketingContactRow {
   /** customer.source: the list they're on. */
   source: string;
   status: ListStatus;
+  /** Gets offers by text (rule 14.9). */
+  smsSubscribed: boolean;
   /** When and how they said yes, if they ever did: nobody needs to have. */
   consentAt: Date | null;
   consentHow: string | null;
@@ -43,6 +45,8 @@ export interface ContactSummary {
   total: number;
   subscribed: number;
   unsubscribed: number;
+  /** Who gets offers by text, in all and by list (customer.source). */
+  sms: { all: number; bySource: Record<string, number> };
   /** Changes that haven't reached Resend yet. */
   pending: number;
   /** Lists with subscribed customers, largest first: the ones a campaign can go to. */
@@ -99,6 +103,17 @@ export interface CampaignListItem {
   updatedAt: Date;
 }
 
+/** What became of the texts sent with a campaign, in people. */
+export interface CampaignTextResults {
+  sent: number;
+  delivered: number;
+  failed: number;
+  /** Texted STOP after it. */
+  unsubscribed: number;
+  /** Someone pressed Cancel sending. */
+  cancelled: boolean;
+}
+
 export interface Campaign extends CampaignListItem {
   previewText: string;
   heading: string;
@@ -107,6 +122,13 @@ export interface Campaign extends CampaignListItem {
   buttonUrl: string | null;
   offerId: string | null;
   offer: CampaignOffer | null;
+  /** The text that goes with it. Blank: none does. */
+  textBody: string;
+  /** Who could get the text when it was sent. */
+  textRecipientCount: number | null;
+  /** When texts may start. Null until the email service has the campaign. */
+  textDueAt: Date | null;
+  textFinishedAt: Date | null;
 }
 
 /** Trips booked with the code of a campaign that went out, however the guest came by it. */
@@ -120,7 +142,8 @@ export interface CampaignBookings {
 }
 
 /** What the team edits on a draft. */
-export type CampaignFields = EmailWords & Pick<Campaign, "name" | "audience" | "offerId">;
+export type CampaignFields = EmailWords &
+  Pick<Campaign, "name" | "audience" | "offerId" | "textBody">;
 
 /** What the team writes in an email: a campaign's, or the welcome email's. */
 export type EmailWords = Pick<
@@ -134,6 +157,8 @@ export interface CampaignAudience {
   size: number;
   /** Of those, the ones Resend already has: a campaign sent now reaches only them. */
   ready: number;
+  /** How many phones its text reaches: people who said yes to offers by text (rule 14.9). */
+  texts: number;
 }
 
 /** What a calendar day holds. `at` is null for a draft's planned day. */

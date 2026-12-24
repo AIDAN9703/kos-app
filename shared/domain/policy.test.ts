@@ -46,6 +46,10 @@ describe("RULES", () => {
       ownerAnswerCapHours: 3,
       ownerTextFromHour: 8,
       ownerTextUntilHour: 21,
+      offerTextFromHour: 12,
+      offerTextSundayFromHour: 14,
+      offerTextUntilHour: 20,
+      offerTextLastStartHour: 19,
       ownerHoldGraceHours: 2,
     });
     expect(Object.isFrozen(RULES)).toBe(true);

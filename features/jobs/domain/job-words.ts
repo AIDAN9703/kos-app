@@ -28,6 +28,7 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
   "welcome-email": "Welcome emails",
   "chat-nudges": "New-message emails",
   "retry-messages": "Retry failed messages",
+  "campaign-texts": "Campaign SMS",
   "insurance-reminders": "Insurance reminders",
   "stripe-reconcile": "Stripe reconcile",
   "monthly-statements": "Monthly statements",

@@ -26,6 +26,7 @@ export function fieldsOf(c: CampaignFields): CampaignFields {
     buttonUrl: c.buttonUrl,
     audience: c.audience,
     offerId: c.offerId,
+    textBody: c.textBody,
   };
 }
 

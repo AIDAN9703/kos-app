@@ -9,6 +9,7 @@ import {
   rolesHolding,
   type PermissionRequest,
 } from "@/shared/lib/auth/permissions";
+import { consentIsForPhoneSql } from "@/features/marketing/queries/textable-sql";
 import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 import type { ConsentFacts } from "../deliver";
 import type { OutgoingMessage } from "../send";
@@ -91,6 +92,8 @@ const consentColumns = {
   smsOptedOutAt: customers.smsOptedOutAt,
   marketingConsentAt: customers.marketingConsentAt,
   marketingUnsubscribedAt: customers.marketingUnsubscribedAt,
+  offerTextsConsentAt: sql<Date | null>`CASE WHEN ${consentIsForPhoneSql()}
+    THEN ${customers.marketingSmsConsentAt} END`.mapWith(customers.marketingSmsConsentAt),
 };
 
 /**
@@ -115,7 +118,14 @@ export async function getRecipientConsent(
       .from(ownerAccounts)
       .where(eq(ownerAccounts.id, links.ownerAccountId))
       .limit(1);
-    return owner ? { ...owner, marketingConsentAt: null, marketingUnsubscribedAt: null } : null;
+    return (
+      owner && {
+        ...owner,
+        marketingConsentAt: null,
+        marketingUnsubscribedAt: null,
+        offerTextsConsentAt: null,
+      }
+    );
   }
   let where: SQL;
   if (links.customerId) where = eq(customers.id, links.customerId);

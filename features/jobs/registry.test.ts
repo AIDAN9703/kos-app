@@ -18,6 +18,7 @@ const m = vi.hoisted(() => {
     syncAllExternalCalendarsFlow: flow("calendars"),
     syncCustomersToResendFlow: flow("resend"),
     refreshRecentResultsFlow: flow("campaignResults"),
+    campaignTextsFlow: flow("campaignTexts"),
     runDailyPayoutsFlow: vi.fn(),
     notConfirmedAlerts: flow("notConfirmed"),
     ownerAskJobs: flow("ownerAsks"),
@@ -55,6 +56,9 @@ vi.mock("@/features/auth/use-cases/clear-old-sessions", () => ({
 }));
 vi.mock("@/features/marketing/campaign-results.flow", () => ({
   refreshRecentResultsFlow: m.refreshRecentResultsFlow,
+}));
+vi.mock("@/features/marketing/campaign-texts.flow", () => ({
+  campaignTextsFlow: m.campaignTextsFlow,
 }));
 vi.mock("@/features/marketing/resend-sync.flow", () => ({
   syncCustomersToResendFlow: m.syncCustomersToResendFlow,
@@ -118,6 +122,7 @@ describe("JOBS", () => {
       "welcome-email",
       "chat-nudges",
       "retry-messages",
+      "campaign-texts",
     ]);
     expect(names("daily")).toEqual([
       "insurance-reminders",

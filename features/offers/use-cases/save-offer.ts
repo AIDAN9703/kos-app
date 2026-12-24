@@ -1,5 +1,9 @@
 import { logEvent } from "@/features/history/log";
-import { campaignLabel, goesOutWithCode } from "@/features/marketing/domain/campaign-words";
+import {
+  campaignLabel,
+  goesOutWithCode,
+  textsGoOutWithCode,
+} from "@/features/marketing/domain/campaign-words";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { teamToday } from "@/shared/domain/local-time";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
@@ -133,16 +137,23 @@ const RESEND_ANSWERS_MS = 10 * 60_000;
 /**
  * The scheduled campaigns with the code that haven't gone out yet, each with why the offer can't
  * stop before it does. One whose time has passed is on its way: its code can end, as any other's.
- * Nor does one Resend never confirmed hold the offer: nobody can cancel it (UNCONFIRMED_SCHEDULE).
+ * One whose texts are still to go holds it until they have. Nor does one Resend never confirmed hold the offer: nobody can cancel it (UNCONFIRMED_SCHEDULE).
  */
 function stillToGo(ctx: Ctx, emails: OfferEmails): { at: Date; message: string }[] {
   const answered = (c: OfferEmails["campaigns"][number]) =>
     c.resendBroadcastId !== null || ctx.now.getTime() - c.updatedAt.getTime() < RESEND_ANSWERS_MS;
-  return emails.campaigns.flatMap((c) =>
-    c.status === "SCHEDULED" && c.scheduledAt !== null && c.scheduledAt > ctx.now && answered(c)
-      ? { at: c.scheduledAt, message: goesOutWithCode(c, c.scheduledAt) }
-      : []
-  );
+  return emails.campaigns.flatMap((c) => {
+    const email =
+      c.status === "SCHEDULED" && c.scheduledAt !== null && c.scheduledAt > ctx.now && answered(c)
+        ? [{ at: c.scheduledAt, message: goesOutWithCode(c, c.scheduledAt) }]
+        : [];
+    // Its texts can go the day after it: the code has to work both times.
+    const text =
+      c.textDueAt !== null && c.textFinishedAt === null
+        ? [{ at: c.textDueAt, message: textsGoOutWithCode(c, c.textDueAt) }]
+        : [];
+    return [...email, ...text];
+  });
 }
 
 /** A new offer, on from its first day. Returns its id. */

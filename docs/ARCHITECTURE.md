@@ -992,16 +992,21 @@ and never throws.
      picks the people, with `mailableSql` (11.14). `guest.welcome` is the only one: campaigns
      are Resend broadcasts.
    - Since 2026-12-22 (`requiredConsent`, `deliver.ts`), a text to a guest or an owner
-     always needs the text agreement and no STOP, whatever `requireConsent` says; a
-     marketing text needs marketing consent as well (`sms_and_marketing`), never
-     instead. A text to crew or the team is checked as before.
+     always needs the text agreement and no STOP, whatever `requireConsent` says. A text to
+     crew or the team is checked as before. Offers by text (rule 14.9, 2026-12-24) ask for
+     `sms_marketing`: the yes from its own box, for the number they have now, and no STOP.
+     Trip agreement and marketing email don't count for it, and it is skipped anywhere but
+     the live site, `ALLOW_REAL_SMS=1` included.
    - Otherwise the row becomes `SKIPPED` with the reason.
 3. **Render.** `renderEmail` and `renderSms` are pure.
 4. **Deliver.**
    - Email goes through `email-transport.ts` (Resend, `idempotencyKey` = message id). A
      template that gives `oneClickUnsubscribe` goes as marketing mail: the campaigns' sender
      and reply address, and the `List-Unsubscribe` and `List-Unsubscribe-Post` headers.
-   - Texts go through `twilio.service.sendSms`, which adds "Reply STOP to opt out".
+   - Texts go through `twilio.service.sendSms`, which adds "Reply STOP to opt out"
+     (`shared/domain/sms.ts`). It says whether Twilio took it, refused it, may have taken it
+     (no answer), or the number can't get texts. One Twilio may have taken is never sent
+     again. On the live site each asks for a status callback (`textStatusUrl`).
 5. **Mark** `SENT` (with the provider id), `SKIPPED` or `FAILED` (with the error).
 
 **Retries and the auth exception**
@@ -1076,17 +1081,44 @@ the one who made the change is told too.
   deactivate), which write `user` directly; whoever runs them tells the other founder.
 
 **Inbound texts.** `/api/webhook/twilio` checks the `X-Twilio-Signature` HMAC with
-`TWILIO_AUTH_TOKEN`.
-- STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT → `sms_opted_out_at`
-- START, UNSTOP → cleared
+`TWILIO_AUTH_TOKEN` (`features/customers/sms-webhook.data.ts`).
+- STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, OPT OUT → `sms_opted_out_at`, and any yes to
+  offers for that number is cleared (`setSmsOptOutByPhone`)
+- "Please stop texting me" and the like → the same, and the team reads it too
+- START, UNSTOP → `sms_opted_out_at` cleared. Offers stay off
 - HELP is answered by Twilio
 - A send failing with Twilio error 21610 also sets the opt-out
+- Anything else is for the team (2026-12-24): `recordInboundText` (`features/pipeline`) puts
+  it on the owner's account, the open trip's Messages (`receiveTextMessage`, `features/chat`,
+  `chat_message.by_text`), the open lead, or a new lead. Once per `MessageSid`. An answer
+  typed in a trip's Messages goes back as a text while the guest's last message was one.
+
+**What became of a text** (2026-12-24). `/api/webhook/twilio/status?m=<message id>`, signed
+the same way, calls `recordTextStatus`: `delivered` sets `message.delivered_at`, `failed` and
+`undelivered` make the row `FAILED` with Twilio's reason and no attempts left, and 21610 records
+a STOP. Reports come in any order: delivered is never undone.
+
+**Offers by text** (rule 14.9, 2026-12-24).
+- **Who:** `whyNotTextedSql` (`features/marketing/queries/textable-sql.ts`), the one place it's
+  asked: the counts, the Mailing list's filter and the sender all read it.
+- **What:** `campaignText` (`domain/campaign-text.ts`) writes the text for the preview, the test
+  and the send. `textProblem` stops one that can't go, on the page and again at the send.
+- **When:** `recordCampaignBroadcast` sets `text_due_at` once Resend has the campaign
+  (`textDueAt`). The `campaign-texts` step sends them: each run up to 100, only after Resend
+  says the broadcast is `sent`, checking the campaign and the person again before each one, and
+  it sets `text_finished_at` when everyone was tried or the day's hours end. It stops the run
+  on a refusal that isn't the person's number, so a wrong key or an empty Twilio balance costs
+  one failed text, not the whole list.
+- **Once each:** `message.campaign_id` with the customer is unique, and the dedupe key is the
+  campaign and the phone's digits.
+- **Off** until `TWILIO_MESSAGING_SERVICE_SID` is set (`offerTextsAvailable`): the draft then
+  says SMS isn't connected yet.
 
 **Templates** (`features/messaging/templates/`, pure):
 
 | Audience | Keys |
 |---|---|
-| Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite`, `guest.reply`, `guest.request_declined`, `guest.trip_rescheduled`, `guest.new_message` (7.1), `guest.welcome` (marketing, drawn by the campaigns' `renderCampaignEmail`) |
+| Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite`, `guest.reply`, `guest.request_declined`, `guest.trip_rescheduled`, `guest.new_message` (7.1), `guest.campaign_text` and `guest.offer_texts_on` (rule 14.9, text only), `guest.welcome` (marketing, drawn by the campaigns' `renderCampaignEmail`) |
 | Auth | `auth.sign_in_code` (purpose: sign in, confirm email, approve or make an email change), `auth.reset_password` (kind: setup, choose-password or reset, chosen when it's sent; section 9, Signing in) |
 | Owner | `owner.paid`, `owner.invite`, `owner.insurance_expiring`, `owner.monthly_statement`, `owner.confirm_request`, `owner.confirm_reminder`, `owner.new_booking`, `owner.trip_cancelled`, `owner.answer_recorded`, `owner.date_released`, `owner.payout_details_changed` |
 | Captain | `captain.trip_assigned`, `captain.trip_tomorrow`, `captain.trip_cancelled` |
@@ -1338,7 +1370,7 @@ doors would be the same `getThread`, `getInbox` and `sendMessage` on the guest's
 
 | `job` (vercel.json) | Schedule | Steps, in order |
 |---|---|---|
-| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`trip-figures`: every trip whose `trip_figures` row is behind (stamped, missing, or from older rules) is worked out again, 100 per transaction. Not ok while a trip can't be worked out; `left` counts what is still behind (section 2)</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`owner-asks`: every open ask to an owner on a trip that hasn't started: the text held through quiet hours, the reminder from halfway through the window, and "no answer" with a team alert at the deadline (PORTALS 7.7)</li><li>`owner-declines`: an owner's no that nobody has acted on within 4 working hours goes to every admin, once per no (PORTALS 7.7.6)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`welcome-email` (rule 14.6): while it's on and the mailing address is filled in, `peopleToWelcome`'s accounts, 1 hour to 3 days old, up to 50 a run, each asked about again right before its send. A failed one is tried again here with fresh words, not by `retry-messages`</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li></ol> |
+| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`trip-figures`: every trip whose `trip_figures` row is behind (stamped, missing, or from older rules) is worked out again, 100 per transaction. Not ok while a trip can't be worked out; `left` counts what is still behind (section 2)</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`owner-asks`: every open ask to an owner on a trip that hasn't started: the text held through quiet hours, the reminder from halfway through the window, and "no answer" with a team alert at the deadline (PORTALS 7.7)</li><li>`owner-declines`: an owner's no that nobody has acted on within 4 working hours goes to every admin, once per no (PORTALS 7.7.6)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`welcome-email` (rule 14.6): while it's on and the mailing address is filled in, `peopleToWelcome`'s accounts, 1 hour to 3 days old, up to 50 a run, each asked about again right before its send. A failed one is tried again here with fresh words, not by `retry-messages`</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li><li>`campaign-texts` (rule 14.9, 2026-12-24): the text that says someone is signed up, then the texts of campaigns whose email Resend has sent, up to 100 a run, noon to 8 PM in Miami (2 PM on Sundays). Does nothing off the live site or without `TWILIO_MESSAGING_SERVICE_SID`</li></ol> |
 | `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on day 1 of the month, last month's trips, owner pay and payouts per owner (11.6). Not the house account.</li><li>`captain-tomorrow`: the captain of each captained boat on a booked trip that starts tomorrow, local, gets the trip sheet, once per boat, captain and start</li><li>`close-stale-leads`: `NEW` and `REPLIED` leads with nothing on them for 21 days, or whose fixed date has passed, are closed as `NO_ANSWER`</li><li>`clear-old-sessions`: sessions that expired more than 30 days ago are deleted, at most 1,000 a run</li><li>`trip-figures-audit`: every trip's stored figures compared with its facts under its lock, 200 per transaction. A trip that wasn't stamped but had no row or one that differed is drift: it is repaired, named with its columns, and the step fails (section 2). Last, after `stripe-reconcile` has filled late Stripe fees</li></ol> |
 | `calendar-sync` | `0 * * * *` | iCal import, then `flagImportClashes` |
 | `marketing-sync` | `30 * * * *` | Since 2026-12-22, first `followCampaignsFlow`: up to 50 campaigns with a broadcast (`campaignsToFollow`: `SCHEDULED` ones whose time has passed, and since 2026-12-23 `SENT` ones of the last 7 days with no results yet), each asked of Resend (`broadcasts.get`, `scheduledOutcome`): `sent` → `SENT` at Resend's `sent_at`; no broadcast → `DRAFT` with the broadcast cleared; `draft` or `canceled` → `DRAFT` only an hour or more after its time (`OUTCOME_GRACE_MS`: Resend may call a schedule it hasn't started "draft" too, and the job runs the moment a :30 schedule falls due); `failed` (Resend took it and sent it to nobody, as when the plan is full) → `DRAFT` after the same hour, logged as `campaign.failed`; one that stopped (`draft`, `canceled`, `failed`) after any email left (`reachedAnyone`) → `SENT`; `queued`, `scheduled`, a `draft` within the hour, or anything new waits. Only `failed` changes a campaign that is already `SENT`. A failed one makes that run a problem (the bell shows it to admins until the next good run). A rate limit or outage stops that check, one refusal is noted and the rest go on, and its failure never stops the contact sync; its counts are prefixed `campaigns` (`campaignsChecked`, `campaignsSent`, `campaignsBackToDraft`, `campaignsNotSent`, `campaignsWaiting`, `campaignsFailed`). Then bring Resend up to date with who gets marketing email (`resendAction`, 11.14), up to 1,000 customers a run, the ones coming off first: since 2026-12-23 everyone who gets it goes on the lists, new guests included; unsubscribes are passed on; whoever the rule now leaves out comes off, never marked unsubscribed. Counts: `pushed`, `takenOff`, `unsubscribedInResend`, `changedMeanwhile`, `deleted`, `failed`, `left`. Then a second step, `campaign-results` (2026-12-23): Resend's counts for every campaign sent in the last 30 days (`refreshRecentResultsFlow`, 11.14), up to 100 a call. Counts: `campaigns`, `updated`, `failed`. |
@@ -3086,9 +3118,10 @@ export const linkCustomerToUser: UseCase<{ userId: string }, { customerId: strin
 export const customerForGuest: UseCase<{ userId: string }, CustomerRow>;
   // by user_id; else link by verified email; else create with the user's email when no customer has it;
   // RuleError "Verify your email to book" when an unlinked customer has that email and it isn't verified.
-export const recordConsent: UseCase<{ customerId: string; kind: "MARKETING_EMAIL" | "SMS"; given: boolean; source: string }, void>;
+export const recordConsent: UseCase<{ customerId: string; kind: "MARKETING_EMAIL" | "SMS" | "SMS_MARKETING"; given: boolean; source: string }, void>;
   // staff: customer:edit; since 2026-12-22 marketing:send is enough for MARKETING_EMAIL (the Mailing list's
   // Unsubscribe and a file of people who asked not to be emailed); SMS stays customer:edit.
+  // SMS_MARKETING (2026-12-24, rule 14.9): staff with either may turn it off, only the guest on.
   // Since 2026-12-23 a yes to marketing lifts an unsubscribe only when it's the person's own act (isOwnYes: the
   // News switch, signed in), never from staff or a form on the website, the news page's included
 export const setStripeCustomerId: UseCase<{ customerId: string; stripeCustomerId: string }, void>;   // only when empty
@@ -3593,9 +3626,9 @@ export function alertTeam(a: TeamAlert): Promise<SendResult[]>;             // n
 // deliver.ts (pure)
 export function resolveDelivery(address: string, channel: MessageChannel, audience: OutgoingMessage["audience"], env: { production: boolean;
   allowRealEmail: boolean; allowRealSms: boolean; adminAlertEmail: string | null }): { deliverTo: string | null; redirected: boolean; skippedReason: string | null };
-export type RequiredConsent = "sms" | "marketing" | "sms_and_marketing";   // 2026-12-22
+export type RequiredConsent = "sms" | "marketing" | "sms_marketing";   // 2026-12-24
 export function requiredConsent(m: Pick<OutgoingMessage, "channel" | "audience" | "requireConsent">): RequiredConsent | null;
-  // a text to a guest or owner: "sms", or "sms_and_marketing" when it asks for "marketing"; anything else: what it asks.
+  // a text to a guest or owner: "sms", or "sms_marketing" for offers (rule 14.9); anything else: what it asks.
   // "marketing" (an email) is held back only by an unsubscribe since 2026-12-23
 export function consentSkipReason(required: RequiredConsent | null, facts: ConsentFacts | null): string | null;
 // recipients.ts
@@ -3968,7 +4001,7 @@ Each door has a matching `*.actions.ts`.
 | `features/app-settings/app-settings.data.ts` (W3-6, rewritten) | `getPolicyForAdmin()`, `updatePolicy(raw)` |
 | `features/payments/stripe-webhook.data.ts` (W3-7) | `handleStripeWebhook(body, signature)` → `receiveStripeWebhookFlow` |
 | `features/inquiries/inbound-email.data.ts` (W3-7) | `receiveInboundEmail(payload, headers)` (replaces `features/bookings/inbound-email.data.ts`) |
-| `features/customers/sms-webhook.data.ts` (W3-7) | `receiveTwilioInbound(form, signature, url)` → TwiML. It checks the signature with `node:crypto` in the door file. |
+| `features/customers/sms-webhook.data.ts` (W3-7) | `receiveTwilioInbound(form, signature, url)` → TwiML; `receiveTextStatus(form, signature, url)` (2026-12-24). It checks the signature with `node:crypto` in the door file. |
 | `features/jobs/jobs.data.ts` (W3-7) | `runScheduledJob(name, authorization)` |
 
 ### 11.16 View models (`*.types.ts`, client-safe; W2-0 writes them)

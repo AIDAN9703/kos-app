@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { marketingCampaigns } from "@/database/schema";
 import type { LocalDate } from "@/shared/domain/local-time";
@@ -80,13 +80,20 @@ export async function deleteDraft(tx: Tx, id: string): Promise<boolean> {
 export async function claimSend(
   tx: Tx,
   id: string,
-  s: { recipientCount: number; scheduledAt: Date | null; now: Date }
+  s: {
+    recipientCount: number;
+    /** Who its text reaches; null when it has none. */
+    textRecipientCount: number | null;
+    scheduledAt: Date | null;
+    now: Date;
+  }
 ): Promise<boolean> {
   const rows = await tx
     .update(marketingCampaigns)
     .set({
       status: s.scheduledAt ? "SCHEDULED" : "SENT",
       recipientCount: s.recipientCount,
+      textRecipientCount: s.textRecipientCount,
       scheduledAt: s.scheduledAt,
       sentAt: s.scheduledAt ? null : s.now,
       resendBroadcastId: null,
@@ -97,19 +104,36 @@ export async function claimSend(
   return rows.length > 0;
 }
 
-/** The broadcast Resend made for a claimed send. */
+/** The broadcast Resend made for a claimed send, and when its texts may follow (null: it has none). */
 export async function setBroadcastId(
   tx: Tx,
   id: string,
   resendBroadcastId: string,
+  textDueAt: Date | null,
   now: Date
 ): Promise<void> {
   await tx
     .update(marketingCampaigns)
-    .set({ resendBroadcastId, updatedAt: now })
+    .set({ resendBroadcastId, textDueAt, updatedAt: now })
     .where(
       and(eq(marketingCampaigns.id, id), inArray(marketingCampaigns.status, ["SENT", "SCHEDULED"]))
     );
+}
+
+/** No more of a campaign's texts go. False when they were done already, or never due. */
+export async function finishTexts(tx: Tx, id: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(marketingCampaigns)
+    .set({ textFinishedAt: now })
+    .where(
+      and(
+        eq(marketingCampaigns.id, id),
+        isNotNull(marketingCampaigns.textDueAt),
+        isNull(marketingCampaigns.textFinishedAt)
+      )
+    )
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
 }
 
 const DRAFT_AGAIN = {
@@ -118,6 +142,9 @@ const DRAFT_AGAIN = {
   scheduledAt: null,
   sentAt: null,
   recipientCount: null,
+  textRecipientCount: null,
+  textDueAt: null,
+  textFinishedAt: null,
 };
 
 /** A claimed send that Resend refused goes back to a draft. False when it has a broadcast. */

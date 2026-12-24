@@ -1,4 +1,8 @@
-import { offerSendProblem } from "@/features/marketing/domain/campaign-offer";
+import {
+  offerForEmail,
+  offerSendProblem,
+  offerTextProblem,
+} from "@/features/marketing/domain/campaign-offer";
 import {
   ADDRESS_MISSING,
   campaignGap,
@@ -8,6 +12,7 @@ import {
   NOTHING_TO_PRESS,
   pendingProblem,
 } from "@/features/marketing/domain/campaign-rules";
+import { textProblem, TEXTS_NOT_SET_UP } from "@/features/marketing/domain/campaign-text";
 import { NOT_A_DRAFT } from "@/features/marketing/domain/campaign-words";
 import type { CampaignFields, CampaignOffer } from "@/features/marketing/marketing.types";
 import { likelyAt, whenProblems, type CampaignWhen } from "./campaign-when";
@@ -25,7 +30,7 @@ import { MAILING_LIST_PATH } from "./suite/suite-words";
  */
 
 /** The parts of a draft that can stop it, in the page's order. Details holds the first two. */
-const CAMPAIGN_SECTIONS = ["AUDIENCE", "OFFER", "CONTENT", "SCHEDULE"] as const;
+const CAMPAIGN_SECTIONS = ["AUDIENCE", "OFFER", "CONTENT", "SMS", "SCHEDULE"] as const;
 type CampaignSection = (typeof CAMPAIGN_SECTIONS)[number];
 
 /** The draft's inputs, by id: where a blocker's fix takes the cursor. */
@@ -40,6 +45,7 @@ export type CampaignFieldId =
   | "body"
   | "button-label"
   | "button-url"
+  | "sms-message"
   | "send-day"
   | "send-time";
 
@@ -94,6 +100,7 @@ const FIELD_INPUTS: Record<
   body: { id: "body", section: "CONTENT" },
   buttonLabel: { id: "button-label", section: "CONTENT" },
   buttonUrl: { id: "button-url", section: "CONTENT" },
+  textBody: { id: "sms-message", section: "SMS" },
 };
 
 /** Of a refused save: each field it names that the editor has, and what it says of it. */
@@ -140,9 +147,13 @@ export function contentBlockers(
 }
 
 export function sendBlockers(input: {
-  fields: Parameters<typeof contentBlockers>[0];
+  fields: Parameters<typeof contentBlockers>[0] & Pick<CampaignFields, "textBody">;
   /** The offer picked for it. */
   offer: CampaignOffer | null;
+  /** How many phones its text reaches. */
+  textRecipients: number;
+  /** Texts can go out (offerTextsAvailable). */
+  smsConnected: boolean;
   when: CampaignWhen;
   now: Date;
   mailingAddress: string | null;
@@ -195,8 +206,18 @@ export function sendBlockers(input: {
     const href = input.elsewhere ? undefined : MAILING_LIST_PATH;
     wrong(FIELD_INPUTS.audience, "No recipients", message, href);
   }
-  const offer = input.offer && offerSendProblem(input.offer, likelyAt(input.when, now));
+  const goes = likelyAt(input.when, now);
+  const offer = input.offer && offerSendProblem(input.offer, goes);
   if (offer) wrong(FIELD_INPUTS.offerId, "Offer unavailable", offer);
+  if (input.fields.textBody.trim()) {
+    const text = input.smsConnected
+      ? (textProblem(input.fields.textBody, input.offer && offerForEmail(input.offer, now)) ??
+        (input.offer && !offer && input.textRecipients > 0
+          ? offerTextProblem(input.offer, goes)
+          : null))
+      : `${TEXTS_NOT_SET_UP} Remove the SMS.`;
+    if (text) wrong(FIELD_INPUTS.textBody, "SMS not ready", text);
+  }
   for (const problem of whenProblems(input.when, now)) {
     out.push({ kind: "field", section: "SCHEDULE", ...problem });
   }

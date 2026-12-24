@@ -1,5 +1,6 @@
 import type { ListedPerson } from "@/features/customers/domain/same-person";
 import type { WhyNotMailed } from "@/features/marketing/domain/mailable";
+import type { WhyNotTexted } from "@/features/marketing/domain/textable";
 import type { PersonCustomer, PersonPageVM } from "../people.types";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { dayWords as zoneDayWords } from "@/shared/domain/when-words";
@@ -28,6 +29,10 @@ const CONSENT_PLACES: Record<string, string> = {
   added: "by staff",
   account: "when they signed up",
   resend: "from an email",
+  "website:home": "on the home page's form",
+  "website:term_charter": "on the term charter form",
+  "website:boat_page": "on a boat's page",
+  "texted KOS": "by texting KOS",
 };
 
 /**
@@ -48,6 +53,9 @@ export function consentPlace(source: string | null): string | null {
   }
   return CONSENT_PLACES[source] ?? source.replace(/_/g, " ");
 }
+
+const brokersClientWords = (broker: PersonCustomer["broker"]) =>
+  `Not sent: they're ${broker ? `${broker.name}'s` : "a broker's"} client`;
 
 /** Why no marketing email goes to them, for everyone but someone who unsubscribed. */
 const NOT_MAILED: Record<Exclude<WhyNotMailed, "UNSUBSCRIBED" | "BROKERS_CLIENT">, string> = {
@@ -77,16 +85,61 @@ export function marketingEmailWords(
   switch (c.marketingWhyNot) {
     case null: {
       if (!c.marketingConsentAt) return "Subscribed";
-      const place = consentPlace(c.marketingConsentSource);
-      return `Subscribed since ${dayWords(c.marketingConsentAt, now)}${place ? `, ${place}` : ""}`;
+      return since(c.marketingConsentAt, c.marketingConsentSource, now);
     }
     case "UNSUBSCRIBED":
       return `Unsubscribed ${dayWords(c.marketingUnsubscribedAt, now) ?? ""}`.trim();
     case "BROKERS_CLIENT":
-      return `Not sent: they're ${c.broker ? `${c.broker.name}'s` : "a broker's"} client`;
+      return brokersClientWords(c.broker);
     default:
       return NOT_MAILED[c.marketingWhyNot];
   }
+}
+
+/** Why no marketing SMS goes to someone who said yes to it, and hasn't replied STOP. */
+const NOT_TEXTED: Record<Exclude<WhyNotTexted, "NO_CONSENT" | "BROKERS_CLIENT">, string> = {
+  NUMBER_CHANGED: "Not sent: they signed up with a different phone number",
+  NOT_A_US_NUMBER: "Not sent: marketing SMS only goes to US numbers",
+  OPTED_OUT: "Not sent: this phone number replied STOP",
+  DEACTIVATED: "Not sent: their login is deactivated",
+};
+
+const since = (at: Date, source: string | null, now: Date) => {
+  const place = consentPlace(source);
+  return `Subscribed since ${dayWords(at, now)}${place ? `, ${place}` : ""}`;
+};
+
+/** The person page's Marketing SMS row (rule 14.9): off until they say yes, and a STOP reply ends it. */
+export function marketingSmsWords(
+  c: Pick<
+    PersonCustomer,
+    | "marketingSmsWhyNot"
+    | "marketingSmsConsentAt"
+    | "marketingSmsConsentSource"
+    | "smsOptedOutAt"
+    | "broker"
+  >,
+  now: Date
+): string {
+  if (c.smsOptedOutAt) return `Replied STOP on ${dayWords(c.smsOptedOutAt, now)}`;
+  if (!c.marketingSmsConsentAt || c.marketingSmsWhyNot === "NO_CONSENT") return "Not subscribed";
+  if (c.marketingSmsWhyNot === null) {
+    return since(c.marketingSmsConsentAt, c.marketingSmsConsentSource, now);
+  }
+  return c.marketingSmsWhyNot === "BROKERS_CLIENT"
+    ? brokersClientWords(c.broker)
+    : NOT_TEXTED[c.marketingSmsWhyNot];
+}
+
+/** The person page's Trip SMS row (rule 14.1): off until they agree, and a STOP reply ends it. */
+export function tripSmsWords(
+  c: Pick<PersonCustomer, "smsConsentAt" | "smsConsentSource" | "smsOptedOutAt">,
+  now: Date
+): string {
+  if (c.smsOptedOutAt) return `Replied STOP on ${dayWords(c.smsOptedOutAt, now)}`;
+  if (!c.smsConsentAt) return "Not agreed";
+  const place = consentPlace(c.smsConsentSource);
+  return `Agreed ${dayWords(c.smsConsentAt, now)}${place ? `, ${place}` : ""}`;
 }
 
 /**

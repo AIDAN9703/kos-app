@@ -116,6 +116,7 @@ describe("consent", () => {
     smsOptedOutAt: null,
     marketingConsentAt: null,
     marketingUnsubscribedAt: null,
+    offerTextsConsentAt: null,
     ...over,
   });
 
@@ -134,13 +135,15 @@ describe("consent", () => {
   });
 
   it("keeps the text agreement on every text to a guest or owner, whatever the caller asks", () => {
-    // A marketing text needs marketing consent on top of the text agreement, never instead.
-    expect(
-      requiredConsent({ channel: "SMS", audience: "guest", requireConsent: "marketing" })
-    ).toBe("sms_and_marketing");
-    expect(
-      requiredConsent({ channel: "SMS", audience: "owner", requireConsent: "marketing" })
-    ).toBe("sms_and_marketing");
+    // Offers by text have a yes of their own (rule 14.9), whichever way they're asked for.
+    for (const requireConsent of ["marketing", "sms_marketing"] as const) {
+      expect(requiredConsent({ channel: "SMS", audience: "guest", requireConsent })).toBe(
+        "sms_marketing"
+      );
+      expect(requiredConsent({ channel: "SMS", audience: "owner", requireConsent })).toBe(
+        "sms_marketing"
+      );
+    }
     expect(requiredConsent({ channel: "SMS", audience: "guest", requireConsent: "sms" })).toBe(
       "sms"
     );
@@ -150,34 +153,17 @@ describe("consent", () => {
     );
   });
 
-  it("never texts marketing to someone who only agreed to marketing email", () => {
-    const required = requiredConsent({
-      channel: "SMS",
-      audience: "guest",
-      requireConsent: "marketing",
-    });
-    // Marketing email yes, no text agreement: skipped.
-    expect(consentSkipReason(required, facts({ marketingConsentAt: at }))).toBe("no_sms_consent");
-    // A STOP wins over both.
-    expect(
-      consentSkipReason(
-        required,
-        facts({ marketingConsentAt: at, smsConsentAt: at, smsOptedOutAt: later })
-      )
-    ).toBe("sms_opted_out");
-    // The text agreement without marketing consent: skipped too.
-    expect(consentSkipReason(required, facts({ smsConsentAt: at }))).toBe("no_marketing_consent");
-    expect(
-      consentSkipReason(
-        required,
-        facts({ smsConsentAt: at, marketingConsentAt: at, marketingUnsubscribedAt: later })
-      )
-    ).toBe("marketing_unsubscribed");
-    // Both: it goes.
-    expect(consentSkipReason(required, facts({ smsConsentAt: at, marketingConsentAt: at }))).toBe(
-      null
-    );
-    expect(consentSkipReason(required, null)).toBe("no_customer");
+  it("texts offers only to someone who said yes to offers by text (rule 14.9)", () => {
+    const skip = (over: Partial<ConsentFacts>) => consentSkipReason("sms_marketing", facts(over));
+    expect(skip({ offerTextsConsentAt: at })).toBe(null);
+    // Neither marketing email nor trip texts stand in for it.
+    expect(skip({ marketingConsentAt: at, smsConsentAt: at })).toBe("no_offer_texts_consent");
+    // A STOP wins, and an unsubscribe is about email.
+    expect(skip({ offerTextsConsentAt: later, smsOptedOutAt: at })).toBe("sms_opted_out");
+    expect(skip({ offerTextsConsentAt: at, marketingUnsubscribedAt: later })).toBe(null);
+    expect(consentSkipReason("sms_marketing", null)).toBe("no_customer");
+    // And that yes brings no trip texts.
+    expect(consentSkipReason("sms", facts({ offerTextsConsentAt: at }))).toBe("no_sms_consent");
   });
 
   it("needs SMS consent and no STOP (rule 14.1)", () => {

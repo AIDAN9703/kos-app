@@ -45,6 +45,7 @@ function facts(over: Partial<NeedsYouFacts> = {}): NeedsYouFacts {
   return {
     trips: [],
     leads: [],
+    leadTexts: [],
     requests: [],
     gaps: [],
     zelle: [],
@@ -111,6 +112,38 @@ describe("needsYouGroup", () => {
     expect(needsYouGroup({ type: "LEAD_REPLY", at: at(D) }, NOW)).toBe("today");
     expect(needsYouGroup({ type: "LEAD_REPLY", at: at(D + 1) }, NOW)).toBe("week");
     expect(needsYouGroup({ type: "OWNER_OK", at: at(20 * D) }, NOW)).toBe("week");
+  });
+});
+
+describe("a guest's text on a lead we had answered", () => {
+  const texted = (words: string) =>
+    buildNeedsYouRows(
+      facts({
+        leadTexts: [
+          { inquiryId: "i7", customerName: "Robin", words, at: at(-2 * H), assignee: LUKE },
+        ],
+      }),
+      OPTS
+    )[0];
+
+  it("needs an answer now, and opens the reply box on the lead", () => {
+    expect(texted("Can we\n\nbring a cake?")).toMatchObject({
+      id: "GUEST_TEXT:i7",
+      type: "GUEST_TEXT",
+      title: "Reply to Robin's text",
+      detail: "Can we bring a cake? · 2h ago",
+      href: "/admin/trips/leads/i7",
+      assignee: LUKE,
+      action: { label: "Reply", href: "/admin/trips/leads/i7?reply=1" },
+    });
+    expect(needsYouGroup({ type: "GUEST_TEXT", at: at(D) }, NOW)).toBe("now");
+    expect(BROKER_TYPES).toContain("GUEST_TEXT");
+  });
+
+  it("quotes a long one short", () => {
+    const detail = texted("cake ".repeat(40)).detail ?? "";
+    expect(detail).toMatch(/cake… · 2h ago$/);
+    expect(detail.split(" · ")[0].length).toBeLessThanOrEqual(80);
   });
 });
 

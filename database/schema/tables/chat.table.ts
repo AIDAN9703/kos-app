@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { CHAT_SENDERS } from "@/shared/domain/values";
 import { createdAt, oneOf, pk, ts } from "../columns";
 import { trips } from "./trips.table";
@@ -52,6 +52,8 @@ export const chatMessages = pgTable(
     author_user_id: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
     /** Trimmed, 1 to 4,000 characters (chat.validation.ts); an update's words as posted. */
     body: text("body").notNull(),
+    /** Came in as a text from the guest's phone, or went out to it as one (0112). */
+    by_text: boolean("by_text").notNull().default(false),
     created_at: createdAt(),
   },
   (t) => [

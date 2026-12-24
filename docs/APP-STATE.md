@@ -46,6 +46,9 @@ checked in the code, not assumed. Update the date when you check again._
 - **The welcome email is live and off** (rule 14.6; sections 8 and 9).
   Changing its words (section 11) is on `dev` since 2026-12-24 and goes live in two steps:
   migration 0111 first.
+- **Texts are built on `dev` and wait for a number** (2026-12-24; rules 14.1 and 14.9;
+  sections 8 and 11). Migration 0112 goes on the live database before the code. The Twilio
+  steps are in BACKLOG, "Texts".
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
@@ -949,8 +952,12 @@ review queue (3.4).
 - **Texts** go only to customers who agreed (14.1). Every text says "Reply STOP to opt
   out". STOP and START come back through the Twilio webhook, and Twilio's "opted out"
   error counts as STOP too. Since 2026-12-22 every text to a guest or an owner needs the
-  text agreement whatever the sender asks for, and a marketing text (none is sent yet)
-  needs marketing consent as well, never instead.
+  text agreement whatever the sender asks for. Since 2026-12-24 offers by text need their
+  own yes instead (14.9), and go only from the live site, once Twilio's messaging service is
+  set (`TWILIO_MESSAGING_SERVICE_SID`).
+- **Texts guests send** (since 2026-12-24) land where the team works: the trip's Messages,
+  the lead, or a new lead, with an email to the team and a row in the bell (14.1). Twilio
+  also reports whether each text arrived.
 - **Marketing email** goes to everyone who gave KOS their email, until they unsubscribe
   (14.2, since 2026-12-23; until then only to customers with a yes on record). It leaves
   out brokers' own clients, deactivated logins, booking sites' addresses, and people who
@@ -1031,7 +1038,7 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 
 | Job | When | What it does |
 |---|---|---|
-| `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Since 2026-12-23, while it's switched on, sends the welcome email to new accounts (rule 14.6), up to 50 people a run. Since 2026-11-07, emails a trip's guest or team about a message unread for 10 minutes (at most hourly). Retries failed messages. Since 2026-11-18, right after closing trips, works out again the figures of any trip still marked (section 5). |
+| `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Since 2026-12-23, while it's switched on, sends the welcome email to new accounts (rule 14.6), up to 50 people a run. Since 2026-11-07, emails a trip's guest or team about a message unread for 10 minutes (at most hourly). Retries failed messages. Since 2026-12-24, sends offers by text, from noon to 8 PM in Miami (rule 14.9). Since 2026-11-18, right after closing trips, works out again the figures of any trip still marked (section 5). |
 | `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. Since wave 5, closes a New or Replied lead as No answer after 21 days with no activity, or once its fixed date has passed. Since 2026-11-18, last, checks every trip's figures against its money and fails when one was wrong without being marked; it fixes it and names the trip and the figures. |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
 | `marketing-sync` | Hourly, at :30 | Since 2026-12-22, first asks Resend about each campaign still Scheduled after its time (up to 50 a run): sent there becomes Sent, at Resend's time; deleted there becomes a draft again, and so does one Resend calls cancelled or a draft, but only an hour or more after its time (until then it may be a schedule Resend hasn't started); queued waits for the next run. Since 2026-12-23 it also asks about campaigns sent in the last 7 days with no results yet: one Resend took and then sent to nobody (its plan holds fewer contacts than KOS has) becomes a draft again after the same hour. The Campaigns list ("Not sent"), the Calendar and its own page say so until it is sent again or deleted; the bell shows the job until its next good run, to admins only. One that failed or was cancelled after its first emails were out counts as sent, never a draft. A failure there never stops the rest. Then brings Resend's lists up to date, up to 1,000 people a run. Since 2026-12-23 everyone who gets marketing email goes on them, new guests included; whoever unsubscribed is unsubscribed there; and someone the rule now leaves out (a new captain, a broker's client) comes off, never marked unsubscribed. People coming off go first. Off the live site only …@resend.dev addresses go. Last, since 2026-12-23, its own step: asks Resend what became of each campaign sent in the last 30 days (delivered, opened, clicked, bounced, spam, unsubscribed) and keeps the counts on the campaign. An answer it can't read changes nothing and shows as a failed step. |
@@ -1649,6 +1656,13 @@ Financials replaced Report on 2026-11-18):
     tried. When the campaign was sent or scheduled meanwhile, from another tab, the page
     says so with View campaign, and Duplicate still copies it, as it was saved: the
     toast says the duplicate doesn't include the latest changes.
+  - **SMS (2026-12-24).** A draft has an SMS panel under its email: Add SMS opens a
+    message field with its length ("142 characters, 1 message") and the text as phones show
+    it. It says how many SMS subscribers the audience has, and Send test SMS texts the
+    mobile number on the sender's own login. The review names the recipients, when it
+    starts and about what it costs. A sent campaign shows Recipients, Sent, Delivered,
+    Failed and Unsubscribed, and Cancel SMS while it's still going. On the live site the
+    panel says "SMS isn't connected yet." until Twilio's messaging service is set.
   - **What stops a send** shows on the draft's page, each with its fix (its layout is
     below). People who still have to come off Resend's list hold every send, with "Sync
     contacts". A missing mailing address is typed in right there by a super admin
@@ -1914,7 +1928,7 @@ this repo (section 16.1).
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0111 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0112 are applied here, so the old tables are gone. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.
@@ -2492,7 +2506,8 @@ so the check goes inside its own handlers:
 - `/api/auth/*`
 - `/api/cron/[job]` (one file for all five jobs)
 - `/api/webhook/stripe` (only with `MAINTENANCE_WEBHOOKS=1`), `/api/webhook/resend` and
-  `/api/webhook/twilio` (5xx, so each sender tries again)
+  `/api/webhook/twilio`, its `/status` included (5xx: Stripe and Resend send again. Twilio
+  does only when the number's webhook address ends in `#rc=2&rp=all`)
 - `/api/inbound-email`, `/api/upload`, `/api/chat/*`, `/api/v1/*` (the phone app),
   `/api/admin/*`, `/api/brokers/search`, `/api/stripe/portal`, server actions and
   checkout starts
@@ -2529,7 +2544,8 @@ a page or route is neither seen by the proxy nor checking for itself.
 - The new app's JSON answer carries `"code": "MAINTENANCE"`, for the phone app.
 - Requests already running when the switch flips finish (a cron run can take 5
   minutes). Vercel does not run a refused cron again later.
-- Twilio may not retry a text it got a 503 for; that was not checked.
+- Twilio doesn't try a text again by itself after a 503 (checked 2026-12-24): its webhook
+  address needs `#rc=2&rp=all` at the end.
 
 ### 16.3 Before (days ahead)
 

@@ -10,6 +10,7 @@ const { ContactsToolbar } = await import("./ContactsToolbar");
 const summary = {
   subscribed: 1210,
   unsubscribed: 215,
+  sms: { all: 48, bySource: { booking: 41 } },
   allLists: [
     { source: "booking", label: "Bookings", subscribed: 1210, unsubscribed: 3 },
     { source: "import:Asked to stop", label: "Asked to stop", subscribed: 0, unsubscribed: 212 },
@@ -29,14 +30,17 @@ const pickedList = (searchParams: string) =>
     ?.replace(/<[^>]+>/g, "");
 
 describe("ContactsToolbar", () => {
-  it("says how many are on the list and how many opted out", () => {
-    expect(text("")).toMatch(/All\|+1,425\|+Subscribed\|+1,210\|+Unsubscribed\|+215/);
+  it("says how many are on the list, how many opted out and how many get SMS", () => {
+    expect(text("")).toMatch(
+      /All\|+1,425\|+Subscribed\|+1,210\|+Unsubscribed\|+215\|+SMS subscribers\|+48/
+    );
   });
 
   it("counts only the picked list", () => {
     expect(text("?source=import:Asked to stop")).toMatch(
-      /All\|+212\|+Subscribed\|+0\|+Unsubscribed\|+212/
+      /All\|+212\|+Subscribed\|+0\|+Unsubscribed\|+212\|+SMS subscribers\|+0/
     );
+    expect(text("?source=booking")).toMatch(/SMS subscribers\|+41/);
   });
 
   it("picks the list right in the row, with no Filters button and no chip to repeat it", () => {
@@ -48,7 +52,9 @@ describe("ContactsToolbar", () => {
   });
 
   it("drops the counts for a search, which they don't count", () => {
-    expect(text("?search=robin")).toMatch(/All\|+Subscribed\|+Unsubscribed\|/);
+    expect(text("?search=robin")).toMatch(
+      /All\|+Subscribed\|+Unsubscribed\|+SMS subscribers\|+All lists/
+    );
   });
 
   it("shows an old link's pending view as a chip to take off", () => {

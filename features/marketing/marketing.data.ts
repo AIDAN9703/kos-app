@@ -20,6 +20,7 @@ import {
   sendCampaignFlow,
   sendCampaignTestFlow,
 } from "./campaigns.flow";
+import { offerTextsAvailable, sendCampaignTextTestFlow } from "./campaign-texts.flow";
 import { calendarDays, calendarOf } from "./domain/calendar";
 import { canGoInEmail, toCampaignOffer } from "./domain/campaign-offer";
 import { campaignLabel, type CampaignSender } from "./domain/campaign-words";
@@ -38,6 +39,7 @@ import type {
   CampaignChoice,
   CampaignListItem,
   CampaignOffer,
+  CampaignTextResults,
   ContactsExport,
   ContactSummary,
   ImportOutcome,
@@ -62,7 +64,9 @@ import {
   syncNowSchema,
   testSendSchema,
   unsubscribeCheckSchema,
+  unsubscribeContactSchema,
 } from "./marketing.validation";
+import { campaignTextResults, textableSizes } from "./queries/campaign-texts.reads";
 import {
   campaignSender,
   offerAsEmailed,
@@ -100,6 +104,7 @@ async function summaryOf(): Promise<ContactSummary> {
     total: s.total,
     subscribed: s.subscribed,
     unsubscribed: s.unsubscribed,
+    sms: s.sms,
     pending: s.pending,
     lists: s.lists.map((l) => ({ ...l, label: listLabel(l.source) })),
     allLists: s.allLists.map((l) => ({ ...l, label: listLabel(l.source) })),
@@ -200,6 +205,7 @@ export async function listMarketingContacts(
       name: r.name,
       source: r.source,
       status: r.status,
+      smsSubscribed: r.smsSubscribed,
       consentAt: r.marketingConsentAt,
       consentHow: r.marketingConsentSource,
       unsubscribedAt: r.marketingUnsubscribedAt,
@@ -307,13 +313,16 @@ export async function exportMarketingContacts(raw: unknown): Promise<ContactsExp
   return { fileName: contactsFileName(new Date()), csv: contactsCsv(rows), rows: rows.length };
 }
 
-/** Staff unsubscribe someone who asked them to: recorded as theirs, and pushed to Resend by the next sync. */
-export async function unsubscribeContact(rawCustomerId: unknown): Promise<void> {
+/**
+ * Staff unsubscribe someone who asked them to, from marketing email (which the next sync pushes to
+ * Resend) or from marketing SMS: recorded as theirs.
+ */
+export async function unsubscribeContact(raw: unknown): Promise<void> {
   const user = await assertMarketing();
-  const customerId = parse(idSchema, rawCustomerId);
+  const { customerId, from } = parse(unsubscribeContactSchema, raw);
   await runUseCase(
     recordConsent,
-    { customerId, kind: "MARKETING_EMAIL", given: false, source: staffConsentSource(user.id) },
+    { customerId, kind: from, given: false, source: staffConsentSource(user.id) },
     staffActor(user)
   );
 }
@@ -448,17 +457,22 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
   posts: SocialPost[];
   /** Off the live site: only test addresses (…@resend.dev) get campaigns, so the editor says so. */
   testAddressesOnly: boolean;
+  /** Whether it can have a text: once the messaging service is connected (offerTextsAvailable). */
+  smsConnected: boolean;
+  /** What became of its texts; null while it's a draft, or with none. */
+  textResults: CampaignTextResults | null;
 } | null> {
   const me = await assertMarketing();
   const id = idSchema.safeParse(rawId);
   if (!id.success) return null;
-  const [campaign, summary, sizes, policy, pendingRemovals, posts] = await Promise.all([
+  const [campaign, summary, sizes, policy, pendingRemovals, posts, texts] = await Promise.all([
     getCampaign(db, id.data),
     summaryOf(),
     contactReads.audienceSizes(db, testAddressesOnly()),
     getPolicy(db),
     contactReads.pendingCount(db, testAddressesOnly(), { removalsOnly: true }),
     listSocialPosts(db, { campaignId: id.data }),
+    textableSizes(db),
   ]);
   if (!campaign) return null;
   const sizeOf = new Map(sizes.lists.map((l) => [l.source, l]));
@@ -468,21 +482,25 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
       label: listLabel(AUDIENCE_ALL),
       size: sizes.all,
       ready: sizes.ready,
+      texts: texts.all,
     },
     ...summary.lists.map((l) => ({
       value: l.source,
       label: l.label,
       size: sizeOf.get(l.source)?.subscribed ?? 0,
       ready: sizeOf.get(l.source)?.ready ?? 0,
+      texts: texts.bySource[l.source] ?? 0,
     })),
   ];
   if (!audiences.some((a) => a.value === campaign.audience)) {
     const label = listLabel(campaign.audience);
-    audiences.push({ value: campaign.audience, label, size: 0, ready: 0 });
+    audiences.push({ value: campaign.audience, label, size: 0, ready: 0, texts: 0 });
   }
-  const [sentBy, bookings] = await Promise.all([
-    campaign.status === "DRAFT" ? null : campaignSender(db, campaign.id),
+  const draft = campaign.status === "DRAFT";
+  const [sentBy, bookings, textResults] = await Promise.all([
+    draft ? null : campaignSender(db, campaign.id),
     bookingsOf(me, campaign),
+    draft || !campaign.textBody ? null : campaignTextResults(db, campaign.id),
   ]);
   // One that went out, or is scheduled, shows its offer as its email does.
   const offer = sentBy && campaign.offer && (await offerAsEmailed(db, campaign.offer, sentBy.at));
@@ -497,6 +515,8 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
     bookings,
     posts,
     testAddressesOnly: testAddressesOnly(),
+    smsConnected: offerTextsAvailable(),
+    textResults,
   };
 }
 
@@ -527,6 +547,25 @@ export async function sendCampaignTest(rawId: unknown, rawTo: unknown): Promise<
       to: address.email,
       firstName: greetingName(user.firstName || user.name),
     },
+    staffActor(user)
+  );
+}
+
+/** A test of its text, to the mobile number on the sender's own login. */
+export async function sendCampaignTextTest(rawId: unknown): Promise<void> {
+  const user = await assertMarketing();
+  await sendCampaignTextTestFlow(
+    { campaignId: parse(idSchema, rawId), phone: user.phoneNumber },
+    staffActor(user)
+  );
+}
+
+/** No more of a campaign's texts go out; the ones already sent stay sent. */
+export async function cancelCampaignTexts(rawId: unknown): Promise<void> {
+  const user = await assertMarketing();
+  await runUseCase(
+    marketingUseCases.cancelCampaignTexts,
+    { campaignId: parse(idSchema, rawId) },
     staffActor(user)
   );
 }

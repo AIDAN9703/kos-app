@@ -1,26 +1,17 @@
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { isStandInName } from "@/shared/domain/contact";
 import type { PersonCustomer } from "../people.types";
-import { consentPlace, dayWords, marketingEmailWords } from "./people-presentation";
+import { marketingEmailWords, marketingSmsWords, tripSmsWords } from "./people-presentation";
 import { ReadOnlyRow } from "./PersonRows";
 import { UnsubscribeMenu } from "./UnsubscribeMenu";
 
-/** Texts (rule 14.1): a STOP reply wins until START. */
-function smsLine(c: PersonCustomer, now: Date): string {
-  if (c.smsOptedOutAt) return `Replied STOP on ${dayWords(c.smsOptedOutAt, now)}`;
-  if (c.smsConsentAt) {
-    const place = consentPlace(c.smsConsentSource);
-    return `Agreed ${dayWords(c.smsConsentAt, now)}${place ? `, ${place}` : ""}`;
-  }
-  return "Not agreed";
-}
-
 /**
- * What KOS may send them besides their trips: marketing email, on until they
- * unsubscribe, and texts, only once they agree. Guests change both
- * themselves, and STOP replies and unsubscribes arrive on their own. The one
- * thing the team does here is Unsubscribe, for someone who asked, while
- * marketing email reaches them (`canUnsubscribe`, PersonPageVM can.unsubscribe).
+ * What KOS may send them besides their trips' email: marketing email, on until
+ * they unsubscribe, then marketing SMS and trip SMS, each only once they agree
+ * to it. Guests change all three themselves, and STOP replies and unsubscribes
+ * arrive on their own. The one thing the team does here is Unsubscribe, for
+ * someone who asked, while marketing email or a yes to marketing SMS stands
+ * (`canUnsubscribe`, PersonPageVM can.unsubscribe).
  */
 export function PersonConsent({
   customer,
@@ -39,13 +30,23 @@ export function PersonConsent({
         label="Marketing email"
         action={
           canUnsubscribe && customer.marketingWhyNot === null ? (
-            <UnsubscribeMenu customerId={customer.id} who={who} />
+            <UnsubscribeMenu customerId={customer.id} who={who} from="MARKETING_EMAIL" />
           ) : undefined
         }
       >
         {marketingEmailWords(customer, now)}
       </ReadOnlyRow>
-      <ReadOnlyRow label="Texts">{smsLine(customer, now)}</ReadOnlyRow>
+      <ReadOnlyRow
+        label="Marketing SMS"
+        action={
+          canUnsubscribe && customer.marketingSmsConsentAt !== null ? (
+            <UnsubscribeMenu customerId={customer.id} who={who} from="SMS_MARKETING" />
+          ) : undefined
+        }
+      >
+        {marketingSmsWords(customer, now)}
+      </ReadOnlyRow>
+      <ReadOnlyRow label="Trip SMS">{tripSmsWords(customer, now)}</ReadOnlyRow>
     </GlassPanel>
   );
 }

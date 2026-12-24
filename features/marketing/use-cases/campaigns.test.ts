@@ -16,6 +16,8 @@ const store = vi.hoisted(() => ({
   calls: [] as string[],
   /** campaignSenderId's answer. */
   sender: "admin-1" as string | null,
+  /** Campaigns some of whose texts went. */
+  texted: [] as string[],
 }));
 
 vi.mock("@/features/history/log", () => ({
@@ -33,6 +35,10 @@ vi.mock("../queries/campaigns.reads", () => ({
     return c ? { ...c } : null;
   },
   campaignSenderId: async () => store.sender,
+}));
+
+vi.mock("../queries/campaign-texts.reads", () => ({
+  hasTexts: async (_q: unknown, id: string) => store.texted.includes(id),
 }));
 
 vi.mock("@/features/offers/queries/offers.reads", () => ({
@@ -70,9 +76,15 @@ vi.mock("../queries/campaigns.writes", () => ({
     return true;
   },
   releaseClaim: async () => true,
-  setBroadcastId: async (_tx: unknown, id: string, broadcastId: string) => {
+  setBroadcastId: async (_tx: unknown, id: string, broadcastId: string, textDueAt: Date | null) => {
     const c = find(id);
-    if (c && c.status !== "DRAFT") c.resendBroadcastId = broadcastId;
+    if (c && c.status !== "DRAFT") Object.assign(c, { resendBroadcastId: broadcastId, textDueAt });
+  },
+  finishTexts: async (_tx: unknown, id: string, now: Date) => {
+    const c = find(id);
+    if (!c || c.textDueAt === null || c.textFinishedAt !== null) return false;
+    c.textFinishedAt = now;
+    return true;
   },
   unschedule: async (_tx: unknown, id: string, broadcastId: string) => {
     const c = find(id);
@@ -100,6 +112,7 @@ vi.mock("../queries/campaigns.writes", () => ({
 }));
 
 const {
+  cancelCampaignTexts,
   claimCampaignSend,
   createCampaign,
   duplicateCampaign,
@@ -142,6 +155,10 @@ function seed(c: Partial<Campaign>): Campaign {
     sentAt: null,
     failedSend: null,
     recipientCount: null,
+    textBody: "",
+    textRecipientCount: null,
+    textDueAt: null,
+    textFinishedAt: null,
     updatedAt: new Date("2026-12-01T00:00:00Z"),
     ...c,
   };
@@ -151,6 +168,7 @@ function seed(c: Partial<Campaign>): Campaign {
 
 beforeEach(() => {
   store.campaigns = [];
+  store.texted = [];
   store.inserted = [];
   store.events = [];
   store.offer = null;
@@ -251,12 +269,17 @@ describe("the offer on a draft", () => {
 
 describe("claimCampaignSend", () => {
   /** From a page that showed it as it's saved, with `seen` over it. */
-  const claim = (scheduledAt: Date | null = null, seen: Partial<Campaign> = {}) => {
+  const claim = (
+    scheduledAt: Date | null = null,
+    seen: Partial<Campaign> = {},
+    textRecipientCount: number | null = null
+  ) => {
     const reviewed = reviewOf({ ...(find("camp-1") as unknown as Campaign), ...seen }, now);
     return claimCampaignSend(ctx(), {
       campaignId: "camp-1",
       reviewed,
       recipientCount: 5,
+      textRecipientCount,
       scheduledAt,
     });
   };
@@ -274,9 +297,20 @@ describe("claimCampaignSend", () => {
     await expect(claim(afterItEnds)).rejects.toThrow(/^HOLIDAY ends on Jan 4/);
   });
 
+  it("refuses a code that ends between the email and its texts, if any go", async () => {
+    seed({ offerId: holiday.id, offer: holiday, textBody: "Boats are open." });
+    // 9 PM in Miami on its last day: the texts would start at noon the day after.
+    const lastEvening = new Date("2027-01-05T02:00:00.000Z");
+    await expect(claim(lastEvening, {}, 40)).rejects.toThrow(
+      /^HOLIDAY ends on Jan 4, before the SMS is sent/
+    );
+    expect(await claim(lastEvening, {}, 0)).toMatchObject({ id: "camp-1" });
+  });
+
   it("refuses one saved since the sender looked: its list, its words or its offer", async () => {
     seed({ offerId: holiday.id, offer: holiday });
     for (const seen of [
+      { textBody: "Another text" },
       { audience: "ALL" },
       { body: "Other words" },
       { offer: { ...holiday, endsAt: null } },
@@ -320,6 +354,7 @@ describe("duplicateCampaign", () => {
           buttonUrl: "https://example.com/boats",
           audience: "import:Boat show",
           offerId: "offer-1",
+          textBody: "",
         },
       },
     ]);
@@ -433,6 +468,63 @@ describe("the campaign history", () => {
       ConflictError
     );
     expect(store.events).toHaveLength(1);
+  });
+});
+
+describe("a campaign's SMS", () => {
+  const record = (resendBroadcastId: string | null = "b_1") =>
+    recordCampaignBroadcast(ctx(), { campaignId: "camp-1", resendBroadcastId });
+
+  it("is due with the email, in the hours texts may go", async () => {
+    // 10 AM in Miami: noon.
+    seed({ status: "SENT", textBody: "Boats are open.", textRecipientCount: 40 });
+    await record();
+    expect(find("camp-1")?.textDueAt).toEqual(new Date("2026-12-22T17:00:00Z"));
+    store.campaigns = [];
+    const scheduledAt = new Date("2026-12-24T19:00:00.000Z");
+    seed({ status: "SCHEDULED", textRecipientCount: 40, scheduledAt });
+    await record();
+    expect(find("camp-1")?.textDueAt).toEqual(scheduledAt);
+  });
+
+  it("is never due with nobody to text, or when Resend didn't answer", async () => {
+    for (const [count, answer] of [
+      [null, "b_1"],
+      [0, "b_1"],
+      [40, null],
+    ] as const) {
+      store.campaigns = [];
+      seed({ status: "SENT", textRecipientCount: count });
+      await record(answer);
+      expect(find("camp-1")?.textDueAt).toBeNull();
+    }
+  });
+
+  it("can be cancelled until it's done, and the history says who did", async () => {
+    seed({ status: "SENT", textRecipientCount: 40, textDueAt: now });
+    const cancel = (actor?: Actor) => cancelCampaignTexts(ctx(actor), { campaignId: "camp-1" });
+    await expect(cancel(broker)).rejects.toMatchObject({ status: 403 });
+    await cancel();
+    expect(find("camp-1")?.textFinishedAt).toEqual(now);
+    expect(store.events).toEqual([
+      {
+        subjectUserId: "staff-robin",
+        type: "campaign.text_cancelled",
+        summary: "Cancelled the SMS of “June open dates”",
+        data: { campaignId: "camp-1", name: "June open dates" },
+      },
+    ]);
+    await expect(cancel()).rejects.toThrow("This campaign's SMS has already been sent.");
+    expect(store.events).toHaveLength(1);
+  });
+
+  it("keeps a draft some of whose texts went: they are its record", async () => {
+    seed({});
+    store.texted = ["camp-1"];
+    await expect(deleteCampaignDraft(ctx(), { campaignId: "camp-1" })).rejects.toThrow(
+      "This campaign's SMS was already sent to some people, so it's kept."
+    );
+    expect(store.campaigns).toHaveLength(1);
   });
 });
 

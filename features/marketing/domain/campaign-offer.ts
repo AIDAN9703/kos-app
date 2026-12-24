@@ -1,6 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import type { CampaignEmailOffer } from "@/features/marketing/lib/campaign-email";
 import type { CampaignOffer } from "@/features/marketing/marketing.types";
+import { textDueAt } from "./campaign-text";
 import { offerDayWords, offerGives } from "@/features/offers/domain/offer-rules";
 import type { OfferListItem } from "@/features/offers/offer.types";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
@@ -60,6 +61,16 @@ export const CANT_GO_IN_EMAIL =
   "This offer can't be used in an email. Select one that is active or scheduled, and not limited to specific customers.";
 
 const PICK_ANOTHER = "Select another offer, or remove it.";
+
+/** Why the code won't work for the people texted it after an email that goes at `emailAt`, or null. */
+export function offerTextProblem(
+  o: Pick<CampaignOffer, "code" | "endsAt">,
+  emailAt: Date
+): string | null {
+  const textAt = textDueAt(emailAt);
+  if (o.endsAt === null || o.endsAt >= textAt) return null;
+  return `${o.code} ends on ${offerDayWords(o.endsAt, emailAt)}, before the SMS is sent. Schedule the campaign earlier, or remove the SMS.`;
+}
 
 /** Why the code won't work for the people who get it when it goes out at `goesAt`, or null. */
 export function offerSendProblem(
