@@ -743,6 +743,13 @@
       "when": 1798011835562,
       "tag": "0109_marketing_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798067815550,
+      "tag": "0110_marketing_social_posts",
+      "breakpoints": true
     }
   ]
 }
