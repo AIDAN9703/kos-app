@@ -750,6 +750,13 @@
       "when": 1798067815550,
       "tag": "0110_marketing_social_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1798141194930,
+      "tag": "0111_welcome_email_words",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "app_setting" ADD COLUMN "welcome_email_words" jsonb;
