@@ -10,14 +10,20 @@ import {
   type LocalDate,
   type LocalMonth,
 } from "@/shared/domain/local-time";
-import type { CalendarCampaign, CampaignListItem, MarketingCalendar } from "../marketing.types";
+import type {
+  CalendarCampaign,
+  CampaignListItem,
+  MarketingCalendar,
+  SocialPost,
+} from "../marketing.types";
 import { campaignLabel } from "./campaign-words";
+import { byDayThenTime } from "./social-posts";
 
 /** Marketing's calendar, one month on the team's clock. Pure. */
 
 type Dated = Pick<
   CampaignListItem,
-  "id" | "name" | "subject" | "status" | "plannedFor" | "scheduledAt" | "sentAt"
+  "id" | "name" | "subject" | "status" | "plannedFor" | "scheduledAt" | "sentAt" | "failedSend"
 >;
 
 /** The days a month's page shows: whole weeks, Sunday first, so some of the months around it. */
@@ -28,20 +34,28 @@ export function calendarDays(month: LocalMonth): LocalDate[] {
   return Array.from({ length: weeks * 7 }, (_, i) => addDays(first, i - before));
 }
 
-/** A campaign on its day: when it went, when it goes, or the day a draft is planned for. */
+/**
+ * A campaign on its day: when it went, when it goes, or the day a draft is planned for. One that
+ * wasn't sent stays on the day it should have gone until it's sent again or deleted.
+ */
 function onItsDay(c: Dated): CalendarCampaign | null {
   const at = c.status === "SENT" ? c.sentAt : c.status === "SCHEDULED" ? c.scheduledAt : null;
-  const day = c.status === "DRAFT" ? c.plannedFor : at && localDate(at, TEAM_TIMEZONE);
-  return day ? { id: c.id, label: campaignLabel(c), status: c.status, day, at } : null;
+  const sends = at ?? c.failedSend;
+  const planned = c.status === "DRAFT" ? c.plannedFor : null;
+  const day = planned ?? (sends && localDate(sends, TEAM_TIMEZONE));
+  if (!day) return null;
+  const notSent = c.failedSend !== null;
+  return { id: c.id, label: campaignLabel(c), status: c.status, day, at, notSent };
 }
 
 /**
- * The month's page: its campaigns by day then time (a planned day has none, so it comes first),
- * and every offer with a day on it. One that was turned off has no days left to show.
+ * The month's page: its campaigns and social posts by day then time (a planned day has none, so it
+ * comes first), and every offer with a day on it. One that was turned off has no days left to show.
  */
 export function calendarOf(
   month: LocalMonth,
   campaigns: readonly Dated[],
+  posts: readonly SocialPost[],
   offers: readonly Pick<
     OfferListItem,
     "id" | "code" | "percentBps" | "amountCents" | "startsAt" | "endsAt" | "status"
@@ -56,6 +70,7 @@ export function calendarOf(
       .flatMap((c) => onItsDay(c) ?? [])
       .filter((c) => c.day >= first && c.day <= last)
       .sort((a, b) => inOrder(a).localeCompare(inOrder(b))),
+    posts: posts.filter((p) => p.day >= first && p.day <= last).sort(byDayThenTime),
     offers: offers
       .filter((o) => o.status !== "TURNED_OFF")
       .map((o) => ({

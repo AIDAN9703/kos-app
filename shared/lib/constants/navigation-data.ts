@@ -298,8 +298,7 @@ export function sectionsFor(sections: readonly AdminSection[], may: MayDo): Admi
  * The section a path belongs to: the longest section path it is or sits
  * under, so a post's editor lights Blog and a campaign's Campaigns, and
  * anything else under /admin/settings lights Business rules (whose path is
- * Settings' own), as Marketing's Overview does there. Null for a path under
- * none of them.
+ * Settings' own). Null for a path under none of them.
  */
 export function activeSectionHref(
   sections: readonly AdminSection[],
@@ -314,22 +313,16 @@ export function activeSectionHref(
 /**
  * Marketing, the last pill (PORTALS 3.3): what goes out to guests, each
  * section for the staff who send it (admins, super admins and Marketing).
- * /admin/marketing itself is the Overview; someone who opens other sections
- * only (a role with the blog alone) is sent on to their first.
+ * /admin/marketing itself is no page: it sends the viewer to their first
+ * section, the Calendar (Blog for a role with the blog alone).
  */
 export const ADMIN_MARKETING_HREF = "/admin/marketing";
 
 export const ADMIN_MARKETING_SECTIONS: AdminSection[] = [
   {
-    label: "Overview",
-    href: ADMIN_MARKETING_HREF,
-    keywords: "numbers results clicks opens next scheduled drafts",
-    access: ADMIN_PAGE_ACCESS.campaigns,
-  },
-  {
     label: "Calendar",
     href: `${ADMIN_MARKETING_HREF}/calendar`,
-    keywords: "month plan schedule emails",
+    keywords: "month plan schedule emails social posts instagram facebook tiktok youtube",
     access: ADMIN_PAGE_ACCESS.campaigns,
   },
   {
@@ -371,7 +364,7 @@ export function marketingSectionsFor(may: MayDo): AdminSection[] {
 
 /**
  * Where the Marketing pill and /admin/marketing go for this viewer: the
- * first section their role opens (the Overview for everyone who has one
+ * first section their role opens (the Calendar for everyone who has one
  * today); null with none, and then there's no pill.
  */
 export function marketingHomeFor(may: MayDo): string | null {
@@ -621,7 +614,7 @@ export function quickActionsFor(may: MayDo): AdminQuickAction[] {
  * Where this staff member's admin starts (the table in the staff roles
  * spec): the Dashboard for admins, super admins, Operations and Finance; for
  * a role without it, the first pill, then the first settings section, their
- * role opens (Marketing: the Marketing pill, which opens on its Overview). Null
+ * role opens (Marketing: the Marketing pill, which opens on its Calendar). Null
  * when their role opens none of them.
  * Signing in, the logo, /admin itself and "not for your role" all go here.
  */

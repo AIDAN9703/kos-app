@@ -105,20 +105,3 @@ export function oldCustomersTarget(params: OldParams): string {
   if (search?.trim()) query.set("search", search.trim());
   return `${DIRECTORY_HREF}?${query.toString()}`;
 }
-
-/**
- * The old Marketing > Contacts page: Marketing > Mailing list, with its
- * search, list and status filter. Its "?list=" was the list's name, which is
- * "?source=" on the Mailing list.
- */
-export function oldContactsTarget(params: OldParams): string {
-  const query = new URLSearchParams();
-  const search = first(params.search);
-  const list = first(params.list);
-  const filter = first(params.filter);
-  if (search?.trim()) query.set("search", search.trim());
-  if (list?.trim()) query.set("source", list.trim());
-  if (filter) query.set("filter", filter);
-  const qs = query.toString();
-  return qs ? `${MAILING_LIST_HREF}?${qs}` : MAILING_LIST_HREF;
-}

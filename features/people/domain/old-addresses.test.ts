@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   DIRECTORY_OWNERS_HREF,
   movedOutOfDirectory,
-  oldContactsTarget,
   oldCustomersTarget,
   oldOwnersListTarget,
   oldOwnerTarget,
@@ -119,12 +118,5 @@ describe("the older pages go straight to the new homes", () => {
   it("sends Customers to the Guests pill", () => {
     expect(oldCustomersTarget({})).toBe("/admin/directory?role=guest");
     expect(oldCustomersTarget({ search: " lee " })).toBe("/admin/directory?role=guest&search=lee");
-  });
-
-  it("sends Marketing > Contacts to the Mailing list, its ?list= as ?source=", () => {
-    expect(oldContactsTarget({})).toBe("/admin/marketing/mailing-list");
-    expect(oldContactsTarget({ search: "kim", list: "import:Boat show", filter: "pending" })).toBe(
-      "/admin/marketing/mailing-list?search=kim&source=import%3ABoat+show&filter=pending"
-    );
   });
 });

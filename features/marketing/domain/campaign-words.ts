@@ -10,7 +10,7 @@ import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 export const CAMPAIGN_NAME_MAX = 120;
 
 /** What a campaign with no name is called: on screen as a placeholder, never saved. */
-export const UNTITLED_CAMPAIGN = "Untitled campaign";
+const UNTITLED_CAMPAIGN = "Untitled campaign";
 
 const COPY_SUFFIX = " (copy)";
 

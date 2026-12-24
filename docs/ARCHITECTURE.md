@@ -143,6 +143,7 @@ features/<area>/
 | customers | `customer` |
 | inquiries | `inquiry`, `inbound_email.inquiry_id` |
 | offers | `marketing.offer`, `marketing.offer_guest`, only through `features/offers/queries/offers.writes.ts`. `trip.offer_id` is the trips' (`updateTrip`, called by `claimOffer` and `removeOffer`), and so is `trip_line.offer_id` (`replacePricedLines`). `marketing_campaign.offer_id` is marketing's (`campaigns.writes.ts`). |
+| marketing | `marketing_campaign` (`features/marketing/queries/campaigns.writes.ts`), `marketing.social_post` (`features/marketing/queries/social-posts.writes.ts`) |
 | trips | `trip`, `trip_boat`, `trip_boat_crew`, `trip_line` (all kinds except `REFUND_CREDIT`), `trip_cost`, `legacy_quote_link` (only 0087 writes it; the app reads it) |
 | payments | `payment`, `refund`, `dispute`, `trip_line` of kind `REFUND_CREDIT`, `stripe_event` |
 | availability | `busy_time`, `boat_external_calendar`, `boat_external_calendar_event` |
@@ -1446,7 +1447,7 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 - **Section rails (Settings and Marketing):** an area made of sections is an
   `AdminSectionArea` (its label and its `AdminSection` list, in the rail's order):
   `ADMIN_SETTINGS_AREA` (Business rules, Workspace members, Add-ons, Regions, Automations, under
-  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Overview, Calendar, Campaigns, Offers, Mailing
+  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Calendar, Campaigns, Offers, Mailing
   list, Blog, under `/admin/marketing`). `sectionsFor(sections, may)` gives the ones the
   viewer opens; `activeSectionHref(sections, path)` lights the longest section path the
   page sits under (an editor lights its section; anything else under `/admin/settings`
@@ -1458,33 +1459,29 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
 - **The Marketing pill:** its `access` is any one of its sections', and `navHrefFor`
   (used by `adminNavFor` and the command bar) sends it to the viewer's first section;
   `alsoActiveFor: ["/admin/marketing"]` lights it on every Marketing page.
-  `/admin/marketing` itself is the Overview; a role that can't open it is sent on to its
-  first section (`marketingHomeFor`). The gear
+  `/admin/marketing` itself only redirects, to the viewer's first section
+  (`marketingHomeFor`), the Calendar. The gear
   goes to the first settings section (`settingsHomeFor`): Marketing have none, so no
   gear.
 - **Old addresses:** People became the Directory (`/admin/directory`) on 2026-12-21, and its
   Mailing list view its own page, now Marketing > Mailing list
   (`/admin/marketing/mailing-list`, `ADMIN_PAGE_ACCESS.mailingList`, `marketing:send`). The redirect pages at `/admin/people/**` and the older
-  ones (users, customers, owners, marketing/contacts) all go through
+  ones (users, customers, owners) all go through
   `features/people/domain/old-addresses.ts`, one hop each, keeping the query string (the
-  old Users, Customers and Contacts lists keep what still means something: the search, the
-  view as a pill, the list as `?source=`); the
+  old Users and Customers lists keep what still means something: the search and the view as
+  a pill); the
   Directory page sends its own old `?list=email` and `?role=staff` on the same way
   (`movedOutOfDirectory`). `shared/lib/admin-addresses.test.ts` fails if any other code
   names `/admin/people`, since a missed link or `revalidatePath` gives no error. It does
-  the same for the Settings addresses Campaigns and the Blog had until 2026-12-22
-  (`/admin/settings/campaigns/**`, `/admin/settings/blog/**`), whose redirect pages are
-  the only files left under them; `/admin/settings/mailing-list` was never pushed and has
-  none. Those redirect pages and the older ones (`/admin/marketing/[id]`,
-  `/admin/blog/**`) go through `features/marketing/domain/old-addresses.ts`, one hop
-  each, keeping the id and the whole query; its test checks every target, and
-  `admin-addresses.test.ts` that each page calls its own helper. `/admin/settings/team`
+  the same for the addresses Marketing's sections had before `/admin/marketing`
+  (`/admin/settings/campaigns`, `/admin/settings/blog`, `/admin/settings/mailing-list`,
+  `/admin/blog`), whose redirect pages went on 2026-12-23. `/admin/settings/team`
   has no redirect either (Settings > Team, renamed Settings > Workspace
   members at `/admin/settings/members`, `ADMIN_MEMBERS_HREF`, on 2026-12-22 before it was
   pushed): the test fails if any code names it.
 - **Landing per role:** `adminHomeFor(may)` is the Dashboard when the role opens it
   (`ADMIN_PAGE_ACCESS.dashboard`, `trip:view-all`), else its first pill or settings
-  section (Marketing: the Marketing pill, on its Overview). `staffHomeHref(roles)` (`features/auth/landing.ts`) gives
+  section (Marketing: the Marketing pill, on its Calendar). `staffHomeHref(roles)` (`features/auth/landing.ts`) gives
   signing in, the proxy (which redirects `/admin` there) and the Dashboard page (which
   redirects a role without it) the same answer.
 - **Search per kind:** `searchAdmin` asks `searchScopesFor(can)`
@@ -2129,7 +2126,7 @@ Brokers never see economics or owner pay. Views drop those fields without
   send someone who doesn't belong to their own area (`wrongDoorPath`), or to `/profile`
   when their own area is that door, so a guard never sends anyone back to itself.
   `requireBrokerPortal` lets in brokers and staff whose role sees trips (`trip:view`);
-  Marketing go to their own first page (Marketing's Overview).
+  Marketing go to their own first page (Marketing's Calendar).
   `/admin` still sends them to `/403` (the proxy and `requireStaffPortal`). The 403 page reads
   the session: signed in, "You don't have access to that page." with one button to
   `landingFor` (its label) and a quiet View the website; signed out, Sign in. It's
@@ -3898,8 +3895,9 @@ stored recipient count match who gets it. The wording and the Resend status rule
 
 **Campaigns with a code, a calendar and results (2026-12-23, rules 4.10 and 14.7).** All
 `marketing:send`:
-- **Reads:** `getMarketingOverview()` (the last 30 days, what's next, what's wrong),
-  `getMarketingCalendar(month)` (2020 to 2099; else this month), `getCampaignOffers()` (`canGoInEmail`: active or
+- **Reads:** `getMarketingCalendar(month)` (2020 to 2099; else this month; with the
+  campaigns a post can belong to), `getRecentCampaigns()` (the last five sent, for New
+  campaign), `getCampaignOffers()` (`canGoInEmail`: active or
   scheduled, and not limited to specific customers) and `getCampaignsPage()`. `getCampaignEditor` adds
   `bookings`: the trips booked with a sent campaign's code. Money is null without
   `trip:view-economics`. A sent or scheduled campaign's offer comes with the last day its
@@ -3921,8 +3919,7 @@ stored recipient count match who gets it. The wording and the Resend status rule
 - **When a send's answer is lost** (`mayHaveGoneOut`: Resend or our server didn't answer, or
   it was already sent), the dialog doesn't say that nothing went out, and the page is read again.
 - **How results read** is `domain/campaign-results.ts`: 20 or more delivered with nobody
-  opening or clicking means Resend isn't counting them (`clicksCounted`), never 0%. The
-  Overview asks it of the 30 days' totals. An answer with nobody delivered or bounced isn't
+  opening or clicking means Resend isn't counting them (`clicksCounted`), never 0%. An answer with nobody delivered or bounced isn't
   stored (`campaign-results.flow.ts`), so no page takes it for a result.
 - **The campaign page** draws `DraftCampaign` or `SentCampaign` by the stored status. What
   stops a draft is `components/send-blockers.ts` (pure): the send flow's own rules, each with
@@ -3951,6 +3948,7 @@ Each door has a matching `*.actions.ts`.
 | `features/trips/my-trips.data.ts` (W3-3) | `listMyTrips()`, `getMyTrip(id)`, `resolveLegacyQuoteLink(token)`, `returnFromCheckout(tripId, sessionId)` |
 | `features/offers/offers.data.ts`, `features/offers/my-offer.data.ts` (2026-12-23) | Marketing > Offers, and a guest's own code (11.20) |
 | `features/marketing/marketing.data.ts` (Mailing list, 2026-12-23) | `listMarketingContacts(raw)`, `getContactSummary()`, `previewImport(raw)`, `importContacts(raw)`, `addPersonToList(raw)`, `exportMarketingContacts(raw)` (behind `/admin/marketing/mailing-list/export`), `unsubscribeContact(id)`, `syncContactsNow(raw)`, `checkUnsubscribesWithResend(raw)`; every one `marketing:send`. On a person's page: `unsubscribePerson(raw)` in `features/people/people.data.ts` |
+| `features/marketing/social-posts.data.ts` (2026-12-23) | `createSocialPost(raw)`, `saveSocialPost(id, raw)`, `moveSocialPost(raw)`, `markSocialPost(raw)`, `deleteSocialPost(id)`: the planned social posts (rule 14.8), each `marketing:send`. They're read through `getMarketingCalendar` and `getCampaignEditor`. Nothing calls a social network |
 | `features/marketing/news-signup.data.ts` (2026-12-23) | `joinNews(raw)`: the news page's form, no session, 5 sends a connection per 10 minutes. It returns nothing, so the answer never says whether KOS knows an address |
 | `features/marketing/welcome.data.ts` (2026-12-23) | `getWelcomeEmail()` (on since when, the offer and why its code isn't going out, how many got it and booked, the mailing address) and `saveWelcomeEmail({ on?, offerId? })`, which changes only what it's given; both `marketing:send`. Turning it on sets `welcome_email_on_at` to now, and is refused without a mailing address or with an offer that can't go in an email |
 | `features/marketing/unsubscribe.data.ts` (2026-12-23) | `unsubscribeLinkWorks(token)`, `unsubscribeByLink(token)`: `/unsubscribe/[token]` and the one-click `POST /api/unsubscribe/[token]`, no session or cookie. The token is the customer's id and an HMAC of it (`domain/unsubscribe-token.ts`, `authSecret()`). `recordConsent` as `SYSTEM`, source "unsubscribe link"; when that record was deleted, for whoever has the address the welcome email went to (`nowAtWelcomedAddress`); again changes nothing, and it never says whose link it is |
@@ -4091,10 +4089,8 @@ export function listAutomations(): Promise<{ jobs: AutomationJob[]; scheduled: b
 // domain/people.ts (pure): role chips, pills and filters, rolesOfPerson, resolveCanonicalPerson,
 //   parsePercentToBps
 // domain/old-addresses.ts (pure, 2026-12-21): where /admin/people/**, users, customers, owners and
-//   marketing/contacts go now (oldPeopleListTarget, movedOutOfDirectory, oldPersonTarget,
-//   oldOwnerTarget, oldUsersTarget, oldCustomersTarget, oldContactsTarget). The old Campaigns
-//   and Blog addresses are features/marketing/domain/old-addresses.ts (pure, 2026-12-22:
-//   oldCampaignsTarget, oldCampaignTarget, oldBlogTarget, oldNewPostTarget, oldPostTarget)
+//   Directory's moved views go now (oldPeopleListTarget, movedOutOfDirectory, oldPersonTarget,
+//   oldOwnerTarget, oldUsersTarget, oldCustomersTarget)
 // queries/people.reads.ts: listPeople, findPersonIds, guestNumbers, ownerNumbers, crewNumbers, brokerNumbers,
 //   listCustomerLeads, listCrewWork, getCaptainLicense, listOwnerWaiting (staffNumbers moved to
 //   features/team/queries/team.reads.ts with the Staff pill on 2026-12-21)
@@ -4277,7 +4273,7 @@ export function overLimitNote(u): string | null; export const LOCKED_TERMS;     
 export function offerStatus(offer, used: number, now: Date): OfferStatus;       // LIVE, COMING_UP, ENDED, USED_UP, TURNED_OFF
 export function offerExample(deal, serviceFeeBps: Bps): OfferExample;           // the offer form's worked example (its Summary); shows KOS's margin
 // queries/offers.reads.ts: checkOffer (asks without taking a use), getSpentCode (rule 4.9: the guest used the trip's code up elsewhere), offerFacts, countOfferUses, siteOfferFor, getTripOfferTerms, getTripOfferUse, offerEmails (the campaigns and the welcome email with the code, and whether a welcome email with it ever went out), listOffers…
-// queries/offer-results.reads.ts: offerMoney, bookedWithCodes (any code, since a day), listOfferTrips. Apart because it reads trip_figures: nothing that books, prices or claims imports it
+// queries/offer-results.reads.ts: offerMoney, listOfferTrips. Apart because it reads trip_figures: nothing that books, prices or claims imports it
 // queries/offers.writes.ts: the only writer of the two tables; lockOffer and lockOfferByCode are FOR NO KEY UPDATE (section 2).
 //   moveOfferPicks(q, from, to): every offer one record is picked for, the other is too (two records of one person)
 // use-cases

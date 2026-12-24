@@ -13,6 +13,7 @@ import {
   offerErrors,
   refusedFields,
   sameDeal,
+  saidAtOnce,
   type OfferDraft,
 } from "./offer-form-state";
 
@@ -57,16 +58,16 @@ const saved: Pick<
 
 describe("what's missing", () => {
   it("names every empty field, in the form's order", () => {
-    expect(leftToDo(newDraft(TODAY))).toBe("Missing: discount value, promo code");
-    expect(leftToDo(draft({ openTo: "PICKED", limit: "" }))).toBe(
-      "Missing: discount value, promo code, customers, total uses"
+    expect(leftToDo(newDraft(TODAY))).toBe("Missing: promo code, discount value");
+    expect(leftToDo(draft({ openTo: "PICKED", limited: true }))).toBe(
+      "Missing: promo code, discount value, total uses, customers"
     );
     expect(leftToDo(draft({ discountType: "DOLLARS", code: "SAIL200" }))).toBe(
       "Missing: discount value, minimum charter price"
     );
   });
 
-  it("asks for a discount and a code, and nothing else", () => {
+  it("asks for a code and a discount, and nothing else", () => {
     expect(leftToDo(holiday)).toBeNull();
     expect(offerErrors(holiday)).toEqual({});
     // Never the name: left blank, it's the code.
@@ -74,8 +75,10 @@ describe("what's missing", () => {
   });
 
   it("names the first wrong field once nothing is empty", () => {
-    expect(leftToDo({ ...holiday, percent: "80", code: "abc" })).toBe("Check: discount value");
+    expect(leftToDo({ ...holiday, percent: "80", code: "abc" })).toBe("Check: promo code");
     expect(leftToDo({ ...holiday, percent: "80", code: "" })).toBe("Missing: promo code");
+    // Fine by the form, and taken by another offer.
+    expect(leftToDo(holiday, { code: "HOLIDAY is taken." })).toBe("Check: promo code");
   });
 });
 
@@ -108,18 +111,26 @@ describe("what's wrong", () => {
     expect(offerErrors({ ...holiday, code: "A".repeat(21) }).code).toBeTruthy();
   });
 
+  it("doesn't wait to say what no more typing can fix, and waits for a code that's still short", () => {
+    expect(saidAtOnce({ ...holiday, code: "holi-" }, "code")).toBe(true);
+    expect(saidAtOnce({ ...holiday, code: "hol" }, "code")).toBe(false);
+    expect(saidAtOnce({ ...holiday, bookBy: "2026-12-21" }, "bookBy")).toBe(true);
+    expect(saidAtOnce({ ...holiday, percent: "80" }, "percentBps")).toBe(false);
+  });
+
   it("refuses an end date before the start, and half a use", () => {
     expect(offerErrors({ ...holiday, bookBy: "2026-12-21" }).bookBy).toBeTruthy();
     expect(offerErrors({ ...holiday, bookBy: TODAY })).toEqual({});
-    expect(offerErrors({ ...holiday, limit: "2.5" }).maxUses).toBeTruthy();
-    expect(offerErrors({ ...holiday, limit: "0" }).maxUses).toBeTruthy();
+    expect(offerErrors({ ...holiday, limited: true, limit: "2.5" }).maxUses).toBeTruthy();
+    expect(offerErrors({ ...holiday, limited: true, limit: "0" }).maxUses).toBeTruthy();
   });
 
   it("goes to the first wrong field in the form's order", () => {
     expect(firstWrong({})).toBeNull();
-    expect(firstWrong({ name: "x", maxUses: "x", code: "x" })).toBe("code");
+    expect(firstWrong({ percentBps: "x", maxUses: "x", code: "x" })).toBe("code");
     expect(firstWrong({ bookBy: "x", openTo: "x", minCharterCents: "x" })).toBe("minCharterCents");
-    expect(firstWrong({ startsOn: "x", bookBy: "x", maxUses: "x" })).toBe("maxUses");
+    expect(firstWrong({ maxUses: "x", bookBy: "x", startsOn: "x" })).toBe("startsOn");
+    expect(firstWrong({ pickedCustomerIds: "x", maxUses: "x" })).toBe("maxUses");
   });
 });
 
@@ -155,17 +166,21 @@ describe("what the form sends", () => {
   });
 
   it("leaves out what a changed mind left behind", () => {
-    const d = { ...holiday, amount: "200", minimum: "900", picked: [ROBIN] };
+    const d = { ...holiday, amount: "200", minimum: "900", picked: [ROBIN], limit: "50" };
     expect(fieldsOf(d)).toMatchObject({
       percentBps: 1000,
       amountCents: null,
       minCharterCents: null,
+      maxUses: null,
       pickedCustomerIds: [],
     });
-    expect(fieldsOf({ ...d, discountType: "DOLLARS", openTo: "PICKED" })).toMatchObject({
+    expect(
+      fieldsOf({ ...d, discountType: "DOLLARS", openTo: "PICKED", limited: true })
+    ).toMatchObject({
       percentBps: null,
       amountCents: 20000,
       minCharterCents: 90000,
+      maxUses: 50,
       pickedCustomerIds: [ROBIN.customerId],
     });
   });
@@ -200,6 +215,7 @@ describe("an offer opened again", () => {
       name: "",
       startsOn: TODAY,
       bookBy: null,
+      limited: true,
       limit: "20",
       picked: [ROBIN],
     });
@@ -258,18 +274,21 @@ describe("the Summary's offer", () => {
       used: 0,
     });
     expect(draftOffer(holiday, NOW)).toMatchObject({ code: "HOLIDAY", percentBps: 1000 });
-    expect(draftOffer({ ...holiday, percent: "80", limit: "x" }, NOW)).toMatchObject({
-      percentBps: null,
-      maxUses: null,
-      limitMissing: true,
-    });
+    expect(draftOffer({ ...holiday, percent: "80", limited: true, limit: "x" }, NOW)).toMatchObject(
+      {
+        percentBps: null,
+        maxUses: null,
+        limitMissing: true,
+      }
+    );
   });
 
   it("says where the offer would stand", () => {
     expect(draftOffer({ ...holiday, startsOn: "2026-12-26" }, NOW).status).toBe("COMING_UP");
     const counts = { used: 5, turnedOff: false };
-    expect(draftOffer({ ...holiday, limit: "5" }, NOW, counts).status).toBe("USED_UP");
-    expect(draftOffer({ ...holiday, limit: "9" }, NOW, counts).status).toBe("LIVE");
+    const limited = { ...holiday, limited: true };
+    expect(draftOffer({ ...limited, limit: "5" }, NOW, counts).status).toBe("USED_UP");
+    expect(draftOffer({ ...limited, limit: "9" }, NOW, counts).status).toBe("LIVE");
     expect(draftOffer(holiday, NOW, { ...counts, turnedOff: true }).status).toBe("TURNED_OFF");
   });
 });

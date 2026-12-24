@@ -170,7 +170,7 @@ function readCell({ kind, other }: Column, cell: string): "OUT" | "IN" | "UNREAD
   return WORKS.test(cell) ? "IN" : other;
 }
 
-export interface FileAnswers {
+interface FileAnswers {
   /** This row's person is marked as out: unsubscribed, or not to be emailed. */
   isOut(row: string[]): boolean;
   /** What this row has where a yes or a no should be ("Unknown"), or null when its answer can be read. */

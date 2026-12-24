@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { FormBar } from "@/shared/admin/components/FormBar";
 import { GlassColumns, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { cn } from "@/shared/lib/utils/general-utils";
 
@@ -60,21 +61,64 @@ function Facts({ title, count }: { title: string; count: number }) {
   );
 }
 
+/** A form's row: two fields, each a label over a box, and a line under the one with a hint. */
+function FieldsSkeleton({ hint }: { hint?: "left" | "right" }) {
+  return (
+    <div className="grid items-start gap-4 sm:grid-cols-2">
+      {(["left", "right"] as const).map((side) => (
+        <div key={side} className="flex flex-col gap-1.5">
+          <Bar className="h-5 w-24" />
+          <Bar className="h-11 w-full rounded-control" />
+          {hint === side ? <Bar className="h-5 w-40 max-w-full" /> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The Summary: the code, the discount, and a line for each term. */
+function SummarySkeleton() {
+  return (
+    <GlassPanel title="Summary">
+      <div className="flex flex-col gap-1">
+        <Bar className="h-8 w-48 max-w-full" />
+        <Bar className="h-6 w-36" />
+      </div>
+      <div className="flex flex-col gap-2">
+        {[0, 1, 2, 3].map((i) => (
+          <Bar key={i} className="h-5 w-52 max-w-full" />
+        ))}
+      </div>
+    </GlassPanel>
+  );
+}
+
 /** Create an offer, and edit one. */
 export function OfferFormSkeleton() {
   return (
     <GlassPage>
       <TitleRow />
-      <GlassColumns sideLabel="Summary" side={<Facts title="Summary" count={5} />}>
-        {["Discount", "Details", "Eligibility and usage", "Active dates"].map((title) => (
-          <GlassPanel key={title} title={title}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Bar className="h-11 w-full rounded-control" />
-              <Bar className="h-11 w-full rounded-control" />
+      <GlassColumns sideLabel="Summary" side={<SummarySkeleton />}>
+        <GlassPanel title="Offer details">
+          <FieldsSkeleton />
+          <FieldsSkeleton hint="left" />
+        </GlassPanel>
+        <GlassPanel title="Availability">
+          <FieldsSkeleton />
+          <FieldsSkeleton hint="right" />
+          <div className="flex items-start justify-between gap-5 border-t border-border pt-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Bar className="h-5 w-32" />
+              <Bar className="h-5 w-64 max-w-full" />
             </div>
-          </GlassPanel>
-        ))}
+            <Bar className="h-5 w-9" />
+          </div>
+        </GlassPanel>
       </GlassColumns>
+      <FormBar status={<Bar className="h-5 w-52 max-w-full" />}>
+        <Bar className="h-10 w-21 bg-glass-strong" />
+        <Bar className="h-10 w-30 bg-glass-strong" />
+      </FormBar>
     </GlassPage>
   );
 }

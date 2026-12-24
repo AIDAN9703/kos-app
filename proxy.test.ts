@@ -124,7 +124,7 @@ describe("proxy, the staff portal", () => {
     }
   });
 
-  it("sends each staff role at /admin to its own first page: Marketing to Marketing > Overview", async () => {
+  it("sends each staff role at /admin to its own first page: Marketing to Marketing > Calendar", async () => {
     vi.stubEnv("MAINTENANCE", "");
     for (const role of ["ops", "finance"]) {
       signedInAs(role);
@@ -136,7 +136,7 @@ describe("proxy, the staff portal", () => {
     signedInAs("marketing");
     const home = await proxy(request("/admin", { headers: signedIn }));
     expect(home.status).toBe(307);
-    expect(home.headers.get("location")).toBe("https://www.kosyachts.com/admin/marketing");
+    expect(home.headers.get("location")).toBe("https://www.kosyachts.com/admin/marketing/calendar");
     // Their own pages open as they are; others are each page's own "not part of your role".
     for (const path of [
       "/admin/marketing/campaigns",

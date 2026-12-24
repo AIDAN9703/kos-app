@@ -6,6 +6,7 @@ import {
   datesWords,
   daysWords,
   dealFigure,
+  discountWords,
   eligibilityWords,
   hurryWords,
   limitWords,
@@ -52,6 +53,14 @@ describe("the terms", () => {
     expect(dealFigure({ percentBps: null, amountCents: null })).toBeNull();
   });
 
+  it("says what the discount comes off, and nothing before there is one", () => {
+    expect(discountWords(holiday)).toBe("10% off the charter price");
+    expect(discountWords({ percentBps: null, amountCents: 20000 })).toBe(
+      "$200 off the charter price"
+    );
+    expect(discountWords({ percentBps: null, amountCents: null })).toBeNull();
+  });
+
   it("says who is eligible, the minimum charter and the usage limit", () => {
     expect(eligibilityWords(holiday)).toBe("All customers");
     expect(eligibilityWords({ openTo: "FIRST_BOOKING", pickedCount: 0 })).toBe(
@@ -93,7 +102,6 @@ describe("the Summary's lines", () => {
 
   it("says each term as it will apply", () => {
     expect(termLines(draft, NOW)).toEqual([
-      "10% off the charter price",
       "All customers",
       "Active Dec 20–Jan 4",
       "Unlimited uses, one per customer",
@@ -103,7 +111,6 @@ describe("the Summary's lines", () => {
     expect(
       termLines({ ...draft, ...amount, endsAt: null, maxUses: 50, showOnSite: false }, NOW)
     ).toEqual([
-      "$200 off the charter price",
       "Charters of $2,000 or more",
       "All customers",
       "Active from Dec 20, no end date",
@@ -112,9 +119,8 @@ describe("the Summary's lines", () => {
     ]);
   });
 
-  it("leaves out a discount that isn't there yet, and never calls a missing limit unlimited", () => {
-    const lines = termLines({ ...draft, percentBps: null, limitMissing: true }, NOW);
-    expect(lines[0]).toBe("All customers");
+  it("never calls a missing limit unlimited", () => {
+    const lines = termLines({ ...draft, limitMissing: true }, NOW);
     expect(lines).toContain("One use per customer");
     expect(lines.join()).not.toContain("Unlimited");
   });

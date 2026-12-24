@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { db } from "@/database/client";
-import { marketingCampaigns, tripFigures } from "@/database/schema";
+import { marketingCampaigns } from "@/database/schema";
 import { CHANGED_SINCE, reviewOf } from "@/features/marketing/domain/campaign-review";
 import {
   broadcastsSentSince,
@@ -11,7 +11,6 @@ import {
   listCampaigns,
   offerAsEmailed,
 } from "@/features/marketing/queries/campaigns.reads";
-import { peopleOnList } from "@/features/marketing/queries/contacts.reads";
 import {
   claimCampaignSend,
   createCampaign,
@@ -25,17 +24,13 @@ import {
   unscheduleCampaign,
 } from "@/features/marketing/use-cases";
 import type { OfferFields } from "@/features/offers/offer.types";
-import { bookedWithCodes } from "@/features/offers/queries/offer-results.reads";
 import { getOfferSummary } from "@/features/offers/queries/offers.reads";
 import { changeOffer, createOffer, deleteOffer, turnOffer } from "@/features/offers/use-cases";
-import { recordManualPayment } from "@/features/payments/use-cases/record-manual-payment";
-import { createTrip } from "@/features/trips/use-cases/create-trip";
-import { sendQuote } from "@/features/trips/use-cases/send-quote";
 import { addDays, teamToday } from "@/shared/domain/local-time";
 import { systemActor, type StaffActor } from "@/shared/lib/auth/actor";
 import { ConflictError, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { makeBoat, makeClient, makeStaff, tripRow, tripWindow, unique } from "./setup";
+import { makeClient, makeStaff, unique } from "./setup";
 
 /**
  * Campaigns with an offer, a planned day and results, against a real database (nothing reaches
@@ -418,68 +413,5 @@ describe("results", () => {
       { campaignId: scheduled, resendBroadcastId: later },
       staff
     );
-  });
-});
-
-describe("the Overview's counts", () => {
-  it("counts a trip booked with a code, and what it comes to", async () => {
-    const { actor: staff } = await makeStaff();
-    const { code } = await makeOffer(staff);
-    const { customerId } = await makeClient(null);
-    const { boatId } = await makeBoat();
-    const since = new Date(Date.now() - 60_000);
-    const before = await bookedWithCodes(db, since);
-    const { tripId } = await runUseCase(
-      createTrip,
-      {
-        customer: { customerId },
-        boats: [{ boatId, ...tripWindow(30), guestCount: 4 }],
-        source: "PHONE",
-        price: { addOns: [], offerCode: code },
-        acknowledgeWarnings: true,
-      },
-      staff
-    );
-    // A request isn't a booking.
-    expect(await bookedWithCodes(db, since)).toEqual(before);
-
-    await runUseCase(
-      sendQuote,
-      { tripId, email: false, sms: false, ownerOk: { via: "PHONE" }, acknowledgeWarnings: true },
-      staff
-    );
-    await runUseCase(
-      recordManualPayment,
-      {
-        tripId,
-        amountCents: 93_591, // the $1,000 charter less 10%, and the 3.99% fee
-        method: "ZELLE",
-        receivedAt: new Date(),
-        reference: unique("zelle"),
-        idempotencyKey: unique("pay"),
-      },
-      staff
-    );
-    const bookedAt = (await tripRow(tripId))!.bookedAt!;
-    const [figures] = await db.select().from(tripFigures).where(eq(tripFigures.tripId, tripId));
-    const booked = await bookedWithCodes(db, since);
-    expect(booked).toEqual({
-      trips: before.trips + 1,
-      bookedCents: before.bookedCents + figures.grossCents,
-    });
-    const later = await bookedWithCodes(db, new Date(bookedAt.getTime() + 1));
-    expect(later.trips).toBeLessThan(booked.trips);
-  });
-
-  it("counts everyone on the list, and who joined since", async () => {
-    const since = new Date(Date.now() - 60_000);
-    const before = await peopleOnList(db, since);
-    await makeClient(null);
-    expect(await peopleOnList(db, since)).toEqual({
-      people: before.people + 1,
-      joined: before.joined + 1,
-    });
-    // Far off: other files' guests are made on clocks set a day or more ahead.
-    expect((await peopleOnList(db, inDays(3650))).joined).toBe(0);
   });
 });

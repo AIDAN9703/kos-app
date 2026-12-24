@@ -13,11 +13,12 @@ import { formatTripRef } from "@/shared/domain/trip-ref";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 import type { Cents } from "@/shared/money/types";
-import { dealWords, offerDayWords } from "../../domain/offer-rules";
+import { offerDayWords } from "../../domain/offer-rules";
 import type { OfferGuest, OfferPage, OfferTripRow } from "../../offer.types";
 import { OfferFacts } from "./offer-facts";
 import {
   datesWords,
+  discountWords,
   eligibilityWords,
   limitWords,
   siteLine,
@@ -98,7 +99,7 @@ export function OfferTermsPanel({
   return (
     <GlassPanel title="Terms">
       <OfferFacts className={wide ? "md:grid md:grid-cols-2 md:gap-x-12" : undefined}>
-        <KeyValueRow label="Discount" value={`${dealWords(offer)} the charter price`} />
+        <KeyValueRow label="Discount" value={discountWords(offer)} />
         {offer.minCharterCents !== null ? (
           <KeyValueRow label="Minimum charter price" value={dollars(offer.minCharterCents)} />
         ) : null}

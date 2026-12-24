@@ -4,9 +4,12 @@ import type {
   Campaign,
   CampaignAudience,
   CampaignBookings,
+  SocialPost,
 } from "@/features/marketing/marketing.types";
 import { GlassColumns, GlassHeader } from "@/shared/admin/components/glass";
 import { Notice } from "@/shared/components/blocks/notice";
+import { localDate, TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { CampaignPosts } from "./CampaignPosts";
 import { CampaignStatusBadge } from "./campaign-status";
 import { CancelScheduleButton } from "./CancelScheduleButton";
 import { DuplicateCampaignButton } from "./DuplicateCampaignButton";
@@ -33,6 +36,7 @@ export function SentCampaign({
   audiences,
   sentBy,
   bookings,
+  posts,
   mailingAddress,
   from,
   myFirstName,
@@ -43,6 +47,8 @@ export function SentCampaign({
   /** Who sent or scheduled it (the history log). */
   sentBy: CampaignSender | null;
   bookings: CampaignBookings | null;
+  /** The social posts that are part of it, by day. */
+  posts: SocialPost[];
   mailingAddress: string | null;
   from: string;
   myFirstName: string;
@@ -106,6 +112,12 @@ export function SentCampaign({
             audience={audience}
             sentBy={sentBy}
             bookings={bookings}
+            now={now}
+          />
+          <CampaignPosts
+            posts={posts}
+            campaign={{ id: campaign.id, label: campaignLabel(campaign) }}
+            day={at && localDate(at, TEAM_TIMEZONE)}
             now={now}
           />
         </GlassColumns>

@@ -1,35 +1,46 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import type { MarketingCalendar } from "@/features/marketing/marketing.types";
-import { OFFERS_PATH, STATUS_CHIP } from "@/features/offers/components/admin/offer-words";
+import type { MarketingCalendar, SocialPost } from "@/features/marketing/marketing.types";
+import { postStatus } from "@/features/marketing/domain/social-posts";
+import {
+  offerGroup,
+  OFFERS_PATH,
+  STATUS_CHIP,
+} from "@/features/offers/components/admin/offer-words";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { Badge } from "@/shared/components/ui/badge";
-import { monthDays, monthOf, type LocalDate } from "@/shared/domain/local-time";
+import type { LocalDate } from "@/shared/domain/local-time";
 import { monthName, shortDayWords } from "@/shared/domain/when-words";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { CampaignStatusBadge } from "../campaign-status";
-import { STATUS_FILL } from "./calendar-key";
-import { campaignFact, CAMPAIGNS_PATH, offerFact } from "./suite-words";
+import { PostStatusBadge } from "../posts/post-status";
+import { monthWeeks, offersInMonth } from "./calendar-grid";
+import { itemLook, itemName, type CalendarItem } from "./calendar-items";
+import { LOOK_FILL } from "./calendar-key";
+import { campaignFact, CAMPAIGNS_PATH, offerFact, postFact } from "./suite-words";
 
-/** The month on a phone, under its grid: the campaigns by day, then the offers. */
+/** The month on a phone, under its grid: the campaigns and posts by day, then the offers. */
 export function MonthList({
   calendar,
   now,
   today,
+  onOpenPost,
 }: {
   calendar: MarketingCalendar;
   now: Date;
   today: LocalDate;
+  onOpenPost: (post: SocialPost) => void;
 }) {
-  const { month } = calendar;
-  const { first, next } = monthDays(month);
-  const campaigns = calendar.campaigns.filter((c) => monthOf(c.day) === month);
-  const offers = calendar.offers.filter((o) => o.from < next && (o.to === null || o.to >= first));
-  const days = [...new Set(campaigns.map((c) => c.day))];
+  const days = monthWeeks(calendar)
+    .flat()
+    .filter((d) => d.inMonth && d.items.length > 0);
+  const offers = offersInMonth(calendar);
   return (
     <div className="flex flex-col gap-4 p-5">
-      {days.length === 0 ? <EmptyLine>{`No campaigns in ${monthName(month)}.`}</EmptyLine> : null}
-      {days.map((day) => (
+      {days.length === 0 ? (
+        <EmptyLine>{`No campaigns or posts in ${monthName(calendar.month)}.`}</EmptyLine>
+      ) : null}
+      {days.map(({ day, items }) => (
         <Group
           key={day}
           title={day === today ? "Today" : shortDayWords(day)}
@@ -37,18 +48,9 @@ export function MonthList({
             day === today ? "text-primary-strong" : day < today && "text-muted-foreground"
           )}
         >
-          {campaigns
-            .filter((c) => c.day === day)
-            .map((c) => (
-              <Row
-                key={c.id}
-                href={`${CAMPAIGNS_PATH}/${c.id}`}
-                edge={STATUS_FILL[c.status]}
-                name={c.label}
-                fact={campaignFact(c)}
-                tag={<CampaignStatusBadge status={c.status} />}
-              />
-            ))}
+          {items.map((item) => (
+            <ItemRow key={item.of.id} item={item} today={today} onOpenPost={onOpenPost} />
+          ))}
         </Group>
       ))}
       {offers.length > 0 ? (
@@ -57,11 +59,7 @@ export function MonthList({
             <Row
               key={o.id}
               href={`${OFFERS_PATH}/${o.id}`}
-              edge={
-                o.status === "LIVE" || o.status === "COMING_UP"
-                  ? "bg-primary/60"
-                  : "bg-muted-foreground"
-              }
+              edge={offerGroup(o.status) === "over" ? "bg-muted-foreground" : "bg-primary"}
               name={`${o.code} · ${o.discount}`}
               fact={offerFact(o, now)}
               tag={<Badge tone={STATUS_CHIP[o.status].tone}>{STATUS_CHIP[o.status].label}</Badge>}
@@ -70,6 +68,36 @@ export function MonthList({
         </Group>
       ) : null}
     </div>
+  );
+}
+
+function ItemRow({
+  item,
+  today,
+  onOpenPost,
+}: {
+  item: CalendarItem;
+  today: LocalDate;
+  onOpenPost: (post: SocialPost) => void;
+}) {
+  const row = { edge: LOOK_FILL[itemLook(item, today)], name: itemName(item) };
+  if (item.kind === "post") {
+    return (
+      <Row
+        {...row}
+        onPress={() => onOpenPost(item.of)}
+        fact={postFact(item.of)}
+        tag={<PostStatusBadge status={postStatus(item.of, today)} />}
+      />
+    );
+  }
+  return (
+    <Row
+      {...row}
+      href={`${CAMPAIGNS_PATH}/${item.of.id}`}
+      fact={campaignFact(item.of)}
+      tag={<CampaignStatusBadge status={item.of.status} failed={item.of.notSent} />}
+    />
   );
 }
 
@@ -90,34 +118,43 @@ function Group({
   );
 }
 
+const ROW =
+  "relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-xl bg-glass-inset py-2.5 pr-3 pl-4 text-left transition-colors outline-none hover:bg-glass-strong focus-visible:ring-2 focus-visible:ring-ring";
+
+/** A link to its page (`href`), or a button for a post, which opens over the calendar. */
 function Row({
-  href,
   edge,
   name,
   fact,
   tag,
+  ...to
 }: {
-  href: string;
   edge: string;
   name: string;
   fact: string;
   tag: ReactNode;
-}) {
+} & ({ href: string } | { onPress: () => void })) {
+  const inside = (
+    <>
+      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", edge)} />
+      <span className="min-w-0">
+        <span className="line-clamp-2 text-sm font-semibold wrap-anywhere">{name}</span>
+        <span className="mt-0.5 block text-[13px] text-muted-foreground tabular-nums">{fact}</span>
+      </span>
+      {tag}
+    </>
+  );
   return (
     <li>
-      <Link
-        href={href}
-        className="relative flex items-center justify-between gap-3 overflow-hidden rounded-xl bg-glass-inset py-2.5 pr-3 pl-4 transition-colors outline-none hover:bg-glass-strong focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", edge)} />
-        <span className="min-w-0">
-          <span className="line-clamp-2 text-sm font-semibold wrap-anywhere">{name}</span>
-          <span className="mt-0.5 block text-[13px] text-muted-foreground tabular-nums">
-            {fact}
-          </span>
-        </span>
-        {tag}
-      </Link>
+      {"href" in to ? (
+        <Link href={to.href} className={ROW}>
+          {inside}
+        </Link>
+      ) : (
+        <button type="button" onClick={to.onPress} className={ROW}>
+          {inside}
+        </button>
+      )}
     </li>
   );
 }

@@ -55,7 +55,7 @@ const alreadyDone = sql`EXISTS (SELECT 1 FROM message wl_m
     AND (wl_m.customer_id = ${customers.id} OR wl_m.to_address = ${customers.email})
     AND (wl_m.status IN ('SENT', 'SKIPPED') OR wl_m.attempts >= ${RULES.messageRetryLimit}))`;
 
-export interface PersonToWelcome {
+interface PersonToWelcome {
   customerId: string;
   email: string;
   name: string;

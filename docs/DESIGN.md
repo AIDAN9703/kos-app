@@ -84,8 +84,7 @@ Nothing reads under 12px.
 | Tags                                | `rounded-md`      |
 | Panes, lists, rows, sections        | none              |
 
-Big radii only on conversational things; structure is square. Marketing's tags are
-fully round (docs/UI-GUIDE.md, Themes).
+Big radii only on conversational things; structure is square.
 
 ## Surfaces
 

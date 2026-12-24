@@ -1,136 +1,71 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { calendarDays } from "@/features/marketing/domain/calendar";
-import type {
-  CalendarCampaign,
-  CalendarOffer,
-  MarketingCalendar,
-} from "@/features/marketing/marketing.types";
-import { middayUtc, monthOf, type LocalDate } from "@/shared/domain/local-time";
+import type { CalendarOffer, MarketingCalendar } from "@/features/marketing/marketing.types";
+import { addDays, middayUtc, monthDays, monthOf, type LocalDate } from "@/shared/domain/local-time";
 import { localDayWords } from "@/shared/domain/when-words";
+import { itemLabel, itemsOn, type CalendarItem } from "./calendar-items";
 
-/** The campaign calendar's month grid: its weeks, and the offers as strips across them. Pure. */
+/** The marketing calendar's month grid: its weeks, and what each day has. Pure. */
 
-/** An offer's strip in one week. Columns are 0 to 6, Sunday first. */
-export interface OfferStrip {
+/** The day an offer starts, or its last. */
+export interface OfferMark {
   offer: CalendarOffer;
-  /** On now or coming up; not one that ended or was used up. */
-  live: boolean;
-  /** The first week shown that has it: its discount is said there, and only its code after. */
-  first: boolean;
-  /** Which line of the week's strips it's on. */
-  lane: number;
-  column: number;
-  span: number;
-  /** Its first or last day is in this week, so that end is round. */
-  starts: boolean;
-  ends: boolean;
+  what: "starts" | "ends" | "1 day only";
 }
+
+/** "HOLIDAY starts" */
+export const markWords = ({ offer, what }: OfferMark): string => `${offer.code} ${what}`;
 
 export interface CalendarDay {
   day: LocalDate;
   /** Not one of the days around the month that fill its first and last week. */
   inMonth: boolean;
-  campaigns: CalendarCampaign[];
-  /** Offers there's no line for: counted once, on the day their strip would have begun. */
-  offersLeftOut: number;
+  items: CalendarItem[];
+  marks: OfferMark[];
 }
 
-export interface CalendarWeek {
-  days: CalendarDay[];
-  strips: OfferStrip[];
-  /** How many lines its strips take. */
-  lanes: number;
-}
-
-/** More lines than this and a week is all offers. */
-const MAX_LANES = 3;
-
-const covers = (o: CalendarOffer, day: LocalDate) =>
-  o.from <= day && (o.to === null || o.to >= day);
-const over = (s: OfferStrip, column: number) => s.column <= column && column < s.column + s.span;
-
-/** One week's strips, packed onto lines. `seen`: the offers an earlier week has. */
-function packed(
-  days: LocalDate[],
-  offers: readonly CalendarOffer[],
-  seen: ReadonlySet<string>
-): OfferStrip[] {
-  const strips: OfferStrip[] = [];
-  for (const offer of offers) {
-    const on = days.flatMap((day, column) => (covers(offer, day) ? [column] : []));
-    if (on.length === 0) continue;
-    const taken = new Set(
-      strips.filter((s) => on.some((column) => over(s, column))).map((s) => s.lane)
-    );
-    let lane = 0;
-    while (taken.has(lane)) lane += 1;
-    strips.push({
-      offer,
-      live: offer.status === "LIVE" || offer.status === "COMING_UP",
-      first: !seen.has(offer.id),
-      lane,
-      column: on[0],
-      span: on.length,
-      starts: days[on[0]] === offer.from,
-      ends: days[on[on.length - 1]] === offer.to,
-    });
-  }
-  return strips;
-}
-
-/**
- * The month's weeks. An offer has a strip in every week its code works, so one that stops has
- * ended. With more offers than lines, the ones that start or end in the month keep theirs: they're
- * the news. The strips are in the order the offers start.
- */
-export function monthWeeks(calendar: MarketingCalendar): CalendarWeek[] {
-  const { month, offers } = calendar;
-  const news = (o: CalendarOffer) =>
-    monthOf(o.from) === month || (o.to !== null && monthOf(o.to) === month);
-  const newsFirst = [...offers.filter(news), ...offers.filter((o) => !news(o))];
-  const all = calendarDays(month);
-  const seen = new Set<string>();
-  return Array.from({ length: all.length / 7 }, (_, week) => {
-    const days = all.slice(week * 7, week * 7 + 7);
-    const leftOut = packed(days, newsFirst, seen).filter((s) => s.lane >= MAX_LANES);
-    const strips = packed(
-      days,
-      offers.filter((o) => !leftOut.some((s) => s.offer.id === o.id)),
-      seen
-    );
-    const uncounted = leftOut.filter((s) => s.first);
-    for (const s of [...strips, ...uncounted]) seen.add(s.offer.id);
-    return {
-      days: days.map((day, column) => ({
-        day,
-        inMonth: monthOf(day) === month,
-        campaigns: calendar.campaigns.filter((c) => c.day === day),
-        offersLeftOut: uncounted.filter((s) => s.column === column).length,
-      })),
-      strips,
-      lanes: Math.max(0, ...strips.map((s) => s.lane + 1)),
-    };
+/** The offers that start or end on a day. The days between them have nothing. */
+function marksOn(offers: readonly CalendarOffer[], day: LocalDate): OfferMark[] {
+  return offers.flatMap((offer): OfferMark[] => {
+    const starts = offer.from === day;
+    const ends = offer.to === day;
+    if (starts) return [{ offer, what: ends ? "1 day only" : "starts" }];
+    return ends ? [{ offer, what: "ends" }] : [];
   });
 }
 
-/** What's on one day: its campaigns, and the offers whose code works then. */
-export function onDay(
-  calendar: MarketingCalendar,
-  day: LocalDate
-): { campaigns: CalendarCampaign[]; offers: CalendarOffer[] } {
-  return {
-    campaigns: calendar.campaigns.filter((c) => c.day === day),
-    offers: calendar.offers.filter((o) => covers(o, day)),
-  };
+/** The month's weeks, Sunday first. */
+export function monthWeeks(calendar: MarketingCalendar): CalendarDay[][] {
+  const { month, offers } = calendar;
+  const days = calendarDays(month).map((day) => ({
+    day,
+    inMonth: monthOf(day) === month,
+    items: itemsOn(calendar, day),
+    marks: marksOn(offers, day),
+  }));
+  return Array.from({ length: days.length / 7 }, (_, week) => days.slice(week * 7, week * 7 + 7));
 }
 
-/** A day and all that's on it, for a screen reader: the cell itself has only blocks and strips. */
-export function dayLabel(calendar: MarketingCalendar, day: LocalDate, now: Date): string {
-  const { campaigns, offers } = onDay(calendar, day);
-  const parts = [
-    ...campaigns.map((c) => `${c.label}, ${c.status.toLowerCase()}`),
-    ...offers.map((o) => `offer ${o.code}`),
-  ];
+const covers = (o: CalendarOffer, first: LocalDate, last: LocalDate) =>
+  o.from <= last && (o.to === null || o.to >= first);
+
+/** The offers whose code works on a day. */
+export function offersOn(calendar: MarketingCalendar, day: LocalDate): CalendarOffer[] {
+  return calendar.offers.filter((o) => covers(o, day, day));
+}
+
+/** The offers that run in the month itself, not only in the days around it. */
+export function offersInMonth({ month, offers }: MarketingCalendar): CalendarOffer[] {
+  const { first, next } = monthDays(month);
+  return offers.filter((o) => covers(o, first, addDays(next, -1)));
+}
+
+/** A day and all that's on it, for a screen reader. */
+export function dayLabel(
+  { day, items, marks }: CalendarDay,
+  { now, today }: { now: Date; today: LocalDate }
+): string {
+  const parts = [...items.map((item) => itemLabel(item, today)), ...marks.map(markWords)];
   return `${localDayWords(day, now)}: ${parts.length > 0 ? parts.join("; ") : "nothing scheduled"}`;
 }
 

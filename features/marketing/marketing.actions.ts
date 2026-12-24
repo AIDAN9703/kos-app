@@ -25,7 +25,7 @@ import { plural } from "@/shared/lib/utils/plural";
 
 /** Marketing actions. Thin wrappers over marketing.data.ts, which checks marketing:send. */
 
-/** Every marketing page shows the list or the campaigns: the Overview, the calendar, an offer. */
+/** Every marketing page shows the list or the campaigns: the calendar, an offer. */
 function revalidateMarketing() {
   revalidatePath("/admin/marketing", "layout");
 }

@@ -87,7 +87,7 @@ export function pendingProblem(pendingRemovals: number): string | null {
 }
 
 /** When the hourly marketing-sync job next runs: at half past (vercel.json). */
-export function nextSyncAt(now: Date): Date {
+function nextSyncAt(now: Date): Date {
   const at = new Date(now);
   at.setUTCMinutes(30, 0, 0);
   if (at <= now) at.setUTCHours(at.getUTCHours() + 1);

@@ -3,7 +3,7 @@ import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { StartCampaign } from "@/features/marketing/components/suite/StartCampaign";
 import { CAMPAIGNS_PATH } from "@/features/marketing/components/suite/suite-words";
 import { CANT_GO_IN_EMAIL } from "@/features/marketing/domain/campaign-offer";
-import { getCampaignOffers, getMarketingOverview } from "@/features/marketing/marketing.data";
+import { getCampaignOffers, getRecentCampaigns } from "@/features/marketing/marketing.data";
 import { daySchema } from "@/features/marketing/marketing.validation";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { Badge } from "@/shared/components/ui/badge";
@@ -25,7 +25,7 @@ export default async function NewCampaignPage({
 }) {
   await requirePage(...ADMIN_PAGE_ACCESS.campaigns);
   const query = await searchParams;
-  const [offers, { recent }] = await Promise.all([getCampaignOffers(), getMarketingOverview()]);
+  const [offers, recent] = await Promise.all([getCampaignOffers(), getRecentCampaigns()]);
   const now = new Date();
   const picked = daySchema.safeParse(oneParam(query.day));
   const passed = picked.success && picked.data < teamToday(now);

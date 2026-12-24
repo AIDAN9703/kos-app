@@ -23,46 +23,48 @@ import type { DraftOffer } from "./offer-words";
  */
 
 /** "Percentage" or "Fixed amount". */
-export type DiscountType = "PERCENT" | "DOLLARS";
+type DiscountType = "PERCENT" | "DOLLARS";
 
 export interface OfferDraft {
+  /** As typed. The box shows it in capitals, and cleanOfferCode makes it so. */
+  code: string;
+  /** Blank: the code is its name. */
+  name: string;
   discountType: DiscountType;
   /** The discount value, one for each type: switching back finds it as it was typed. */
   percent: string;
   amount: string;
   minimum: string;
-  /** As typed. The box shows it in capitals, and cleanOfferCode makes it so. */
-  code: string;
-  openTo: OfferOpenTo;
-  picked: OfferGuest[];
   startsOn: LocalDate;
   /** Null: no end date. */
   bookBy: LocalDate | null;
-  /** Null: no limit. */
-  limit: string | null;
+  openTo: OfferOpenTo;
+  picked: OfferGuest[];
+  limited: boolean;
+  /** The total uses, kept as it was typed while `limited` is off. */
+  limit: string;
   showOnSite: boolean;
-  /** Blank: the code is its name. */
-  name: string;
 }
 
 /**
- * Starts nearly done: today, all customers, no end date, unlimited. The discount and the code are
+ * Starts nearly done: today, all customers, no end date, unlimited. The code and the discount are
  * left to fill in.
  */
 export function newDraft(today: LocalDate): OfferDraft {
   return {
+    code: "",
+    name: "",
     discountType: "PERCENT",
     percent: "",
     amount: "",
     minimum: "",
-    code: "",
-    openTo: "ANYONE",
-    picked: [],
     startsOn: today,
     bookBy: null,
-    limit: null,
+    openTo: "ANYONE",
+    picked: [],
+    limited: false,
+    limit: "",
     showOnSite: false,
-    name: "",
   };
 }
 
@@ -84,18 +86,19 @@ type SavedOffer = Pick<
 /** An offer as the form opens it. */
 export function draftOf(o: SavedOffer): OfferDraft {
   return {
+    code: o.code,
+    name: o.name === o.code ? "" : o.name,
     discountType: o.percentBps === null ? "DOLLARS" : "PERCENT",
     percent: o.percentBps === null ? "" : String(o.percentBps / 100),
     amount: centsToDollarsInput(o.amountCents),
     minimum: centsToDollarsInput(o.minCharterCents),
-    code: o.code,
-    openTo: o.openTo,
-    picked: o.picked ?? [],
     startsOn: localDate(o.startsAt, TEAM_TIMEZONE),
     bookBy: o.endsAt === null ? null : bookByDay(o.endsAt),
-    limit: o.maxUses === null ? null : String(o.maxUses),
+    openTo: o.openTo,
+    picked: o.picked ?? [],
+    limited: o.maxUses !== null,
+    limit: o.maxUses === null ? "" : String(o.maxUses),
     showOnSite: o.showOnSite,
-    name: o.name === o.code ? "" : o.name,
   };
 }
 
@@ -151,7 +154,7 @@ export function fieldsOf(d: OfferDraft): OfferFormInput {
     openTo: d.openTo,
     startsOn: d.startsOn,
     bookBy: d.bookBy,
-    maxUses: d.limit === null ? null : wholeNumber(d.limit),
+    maxUses: d.limited ? wholeNumber(d.limit) : null,
     showOnSite: d.showOnSite,
     pickedCustomerIds: d.openTo === "PICKED" ? d.picked.map((g) => g.customerId) : [],
   };
@@ -176,6 +179,7 @@ export function missingFields(d: OfferDraft): { field: OfferField; message: stri
   const fields = fieldsOf(d);
   const steps: { field: OfferField; message: string }[] = [];
   const missing = (field: OfferField, message: string) => steps.push({ field, message });
+  if (fields.code === "") missing("code", "Enter a promo code.");
   if (d.discountType === "PERCENT" && fields.percentBps === null) {
     missing("percentBps", "Enter a percentage from 1 to 50.");
   }
@@ -185,41 +189,43 @@ export function missingFields(d: OfferDraft): { field: OfferField; message: stri
   if (d.discountType === "DOLLARS" && fields.minCharterCents === null) {
     missing("minCharterCents", "Enter a minimum charter price.");
   }
-  if (fields.code === "") missing("code", "Enter a promo code.");
+  if (d.limited && fields.maxUses === null) {
+    missing("maxUses", "Enter the total number of uses.");
+  }
   if (d.openTo === "PICKED" && d.picked.length === 0) {
     missing("pickedCustomerIds", "Select at least one customer.");
-  }
-  if (d.limit !== null && fields.maxUses === null) {
-    missing("maxUses", "Enter the total number of uses.");
   }
   return steps;
 }
 
-/** What the bar at the bottom calls each field. */
+/** What the bar at the bottom calls each field, in the form's order. */
 const FIELD_NAMES: Record<OfferField, string> = {
+  code: "promo code",
+  name: "offer name",
   percentBps: "discount value",
   amountCents: "discount value",
   minCharterCents: "minimum charter price",
-  code: "promo code",
-  name: "offer name",
-  openTo: "eligibility",
-  pickedCustomerIds: "customers",
-  maxUses: "total uses",
   startsOn: "start date",
   bookBy: "end date",
+  openTo: "eligibility",
+  maxUses: "total uses",
+  pickedCustomerIds: "customers",
   showOnSite: "website",
 };
 
 /** The form's fields in order, to go to the first that's wrong. */
 const FIELD_ORDER = Object.keys(FIELD_NAMES) as readonly OfferField[];
 
-/** What's left to do: "Missing: discount value, promo code", "Check: end date". Null: it can be sent. */
-export function leftToDo(d: OfferDraft): string | null {
+/**
+ * What's left to do: "Missing: promo code, discount value", "Check: end date". Null: it can be sent.
+ * What the server refused needs a look too, until it's changed.
+ */
+export function leftToDo(d: OfferDraft, refused: OfferFieldErrors = {}): string | null {
   const missing = missingFields(d);
   if (missing.length > 0) {
     return `Missing: ${missing.map(({ field }) => FIELD_NAMES[field]).join(", ")}`;
   }
-  const wrong = firstWrong(offerErrors(d));
+  const wrong = firstWrong({ ...offerErrors(d), ...refused });
   return wrong && `Check: ${FIELD_NAMES[wrong]}`;
 }
 
@@ -255,11 +261,16 @@ export function offerErrors(d: OfferDraft): OfferFieldErrors {
   // A blank name is the code's, so only the code is missing.
   if (d.name.trim() === "") delete errors.name;
   for (const { field, message } of missingFields(d)) errors[field] = message;
-  // Said as they type it: a dash or an accent never works, however long the code gets.
-  const code = cleanOfferCode(d.code);
-  if (/[^A-Z0-9]/.test(code)) errors.code = "Use only letters and numbers.";
+  if (badCharacter(d)) errors.code = "Use only letters and numbers.";
   return errors;
 }
+
+/** A dash or an accent never works in a code, however long it gets. */
+const badCharacter = (d: OfferDraft): boolean => /[^A-Z0-9]/.test(cleanOfferCode(d.code));
+
+/** Wrong whatever is typed next, so it's said at once: a dash in the code, an end date too early. */
+export const saidAtOnce = (d: OfferDraft, field: OfferField): boolean =>
+  field === "bookBy" || (field === "code" && badCharacter(d));
 
 const inRange = (n: number | null, least: number, most: number): n is number =>
   n !== null && Number.isInteger(n) && n >= least && n <= most;
@@ -313,7 +324,7 @@ export function draftOffer(
     startsAt,
     endsAt,
     maxUses,
-    limitMissing: d.limit !== null && maxUses === null,
+    limitMissing: d.limited && maxUses === null,
     showOnSite: d.showOnSite,
     status: offerStatus(
       { startsAt, endsAt, maxUses, turnedOffAt: turnedOff ? now : null },

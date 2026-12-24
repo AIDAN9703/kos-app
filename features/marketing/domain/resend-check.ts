@@ -16,7 +16,7 @@ export interface UnsubscribeCheckResult {
   error: string | null;
 }
 
-export interface ResendContactSeen {
+interface ResendContactSeen {
   id: string;
   email: string;
   unsubscribed: boolean;

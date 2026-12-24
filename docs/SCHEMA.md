@@ -2,8 +2,8 @@
 
 _Status: **Built (rebuild complete on branch dev, 2026-10-23)**. 0084–0107 are
 applied to the Neon `dev` branch and, since the switch-over night (2026-12-22, section
-13), to prod. 0108 (the offers) and 0109 (campaigns) are on `dev` since 2026-12-23,
-not on prod yet.
+13), to prod. 0108 (the offers), 0109 (campaigns) and 0110 (social posts) are on `dev`
+since 2026-12-23, not on prod yet.
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
 records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
 constraints, the migration files, and the old-to-new mapping. When it and the code
@@ -55,8 +55,8 @@ export const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
 - **Ids and times.** Ids are `uuid` with `defaultRandom()`. Times are
   `timestamptz` read as `Date`. Calendar dates are `date` read as strings ("YYYY-MM-DD").
 - **Postgres schemas.** Everything is in `public` except marketing's own tables, which
-  are in `marketing` (`database/schema/marketing.schema.ts`, since 0108): `marketing.offer`
-  and `marketing.offer_guest`. It stays exported from `database/schema/index.ts` (without
+  are in `marketing` (`database/schema/marketing.schema.ts`, since 0108): `marketing.offer`,
+  `marketing.offer_guest` and `marketing.social_post`. It stays exported from `database/schema/index.ts` (without
   that drizzle-kit writes no `CREATE SCHEMA`), and is listed in `schemaFilter`
   (`drizzle.config.ts`) and `SCHEMAS` (`schema-sync.ts`).
 - **Files.** One table per `database/schema/tables/<camelName>.table.ts`, as today.
@@ -157,6 +157,8 @@ export const COMPANY_CATEGORIES = {
 } as const;
 // Who may use an offer (offer.open_to). PICKED: the customers in offer_guest.
 export const OFFER_OPEN_TO = ["ANYONE", "FIRST_BOOKING", "PICKED"] as const;
+// Where a planned social post goes (social_post.channels).
+export const SOCIAL_CHANNELS = ["INSTAGRAM", "FACEBOOK", "TIKTOK", "YOUTUBE"] as const;
 // The owner's answer (PORTALS 7, 12.1).
 export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO: an older yes, never written now
 export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                                // staff answering for the owner
@@ -221,8 +223,8 @@ imports left out. `users`, `boats`, `ownerAccounts` and `addOns` are the existin
 (`trip_boat.owner_pay_released_at`, `_by_user_id`) and `commission.basis` (§6), 0105 added
 `trip_figures` and `trip.figures_stale_at`, 0106 the two company tables, 0107 renamed
 `trip.channel` and `inquiry.channel` to `source`, and 0108 added the offers with
-`trip.offer_id` and `trip_line.offer_id` (§6), and 0109 the campaigns' offer, planned day
-and results and the welcome email's switch (§5, §6). The chat tables (0097) are in §14. Regenerate this section from the files
+`trip.offer_id` and `trip_line.offer_id` (§6), 0109 the campaigns' offer, planned day
+and results and the welcome email's switch (§5, §6), and 0110 the planned social posts (§6). The chat tables (0097) are in §14. Regenerate this section from the files
 when a table changes.
 
 ```ts
@@ -392,6 +394,35 @@ export const offerGuests = marketingSchema.table("offer_guest", {
 }, (t) => [
   unique("offer_guest_unique").on(t.offerId, t.customerId),
   index("offer_guest_customer_idx").on(t.customerId),
+]);
+
+// socialPosts.table.ts
+/**
+ * A post the team plans for KOS's social accounts, on Marketing's calendar. KOS publishes nothing
+ * itself: someone posts it, then marks it published. One post can go on several channels, and can
+ * be part of an email campaign, which is how a campaign has posts over several days.
+ */
+export const socialPosts = marketingSchema.table("social_post", {
+  id: pk(),
+  title: text("title").notNull(),                            // for the team only
+  channels: text("channels", { enum: SOCIAL_CHANNELS }).array().notNull(),
+  day: date("day", { mode: "string" }).notNull(),            // the team's day
+  minutes: integer("minutes"),                               // past midnight on the team's clock; null: no time set
+  caption: text("caption").notNull().default(""),
+  imageUrl: text("image_url"),
+  /** A deleted draft leaves its posts on the calendar. */
+  campaignId: uuid("campaign_id").references(() => marketingCampaigns.id, { onDelete: "set null" }),
+  publishedAt: ts("published_at"),                           // when someone marked it; null: still planned
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  check("social_post_title", sql`btrim(${t.title}) <> ''`),
+  check("social_post_channels", sql`cardinality(${t.channels}) > 0
+    AND ${t.channels} <@ ARRAY[${sql.raw(SOCIAL_CHANNELS.map((c) => `'${c}'`).join(", "))}]::text[]`),
+  check("social_post_minutes", sql`${t.minutes} IS NULL OR ${t.minutes} BETWEEN 0 AND 1439`),
+  index("social_post_day_idx").on(t.day),
+  index("social_post_campaign_idx").on(t.campaignId).where(sql`${t.campaignId} IS NOT NULL`),
 ]);
 
 // trips.table.ts
@@ -1112,9 +1143,10 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0107_booking_source.sql` | generated, two remaps added by hand | dashboard (2026-11-19) | (none) | Where the business came from, on Luke's list: `trip.channel` and `inquiry.channel` become `source` (`BOOKING_SOURCES`: `DIRECT`, `REFERRAL`, `BROKER`, `WEBSITE`, `GOOGLE`, `PHONE`, `INSTAGRAM`, `BOATSETTER`, `GETMYBOAT`, `BACH`, `OTHER`), their CHECKs `trip_source_valid` and `inquiry_source_valid`. The contact methods `TEXT`, `EMAIL`, `WHATSAPP` and `WALK_IN` become `DIRECT`. A trip 0087 filed under `WEBSITE` or `OTHER` takes its old sheet's `sourceOverride` back from its `trip.migrated` event (the first non-blank one in member order) when it names Direct, Broker, GMB (GetMyBoat), Google or Bach. Marketplaces (no service fee): Boatsetter, GetMyBoat and Bach. `event.channel` and `message.channel` are unrelated and unchanged; an old event's JSON may still name a folded value, which `sourceLabel` words. |
 | `0108_marketing_offers.sql` | generated | offers (2026-12-23) | (none) | Discount codes (BUSINESS-RULES 4.4 to 4.10). A new Postgres schema, `marketing`, with `marketing.offer` (its code, unique; a percent or an amount off the charter, exactly one; the smallest charter an amount works on; who may use it; its days, limit and website switch) and `marketing.offer_guest` (the customers of an offer made for picked guests; both FKs cascade). `trip.offer_id` (FK `offer` restrict, partial index `trip_offer_idx`) is the code on a trip: a use is counted from it, never stored. `trip_line.offer_id` (FK `offer` restrict) marks the code's own `DISCOUNT` line, one a trip (`trip_line_one_offer_idx`) and only on that kind (`trip_line_offer_kind`); a hand discount has none. Additive, no backfill: both tables start empty and both columns null. On `dev` since 2026-12-23, not on prod yet. |
 | `0109_marketing_campaigns.sql` | generated | campaigns (2026-12-23) | (none) | Campaigns with a code, a calendar and results (BUSINESS-RULES 4.10, 14.6 and 14.7). `marketing_campaign` gains `offer_id` (FK `marketing.offer` restrict, so an offer in a campaign can't be deleted; partial index `marketing_campaign_offer_idx`), `planned_for` (date), six counts in people (`delivered_count`, `opened_count`, `clicked_count`, `bounced_count`, `complained_count`, `unsubscribed_count`) and `results_at`. `app_setting` gains `welcome_email_on_at` and `welcome_offer_id` (FK `marketing.offer` restrict). Additive, no backfill: every new column starts null, so campaigns sent before it show no results until Resend is asked, and the welcome email is off. On `dev` since 2026-12-23, not on prod yet. |
+| `0110_marketing_social_posts.sql` | generated | social posts (2026-12-23) | (none) | The social posts the team plans (BUSINESS-RULES 14.8): one new table, `marketing.social_post` (a title for the team; one or more channels, each on the list; a day, and minutes past midnight or none; a caption and a picture; `campaign_id`, FK `marketing_campaign` set null, so deleting a draft keeps its posts; `published_at`, set by hand; `created_by_user_id`), with `social_post_day_idx` and the partial `social_post_campaign_idx`. It touches no other table and starts empty. On `dev` since 2026-12-23, not on prod yet. |
 
-**Numbering.** The folder holds 106 files, 0000 to 0109. Four numbers are skipped:
-0029, 0037, 0043 and 0044. Nothing is missing. 0058 and 0059 have no snapshot in `meta/`. The journal lists the 106
+**Numbering.** The folder holds 107 files, 0000 to 0110. Four numbers are skipped:
+0029, 0037, 0043 and 0044. Nothing is missing. 0058 and 0059 have no snapshot in `meta/`. The journal lists the 107
 files that exist, and the runner goes by the journal.
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check

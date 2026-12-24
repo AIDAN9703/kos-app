@@ -98,11 +98,11 @@ describe("TEAM_ACCESS_LISTS", () => {
     expect(words("finance", "can")).toContain("Ask KOS and Open as owner");
     expect(words("finance", "cant")).toContain("Enter company income or overhead");
     // The Marketing pill's sections, by the names its rail shows, each line starting with
-    // its section's name; one may add what the section holds in brackets. Overview and
-    // Calendar are the campaigns seen two more ways, so Campaigns' line speaks for them.
+    // its section's name; one may add what the section holds in brackets. The Calendar
+    // is the campaigns seen another way, so Campaigns' line speaks for it.
     const sections = marketingSectionsFor(() => true)
       .map((section) => section.label)
-      .filter((label) => label !== "Overview" && label !== "Calendar");
+      .filter((label) => label !== "Calendar");
     const lines = words("marketing", "can");
     expect(lines).toHaveLength(sections.length);
     sections.forEach((label, i) => {

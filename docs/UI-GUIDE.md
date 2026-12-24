@@ -34,7 +34,7 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   - No `from-background/…` veils over photos: they turn milky on sand.
   - Behind a dialog is `bg-scrim`.
 
-- **No section has a look of its own** (Aidan, 2026-12-23): every admin page uses the admin theme, and what matters stands out by its place, size and wording. Marketing's Overview is laid out as the Dashboard is, its lists as Trips and the Directory are.
+- **No section has a look of its own** (Aidan, 2026-12-23): every admin page uses the admin theme, and what matters stands out by its place, size and wording. Marketing's lists are laid out as Trips and the Directory are.
 
 ## Pages
 
@@ -107,8 +107,7 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   gets one left rail. Each section's page renders `SectionFrame`
   (`shared/admin/components/section-frame/`) with its area
   (`ADMIN_SETTINGS_AREA` or `ADMIN_MARKETING_AREA`, navigation-data.ts;
-  Marketing's are Overview, Calendar, Campaigns, Offers, Mailing list and
-  Blog)
+  Marketing's are Calendar, Campaigns, Offers, Mailing list and Blog)
   inside its one `GlassPage` (`fill` on both for a list section), with its
   own `requirePage`. The frame draws the rail from lg (a sticky column of
   words under the area's name, one list with no group headings, the
@@ -353,7 +352,7 @@ instead of repeating classes:
   shared with Cancel. Its label never changes ("Create offer", "Review and send"), and it
   is never greyed out for something missing: it goes to the first field that needs
   something, and each one then says what under it. The line beside it says what's missing
-  ("Missing: discount value, promo code") or that all sections are complete. If what it
+  ("Missing: promo code, discount value") or that all sections are complete. If what it
   does costs KOS money, the whole bar becomes the amber `Notice` and takes a second press
   (`LossBar`). A field in focus stays clear of the bar (`scroll-mb-48`). The bar is opaque,
   down to the screen's edge: nothing shows through it.

@@ -104,7 +104,7 @@ function eventTime(createdAt: string | undefined): Date {
 const asList = (to: string | string[]): string[] => (Array.isArray(to) ? to : [to]);
 
 /** What one event unsubscribes (recordResendUnsubscribes' input). */
-export interface ResendUnsubscribes {
+interface ResendUnsubscribes {
   emails: string[];
   at: Date;
   /** A campaign email to them bounced for good (kept as the source "resend:bounced"). */

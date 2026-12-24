@@ -4,7 +4,6 @@ import {
   count,
   desc,
   eq,
-  gte,
   ilike,
   inArray,
   isNotNull,
@@ -195,7 +194,7 @@ export async function contactsForExport(
     .limit(Math.max(1, f.max) + 1);
 }
 
-export interface ListCount {
+interface ListCount {
   source: string;
   subscribed: number;
 }
@@ -243,21 +242,6 @@ export async function contactSummary(
       .map((l) => ({ source: l.source, subscribed: l.subscribed })),
     allLists,
   };
-}
-
-/** Everyone who gets marketing email, and the ones among them KOS has known only since then. */
-export async function peopleOnList(
-  q: Queryable,
-  since: Date
-): Promise<{ people: number; joined: number }> {
-  const [row] = await q
-    .select({
-      people: count(),
-      joined: sql<number>`(count(*) FILTER (WHERE ${gte(c.createdAt, since)}))::int`,
-    })
-    .from(c)
-    .where(SUBSCRIBED);
-  return row;
 }
 
 /**
@@ -309,7 +293,7 @@ export async function audienceSizes(
   return { all: sum("subscribed"), ready: sum("ready"), lists };
 }
 
-export interface SyncedSubscriber {
+interface SyncedSubscriber {
   id: string;
   email: string;
   resendContactId: string | null;
@@ -461,7 +445,7 @@ export async function leftOutByEmail(
   return found;
 }
 
-export interface MarketingStanding {
+interface MarketingStanding {
   /** Why they get no marketing email on the live site, or null when they do. */
   whyNot: WhyNotMailed | null;
   /** Staff, captain, crew, an owner or a broker: they get it only once they switch News on. */

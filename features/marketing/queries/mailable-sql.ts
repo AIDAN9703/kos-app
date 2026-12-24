@@ -68,7 +68,7 @@ export function worksWithKosSql(alias = DEFAULT_ALIAS): SQL<boolean> {
       WHERE NOT mk_o.is_house AND lower(btrim(mk_o.contact_email)) = ${email}))`;
 }
 
-export interface MailableSqlOptions {
+interface MailableSqlOptions {
   alias?: string;
   /** Off the live site: only …@resend.dev addresses get marketing. */
   testAddressesOnly?: boolean;

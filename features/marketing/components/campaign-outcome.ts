@@ -7,14 +7,13 @@ import {
 import type {
   Campaign,
   CampaignBookings,
-  CampaignListItem,
   CampaignResults,
 } from "@/features/marketing/marketing.types";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { timeWords } from "@/shared/domain/when-words";
 import { plural } from "@/shared/lib/utils/plural";
 import { formatCents } from "@/shared/money/cents";
-import { teamDay, teamTime } from "./screen-words";
+import { teamDay } from "./screen-words";
 
 /** What a scheduled or sent campaign's page says: its figures, and its deliverability. Pure. */
 
@@ -28,21 +27,6 @@ const number = (n: number) => n.toLocaleString("en-US");
 /** Whether results may still come for a campaign that has none. */
 function stillComing(c: Pick<Outcome, "sentAt">, now: Date): boolean {
   return c.sentAt !== null && now.getTime() - c.sentAt.getTime() < ASKED_FOR_DAYS * 86_400_000;
-}
-
-/** When the next campaign goes, on the Overview: "Scheduled for Sat, Dec 26, 10:00 AM ET. About 1,204 recipients." */
-export function scheduleSentence(
-  c: Pick<CampaignListItem, "scheduledAt" | "recipientCount" | "resendBroadcastId">,
-  now: Date
-): string {
-  if (c.scheduledAt === null || c.resendBroadcastId === null) {
-    return "This schedule isn't confirmed.";
-  }
-  const who = c.recipientCount === null ? null : plural(c.recipientCount, "recipient");
-  if (c.scheduledAt <= now) {
-    return `Sending now${who ? ` to ${who}` : ""}. It shows as sent within the hour.`;
-  }
-  return `Scheduled for ${teamTime(c.scheduledAt, now)}.${who ? ` About ${who}.` : ""}`;
 }
 
 /** One figure across the top of a campaign's page. */
@@ -174,7 +158,7 @@ export function outcomeNotes(c: Outcome, bookings: CampaignBookings | null, now:
 }
 
 /** A row of Deliverability: "Bounced", "70", "7.9%", High. */
-export interface DeliverabilityRow {
+interface DeliverabilityRow {
   label: string;
   count: string;
   share: string;

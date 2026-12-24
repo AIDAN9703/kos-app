@@ -664,7 +664,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
     2026-12-22, Offers 2026-12-23), not Settings'. The pill shows to roles that open any of them (admins,
     super admins and Marketing) and opens the first one they open.
   - Admins, super admins, Operations and Finance start on the Dashboard; Marketing start
-    on Marketing > Overview, and have no gear (no settings section is theirs).
+    on Marketing > Calendar, and have no gear (no settings section is theirs).
   - The bell shows to roles that read trips (Marketing have none), Messages to roles that
     read every trip.
   - Search finds only the kinds of record the role may read: Finance find no boats,
@@ -684,7 +684,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - Operations see the day's work with no amounts: the upcoming trips (their money chips
     say Paid, Balance due, Balance overdue or Not calculated yet), a count of trips by
     month, and where bookings come from by count. No amount reaches their page.
-  - Marketing go straight to Marketing > Overview.
+  - Marketing go straight to Marketing > Calendar.
   - **Hide money** lets someone who sees the money take it off the Dashboard before
     sharing their screen; they then see exactly what Operations see. It is a display
     preference held by that browser, not a permission: it never lets anyone see more, and
@@ -836,6 +836,13 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - **Booked with a code** counts the Reserved, Confirmed and Completed trips with it,
     however the guest came by it, so two campaigns with one code show the same trips.
     Marketing see the count, never the money.
+- **14.8** Social posts are plans (2026-12-23).
+  - The team plans what goes on Instagram, Facebook, TikTok and YouTube, on the same
+    calendar as the campaigns. A post has a day and one or more channels, and can belong to
+    a campaign, which can have posts over several days.
+  - **KOS publishes nothing.** Somebody posts it on the network, then marks it published.
+    One whose day has passed unmarked reads Overdue.
+  - Deleting a draft campaign leaves its posts on the calendar.
 
 ## 15. Reports
 - **15.1** Reports are per region, in that region's local time.

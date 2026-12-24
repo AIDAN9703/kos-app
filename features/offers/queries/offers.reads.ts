@@ -84,7 +84,7 @@ const countWhere = (where: SQL) => sql<number>`count(*) filter (where ${where})`
 // ----------------------------------------------------------------------------
 
 /** The offer with this code, as typed, or null. */
-export async function findOfferByCode(q: Queryable, typed: string): Promise<OfferRow | null> {
+async function findOfferByCode(q: Queryable, typed: string): Promise<OfferRow | null> {
   const code = cleanOfferCode(typed);
   if (!OFFER_CODE.test(code)) return null;
   const [row] = await q.select().from(offers).where(eq(offers.code, code)).limit(1);
@@ -265,7 +265,7 @@ async function offerGuestFacts(
 }
 
 /** Who a code is for and the trip it's on: what offerFacts gathers for. */
-export type OfferAsk = Omit<CheckOfferInput, "code">;
+type OfferAsk = Omit<CheckOfferInput, "code">;
 
 /** A guest's own booking on the site: what a code is for when no trip is given. */
 const OWN_BOOKING = { id: null, source: "WEBSITE", staffUserId: null } as const;

@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Not part of your role · Admin" };
  * Where an admin page sends staff whose role it isn't for (requirePage,
  * shared/lib/utils/auth-utils.ts): one narrow panel inside the admin's
  * shell, like the admin's Page not found, with the way back to their own
- * first page (adminHomeFor): the Dashboard, or Marketing (its Overview) for
+ * first page (adminHomeFor): the Dashboard, or Marketing (its Calendar) for
  * Marketing.
  * The admin layout has already checked they're staff.
  */

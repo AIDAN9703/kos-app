@@ -17,7 +17,7 @@ export const CONTACTS_EXPORT_PATH = "/admin/marketing/mailing-list/export";
 type ContactFilter = (typeof CONTACT_FILTERS)[number];
 
 /** The Mailing list's filter, as its URL carries it (?search=, ?source=, ?filter=). */
-export interface ExportFilter {
+interface ExportFilter {
   search?: string;
   /** A list (customer.source); none = every list. */
   list: string | null;

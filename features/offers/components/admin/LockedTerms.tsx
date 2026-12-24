@@ -4,9 +4,8 @@ import { KeyValueRow } from "@/shared/components/blocks/key-value";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { formatCents } from "@/shared/money/cents";
-import { dealWords } from "../../domain/offer-rules";
 import { OfferFacts } from "./offer-facts";
-import { eligibilityWords, OFFERS_PATH, type DraftOffer } from "./offer-words";
+import { discountWords, eligibilityWords, OFFERS_PATH, type DraftOffer } from "./offer-words";
 
 /** What can't change once a trip has the code or people were emailed it, and the way to new terms. */
 export function LockedTerms({ offer, offerId }: { offer: DraftOffer; offerId: string }) {
@@ -26,7 +25,7 @@ export function LockedTerms({ offer, offerId }: { offer: DraftOffer; offerId: st
       </p>
       <OfferFacts>
         <KeyValueRow label="Promo code" value={<Badge tone="offer">{offer.code}</Badge>} />
-        <KeyValueRow label="Discount" value={`${dealWords(offer)} the charter price`} />
+        <KeyValueRow label="Discount" value={discountWords(offer)} />
         {minCharterCents !== null ? (
           <KeyValueRow
             label="Minimum charter price"

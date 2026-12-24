@@ -7,11 +7,11 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/features/marketing/marketing.actions", () => ({}));
 vi.mock("@/features/marketing/welcome.actions", () => ({}));
+vi.mock("@/features/marketing/social-posts.actions", () => ({}));
 
 const { DraftCampaign } = await import("./DraftCampaign");
 const { SentCampaign } = await import("./SentCampaign");
 const { WelcomeScreen } = await import("./WelcomeScreen");
-const { AdminAccessProvider } = await import("@/shared/admin/components/AdminAccess");
 
 // Noon on Tue, Dec 22, 2026 in Miami.
 const NOW = new Date("2026-12-22T17:00:00Z");
@@ -68,6 +68,7 @@ function draft(o: Partial<Parameters<typeof DraftCampaign>[0]> = {}): string {
       audiences={audiences}
       offers={[HOLIDAY]}
       madeOfferId={null}
+      posts={[]}
       pending={0}
       pendingRemovals={0}
       mailingAddress="1 Harbor Way, Miami, FL 33101"
@@ -83,16 +84,17 @@ function draft(o: Partial<Parameters<typeof DraftCampaign>[0]> = {}): string {
 }
 
 describe("a draft", () => {
-  it("is a panel for each section, with the check only on what someone has filled in", () => {
+  it("has the name, the audience and the offer in one panel, then a panel each for the rest", () => {
     const text = words(draft());
-    expect(text).toContain("Audience Complete Send to");
-    expect(text).toContain("Content Complete Subject line");
-    expect(text).toContain("Offer Promo code No offer");
-    expect(text).toContain("Schedule Send now");
-    expect(text).toContain("All subscribers (4,790)");
+    expect(text).toContain("Details Campaign name Internal only. Audience All subscribers (4,790)");
+    expect(text).toContain("Unsubscribed contacts are excluded. Promo code No offer Content");
+    expect(text).toContain("Schedule Send now Schedule for later Social posts New post");
     expect(text).toContain("All sections complete Saved Review and send");
-    const holiday = draft({ campaign: campaign({ offerId: HOLIDAY.id, offer: HOLIDAY }) });
-    expect(words(holiday)).toContain("Offer Complete Promo code");
+  });
+
+  it("says the picked offer's terms under it", () => {
+    const text = words(draft({ campaign: campaign({ offerId: HOLIDAY.id, offer: HOLIDAY }) }));
+    expect(text).toContain("Promo code HOLIDAY 10% off the charter. Ends Jan 4.");
   });
 
   it("says what's missing at its section and in the bar, with no error or amber block yet", () => {
@@ -111,7 +113,7 @@ describe("a draft", () => {
   it("sends an empty audience to where contacts are added, when no other has anyone", () => {
     const nobody = [{ value: "ALL", label: "All subscribers", size: 0, ready: 0 }];
     const none = words(draft({ audiences: nobody }));
-    expect(none).toContain("Audience No recipients");
+    expect(none).toContain("Details No recipients");
     expect(none).toContain("Add contacts");
     const some = [...nobody, { value: "news", label: "News page", size: 3, ready: 3 }];
     expect(words(draft({ audiences: some }))).not.toContain("Add contacts");
@@ -157,7 +159,7 @@ describe("a draft", () => {
     // Said once, in the amber block: the field is outlined and described by that row.
     expect(words(html).match(/FALL expired on Nov 30\. Select another offer/g)).toHaveLength(1);
     expect(words(html)).toContain("Change offer");
-    expect(words(html)).toContain("Offer Offer unavailable Promo code");
+    expect(words(html)).toContain("Details Offer unavailable Campaign name");
     const picker = html.slice(html.indexOf('id="offer"'));
     expect(words(picker)).toMatch(/^[^<]*> FALL /);
     const row = /^[^>]*aria-invalid="true"[^>]*aria-describedby="([^"]+)"/.exec(picker)?.[1];
@@ -166,7 +168,7 @@ describe("a draft", () => {
     expect(words(html)).not.toMatch(/All sections complete|Missing/);
   });
 
-  it("says under Send to that contact changes won't make this send, with Sync contacts", () => {
+  it("says in Details that contact changes won't make this send, with Sync contacts", () => {
     const waiting = words(draft({ pending: 2 }));
     expect(waiting).toContain(
       "Contacts not synced 2 recent changes aren't included in this send. Sync contacts"
@@ -187,30 +189,6 @@ describe("a draft", () => {
     expect(words(draft({ mailingAddress: null, canEditAddress: true }))).toContain(
       "Add mailing address"
     );
-  });
-
-  it("offers New offer only to who may make one", () => {
-    expect(words(draft())).not.toContain("New offer");
-    const admin = renderToStaticMarkup(
-      <AdminAccessProvider roles={["admin"]}>
-        <WelcomeScreen
-          welcome={{
-            onAt: null,
-            offer: null,
-            sent: 0,
-            booked: null,
-            offerProblem: null,
-            mailingAddress: null,
-          }}
-          offers={[]}
-          canEditAddress={false}
-          from={from}
-          myFirstName="Robin"
-          readAt={NOW}
-        />
-      </AdminAccessProvider>
-    );
-    expect(words(admin)).toContain("New offer");
   });
 });
 
@@ -237,6 +215,7 @@ function sent(o: Partial<Parameters<typeof SentCampaign>[0]> = {}): string {
       audiences={audiences}
       sentBy={{ how: "sent", name: "Robin", at: NOW }}
       bookings={{ trips: 9, bookedCents: null, campaigns: 1 }}
+      posts={[]}
       mailingAddress="1 Harbor Way, Miami, FL 33101"
       from={from}
       myFirstName="Robin"
@@ -301,6 +280,10 @@ describe("a campaign that went out", () => {
     expect(lost).toContain("Check Broadcasts in Resend");
   });
 
+  it("has its social posts after its details", () => {
+    expect(words(sent())).toMatch(/Last updated .* Social posts New post No posts planned\./);
+  });
+
   it("claims no results for one the email service never confirmed, only its bookings", () => {
     const lost = campaign({
       status: "SENT",
@@ -343,8 +326,6 @@ describe("the welcome email", () => {
     expect(words(html)).toContain("Emails sent 84 Bookings 5 With HOLIDAY");
     expect(words(html)).toContain("Turn off");
     expect(html).toContain("Book with HOLIDAY");
-    // Each change saves by itself: there's nothing to complete.
-    expect(words(html)).not.toContain("Complete");
   });
 
   it("isn't going out without the address, even while it's on", () => {

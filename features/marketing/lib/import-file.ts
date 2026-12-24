@@ -38,13 +38,13 @@ export const SKIP_REASONS = [
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
 /** Someone whose answer in the file's yes or no column can't be read, and what it has there ("Unknown"). */
-export interface UnreadAnswer {
+interface UnreadAnswer {
   email: string;
   answer: string;
 }
 
 /** The columns a file was read by, as its headings name them ("Column B" with no heading). */
-export interface FileColumns {
+interface FileColumns {
   email: string;
   /** First and last name, or the one column with both; none when the file has no names. */
   names: string[];

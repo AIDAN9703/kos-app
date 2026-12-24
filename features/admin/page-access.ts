@@ -35,7 +35,7 @@ export type AdminPage =
 export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> = {
   // The day's work across every trip (its Upcoming trips reads them all). It has no
   // requirePage: someone whose role holds none of it is sent on to their own first page
-  // (adminHomeFor: Marketing to Marketing > Overview), since "not for your role" leads
+  // (adminHomeFor: Marketing to Marketing > Calendar), since "not for your role" leads
   // back here.
   dashboard: [{ trip: ["view-all"] }],
   // KOS Command reads money: the admin portal, every trip and the economics.
@@ -64,7 +64,7 @@ export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> 
   addOns: [{ boat: ["edit"] }],
   // listPosts, getPost.
   blog: [{ blog: ["edit"] }],
-  // Marketing > Overview, Calendar, Campaigns and the welcome email: getMarketingOverview,
+  // Marketing > Calendar (its social posts too), Campaigns and the welcome email:
   // getMarketingCalendar, getCampaignsPage, getCampaignEditor, getWelcomeEmail.
   campaigns: [{ marketing: ["send"] }],
   // Marketing > Offers, and one offer. Whoever sends campaigns reads them, without KOS's

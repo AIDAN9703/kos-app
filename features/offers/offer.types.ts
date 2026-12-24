@@ -157,8 +157,7 @@ export interface OfferSiteLine {
 // ----------------------------------------------------------------------------
 
 /** LIVE works now. The last three are "Over". */
-export const OFFER_STATUSES = ["LIVE", "COMING_UP", "ENDED", "USED_UP", "TURNED_OFF"] as const;
-export type OfferStatus = (typeof OFFER_STATUSES)[number];
+export type OfferStatus = "LIVE" | "COMING_UP" | "ENDED" | "USED_UP" | "TURNED_OFF";
 
 export interface OfferListItem {
   id: string;

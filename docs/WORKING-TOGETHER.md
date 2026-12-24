@@ -58,23 +58,24 @@ with any future date and any CVC.
      must run on the new tables, so a migration only adds.
   2. Once the database is migrated, `main` is pushed to the code that needs it.
 
-  The live database is at 0107 (2026-12-22). 0108 (the offers) and 0109 (the campaigns)
-  wait for it. The commits aren't in one line, so this is the order that works:
+  The live database is at 0107 (2026-12-22). 0108 (the offers), 0109 (the campaigns) and
+  0110 (the social posts) wait for it. The commits aren't in one line, so this is the order that works:
   1. Make a Neon branch of production, as the way back.
-  2. Local `main` moves to `a7b0de86`, which holds both files, and isn't pushed. A dry
-     check `--through 0107_booking_source` says there is nothing to apply. Then `--through
-     0108_marketing_offers`, look at the live site, `--through 0109_marketing_campaigns`,
-     look again. The live code works with both.
+  2. Local `main` moves to `2df9695d`, which holds all three files, and isn't pushed. A dry
+     check `--through 0107_booking_source` says there is nothing to apply. Then, one at a
+     time and with a look at the live site after each: `--through 0108_marketing_offers`,
+     `--through 0109_marketing_campaigns`, `--through 0110_marketing_social_posts`. The live
+     code works with all three.
   3. `git push origin df2441f3:main`: the offers' code. Wait for Vercel, check the pages.
   4. `git push origin dev:main`: the rest. Wait, check again.
 
   Afterwards local `main` catches up with `git merge --ff-only origin/main`. Never push
-  `a7b0de86` (so no plain `git push origin main` in between): step 3 would be refused.
-  Never push the end of `dev` before 0109 is applied: the prices read a setting it adds,
-  so no boat could be priced or booked.
+  `2df9695d` (so no plain `git push origin main` in between): step 3 would be refused.
+  Never push the end of `dev` before 0110 is applied: the prices read a setting 0109 adds, so
+  no boat could be priced or booked, and Marketing's calendar reads 0110's table.
 
   **Going back.** Once any trip has a promo code, go back to `df2441f3` and no further:
-  the code before it doesn't know a trip can have a discount. Don't undo the two
+  the code before it doesn't know a trip can have a discount. Don't undo the three
   migrations. After a rollback in Vercel, turn automatic deploys on again there, or later
   pushes won't go live.
 - **If the dev site is broken, the last person to push fixes it or undoes the change**

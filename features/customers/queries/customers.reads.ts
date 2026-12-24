@@ -211,7 +211,7 @@ export async function getOwnBrokerRecord(
 }
 
 /** A broker who takes clients now: a broker (isBrokerSql), active, whose login is a broker's and active. */
-export interface WorkingBroker {
+interface WorkingBroker {
   brokerId: string;
   userId: string;
   name: string;

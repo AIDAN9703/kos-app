@@ -7,7 +7,6 @@ import {
   outcomeFigures,
   outcomeNotes,
   scheduledFigures,
-  scheduleSentence,
   type Outcome,
 } from "./campaign-outcome";
 
@@ -195,15 +194,5 @@ describe("a scheduled campaign", () => {
     ]);
     const [when] = words(new Date("2026-12-22T16:59:00Z"));
     expect(when).toEqual(["Scheduled for", "Tue, Dec 22", "11:59 AM ET, sending now"]);
-  });
-
-  it("says when it goes on the Overview, or that it's going, or that nobody knows", () => {
-    const says = (c: Partial<Parameters<typeof scheduleSentence>[0]>) =>
-      scheduleSentence({ scheduledAt, recipientCount: 1204, resendBroadcastId: "b_1", ...c }, NOW);
-    expect(says({})).toBe("Scheduled for Sat, Dec 26, 10:00 AM ET. About 1,204 recipients.");
-    expect(says({ scheduledAt: new Date("2026-12-22T16:59:00Z") })).toMatch(
-      /^Sending now to 1,204 recipients\./
-    );
-    expect(says({ resendBroadcastId: null })).toMatch(/isn't confirmed/);
   });
 });

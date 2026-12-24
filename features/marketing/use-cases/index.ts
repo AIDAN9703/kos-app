@@ -17,4 +17,11 @@ export {
 } from "./campaign-sending";
 export { addToMailingList, importContacts } from "./import-contacts";
 export { exportMailingList } from "./export-contacts";
+export {
+  createSocialPost,
+  deleteSocialPost,
+  markSocialPost,
+  moveSocialPost,
+  saveSocialPost,
+} from "./social-posts";
 export { recordOffLists, recordResendSync, recordResendUnsubscribes } from "./resend-sync";

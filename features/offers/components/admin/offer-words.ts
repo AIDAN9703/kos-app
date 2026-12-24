@@ -37,6 +37,14 @@ export function dealFigure(deal: Pick<OfferListItem, "percentBps" | "amountCents
   return deal.amountCents !== null ? dollars(deal.amountCents) : null;
 }
 
+/** The discount in full: "10% off the charter price". Null before there is one. */
+export function discountWords(
+  deal: Pick<OfferListItem, "percentBps" | "amountCents">
+): string | null {
+  const figure = dealFigure(deal);
+  return figure && `${figure} off the charter price`;
+}
+
 /** Who may redeem it. The offer form's three choices, and what every page calls them. */
 export const ELIGIBILITY: Record<OfferOpenTo, string> = {
   ANYONE: "All customers",
@@ -141,13 +149,11 @@ export interface DraftOffer extends Omit<OfferListItem, "id" | "name" | "booked"
   limitMissing: boolean;
 }
 
-/** Its terms as they will apply, a line each: the form's Summary. */
+/** Its terms as they will apply, a line each: what the form's Summary says under the discount. */
 export function termLines(o: DraftOffer, now: Date): string[] {
-  const figure = dealFigure(o);
   const minimum = minimumWords(o.minCharterCents);
   const from = offerDayWords(o.startsAt, now);
   return [
-    ...(figure ? [`${figure} off the charter price`] : []),
     ...(minimum ? [minimum] : []),
     eligibilityWords(o),
     o.endsAt === null ? `Active from ${from}, no end date` : `Active ${datesWords(o, now)}`,

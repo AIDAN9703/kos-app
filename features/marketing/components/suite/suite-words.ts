@@ -1,20 +1,19 @@
 import { clicksCounted, shareWords } from "@/features/marketing/domain/campaign-results";
+import { channelWords } from "@/features/marketing/domain/social-posts";
 import type {
   CalendarCampaign,
   CalendarOffer,
   CampaignListItem,
   CampaignResults,
-  MarketingOverview,
+  SocialPost,
 } from "@/features/marketing/marketing.types";
 import { datesWords } from "@/features/offers/components/admin/offer-words";
 import { offerEndsAt, offerStartsAt } from "@/features/offers/domain/offer-rules";
-import { TEAM_TIMEZONE, type LocalDate } from "@/shared/domain/local-time";
+import { atLocalMinutes, TEAM_TIMEZONE, type LocalDate } from "@/shared/domain/local-time";
 import { localDayWords, timeWords } from "@/shared/domain/when-words";
-import { plural } from "@/shared/lib/utils/plural";
-import { formatCents } from "@/shared/money/cents";
 import { teamDay, teamTime } from "../screen-words";
 
-/** What the Overview, the Calendar and the Campaigns list say. Pure: the page passes `now`. */
+/** What the Calendar and the Campaigns list say. Pure: the page passes `now`. */
 
 export const CAMPAIGNS_PATH = "/admin/marketing/campaigns";
 export const CALENDAR_PATH = "/admin/marketing/calendar";
@@ -60,70 +59,21 @@ export function openRateWords(r: CampaignResults | null): string {
   return `${shareWords(r.opened, r.delivered)}\u00a0open\u00a0rate`;
 }
 
-export interface OverviewFigure {
-  label: string;
-  /** Null: nobody has counted yet, and `line` says why. */
-  value: string | null;
-  line: string;
-}
-
-/** The Overview's four numbers. The dollars only when the door gave them. */
-export function overviewFigures(
-  o: Pick<
-    MarketingOverview,
-    | "people"
-    | "joined30"
-    | "delivered30"
-    | "clicked30"
-    | "campaigns30"
-    | "bookedWithCodes30"
-    | "bookedCents30"
-  >
-): OverviewFigure[] {
-  const sent = o.campaigns30 > 0;
-  const counted = (n: number | null) => (!sent ? "0" : n === null ? null : count(n));
-  const waiting = "Results arrive within the hour";
-  const booked = o.bookedWithCodes30;
-  return [
-    {
-      label: "Subscribers",
-      value: count(o.people),
-      line: `${count(o.joined30)} new in 30 days`,
-    },
-    {
-      label: "Emails delivered",
-      value: counted(o.delivered30),
-      line: !sent
-        ? "No campaigns in 30 days"
-        : o.delivered30 === null
-          ? waiting
-          : `${plural(o.campaigns30, "campaign")} in 30 days`,
-    },
-    {
-      label: "Clicks",
-      value: counted(o.clicked30),
-      line: !sent
-        ? "No campaigns in 30 days"
-        : o.delivered30 === null
-          ? waiting
-          : o.clicked30 === null
-            ? "Click tracking is off in Resend"
-            : `${shareWords(o.clicked30, o.delivered30)} click rate`,
-    },
-    {
-      label: "Bookings with a code",
-      value: count(booked),
-      line:
-        o.bookedCents30 !== null && booked > 0
-          ? `${formatCents(o.bookedCents30, { showZeroCents: false })} in 30 days`
-          : "Last 30 days",
-    },
-  ];
-}
-
 /** When a campaign on the calendar goes: "10:00 AM ET". A draft only has the day it's planned for. */
 export function campaignFact(c: Pick<CalendarCampaign, "at">): string {
   return c.at ? `${timeWords(c.at, TEAM_TIMEZONE)} ET` : "Planned, not scheduled";
+}
+
+/** "10:00 AM" on the team's clock, or null for a post with no time. */
+export function postTime(p: Pick<SocialPost, "day" | "minutes">): string | null {
+  if (p.minutes === null) return null;
+  return timeWords(atLocalMinutes(p.day, p.minutes, TEAM_TIMEZONE), TEAM_TIMEZONE);
+}
+
+/** A post's time and channels: "10:00 AM ET · Instagram, TikTok". */
+export function postFact(p: Pick<SocialPost, "day" | "minutes" | "channels">): string {
+  const time = postTime(p);
+  return [...(time ? [`${time} ET`] : []), channelWords(p.channels)].join(" · ");
 }
 
 /** An offer's dates on the calendar, as the Offers list has them: "Dec 18–Jan 4", "From Dec 18". */

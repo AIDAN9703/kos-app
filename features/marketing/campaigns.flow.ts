@@ -263,7 +263,7 @@ async function outcomeOf(
  * broadcast), and the campaign follows what Resend says: sent becomes SENT with Resend's time,
  * cancelled there becomes a DRAFT again, an hour after its time and only if nobody got it,
  * queued or still scheduled stays as it is. One Resend took and then sent to nobody (a full
- * plan) is a DRAFT again too: the Overview and its page say so until it's sent or deleted, and
+ * plan) is a DRAFT again too: the list, the calendar and its page say so until it's sent or deleted, and
  * this run reports a problem.
  * Nothing on screen guesses from the clock: a campaign shows what this
  * records. A refusal for one campaign is noted and the rest carry on; a rate

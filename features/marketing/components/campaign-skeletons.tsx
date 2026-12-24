@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Bar } from "@/features/offers/components/admin/skeletons";
 import { GlassColumns, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
+import { cn } from "@/shared/lib/utils/general-utils";
 
 /** One campaign and the welcome email while they load, in the pages' own shape so nothing jumps. */
 
@@ -42,34 +43,67 @@ function EmailPageSkeleton({ children }: { children: ReactNode }) {
   );
 }
 
-/** One section: its title, and a field each. */
-function SectionSkeleton({ title = true, fields }: { title?: boolean; fields: number }) {
+/** One section: its title, and what's in it. */
+function SectionSkeleton({ children }: { children: ReactNode }) {
   return (
     <GlassPanel>
-      {title ? (
-        <div className="flex items-center justify-between gap-3">
-          <Bar className="h-5 w-24" />
-          <Bar className="h-4 w-20" />
-        </div>
-      ) : null}
-      {Array.from({ length: fields }, (_, i) => (
-        <div key={i} className="flex flex-col gap-1.5">
-          <Bar className="h-5 w-28" />
-          <Bar className="h-11 w-full rounded-control" />
-        </div>
-      ))}
+      <Bar className="my-0.5 h-4.5 w-24" />
+      {children}
     </GlassPanel>
   );
 }
 
-/** A campaign: a draft's name and sections, the page the team waits for most. */
+/** One field: its label over its control, as tall as `control` says, and the hint under it. */
+function FieldSkeleton({
+  control = "h-11",
+  hint = false,
+  className,
+}: {
+  control?: string;
+  hint?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      <Bar className="my-0.5 h-4 w-24" />
+      <Bar className={cn("w-full rounded-control", control)} />
+      {hint ? <Bar className="my-1 h-3 w-36 max-w-full" /> : null}
+    </div>
+  );
+}
+
+/** A campaign: a draft's sections, the page the team waits for most. */
 export function CampaignSkeleton() {
   return (
     <EmailPageSkeleton>
-      <SectionSkeleton title={false} fields={1} />
-      <SectionSkeleton fields={1} />
-      <SectionSkeleton fields={1} />
-      <SectionSkeleton fields={4} />
+      <SectionSkeleton>
+        <div className="@container">
+          <div className="grid gap-4 @md:grid-cols-2 @2xl:grid-cols-3">
+            <FieldSkeleton hint className="@md:col-span-2 @2xl:col-span-1" />
+            <FieldSkeleton hint />
+            <FieldSkeleton hint />
+          </div>
+        </div>
+      </SectionSkeleton>
+      <SectionSkeleton>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FieldSkeleton />
+          <FieldSkeleton hint />
+        </div>
+        <FieldSkeleton />
+        <FieldSkeleton control="h-48" hint />
+        <FieldSkeleton control="h-14" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FieldSkeleton />
+          <FieldSkeleton />
+        </div>
+      </SectionSkeleton>
+      <SectionSkeleton>
+        <Bar className="h-10 w-58 max-w-full" />
+      </SectionSkeleton>
+      <SectionSkeleton>
+        <Bar className="my-0.5 h-4 w-36" />
+      </SectionSkeleton>
     </EmailPageSkeleton>
   );
 }
@@ -77,8 +111,14 @@ export function CampaignSkeleton() {
 export function WelcomeSkeleton() {
   return (
     <EmailPageSkeleton>
-      <SectionSkeleton fields={2} />
-      <SectionSkeleton fields={1} />
+      <SectionSkeleton>
+        {[0, 1, 2].map((row) => (
+          <Bar key={row} className="my-0.5 h-4 w-full" />
+        ))}
+      </SectionSkeleton>
+      <SectionSkeleton>
+        <FieldSkeleton hint />
+      </SectionSkeleton>
     </EmailPageSkeleton>
   );
 }

@@ -30,7 +30,7 @@ export type SaveAnswer =
  * - `retrying`: a save failed and is being tried again ("Not saved. Retrying…").
  * - `refused`: the server refused the last save ("Not saved: …").
  */
-export type AutosavePhase = "saved" | "saving" | "retrying" | "refused";
+type AutosavePhase = "saved" | "saving" | "retrying" | "refused";
 
 export interface AutosaveState {
   phase: AutosavePhase;
@@ -43,7 +43,7 @@ export interface AutosaveState {
 export const SAVED: AutosaveState = { phase: "saved", error: null, fieldErrors: null };
 
 /** How long after the last change a save starts. */
-export const SAVE_DELAY_MS = 900;
+const SAVE_DELAY_MS = 900;
 
 /** The wait before try number `attempt` + 1: 2 s, 4 s, 8 s, 16 s, then every 30 s. */
 export function retryDelay(attempt: number): number {

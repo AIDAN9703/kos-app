@@ -1,6 +1,5 @@
 "use client";
 
-import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { FormBar } from "@/shared/admin/components/FormBar";
 import { GlassPanel } from "@/shared/admin/components/glass";
@@ -15,18 +14,15 @@ import { SyncContactsButton } from "./SyncContactsButton";
 
 /** The pieces of a draft's page: its sections, the amber block, the save line, the bar. */
 
-/** One section of the email's settings, with how it stands at the right of its title. */
+/** One panel of the email's settings. What's wrong with it, if anything, is at its title's right. */
 export function DraftSection({
   title,
   problem,
-  complete = false,
   children,
 }: {
   title: string;
   /** "Missing subject line", "Offer unavailable"; null with nothing wrong. */
   problem: string | null;
-  /** Someone has filled it in: the check. With nothing picked, or its default, it says nothing. */
-  complete?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -35,11 +31,6 @@ export function DraftSection({
       aside={
         problem !== null ? (
           <span className="min-w-0 text-right text-[13px] font-medium text-warning">{problem}</span>
-        ) : complete ? (
-          <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-            <Check aria-hidden className="size-4 text-success" />
-            Complete
-          </span>
         ) : null
       }
     >
@@ -159,7 +150,7 @@ export function UnsyncedNotice({
 }
 
 /** "Saved", "Saving…", or why it isn't: always in view, in the bar. */
-export function SaveLine({ state }: { state: AutosaveState }) {
+function SaveLine({ state }: { state: AutosaveState }) {
   const words = {
     saved: "Saved",
     saving: "Saving…",
@@ -184,11 +175,14 @@ export function SaveLine({ state }: { state: AutosaveState }) {
 export function DraftBar({
   save,
   progress,
+  uploading,
   onReview,
 }: {
   save: AutosaveState;
   /** "All sections complete", "Missing: subject line"; null while the save line says it all. */
   progress: string | null;
+  /** The image is on its way: the email would go without it. */
+  uploading: boolean;
   /** Opens the review, or goes to the first thing that stops it. */
   onReview: () => void;
 }) {
@@ -196,12 +190,12 @@ export function DraftBar({
     <FormBar
       status={
         <>
-          {progress ? <span>{progress}</span> : null}
+          {uploading ? <span>Uploading image…</span> : progress ? <span>{progress}</span> : null}
           <SaveLine state={save} />
         </>
       }
     >
-      <Button type="button" size="pill" onClick={onReview}>
+      <Button type="button" size="pill" disabled={uploading} onClick={onReview}>
         Review and send
       </Button>
     </FormBar>

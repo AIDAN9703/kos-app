@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SOCIAL_CHANNELS } from "@/shared/domain/values";
 import { CAMPAIGN_NAME_MAX } from "./domain/campaign-words";
 import { CAMPAIGN_STARTERS } from "./domain/starters";
 import { safeUrl } from "./lib/campaign-email";
@@ -132,6 +133,33 @@ export type CreateCampaignInput = z.input<typeof createCampaignSchema>;
 
 export const planCampaignSchema = z.object({ campaignId: idSchema, day: daySchema.nullable() });
 export type PlanCampaignInput = z.input<typeof planCampaignSchema>;
+
+/** The longest caption any of the channels takes (a YouTube description). */
+export const CAPTION_MAX = 5000;
+export const POST_TITLE_MAX = 120;
+
+export const socialPostSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Enter a title.")
+    .max(POST_TITLE_MAX, shorten("title", POST_TITLE_MAX)),
+  channels: z
+    .array(z.enum(SOCIAL_CHANNELS))
+    .min(1, "Select at least one channel.")
+    .transform((picked) => SOCIAL_CHANNELS.filter((c) => picked.includes(c))),
+  day: daySchema,
+  minutes: z.number().int().min(0).max(1439).nullable().default(null),
+  caption: z.string().trim().max(CAPTION_MAX, shorten("caption", CAPTION_MAX)).default(""),
+  imageUrl: optionalUrl.nullable().default(null),
+  campaignId: idSchema.nullable().default(null),
+});
+export type SocialPostInput = z.input<typeof socialPostSchema>;
+export type SocialPostFields = z.output<typeof socialPostSchema>;
+
+export const moveSocialPostSchema = z.object({ postId: idSchema, day: daySchema });
+
+export const markSocialPostSchema = z.object({ postId: idSchema, published: z.boolean() });
 
 export const sendCampaignSchema = z.object({
   campaignId: idSchema,

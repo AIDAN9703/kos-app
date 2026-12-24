@@ -34,7 +34,7 @@ const PROFILE: Landing = { href: "/profile", label: "Your profile" };
  * Where a staff member's admin starts (the staff roles spec's table): the
  * Dashboard (/admin) for admins, super admins, Operations and Finance, and
  * for a role without it the first page it opens (adminHomeFor): the
- * Marketing pill, on its Overview, for Marketing. The proxy sends /admin there
+ * Marketing pill, on its Calendar, for Marketing. The proxy sends /admin there
  * too.
  */
 export function staffHomeHref(roles: readonly Role[]): string {
@@ -47,7 +47,7 @@ export function staffHomeHref(roles: readonly Role[]): string {
  * then the crew page), else their profile. Staff (portal:admin: super
  * admins, admins, Operations, Finance, Marketing) land in the admin, on
  * their role's first page (staffHomeHref: the Dashboard, Marketing >
- * Overview for Marketing); owners and managers (members of an owner account that isn't
+ * Calendar for Marketing); owners and managers (members of an owner account that isn't
  * KOS's, isOwner) on /owner; crew who aren't captains on /profile/crew. A
  * captain whose captain profile is missing is sent on to /profile by the
  * dashboard itself.

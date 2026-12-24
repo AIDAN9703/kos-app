@@ -1258,18 +1258,26 @@ migration, not live yet):
   or book, and is then the same person, not a second one.
 - Unsubscribe on the person page, and News and offers in the profile on by default.
 
-**Campaigns with a code, a calendar and results, done 2026-12-23** (rules 4.10, 14.6 and
-14.7; APP-STATE 11, Marketing; not live yet). An offer in the email, templates, a planned day,
+**Campaigns with a code, a calendar with planned social posts, and results, done
+2026-12-23** (rules 4.10, 14.6, 14.7 and 14.8; APP-STATE 11, Marketing; not live yet). An offer in the email, templates, a planned day,
 Resend's counts on the campaign, trips booked with the code, and the welcome email. To put
-it live: 0109 is applied after 0108, then the code goes to `main` (`WORKING-TOGETHER.md`).
+it live: 0109 and 0110 are applied after 0108, then the code goes to `main` (`WORKING-TOGETHER.md`).
 
 **Campaigns, left for later:**
 - **Email only an offer's specific customers.** A campaign goes to everyone or one list, so
   an offer for specific customers can't go in one; staff send them the link.
 - **Which links were clicked.** KOS keeps how many people clicked, not on what.
-- **Dragging on the calendar.** A draft's day changes with a date field.
 - **Editing the welcome email's words.** The team picks its offer; the words are in the code.
-- **Texts.** Nothing in Marketing goes by text (see the marketing texts line below).
+- **An Analytics page.** How many people used each code, what campaigns delivered, and their
+  opens and clicks over time (Aidan, 2026-12-23, when the Overview went). The counts are
+  already kept on each campaign and offer; clicks wait for Resend's click tracking (step 7
+  below).
+- **Texts in a campaign.** A text becomes a second message in the same campaign, beside the
+  email: its own words, the same offer and day, and only the people who said yes to
+  marketing texts. It waits for a KOS phone number in Twilio (the account has none) and for
+  the marketing texts line below.
+- **Publishing social posts from KOS.** The calendar plans them and somebody posts them by
+  hand. Sending them ourselves needs each network's approval and a business login for each.
 
 **Before the first campaign:**
 1. **The terms' and privacy dates are the release day.** `TERMS_VERSION` and
@@ -1311,8 +1319,8 @@ it live: 0109 is applied after 0108, then the code goes to `main` (`WORKING-TOGE
   Scheduled while the hourly job asks again. Their own statuses need a migration.
 - **A campaign Resend stopped partway, or holds for a day.** One that failed after its first
   emails counts as sent, and only its delivered count shows it stopped early. One Resend
-  keeps in its queue stays Scheduled with nobody told. Both could show in the Overview's
-  Needs attention.
+  keeps in its queue stays Scheduled with nobody told. Both could show on the Campaigns
+  page.
 - **Bounced apart from unsubscribed.** A hard bounce of a campaign email is recorded as
   an unsubscribe (source "resend:bounced"), so the Mailing list shows Unsubscribed and
   only the person can sign up again, even after a typo is fixed. A booking email's

@@ -167,7 +167,7 @@ interface PushContact {
   reconsented: boolean;
 }
 
-export interface PushOutcome {
+interface PushOutcome {
   /** Resend's id for the contact, or null when Resend has none. */
   resendContactId: string | null;
   /** Subscribed here, unsubscribed (or deleted) in Resend: nothing was pushed. */
@@ -486,7 +486,7 @@ export async function reachedAnyone(broadcastId: string, since: Date): Promise<b
  * What cancelling a schedule did: cancelled, or too late because Resend has sent or is sending it,
  * or nothing, because it isn't this deployment's (isOurBroadcast).
  */
-export type CancelOutcome = "cancelled" | "sent" | "queued" | "not_ours";
+type CancelOutcome = "cancelled" | "sent" | "queued" | "not_ours";
 
 /**
  * Whether this deployment may cancel a broadcast by the id a campaign keeps. On the live site,

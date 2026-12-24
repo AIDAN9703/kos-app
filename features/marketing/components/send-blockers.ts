@@ -16,7 +16,7 @@ import { MAILING_LIST_PATH } from "./suite/suite-words";
 /**
  * What stops a campaign going out, each with how it's fixed right there: a field to jump to, Sync,
  * or the mailing address typed in (by whoever may change settings; anyone else is told who can).
- * The draft's page names them at its four sections' titles and lists the blanks in the bar, whose
+ * The draft's page names them at its panels' titles and lists the blanks in the bar, whose
  * Review and send goes to the first. Each one's sentence is said once: under its field, or in the
  * amber block (`pageStops`). The content rules are campaign-rules.ts's `campaignProblem`, which
  * the send flow checks again, in its order and words (a test holds them together); the sync,
@@ -24,9 +24,9 @@ import { MAILING_LIST_PATH } from "./suite/suite-words";
  * and `offerSendProblem`, word for word. Pure.
  */
 
-/** The four sections of a draft, in order. */
+/** The parts of a draft that can stop it, in the page's order. Details holds the first two. */
 const CAMPAIGN_SECTIONS = ["AUDIENCE", "OFFER", "CONTENT", "SCHEDULE"] as const;
-export type CampaignSection = (typeof CAMPAIGN_SECTIONS)[number];
+type CampaignSection = (typeof CAMPAIGN_SECTIONS)[number];
 
 /** The draft's inputs, by id: where a blocker's fix takes the cursor. */
 export type CampaignFieldId =
@@ -74,7 +74,7 @@ export type SendBlocker =
 export const NEEDS_SUPER_ADMIN = "A super admin needs to add the mailing address.";
 
 /** The save the server refused (a link that isn't https), as the editor holds it. */
-export interface RefusedSave {
+interface RefusedSave {
   error: string;
   fieldErrors: Record<string, string[]> | null;
 }

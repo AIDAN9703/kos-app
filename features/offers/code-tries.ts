@@ -20,7 +20,7 @@ import type { OfferProblem } from "./offer.types";
 const TRIES = 200;
 const WRONG_CODE_TRIES = 20;
 
-export const TOO_MANY_TRIES = "Too many tries. Wait a few minutes, then try the code again.";
+const TOO_MANY_TRIES = "Too many tries. Wait a few minutes, then try the code again.";
 /** The same when they press to book: guests on one Wi-Fi share its tries, and this one's code may be fine. */
 export const BOOK_WITHOUT_IT =
   "We can't check your code right now. Wait a few minutes, or remove it and book without it.";

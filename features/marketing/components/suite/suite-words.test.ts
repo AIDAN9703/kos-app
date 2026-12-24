@@ -4,7 +4,7 @@ import {
   campaignFact,
   newCampaignPath,
   offerFact,
-  overviewFigures,
+  postFact,
   resultsWords,
   whenWords,
 } from "./suite-words";
@@ -47,50 +47,17 @@ describe("a campaign's row", () => {
   });
 });
 
-describe("the four numbers", () => {
-  const overview = {
-    people: 1204,
-    joined30: 38,
-    delivered30: 3510,
-    clicked30: 240,
-    campaigns30: 3,
-    bookedWithCodes30: 9,
-    bookedCents30: 3_840_000,
-  };
-  const read = (o: Partial<typeof overview> | Record<string, number | null>) =>
-    overviewFigures({ ...overview, ...o }).map((f) => [f.value, f.line]);
-
-  it("says each with what it's about", () => {
-    expect(read({})).toEqual([
-      ["1,204", "38 new in 30 days"],
-      ["3,510", "3 campaigns in 30 days"],
-      ["240", "7% click rate"],
-      ["9", "$38,400 in 30 days"],
-    ]);
-  });
-
-  it("leaves the dollars out for someone the door gave none", () => {
-    expect(read({ bookedCents30: null })[3]).toEqual(["9", "Last 30 days"]);
-  });
-
-  it("says why there's no number yet, never 0", () => {
-    const [, delivered, clicked] = read({ delivered30: null, clicked30: null });
-    expect(delivered).toEqual([null, "Results arrive within the hour"]);
-    expect(clicked).toEqual([null, "Results arrive within the hour"]);
-    expect(read({ clicked30: null })[2]).toEqual([null, "Click tracking is off in Resend"]);
-  });
-
-  it("is a plain 0 when nothing was sent", () => {
-    const quiet = read({ campaigns30: 0, delivered30: null, clicked30: null });
-    expect(quiet[1]).toEqual(["0", "No campaigns in 30 days"]);
-    expect(quiet[2]).toEqual(["0", "No campaigns in 30 days"]);
-  });
-});
-
 describe("the calendar's facts", () => {
   it("says when a campaign goes, and that a planned draft won't by itself", () => {
     expect(campaignFact({ at: AT })).toBe("10:00 AM ET");
     expect(campaignFact({ at: null })).toBe("Planned, not scheduled");
+  });
+
+  it("says a post's time and channels, or its channels alone", () => {
+    expect(postFact({ day: "2026-12-26", minutes: 600, channels: ["TIKTOK", "INSTAGRAM"] })).toBe(
+      "10:00 AM ET · Instagram, TikTok"
+    );
+    expect(postFact({ day: "2026-12-26", minutes: null, channels: ["YOUTUBE"] })).toBe("YouTube");
   });
 
   it("says an offer's dates as the Offers list does", () => {

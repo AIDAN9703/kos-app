@@ -19,9 +19,10 @@ import type {
   Campaign,
   CampaignAudience,
   CampaignOffer,
+  SocialPost,
 } from "@/features/marketing/marketing.types";
 import { OFFERS_PATH } from "@/features/offers/components/admin/offer-words";
-import { GlassColumns, GlassHeader, GlassPanel } from "@/shared/admin/components/glass";
+import { GlassColumns, GlassHeader } from "@/shared/admin/components/glass";
 import { Notice } from "@/shared/components/blocks/notice";
 import { Button } from "@/shared/components/ui/button";
 import { Field } from "@/shared/components/ui/field";
@@ -37,6 +38,7 @@ import { teamToday } from "@/shared/domain/local-time";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { COPY_WITHOUT_LAST_CHANGES, sentMeanwhile, unsavedWords } from "./autosave";
+import { CampaignPosts } from "./CampaignPosts";
 import { CampaignSendDialog, type SendRefusal } from "./CampaignSendDialog";
 import { CampaignStatusBadge } from "./campaign-status";
 import { goesAt, likelyAt, type CampaignWhen } from "./campaign-when";
@@ -75,11 +77,12 @@ const UNREACHED = "Couldn't reach the server. Try again.";
 const audienceWords = (a: CampaignAudience) => `${a.label} (${a.size.toLocaleString("en-US")})`;
 
 /**
- * A draft: its name, then a panel each for its audience, offer, content and schedule, every one
- * saying how it stands, with the email beside them as people will see it. The bar at the bottom
- * always says whether it's saved and what's missing, and holds the one gold button, Review and
- * send: while something is missing it goes there, and every field left says what it needs. What
- * the amber block says is said only there, with its field outlined.
+ * A draft: a panel each for its details (name, audience and offer), its content and its schedule,
+ * every one saying what's wrong with it, then its social posts, which it can go out without. The
+ * email is beside them as people will see it. The bar at the bottom always says whether it's saved
+ * and what's missing, and holds the one gold button, Review and send: while something is missing
+ * it goes there, and every field left says what it needs. What the amber block says is said only
+ * there, with its field outlined.
  * It saves itself a moment after each change, when the tab is hidden and when the page closes,
  * and tries again until the server has it (use-campaign-autosave). A test, a copy and a send each
  * save the latest words first.
@@ -89,6 +92,7 @@ export function DraftCampaign({
   audiences,
   offers,
   madeOfferId,
+  posts,
   pending,
   pendingRemovals,
   mailingAddress,
@@ -105,6 +109,8 @@ export function DraftCampaign({
   offers: CampaignOffer[];
   /** The offer just made for it with Create offer: it's picked as the page opens. */
   madeOfferId: string | null;
+  /** The social posts that are part of it, by day. */
+  posts: SocialPost[];
   pending: number;
   pendingRemovals: number;
   mailingAddress: string | null;
@@ -136,6 +142,7 @@ export function DraftCampaign({
   });
   const [dayError, setDayError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const [uploading, setUploading] = useState(false);
   /** Review and send was pressed with something missing: from then on each field says what it needs. */
   const [asked, setAsked] = useState(false);
 
@@ -341,94 +348,90 @@ export function DraftCampaign({
         <StopsNotice stops={stops} pending={pending} onFix={fix} />
         {/* The margin keeps whatever is gone to, or tabbed to, clear of the bar at the bottom. */}
         <div className="flex flex-col gap-5 [&_:is(input,textarea,button,label)]:scroll-mb-48">
-          <GlassPanel>
-            <Field
-              label="Campaign name"
-              htmlFor="campaign-name"
-              hint="Internal only."
-              error={errorOf("campaign-name")}
-            >
-              <Input
-                id="campaign-name"
-                value={fields.name}
-                maxLength={CAMPAIGN_NAME_MAX}
-                autoComplete="off"
-                aria-invalid={errorOf("campaign-name") !== null || nameStop !== undefined}
-                aria-describedby={nameStop ?? "campaign-name-message"}
-                onChange={(e) => set("name", e.target.value)}
-                // Left empty, the campaign goes by its subject line.
-                placeholder={fields.subject.trim() || "June open dates"}
-              />
-            </Field>
-          </GlassPanel>
-
-          <DraftSection title="Audience" problem={sectionProblem(blockers, "AUDIENCE")} complete>
-            <Field
-              label="Send to"
-              htmlFor="audience"
-              hint={
-                testAddressesOnly
-                  ? "Test site: only test addresses (…@resend.dev) are included."
-                  : "Unsubscribed contacts are excluded."
-              }
-              error={errorOf("audience")}
-            >
-              <Select value={fields.audience} onValueChange={(v) => v && set("audience", v)}>
-                <SelectTrigger
-                  id="audience"
-                  aria-invalid={errorOf("audience") !== null || audienceStop !== undefined}
-                  aria-describedby={audienceStop ?? "audience-message"}
+          <DraftSection
+            title="Details"
+            problem={sectionProblem(blockers, "AUDIENCE") ?? sectionProblem(blockers, "OFFER")}
+          >
+            {/* By the panel's own width: beside the preview it can be narrower than on a tablet. */}
+            <div className="@container">
+              <div className="grid items-start gap-4 @md:grid-cols-2 @2xl:grid-cols-3">
+                <Field
+                  label="Campaign name"
+                  htmlFor="campaign-name"
+                  hint="Internal only."
+                  error={errorOf("campaign-name")}
+                  className="@md:col-span-2 @2xl:col-span-1"
                 >
-                  {/* The words as children: Radix fills SelectValue only after hydration. */}
-                  <SelectValue>{audience ? audienceWords(audience) : null}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {audiences.map((a) => (
-                    <SelectItem key={a.value} value={a.value}>
-                      {audienceWords(a)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+                  <Input
+                    id="campaign-name"
+                    value={fields.name}
+                    maxLength={CAMPAIGN_NAME_MAX}
+                    autoComplete="off"
+                    aria-invalid={errorOf("campaign-name") !== null || nameStop !== undefined}
+                    aria-describedby={nameStop ?? "campaign-name-message"}
+                    onChange={(e) => set("name", e.target.value)}
+                    // Left empty, the campaign goes by its subject line.
+                    placeholder={fields.subject.trim() || "June open dates"}
+                  />
+                </Field>
+                <Field
+                  label="Audience"
+                  htmlFor="audience"
+                  hint={
+                    testAddressesOnly
+                      ? "Test site: only …@resend.dev contacts."
+                      : "Unsubscribed contacts are excluded."
+                  }
+                  error={errorOf("audience")}
+                >
+                  <Select value={fields.audience} onValueChange={(v) => v && set("audience", v)}>
+                    <SelectTrigger
+                      id="audience"
+                      aria-invalid={errorOf("audience") !== null || audienceStop !== undefined}
+                      aria-describedby={audienceStop ?? "audience-message"}
+                    >
+                      {/* The words as children: Radix fills SelectValue only after hydration. */}
+                      <SelectValue>{audience ? audienceWords(audience) : null}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {audiences.map((a) => (
+                        <SelectItem key={a.value} value={a.value}>
+                          {audienceWords(a)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <OfferPicker
+                  id="offer"
+                  offers={offers}
+                  current={campaign.offer}
+                  value={fields.offerId}
+                  onChange={(offerId) => set("offerId", offerId)}
+                  onCreate={() => void leaveFor(`${OFFERS_PATH}/new?campaign=${campaign.id}`)}
+                  now={now}
+                  error={errorOf("offer")}
+                  stoppedBy={stopsAbout(stops, "offer")}
+                />
+              </div>
+            </div>
             {/* With people to take off, the amber block's button syncs these too. */}
             {pendingRemovals === 0 && !(recipients === 0 && size > 0) ? (
               <UnsyncedNotice pending={pending} missing={missing} scheduled={when.later} />
             ) : null}
           </DraftSection>
 
-          <DraftSection
-            title="Offer"
-            problem={sectionProblem(blockers, "OFFER")}
-            complete={offer !== null}
-          >
-            <OfferPicker
-              id="offer"
-              offers={offers}
-              current={campaign.offer}
-              value={fields.offerId}
-              onChange={(offerId) => set("offerId", offerId)}
-              onCreate={() => void leaveFor(`${OFFERS_PATH}/new?campaign=${campaign.id}`)}
-              now={now}
-              error={errorOf("offer")}
-              stoppedBy={stopsAbout(stops, "offer")}
-            />
-          </DraftSection>
-
-          <DraftSection title="Content" problem={sectionProblem(blockers, "CONTENT")} complete>
+          <DraftSection title="Content" problem={sectionProblem(blockers, "CONTENT")}>
             <EmailFields
               fields={fields}
               offerCode={offer?.code ?? null}
               set={set}
               errorOf={errorOf}
+              onUploading={setUploading}
             />
           </DraftSection>
 
-          <DraftSection
-            title="Schedule"
-            problem={sectionProblem(blockers, "SCHEDULE")}
-            complete={goesAt(when) !== null}
-          >
+          <DraftSection title="Schedule" problem={sectionProblem(blockers, "SCHEDULE")}>
             <WhenFields
               when={when}
               onChange={(changed) => void changeWhen(changed)}
@@ -437,10 +440,22 @@ export function DraftCampaign({
               errorOf={errorOf}
             />
           </DraftSection>
+
+          <CampaignPosts
+            posts={posts}
+            campaign={{ id: campaign.id, label }}
+            day={when.later ? when.day : null}
+            now={now}
+          />
         </div>
       </GlassColumns>
 
-      <DraftBar save={save} progress={progressWords(blockers)} onReview={review} />
+      <DraftBar
+        save={save}
+        progress={progressWords(blockers)}
+        uploading={uploading}
+        onReview={review}
+      />
 
       <CampaignSendDialog
         open={reviewing}

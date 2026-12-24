@@ -5,10 +5,8 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { updatePolicy } from "@/features/app-settings/use-cases";
 import { recordConsent } from "@/features/customers/use-cases";
-import { latestJobRuns } from "@/features/jobs/queries/job-runs.reads";
-import { bookedWithCodes, offerMoney } from "@/features/offers/queries/offer-results.reads";
+import { offerMoney } from "@/features/offers/queries/offer-results.reads";
 import { countOfferUses, listOffers } from "@/features/offers/queries/offers.reads";
-import { failedStepNames } from "@/features/reports/domain/needs-you";
 import { greetingName } from "@/shared/domain/contact";
 import { isMonth, monthOf, teamToday } from "@/shared/domain/local-time";
 import { staffActor } from "@/shared/lib/auth/actor";
@@ -22,12 +20,11 @@ import {
   sendCampaignFlow,
   sendCampaignTestFlow,
 } from "./campaigns.flow";
-import { calendarOf } from "./domain/calendar";
+import { calendarDays, calendarOf } from "./domain/calendar";
 import { canGoInEmail, toCampaignOffer } from "./domain/campaign-offer";
-import type { CampaignSender } from "./domain/campaign-words";
+import { campaignLabel, type CampaignSender } from "./domain/campaign-words";
 import { AUDIENCE_ALL, checkImportListName, listLabel, staffConsentSource } from "./domain/lists";
 import { hasUnsubscribed } from "./domain/mailable";
-import { addressProblem, campaignsOverview, endsFirst, syncProblem } from "./domain/overview";
 import type { UnsubscribeCheckResult } from "./domain/resend-check";
 import { contactsCsv, contactsFileName } from "./lib/contact-export";
 import { cleanEmail } from "./lib/contact-import";
@@ -38,6 +35,7 @@ import type {
   Campaign,
   CampaignAudience,
   CampaignBookings,
+  CampaignChoice,
   CampaignListItem,
   CampaignOffer,
   ContactsExport,
@@ -46,7 +44,7 @@ import type {
   ImportPreview,
   MarketingCalendar,
   MarketingContactRow,
-  MarketingOverview,
+  SocialPost,
   SyncNowResult,
 } from "./marketing.types";
 import {
@@ -73,6 +71,7 @@ import {
   listCampaigns,
 } from "./queries/campaigns.reads";
 import * as contactReads from "./queries/contacts.reads";
+import { listSocialPosts } from "./queries/social-posts.reads";
 import { checkUnsubscribesWithResendFlow, syncResendSliceFlow } from "./resend-sync.flow";
 import * as marketingUseCases from "./use-cases";
 
@@ -107,58 +106,46 @@ async function summaryOf(): Promise<ContactSummary> {
   };
 }
 
-/* ── Overview, calendar and contacts ────────────────────────────────── */
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Marketing's front page: the last 30 days in numbers, what goes out next, and what's wrong. The
- * money booked needs trip:view-economics, as on an offer's page.
- */
-export async function getMarketingOverview(): Promise<MarketingOverview> {
-  const me = await assertMarketing();
-  const now = new Date();
-  const since = new Date(now.getTime() - 30 * DAY_MS);
-  const [list, campaigns, booked, offers, policy, waiting, runs] = await Promise.all([
-    contactReads.peopleOnList(db, since),
-    listCampaigns(db),
-    bookedWithCodes(db, since),
-    listOffers(db, now),
-    getPolicy(db),
-    contactReads.pendingCount(db, testAddressesOnly()),
-    latestJobRuns(db),
-  ]);
-  const { sent, notSent, spam, ...rest } = campaignsOverview(campaigns, { since, now });
-  const lastSync = runs.find((r) => r.job === "marketing-sync");
-  return {
-    people: list.people,
-    joined30: list.joined,
-    ...rest,
-    bookedWithCodes30: booked.trips,
-    bookedCents30: can(me, { trip: ["view-economics"] }) ? booked.bookedCents : null,
-    liveOffers: offers.filter((o) => o.status === "LIVE").sort(endsFirst),
-    setup: { offer: offers.some(canGoInEmail), sent },
-    problems: [
-      ...addressProblem(policy.mailingAddress, can(me, { settings: ["edit"] })),
-      ...notSent,
-      ...spam,
-      ...syncProblem(waiting, failedStepNames(lastSync?.result).includes("marketing-sync")),
-    ],
-  };
-}
+/* ── Calendar, campaigns and contacts ───────────────────────────────── */
 
 /** Further than this and the address was typed by hand: its weeks can't even be worked out. */
 const CALENDAR_MONTHS = { first: "2020-01", last: "2099-12" };
 
-/** One month of the calendar, "2026-12": the month now for anything else. */
-export async function getMarketingCalendar(rawMonth: unknown): Promise<MarketingCalendar> {
+/**
+ * One month of the calendar, "2026-12" (the month now for anything else), and the campaigns a post
+ * on it can be part of, the last one made or sent first.
+ */
+export async function getMarketingCalendar(
+  rawMonth: unknown
+): Promise<{ calendar: MarketingCalendar; campaigns: CampaignChoice[] }> {
   await assertMarketing();
   const now = new Date();
   const { first, last } = CALENDAR_MONTHS;
   const asked = isMonth(rawMonth) && rawMonth >= first && rawMonth <= last ? rawMonth : null;
   const month = asked ?? monthOf(teamToday(now));
-  const [campaigns, offers] = await Promise.all([listCampaigns(db), listOffers(db, now)]);
-  return calendarOf(month, campaigns, offers);
+  const days = calendarDays(month);
+  const [campaigns, posts, offers] = await Promise.all([
+    listCampaigns(db),
+    listSocialPosts(db, { from: days[0], to: days[days.length - 1] }),
+    listOffers(db, now),
+  ]);
+  return {
+    calendar: calendarOf(month, campaigns, posts, offers),
+    campaigns: campaigns.map((c) => ({ id: c.id, label: campaignLabel(c) })),
+  };
+}
+
+/** Campaigns New campaign offers to duplicate. */
+const RECENT = 5;
+
+/** The last campaigns that went out, the latest first. */
+export async function getRecentCampaigns(): Promise<CampaignListItem[]> {
+  await assertMarketing();
+  const sentAt = (c: CampaignListItem) => c.sentAt?.getTime() ?? 0;
+  return (await listCampaigns(db))
+    .filter((c) => c.status === "SENT")
+    .sort((a, b) => sentAt(b) - sentAt(a))
+    .slice(0, RECENT);
 }
 
 /** The offers an email can go out with: on now or coming up, and not only for picked guests. */
@@ -457,18 +444,21 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
   sentBy: CampaignSender | null;
   /** Trips booked with its code; null until it's sent, or with no offer. */
   bookings: CampaignBookings | null;
+  /** The social posts that are part of it, by day. */
+  posts: SocialPost[];
   /** Off the live site: only test addresses (…@resend.dev) get campaigns, so the editor says so. */
   testAddressesOnly: boolean;
 } | null> {
   const me = await assertMarketing();
   const id = idSchema.safeParse(rawId);
   if (!id.success) return null;
-  const [campaign, summary, sizes, policy, pendingRemovals] = await Promise.all([
+  const [campaign, summary, sizes, policy, pendingRemovals, posts] = await Promise.all([
     getCampaign(db, id.data),
     summaryOf(),
     contactReads.audienceSizes(db, testAddressesOnly()),
     getPolicy(db),
     contactReads.pendingCount(db, testAddressesOnly(), { removalsOnly: true }),
+    listSocialPosts(db, { campaignId: id.data }),
   ]);
   if (!campaign) return null;
   const sizeOf = new Map(sizes.lists.map((l) => [l.source, l]));
@@ -505,6 +495,7 @@ export async function getCampaignEditor(rawId: unknown): Promise<{
     from: MARKETING_FROM,
     sentBy,
     bookings,
+    posts,
     testAddressesOnly: testAddressesOnly(),
   };
 }

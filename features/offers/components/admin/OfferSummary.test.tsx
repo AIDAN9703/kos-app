@@ -28,10 +28,12 @@ describe("the Summary", () => {
     );
   });
 
-  it("leaves the promo code out until it's typed", () => {
-    expect(summary({})).not.toContain("Promo code");
-    expect(summary({ code: "holiday" })).toContain(">HOLIDAY<");
-    expect(summary({ code: "holiday" })).not.toContain("Promo code");
+  it("leads with the code and the discount, and says so while they're missing", () => {
+    const words = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+    expect(words(summary({}))).toMatch(/^\|Summary\|No promo code yet\|No discount yet\|/);
+    expect(words(summary({ code: "holiday", percent: "10" }))).toMatch(
+      /^\|Summary\|HOLIDAY\|10% off the charter price\|All customers\|/
+    );
   });
 
   it("asks a fixed amount for its minimum before it says what KOS keeps", () => {

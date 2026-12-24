@@ -3,15 +3,9 @@
 import { SegmentedPills } from "@/shared/admin/filters";
 import { DatePicker } from "@/shared/components/ui/date-picker";
 import { Field } from "@/shared/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shared/components/ui/select";
-import { SEND_TIMES, whenProblems, type CampaignWhen } from "./campaign-when";
+import { whenProblems, type CampaignWhen } from "./campaign-when";
 import type { FieldError } from "./EmailFields";
+import { TimeSelect } from "./TimeSelect";
 
 /**
  * A draft's schedule: sent once it's reviewed, or on a date and at a time. What's wrong with one
@@ -60,27 +54,12 @@ export function WhenFields({
             />
           </Field>
           <Field label="Time" htmlFor="send-time" error={wrongTime}>
-            <Select
-              value={when.minutes === null ? "" : String(when.minutes)}
-              onValueChange={(minutes) =>
-                minutes && onChange({ ...when, minutes: Number(minutes) })
-              }
-            >
-              <SelectTrigger
-                id="send-time"
-                aria-invalid={wrongTime !== null}
-                aria-describedby="send-time-message"
-              >
-                <SelectValue placeholder="Select a time" />
-              </SelectTrigger>
-              <SelectContent>
-                {SEND_TIMES.map((t) => (
-                  <SelectItem key={t.minutes} value={String(t.minutes)}>
-                    {t.label} ET
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <TimeSelect
+              id="send-time"
+              value={when.minutes}
+              onChange={(minutes) => minutes !== null && onChange({ ...when, minutes })}
+              invalid={wrongTime !== null}
+            />
           </Field>
         </div>
       ) : null}

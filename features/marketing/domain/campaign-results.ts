@@ -35,7 +35,7 @@ const MAX_UNSUBSCRIBED = 0.01;
 /** In a small send one of these is already past the limit: that alone says nothing. */
 const MIN_COUNT = 3;
 
-export type Health = "FINE" | "TOO_MANY";
+type Health = "FINE" | "TOO_MANY";
 
 /** Deliverability: addresses that don't work, spam complaints, and people who left the list. */
 export function campaignHealth(

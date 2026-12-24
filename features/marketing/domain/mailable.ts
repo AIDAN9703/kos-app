@@ -51,7 +51,7 @@ export function isRealEmail(raw: string | null | undefined): boolean {
 
 /* ── What they said ─────────────────────────────────────────────────── */
 
-export interface MarketingAnswer {
+interface MarketingAnswer {
   /** The last yes on record, if any. Nobody needs one: it only counts against an older unsubscribe. */
   marketingConsentAt: Date | null;
   marketingUnsubscribedAt: Date | null;
@@ -165,7 +165,7 @@ export function isMailable(p: MailableFacts, o: { testAddressesOnly?: boolean } 
  */
 export type ResendAction = "SUBSCRIBE" | "UNSUBSCRIBE" | "TAKE_OUT";
 
-export interface ResendFacts extends MailableFacts {
+interface ResendFacts extends MailableFacts {
   resendContactId: string | null;
   /** Null: a change to them waits for the sync. */
   resendSyncedAt: Date | null;

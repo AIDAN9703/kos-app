@@ -46,4 +46,5 @@ export * from "./boatAddOns.table";
 export * from "./appSettings.table";
 export * from "./inboundEmails.table";
 export * from "./marketing.table";
+export * from "./socialPosts.table";
 export * from "./chat.table";

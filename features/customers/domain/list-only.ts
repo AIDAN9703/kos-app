@@ -25,7 +25,7 @@ export function isListSource(source: string): boolean {
   );
 }
 
-export interface ListOnlyFacts {
+interface ListOnlyFacts {
   /** customer.source: where they first came from. It never changes. */
   source: string;
   hasLogin: boolean;

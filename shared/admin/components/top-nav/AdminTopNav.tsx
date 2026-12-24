@@ -20,7 +20,7 @@ import { PortalNav } from "./PortalNav";
  * Each portal's home (the logo, the name), pills and Settings. The admin's
  * follow the viewer's role (`may`): only the pills whose page it opens (the
  * Marketing pill on the viewer's first Marketing section), home its first
- * place (the Dashboard; Marketing > Overview for Marketing), and Settings
+ * place (the Dashboard; Marketing > Calendar for Marketing), and Settings
  * the first section it opens, or none (Marketing has no gear).
  */
 const PORTALS: Record<

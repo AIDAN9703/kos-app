@@ -1,14 +1,14 @@
 /** Shapes the marketing pages show (from marketing.data.ts). Client-safe. */
 
 import type { marketingCampaigns } from "@/database/schema";
-import type { OfferListItem, OfferStatus } from "@/features/offers/offer.types";
+import type { OfferStatus } from "@/features/offers/offer.types";
 import type { LocalDate } from "@/shared/domain/local-time";
-import type { OfferOpenTo } from "@/shared/domain/values";
+import type { OfferOpenTo, SocialChannel } from "@/shared/domain/values";
 import type { Cents } from "@/shared/money/types";
 import type { WhyNotMailed } from "./domain/mailable";
 import type { ListStatus } from "./queries/contacts.reads";
 
-export type CampaignStatus = (typeof marketingCampaigns.$inferSelect)["status"];
+type CampaignStatus = (typeof marketingCampaigns.$inferSelect)["status"];
 
 /** One customer on the mailing list (rule 14.2): gets marketing email, or asked to stop. */
 export interface MarketingContactRow {
@@ -26,7 +26,7 @@ export interface MarketingContactRow {
   createdAt: Date;
 }
 
-export interface MarketingList {
+interface MarketingList {
   /** customer.source, which is also a campaign's audience. */
   source: string;
   label: string;
@@ -149,6 +149,30 @@ export interface CalendarCampaign {
   status: CampaignStatus;
   day: LocalDate;
   at: Date | null;
+  /** A draft whose last send reached nobody. */
+  notSent: boolean;
+}
+
+/** A post the team plans for KOS's social accounts. KOS doesn't publish it. */
+export interface SocialPost {
+  id: string;
+  title: string;
+  channels: SocialChannel[];
+  day: LocalDate;
+  /** Minutes after midnight on the team's clock: 600 is 10:00 AM. Null: no time set. */
+  minutes: number | null;
+  caption: string;
+  imageUrl: string | null;
+  /** The campaign it's part of. */
+  campaign: CampaignChoice | null;
+  /** When someone marked it published. */
+  publishedAt: Date | null;
+}
+
+/** A campaign a post can be part of. */
+export interface CampaignChoice {
+  id: string;
+  label: string;
 }
 
 /** An offer's days: from its first to its last, or with no end. */
@@ -167,42 +191,8 @@ export interface MarketingCalendar {
   /** "2026-12" */
   month: string;
   campaigns: CalendarCampaign[];
+  posts: SocialPost[];
   offers: CalendarOffer[];
-}
-
-/** Something on the Overview the team has to look at. Beside `sync` goes the Sync contacts button. */
-export interface MarketingProblem {
-  kind: "address" | "not-sent" | "spam" | "sync";
-  message: string;
-  campaignId?: string;
-  /** With `sync`: how many changes wait. */
-  waiting?: number;
-}
-
-/** Marketing's front page. "30" is the last 30 days. */
-export interface MarketingOverview {
-  /** Customers who get marketing email. */
-  people: number;
-  joined30: number;
-  /** Over the campaigns sent in the 30 days that have results; null when none has. */
-  delivered30: number | null;
-  /** Null while nobody counts clicks (clicksCounted). */
-  clicked30: number | null;
-  campaigns30: number;
-  bookedWithCodes30: number;
-  /** Null without trip:view-economics. */
-  bookedCents30: Cents | null;
-  /** The next campaign to go out, or the one going out now. */
-  next: CampaignListItem | null;
-  /** Up to 5, the last sent first. */
-  recent: CampaignListItem[];
-  /** Up to 3 emails started and not sent, those planned for a day first. */
-  drafts: CampaignListItem[];
-  /** Every offer guests can use now, the one that ends first on top. */
-  liveOffers: OfferListItem[];
-  /** The first steps. `offer`: there's one to email. `sent`: a campaign went out, or is scheduled to. */
-  setup: { offer: boolean; sent: boolean };
-  problems: MarketingProblem[];
 }
 
 export interface WelcomeEmail {

@@ -31,7 +31,7 @@ export interface CampaignEmailOffer {
   bookBy: string | null;
 }
 
-export type CampaignEmailMode =
+type CampaignEmailMode =
   /** Sent through Resend: per-contact placeholders stay for Resend to fill. */
   | { kind: "broadcast"; mailingAddress: string }
   /** Preview and test sends: placeholders filled in here. */

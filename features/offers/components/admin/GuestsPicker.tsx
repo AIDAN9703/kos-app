@@ -42,6 +42,11 @@ function useGuestSearch(typed: string): { found: Search["found"] | null; searchi
 const contact = (g: { email: string | null; phone?: string | null }) =>
   g.email ?? g.phone ?? "No email or phone";
 
+/** Results that open under the form's bar, or off the screen, come up into view (scroll-mb-36). */
+function showResults(list: HTMLUListElement | null) {
+  list?.scrollIntoView({ block: "nearest" });
+}
+
 /**
  * The customers a code is for: found by name, email or phone, added with one press, removed with
  * another. A broker's client is listed and can't be added: no code works for them.
@@ -73,6 +78,10 @@ export function GuestsPicker({
         id={id}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        // Enter is for the search, not for the form's button.
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.preventDefault();
+        }}
         placeholder="Search by name, email or phone"
         aria-invalid={invalid || undefined}
         aria-describedby={messageId(id)}
@@ -89,8 +98,9 @@ export function GuestsPicker({
       </p>
       {found !== null && found !== "failed" && found.length > 0 ? (
         <ul
+          ref={showResults}
           aria-label="Search results"
-          className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-card bg-muted px-4"
+          className="flex max-h-72 scroll-mb-36 flex-col divide-y divide-border overflow-y-auto rounded-card bg-muted px-4"
         >
           {found.map((c) => (
             <GuestRow key={c.id} name={c.name} line={contact(c)}>
@@ -118,6 +128,8 @@ export function GuestsPicker({
                 type="button"
                 variant="ghost"
                 size="pill-sm"
+                // Its word, not its padding, ends where the box above does.
+                className="-mr-4"
                 onClick={() => onChange(picked.filter((p) => p.customerId !== g.customerId))}
               >
                 Remove<span className="sr-only"> {g.name}</span>

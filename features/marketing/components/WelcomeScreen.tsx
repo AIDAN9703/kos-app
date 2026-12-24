@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { offerForEmail } from "@/features/marketing/domain/campaign-offer";
 import { ADDRESS_MISSING } from "@/features/marketing/domain/campaign-rules";
@@ -11,6 +12,7 @@ import {
 } from "@/features/marketing/domain/welcome-email";
 import type { CampaignOffer, WelcomeEmail } from "@/features/marketing/marketing.types";
 import { saveWelcomeEmail } from "@/features/marketing/welcome.actions";
+import { OFFERS_PATH } from "@/features/offers/components/admin/offer-words";
 import {
   GlassColumns,
   GlassFigure,
@@ -75,6 +77,7 @@ export function WelcomeScreen({
   /** When the page was read. */
   readAt: Date;
 }) {
+  const router = useRouter();
   const { toast } = useToast();
   const now = useNow(readAt);
   const { onAt, offer, offerProblem, mailingAddress, sent, booked } = welcome;
@@ -213,6 +216,7 @@ export function WelcomeScreen({
             current={offer}
             value={offerId}
             onChange={(id) => void pick(id)}
+            onCreate={() => router.push(`${OFFERS_PATH}/new`)}
             now={now}
             error={wrong?.with === "offer" ? wrong.error : null}
             stoppedBy={stopsAbout(stops, OFFER_ID)}

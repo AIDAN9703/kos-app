@@ -111,7 +111,7 @@ every use, and the code's words match the screen's.
   nothing) and no Boats. Neither sees Marketing. Marketing see the Marketing pill alone:
   no +, no bell, no Messages and no gear (they have no settings section).
 - **Where each role starts:** the Dashboard for admins, super admins, Operations and
-  Finance; the Marketing pill, on its Overview (`/admin/marketing`), for
+  Finance; the Marketing pill, on its Calendar (`/admin/marketing/calendar`), for
   Marketing. Signing in, `/admin` itself (the proxy redirects), the logo and "not for
   your role"'s back button go there.
 
@@ -125,7 +125,7 @@ every use, and the code's words match the screen's.
 | **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region, owner, live, needs setup, no nets, insurance due</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
 | **Directory** `/admin/directory` (People at `/admin/people` until 2026-12-21) | <ul><li>**Everyone KOS deals with**, filtered by role chips</li><li>The person page, and the owner face for owner records</li></ul> | <ul><li>**Customers, Users and the hidden Owners page**</li><li>Broker records, which had no page</li><li>Marketing > Contacts was its Mailing list view until 2026-12-21; it is Marketing > Mailing list now</li></ul> |
 | **Money** `/admin/money` | Tabs: **To collect · To pay · Commissions · Financials** (Report until 2026-11-18) | <ul><li>New</li><li>Takes in the Owners page's "Owed now" column, the desk's "Outstanding balances", Zelle payouts recorded one owner page at a time, and the monthly roll-ups</li></ul> |
-| **Marketing** `/admin/marketing` (since 2026-12-22) | A left rail of sections, like Settings (3.3): **Overview · Calendar · Campaigns · Offers · Mailing list · Blog** (Offers, Overview and Calendar since 2026-12-23) | <ul><li>Campaigns and the Blog were Settings sections from wave 1 (2026-10-26); they and the Mailing list moved here on 2026-12-22 (Aidan: "Don't put marketing in settings")</li><li>Old Settings addresses redirect (3.4)</li></ul> |
+| **Marketing** `/admin/marketing` (since 2026-12-22) | A left rail of sections, like Settings (3.3): **Calendar · Campaigns · Offers · Mailing list · Blog** (Calendar and Offers since 2026-12-23) | <ul><li>Campaigns and the Blog were Settings sections from wave 1 (2026-10-26); they and the Mailing list moved here on 2026-12-22 (Aidan: "Don't put marketing in settings")</li><li>An Overview was here for a day and went on 2026-12-23 (Aidan: "we don't need the overview page")</li></ul> |
 
 **Add-ons sit behind the gear;** it's set up once. Marketing is the one pill that isn't a
 daily noun: the team that sends campaigns and posts works there, and Marketing (the
@@ -153,23 +153,27 @@ role) has nothing else.
   - **Automations:** a read-only list of each job's last run. Nobody has to watch it;
     failures go to the bell (10.3).
 - **Marketing → `/admin/marketing`** (since 2026-12-22; they were the gear's Marketing
-  group): the pill opens the viewer's first section, the Overview, and lights on every page
+  group): the pill opens the viewer's first section, the Calendar, and lights on every page
   under `/admin/marketing`.
-  - **Overview** (`/admin/marketing`, since 2026-12-23), laid out as the Dashboard:
-    **Needs attention**, one amber block with each fix beside it (no mailing address, a high
-    spam rate, the list not reaching Resend); four numbers over 30 days (Subscribers, Emails
-    delivered, Clicks, Bookings with a code, with the dollars only for `trip:view-economics`);
-    then **Recent campaigns** (the last five, with open and click rates) and **Drafts** beside
-    **Next scheduled** and **Active offers**. Until the first campaign goes out, **Get
-    started** takes the place of the campaigns: Create an offer, Review the mailing list,
-    Create a campaign.
-  - **Calendar** (`/admin/marketing/calendar?month=2026-12`, since 2026-12-23): one month
-    across the page, on Miami's clock. A campaign shows its name, its time (or Draft) and its
-    status's color; an offer is a thin gold line through every week it's active, with its code on each and its
-    discount on the first. A press on either opens it.
-    A press on a day opens what's on it, every active offer included, with View campaign, Reschedule on a draft and New
-    campaign. A draft's day is only a plan: it sends nothing, and a draft with no date isn't on
-    the calendar. On a phone the month is dots, with its campaigns and offers listed under it.
+  - **Calendar** (`/admin/marketing/calendar?month=2026-12`, since 2026-12-23), where the
+    pill opens: one month across the page, on Miami's clock, with **New post** and the gold
+    **New campaign** by the title.
+    - **Offers** are one row of chips above the days (code, discount, dates), and a small
+      "HOLIDAY starts" or "HOLIDAY ends" on those two days. A press opens the offer.
+    - **A day** shows its campaigns, then its social posts, each by time: three, then "+2
+      more". A campaign shows its name and its time, or Draft; a post its title, its time and
+      its channels' icons. The color is the state: Draft dashed, Scheduled blue, Sent and
+      Published green, a planned post violet, Not sent and Overdue amber.
+    - **Dragging** moves a draft or a post that isn't published yet to another day; a draft
+      never to one that has passed. A draft's day is only a plan: it sends nothing, and a
+      draft with no date isn't on the calendar. A campaign that wasn't sent stays on the day
+      it should have gone until it's sent again or deleted.
+    - **A press on a day** opens everything on it, with New post and New campaign for that
+      day (only New post once it has passed).
+    - **A post** opens in a sheet: Title, Channels (Instagram, Facebook, TikTok, YouTube),
+      Date, Time, Campaign, Caption with Copy, and Image; Mark as published, and Delete post
+      in its ⋯. KOS publishes nothing itself (BUSINESS-RULES 14.8).
+    - On a phone the month is dots, with its days listed under it.
   - **Campaigns** (`/admin/marketing/campaigns`): email broadcasts, under All / Drafts /
     Scheduled / Sent, each with its picture, code, status, date, recipients and rates; under
     them the welcome email (On or Off, and the way to its page) and the sender details. **New campaign**
@@ -179,8 +183,9 @@ role) has nothing else.
     so), `?offer=` puts that offer in it. A campaign (since 2026-12-22) saves as you type, can be duplicated whatever its status, says who sent or scheduled it, and asks
     before Cancel schedule. Its status is the stored one: the hourly sync moves a schedule
     to Sent once Resend says it went (APP-STATE 11, Marketing).
-    - **A draft** (`/admin/marketing/campaigns/[id]`): Audience, Offer, Content and Schedule,
-      each marked complete or saying what's missing, the email beside them (Desktop or
+    - **A draft** (`/admin/marketing/campaigns/[id]`): Details (campaign name,
+      audience and promo code in one row), Content, Schedule and Social posts, each saying
+      only what's missing, the email beside them (Desktop or
       Mobile) with Send test email, and a bar at the bottom with Review and send, which goes
       to whatever is missing first.
     - **Sent:** Delivered, Open rate, Click rate and Bookings, then
@@ -197,10 +202,12 @@ role) has nothing else.
       discount, eligibility, active dates, both counts and Copy link (`/offer/CODE`).
       **Redemptions** are the trips with it that aren't Lost or Cancelled, against the limit;
       **Bookings** are Reserved or later.
-    - **New offer** (`/admin/marketing/offers/new`) has a panel each for Discount, Details (promo
-      code and offer name), Eligibility and usage, Active dates and Visibility, beside a Summary
-      with one worked example of what KOS keeps (for a fixed amount, once it has a minimum
-      charter price). From a draft campaign (`?campaign=`) it goes
+    - **New offer** (`/admin/marketing/offers/new`) has two panels, Offer details (promo code,
+      offer name, discount) and Availability (dates, eligibility, usage limit, Show on
+      website), beside a Summary that leads with the code and the discount, with one worked
+      example of what KOS keeps (for a fixed amount, once it has a minimum charter price).
+      Enter in a field presses the gold button. Once an offer is locked, its Locked terms come
+      first, then one panel with what can still change. From a draft campaign (`?campaign=`) it goes
       back to that draft with the new offer in it. If KOS would lose money it says so in
       amber and takes a second press.
     - One offer (`/admin/marketing/offers/[id]`): Copy link, New campaign and Edit, with
@@ -290,11 +297,8 @@ role) has nothing else.
 | `/admin/boats/[id]/edit` | → `/admin/boats/[id]` |
 | `/admin/boats/[id]/calendar` | → `/admin/boats/[id]#calendar` |
 | `/admin/add-ons` | → `/admin/settings/add-ons` |
-| `/admin/blog/**` | → `/admin/marketing/blog/**`, with the query string |
-| `/admin/settings/campaigns/**`, `/admin/settings/blog/**` (Settings sections until 2026-12-22) | → `/admin/marketing/campaigns/**`, `/admin/marketing/blog/**`, with the query string. These, `/admin/blog/**` and `/admin/marketing/[id]` go through `features/marketing/domain/old-addresses.ts` |
-| `/admin/marketing` | Marketing's Overview (3.3) since 2026-12-23. A role that can't open it goes to its first Marketing section, with the query string |
-| `/admin/marketing/[id]` (a campaign, until wave 1) | → `/admin/marketing/campaigns/[id]`, with the query string. The sections' folders (`calendar`, `campaigns`, `offers`, `mailing-list`, `blog`), `welcome` and `contacts` are static, so Next.js matches them before `[id]` |
-| `/admin/marketing/contacts` | → `/admin/marketing/mailing-list` (its `?list=` becomes `?source=`) |
+| `/admin/marketing` | → the viewer's first Marketing section, the Calendar, with the query string |
+| `/admin/marketing/[id]`, `/admin/marketing/contacts`, `/admin/settings/campaigns/**`, `/admin/settings/blog/**`, `/admin/blog/**` | Gone, with no redirect (2026-12-23): only KOS's own team had used them |
 | `/admin/assistant` | Kept, opened from search; no pill |
 | `/admin/settings` | `/admin/settings` (Business rules, the rail's first section) |
 | *(new)* | `/admin/calendar`, `/admin/money?tab=collect\|pay\|commissions\|financials`, `/admin/directory/owners/[id]` (`/admin/people/owners/[id]` until 2026-12-21), `/admin/trips/leads/[id]` |
@@ -324,7 +328,7 @@ Marketing), not the Admin label. Each page asks the permission its main door che
 page's lands on `/admin/not-for-your-role`: "Not part of your role", "This page is for
 another role. If you need it for your work, ask a super admin." and
 a button back to their own first page (Back to Dashboard; Back to Marketing, which
-opens on its Overview, for Marketing). The Assistant also needs the money permissions (it reads KOS's figures).
+opens on its Calendar, for Marketing). The Assistant also needs the money permissions (it reads KOS's figures).
 Links and buttons that would only lead there, or to a refusal, aren't shown to that role
 (BUSINESS-RULES 13.11).
 
@@ -1086,7 +1090,7 @@ you lives in the bell (it lists every group, with Mine or Everyone), never on th
 | Super admin, Admin, Finance (every trip + the economics), money on | The period row with Hide money; Upcoming trips beside Right now (Cash position, Owner payouts); then Performance and Broker commissions beside Where bookings come from (Bookings \| GMV) |
 | The same, with Hide money on | Exactly what Operations see, with the switch showing as on |
 | Operations (every trip, no economics) | The period row (no switch); Upcoming trips (chips in words, no amounts) beside Trips (a count chart) and Where bookings come from (counts only) |
-| Marketing | Sent to Marketing > Overview (`/admin/marketing`) |
+| Marketing | Sent to Marketing > Calendar (`/admin/marketing/calendar`) |
 | Any other admin login without every trip | Sent to its own first page, or `/403` with none |
 
 Super admins and Finance also get **Company take** in Performance's aside (company view
@@ -2126,8 +2130,7 @@ become cards.
 - **Broker portal:** the same Trips, Calendar and trip page components (section 5).
 - **Settings:** a left rail (3.3), each section a list of rows edited in place.
 - **Marketing** (since 2026-12-22): the same left rail (3.3) with Campaigns, Mailing list
-  and Blog, each the page it was under Settings, and Overview, Calendar and Offers
-  (2026-12-23).
+  and Blog, each the page it was under Settings, and Calendar and Offers (2026-12-23).
 - **New boat sheet:** name, owner (required, no default), region, category, guests, and
   the first rate's net. It lands on the boat page.
 - **Signing in** (2026-11-06) opens the person's own portal: admins and super admins the
