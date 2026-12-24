@@ -757,6 +757,13 @@
       "when": 1798141194930,
       "tag": "0111_welcome_email_words",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1798142371782,
+      "tag": "0112_marketing_texts",
+      "breakpoints": true
     }
   ]
 }
