@@ -1,4 +1,5 @@
 import { and, asc, eq, getTableColumns, gt, gte, inArray, isNull, lt, ne } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Queryable } from "@/database/client";
 import {
   boatRates,
@@ -107,6 +108,31 @@ export async function findCaptainClashes(
       )
     )
     .orderBy(asc(tripBoats.startsAt));
+}
+
+/** Which of these trip boats have a captain who is on another trip at the time (findCaptainClashes, for many). */
+export async function captainClashTripBoatIds(
+  q: Queryable,
+  tripBoatIds: readonly string[]
+): Promise<Set<string>> {
+  if (tripBoatIds.length === 0) return new Set();
+  const other = alias(tripBoats, "other");
+  const rows = await q
+    .selectDistinct({ id: tripBoats.id })
+    .from(tripBoats)
+    .innerJoin(
+      other,
+      and(
+        eq(other.captainUserId, tripBoats.captainUserId),
+        ne(other.id, tripBoats.id),
+        isNull(other.removedAt),
+        lt(other.startsAt, tripBoats.endsAt),
+        gt(other.endsAt, tripBoats.startsAt)
+      )
+    )
+    .innerJoin(trips, and(eq(trips.id, other.tripId), inArray(trips.stage, CAPTAIN_BUSY_STAGES)))
+    .where(and(inArray(tripBoats.id, [...tripBoatIds]), isNull(tripBoats.removedAt)));
+  return new Set(rows.map((r) => r.id));
 }
 
 /** A trip boat someone works on that hasn't started (listUpcomingJobBoats). */

@@ -611,7 +611,10 @@ either paid ≥ needed to reserve or pay later is set. Then:
 `confirmIfReady` (`trip-helpers.ts`) runs after whatever fills the last gap: a payment, the
 owner's yes, assigning a captain, dropping a boat. It checks every captain first
 (`captainClashesOnTrip`). One who is on another trip at the time keeps the trip `RESERVED`,
-and the team gets `captain_clash` (`queueCaptainClashAlert`), once per boat and captain.
+and the team gets `captain_clash` (`queueCaptainClashAlert`), once per boat and captain:
+when it's reserved, and again when that's the only thing left. Until it's sorted out the
+trip's next step is Change the captain, and the not-confirmed alert names it
+(`captainClashTripBoatIds`).
 Once that's sorted out on either trip, the tick confirms this one (`confirm-ready`,
 section 8).
 
@@ -1189,7 +1192,7 @@ What the templates must say:
 | Owner paid | `owner_paid:<ownerAccountId>:<sha1 of payout ids>` |
 | Insurance | `insurance:<boatId>:<expiry date>:<owner\|team>` |
 | Monthly statement | `owner_statement:<ownerAccountId>:<yyyy-mm>` |
-| Team alerts | `team:<kind>:<subject id>[:<date>]`, e.g. `team:not_confirmed:<tripId>:<startsAt>`, `team:overdue:<tripId>:<dueDate>`, `team:reply_due:<inquiryId>`, `team:import_clash:<uid>:<start>:<tripBoatId>`, `team:captain_clash:<tripBoatId>:<captainUserId>` |
+| Team alerts | `team:<kind>:<subject id>[:<date>]`, e.g. `team:not_confirmed:<tripId>:<startsAt>`, `team:overdue:<tripId>:<dueDate>`, `team:reply_due:<inquiryId>`, `team:import_clash:<uid>:<start>:<tripBoatId>`, `team:captain_clash:[ready:]<tripBoatId>:<captainUserId>` (`ready:` once nothing else is missing) |
 
 A message to several recipients adds `:to:<address>` to the key.
 
@@ -4107,7 +4110,7 @@ Each door has a matching `*.actions.ts`.
 | `features/auth/reset-link.data.ts` (2026-11-06) | `getResetLink(token)`: the `/reset-password` door, no session (the token is the key; no actions file, the browser finishes the link through Better Auth); a wrong, used or expired token, or a deactivated login's, is null |
 | `features/reports/dashboard.data.ts` (2026-11-19; staff roles 2026-12-21) | The dashboard's doors, each `cache()`d, the period ones taking Financials' `?period` and `?region` and reading `money/queries/financials.reads.ts`. Every one needs `trip:view-all`. `getMoneyView()` (what the viewer sees, with the Hide money cookie) and `setHideMoney(raw)` (`{ hide }`, the economics; `dashboard.actions.ts` wraps it). `getDashboardPeriod(raw)` (the header row's period and regions). Money doors, the economics: `getDashboardPerformance(raw)` (`PerformanceVM`: GMV, Expenses = GMV − KOS net, Revenue = KOS net, trips; the chart's `series`; the guests' payments split by trips still to sail; the company take only with `company:view` and every region), `getDashboardBrokers(raw)` (+ `commission:view-all`), `getCashPosition()` (`heldNow`), `getOwnerPayouts()` (+ `payout:view`; the same `heldNow` read). Mixed doors, money only when shown: `getDashboardSources(raw)` (`sourceShares`, or `sourceCounts`), `getDashboardTrips(raw)` (`TripSlot`s from Performance's slots), `getUpcomingTrips(raw?)` (`{ days }`, 30 by default, 60 at most; chips with or without amounts; the tabs' `counts`). `getTrailingMonths(raw)` and `getFleetLeaders(raw?)` (the assistant's). Pure: `domain/dashboard.ts`, `domain/dashboard-plan.ts`; types: `dashboard.types.ts`. |
 | `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |
-| `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRatesEditor(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)`, `setBoatsRegion(raw)` and `putBoatsLive(raw)` (the Boats list's Set region and Put live, `boat:edit`: one transaction per boat, so one that can't change is named with why, `{ changed, failed }`, and the rest still go; Put live leaves an owner's new listing and a boat with no rate to their own pages) |
+| `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRatesEditor(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)`, `setBoatsRegion(raw)` and `putBoatsLive(raw)` (the Boats list's Set region and Put live, `boat:edit`: one transaction per boat, so one that can't change is named with why, `{ changed, failed }`, and the rest still go; Put live leaves an owner's new listing, a boat its owner took off the site (`getHiddenBy`) and one with no rate to their own pages) |
 | `features/boats/boat.data.ts` | the boat pages' doors (a kept area); `getRegionPoints(boatId, regionId)` (`boat:edit`): where a region's other live boats are, to check the place typed for this one |
 | `features/search/places.data.ts` | `getPlaces()`: the places the site offers, each with live boats behind it. Public, cached for an hour and read again when a boat or a region changes; none when the read fails |
 | `features/app-settings/app-settings.data.ts` (W3-6, rewritten) | `getPolicyForAdmin()`, `updatePolicy(raw)` |

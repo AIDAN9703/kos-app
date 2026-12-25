@@ -31,6 +31,7 @@ function boat(over: Partial<TripBoatNextFacts> = {}): TripBoatNextFacts {
     ownerIsHouse: false,
     ownerOk: true,
     hasCaptain: true,
+    captainClash: false,
     ownerPayMissing: false,
     askedAt: null,
     dueAt: null,
@@ -232,6 +233,15 @@ describe("nextFor: Quoted", () => {
 });
 
 describe("nextFor: Booked", () => {
+  it("asks for another captain when theirs is on another trip then, never Ready", () => {
+    const clash = trip({ stage: "RESERVED", boats: [boat({ captainClash: true })] });
+    expect(nextFor(clash, admin)).toMatchObject({
+      verb: "ASSIGN_CAPTAIN",
+      label: "Change the captain",
+      boat: { tripBoatId: "tb-1" },
+    });
+  });
+
   it("chases the owner's OK, then owner pay, then a captain, then what the guest owes, then Ready", () => {
     const gaps = trip({ boats: [boat({ ownerOk: false, hasCaptain: false, ownerPayMissing: true })] });
     expect(nextFor(gaps, admin)).toMatchObject({ kind: "wait", party: "owner" });

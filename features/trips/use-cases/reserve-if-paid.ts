@@ -13,6 +13,7 @@ import {
   confirmIfReady,
   moneyNow,
   moveStage,
+  hasEveryOkAndCaptain,
   queueCaptainClashAlert,
   queueTeamAlert,
   tripEvent,
@@ -130,7 +131,10 @@ export const reserveIfPaid: UseCase<
         : {}),
     },
   });
-  for (const c of captainClashes) queueCaptainClashAlert(ctx, trip, c);
+  if (captainClashes.length > 0) {
+    const onlyThis = await hasEveryOkAndCaptain(ctx, trip.id);
+    for (const c of captainClashes) queueCaptainClashAlert(ctx, trip, c, onlyThis);
+  }
 
   // holdTripDates writes no events for "flag": the caller flags each clash once
   // (the same event and alert key flagImportClashes uses, so it isn't flagged twice).

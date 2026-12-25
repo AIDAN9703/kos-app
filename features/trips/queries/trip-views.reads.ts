@@ -70,6 +70,7 @@ import type { MyTripSummary } from "../my-trips.types";
 import type { TripEmailData } from "../trip-email.types";
 import { BUSY_KIND_LABELS, formatBoatWhen } from "../trip-presentation";
 import type { TripBoatRow, TripCostRow, TripLineRow, TripRow } from "../trip.types";
+import { captainClashTripBoatIds } from "./trip-boats.reads";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "./trip-money.reads";
 import { staffDraftSql, tripTimezoneSql, uniqueIds } from "./trip-sql";
 
@@ -104,6 +105,8 @@ export interface TripPageData {
     crew: { userId: string; name: string; role: string | null }[];
     rates: RateFact[];
     importClash: boolean;
+    /** The captain is on another trip at this time. */
+    captainClash: boolean;
   })[];
   lines: TripLineRow[];
   costs: TripCostRow[];
@@ -428,6 +431,7 @@ export async function getTripPageData(q: Queryable, id: string): Promise<TripPag
           .orderBy(asc(boatRates.sortOrder), asc(boatRates.unit), asc(boatRates.quantity));
   const busy = await tripBusyRows(q, boatIds);
   const clashes = await importClashTripBoatIds(q, boatIds);
+  const captainClashes = await captainClashTripBoatIds(q, boatIds);
   const lines = await q
     .select()
     .from(tripLines)
@@ -493,6 +497,7 @@ export async function getTripPageData(q: Queryable, id: string): Promise<TripPag
         .map((c) => ({ userId: c.userId, name: name(c.userId) ?? "", role: c.role })),
       rates: rateRows.filter((r) => r.boatId === b.boatId).map(({ boatId: _b, ...r }) => r),
       importClash: clashes.has(b.id),
+      captainClash: captainClashes.has(b.id),
     })),
     lines,
     costs,

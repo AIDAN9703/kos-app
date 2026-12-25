@@ -93,6 +93,7 @@ export function nextBoats(extras: TripNextExtras, seesOwners = true): TripBoatNe
       ownerIsHouse: b.ownerIsHouse,
       ownerOk: b.ownerOk,
       hasCaptain: b.hasCaptain,
+      captainClash: b.captainClash,
       ownerPayMissing: !b.ownerIsHouse && b.ownerPayCents === null,
       askedAt: b.askedAt,
       dueAt: b.dueAt,

@@ -1372,6 +1372,7 @@ Captain Dan is assigned (so it's Confirmed), and the balance is due Sat Oct 31.
 | Quoted, owner said yes, hold ends within 12 hours | **Nudge Maria** |
 | Paid, but the dates were taken | **Move or refund** |
 | Reserved, a boat has no captain | **Assign a captain** |
+| Reserved, a boat's captain is on another trip then | **Change the captain** |
 | Balance due within the reminder window, or overdue | **Send Maria the balance link** |
 | Cancelled, owner pay not decided | **Decide Bayview's pay** |
 | Confirmed and paid in full | none; the headline reads "Paid" |

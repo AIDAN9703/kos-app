@@ -34,6 +34,7 @@ function boat(over: Partial<EmblemBoat> = {}): EmblemBoat {
     ownerIsHouse: false,
     ownerOk: true,
     hasCaptain: true,
+    captainClash: false,
     captainName: "Aaron Weltz",
     ownerPayMissing: false,
     askedAt: null,

@@ -271,7 +271,8 @@ describe("reserveIfPaid and confirmIfReady", () => {
     expect(m.alertTeam).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "captain_clash",
-        dedupeKey: "team:captain_clash:tb1:cap1",
+        dedupeKey: "team:captain_clash:ready:tb1:cap1",
+        note: expect.stringContaining("confirmed within 15 minutes"),
         lines: expect.arrayContaining([{ label: "Also on", value: "KOS-1050" }]),
       })
     );

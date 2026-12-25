@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   tripsNeedingWork: vi.fn(),
   getTrip: vi.fn(),
   getTripBoats: vi.fn(),
+  captainClashTripBoatIds: vi.fn(async () => new Set<string>()),
   getTripEmailData: vi.fn(),
   sendMessage: vi.fn(),
   alertTeam: vi.fn(),
@@ -21,7 +22,10 @@ vi.mock("@/features/trips/queries/trips.reads", () => ({
   getTrip: m.getTrip,
   tripsNeedingWork: m.tripsNeedingWork,
 }));
-vi.mock("@/features/trips/queries/trip-boats.reads", () => ({ getTripBoats: m.getTripBoats }));
+vi.mock("@/features/trips/queries/trip-boats.reads", () => ({
+  getTripBoats: m.getTripBoats,
+  captainClashTripBoatIds: m.captainClashTripBoatIds,
+}));
 vi.mock("@/features/trips/queries/trip-views.reads", () => ({
   getTripEmailData: m.getTripEmailData,
 }));
@@ -189,6 +193,31 @@ describe("notConfirmedAlerts", () => {
     expect(result).toEqual({
       ok: true,
       counts: { errors: 0, candidates: 1, notDue: 0, noTeamRecipient: 0, sent: 1 },
+    });
+  });
+
+  it("names a captain who's on another trip then, when that's all that's left", async () => {
+    addTrip({
+      id: "t1",
+      stage: "RESERVED",
+      boats: [
+        {
+          id: "b1",
+          startsAt: "2026-10-23T14:00:00Z",
+          endsAt: "2026-10-23T18:00:00Z",
+          ownerOk: true,
+          captain: true,
+        },
+      ],
+    });
+    m.tripsNeedingWork.mockResolvedValue([
+      { tripId: "t1", dueKey: "team:not_confirmed:t1:2026-10-23T14:00:00.000Z" },
+    ]);
+    m.captainClashTripBoatIds.mockResolvedValueOnce(new Set(["b1"]));
+    await notConfirmedAlerts(now);
+    expect(m.alertTeam.mock.calls[0][0].lines).toContainEqual({
+      label: "Boat b1",
+      value: "Needs another captain (this one is on another trip then)",
     });
   });
 

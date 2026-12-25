@@ -303,11 +303,15 @@ export function queueTeamAlert(ctx: Ctx, a: TeamAlert): void {
   ctx.after(() => alertTeam(a));
 }
 
-/** Tells the team a reserved trip's captain is on another trip at its time: once per boat and captain. */
+/**
+ * Tells the team a reserved trip's captain is on another trip at its time, once per boat and
+ * captain: when it's reserved, and again when that's the only thing left (`onlyThis`).
+ */
 export function queueCaptainClashAlert(
   ctx: Ctx,
   trip: { id: string; number: number },
-  c: CaptainClash
+  c: CaptainClash,
+  onlyThis: boolean
 ): void {
   const ref = formatTripRef(trip.number);
   queueTeamAlert(ctx, {
@@ -320,11 +324,29 @@ export function queueCaptainClashAlert(
       { label: "Captain", value: c.captainName },
       { label: "Also on", value: c.clashes.map((x) => formatTripRef(x.number)).join(", ") },
     ],
-    note: "The trip is reserved, not confirmed. Assign another captain to one of them, and it's confirmed within 15 minutes.",
+    note: onlyThis
+      ? "The trip is reserved, not confirmed. Assign another captain to one of them, and it's confirmed within 15 minutes."
+      : "The trip is reserved, not confirmed. Assign another captain to one of them. Every boat also still needs its owner's OK and a captain.",
     link: adminTripUrl(trip.id),
     tripId: trip.id,
-    dedupeKey: `team:captain_clash:${c.tripBoatId}:${c.captainUserId}`,
+    dedupeKey: `team:captain_clash:${onlyThis ? "ready:" : ""}${c.tripBoatId}:${c.captainUserId}`,
   });
+}
+
+/** Every boat on the trip has its owner's OK and a captain. */
+export async function hasEveryOkAndCaptain(ctx: Ctx, tripId: string): Promise<boolean> {
+  const boats = await getTripBoats(ctx.tx, tripId);
+  if (boats.length === 0) return false;
+  return readyToConfirm(
+    confirmationGaps(
+      boats.map((b) => ({
+        tripBoatId: b.id,
+        removedAt: b.removedAt,
+        ownerConfirmedAt: b.ownerConfirmedAt,
+        captainUserId: b.captainUserId,
+      }))
+    )
+  );
 }
 
 /**
@@ -338,20 +360,10 @@ export function queueCaptainClashAlert(
 export async function confirmIfReady(ctx: Ctx, tripId: string): Promise<boolean> {
   const trip = await lockTrip(ctx.tx, tripId);
   if (trip.stage !== "RESERVED") return false;
-  const boats = await getTripBoats(ctx.tx, tripId);
-  if (boats.length === 0) return false;
-  const gaps = confirmationGaps(
-    boats.map((b) => ({
-      tripBoatId: b.id,
-      removedAt: b.removedAt,
-      ownerConfirmedAt: b.ownerConfirmedAt,
-      captainUserId: b.captainUserId,
-    }))
-  );
-  if (!readyToConfirm(gaps)) return false;
+  if (!(await hasEveryOkAndCaptain(ctx, tripId))) return false;
   const clashes = await captainClashesOnTrip(ctx, tripId);
   if (clashes.length > 0) {
-    for (const c of clashes) queueCaptainClashAlert(ctx, trip, c);
+    for (const c of clashes) queueCaptainClashAlert(ctx, trip, c, true);
     return false;
   }
   const { money } = await moneyNow(ctx, tripId);

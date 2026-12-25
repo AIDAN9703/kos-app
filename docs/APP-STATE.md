@@ -665,7 +665,8 @@ trips (PORTALS 9.2).
 - **A payment can confirm the trip.** When it reserves a trip whose boats all have the
   owner's OK and a captain, the trip is Confirmed too, and the receipt says so. Not when
   a captain is on another trip at the same time: the trip stays Reserved and the team is
-  told (12.2). That holds whichever comes last, the payment or the owner's OK. Once one of
+  told (12.2). That holds whichever comes last, the payment or the owner's OK, and the
+  trip's next step is Change the captain. Once one of
   the two trips has another captain, moved or was cancelled, it's Confirmed by itself,
   within 15 minutes.
 - **Real money is never refused.** A payment on a closed trip, or on dates someone else
@@ -923,7 +924,8 @@ review queue (3.4).
 - The team's notice says where the boat leaves from and its region. For another location it
   adds that a super admin has to add the region before the boat can go live.
 - The owner can hide a live listing and show it again, while it has a region and a place it
-  leaves from.
+  leaves from. Each time goes in the boat's history. One the KOS team took off the site stays
+  off until the team puts it back, and the owner's page says so (2026-12-25).
 
 ---
 
@@ -1591,8 +1593,9 @@ redirects)
   table, and each moves on its own. One that can't (section 7) stays ticked, listed with
   why; the rest still move.
 - **Put live**, in the same bar while a hidden boat is ticked, puts them on the site
-  together with the boat page's own checks. An owner's new listing and a boat with no rate
-  are left to their pages.
+  together with the boat page's own checks. An owner's new listing, a boat its owner took
+  off the site and one with no rate are left to their pages. To go live says when the owner
+  took it off.
 - **New boat** (+, or `?new=1`) is a sheet: name, owner, region, type, make and model,
   length and guests. It opens the new boat's
   page, where its rates, photos and rules are added.

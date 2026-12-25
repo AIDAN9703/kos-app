@@ -5,6 +5,7 @@ import { captainProfiles, tripBoats, users } from "@/database/schema";
 import { fulfillCheckoutFlow } from "@/features/payments/use-cases/fulfill-checkout.flow";
 import { handleStripeEventFlow } from "@/features/payments/use-cases/handle-stripe-event.flow";
 import { recordManualPayment } from "@/features/payments/use-cases/record-manual-payment";
+import { captainClashTripBoatIds } from "@/features/trips/queries/trip-boats.reads";
 import { assignCaptain } from "@/features/trips/use-cases/assign-captain";
 import { answerForOwner } from "@/features/trips/use-cases/answer-owner";
 import { confirmReadyTripsFlow } from "@/features/trips/use-cases/confirm-ready-trips.flow";
@@ -201,12 +202,21 @@ describe("a captain on two trips at the same time", () => {
 
     expect(await confirmReadyTripsFlow(new Date())).toMatchObject({ ok: true });
     expect((await tripRow(trip.tripId))?.stage).toBe("RESERVED");
+    // The captain is all that holds it: the team hears of that, once, and the list says so.
+    const told = `team:captain_clash:ready:${trip.tripBoatId}:`;
+    const heard = (await messagesKeyed(told)).length;
+    expect(heard).toBeGreaterThan(0);
+    await confirmReadyTripsFlow(new Date());
+    expect(await messagesKeyed(told)).toHaveLength(heard);
+    const both = [trip.tripBoatId, other.tripBoatId];
+    expect(await captainClashTripBoatIds(db, both)).toEqual(new Set(both));
 
     await runUseCase(
       assignCaptain,
       { tripBoatId: other.tripBoatId, captainUserId: await makeCaptain() },
       staff.actor
     );
+    expect(await captainClashTripBoatIds(db, both)).toEqual(new Set());
     expect(await confirmReadyTripsFlow(new Date())).toMatchObject({ ok: true });
     expect((await tripRow(trip.tripId))?.stage).toBe("CONFIRMED");
     expect((await confirmationsOf(trip.tripId)).rows).toHaveLength(1);

@@ -3,6 +3,7 @@ import type { Queryable } from "@/database/client";
 import { boats, customers, inquiries, ownerAccounts, tripBoats, tripFigures, trips, users } from "@/database/schema";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
 import { leadListConditions } from "@/features/inquiries/queries/inquiries.reads";
+import { captainClashTripBoatIds } from "@/features/trips/queries/trip-boats.reads";
 import { firstStartSql, ownerDateTakenAtSql, payLaterSql, uniqueIds } from "@/features/trips/queries/trip-sql";
 import { hasActiveBoat, listConditions } from "@/features/trips/queries/trips.reads";
 import { DEFAULT_TIMEZONE, localDate, type LocalDate } from "@/shared/domain/local-time";
@@ -161,6 +162,8 @@ export interface TripNextExtras {
     ownerIsHouse: boolean;
     ownerOk: boolean;
     hasCaptain: boolean;
+    /** The captain is on another trip at this time. */
+    captainClash: boolean;
     /** The captain's name (their display name, else their email), for the row's captain emblem. */
     captainName: string | null;
     ownerPayCents: number | null;
@@ -216,6 +219,10 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
     .leftJoin(users, eq(users.id, tripBoats.captainUserId))
     .where(inArray(tripBoats.tripId, ids))
     .orderBy(asc(tripBoats.startsAt), asc(tripBoats.sortOrder), asc(tripBoats.id));
+  const clashes = await captainClashTripBoatIds(
+    q,
+    boatRows.map((b) => b.tripBoatId)
+  );
   for (const t of tripRows) {
     out.set(t.id, {
       bookedVia: t.bookedVia,
@@ -236,6 +243,7 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
           ownerIsHouse: b.ownerIsHouse,
           ownerOk: b.ownerConfirmedAt !== null,
           hasCaptain: b.captainUserId !== null,
+          captainClash: clashes.has(b.tripBoatId),
           captainName: b.captainUserId === null ? null : b.captainName?.trim() || b.captainEmail || null,
           ownerPayCents: b.ownerPayCents,
           askedAt: b.askedAt,

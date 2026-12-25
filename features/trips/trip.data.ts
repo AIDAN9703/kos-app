@@ -349,6 +349,7 @@ function buildTripPage(
           ownerIsHouse: b.ownerIsHouse,
           ownerOk: b.ownerConfirmedAt !== null,
           hasCaptain: b.captainUserId !== null,
+          captainClash: b.captainClash,
           ownerPayMissing: !b.ownerIsHouse && b.ownerPayCents === null,
         })),
       decisionOwner: decisionBoat

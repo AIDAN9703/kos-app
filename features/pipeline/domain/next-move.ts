@@ -111,6 +111,8 @@ export interface TripBoatNextFacts {
   ownerIsHouse: boolean;
   ownerOk: boolean;
   hasCaptain: boolean;
+  /** The captain is on another trip at this time, which also keeps a Reserved trip from being confirmed. */
+  captainClash: boolean;
   /** An owner's boat with no owner pay set (a KOS fleet boat never has any). */
   ownerPayMissing: boolean;
   /** Where the owner's answer stands (ownerJob): the ask and its deadline, a no. */
@@ -286,11 +288,13 @@ function askAndSend(f: TripNextFacts, dueAt: Date | null): Next | null {
   return act("ASK_AND_SEND", `Ask ${names.length === 1 ? names[0] : "the owners"} and send`, { dueAt });
 }
 
-/** A boat still to sail with no captain: due the day before. */
+/** A boat still to sail with no captain, or one who's on another trip then: due the day before. */
 function captainStep(f: TripNextFacts, o: NextOptions): Next | null {
-  const b = f.boats.find((x) => !x.hasCaptain && x.startsAt.getTime() > o.now.getTime());
+  const b = f.boats.find(
+    (x) => (!x.hasCaptain || x.captainClash) && x.startsAt.getTime() > o.now.getTime()
+  );
   if (!b) return null;
-  return act("ASSIGN_CAPTAIN", "Assign a captain", {
+  return act("ASSIGN_CAPTAIN", b.hasCaptain ? "Change the captain" : "Assign a captain", {
     dueAt: new Date(b.startsAt.getTime() - CAPTAIN_DUE_HOURS * HOUR_MS),
     boat: {
       tripBoatId: b.tripBoatId,
