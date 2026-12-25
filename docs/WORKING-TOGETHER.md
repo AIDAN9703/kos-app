@@ -13,9 +13,9 @@ rebuilt app on branch `dev`. `README.md` has the commands; this file has the hab
 
 Your machine and the dev site use the same trial database: test trips and test guests,
 Stripe's test mode, and no real email or texts. Nothing you do there reaches a real guest
-or the live site, with one exception: photos and files you upload land beside the live
-site's photos, so upload only test files. To pay for a test trip, use Stripe's test card `4242 4242 4242 4242`
-with any future date and any CVC.
+or the live site. Photos and files you upload go to a `dev` folder of their own, but in the
+same ImageKit account as the live site's, so upload only test files. To pay for a test
+trip, use Stripe's test card `4242 4242 4242 4242` with any future date and any CVC.
 
 ## The loop
 
@@ -61,7 +61,9 @@ with any future date and any CVC.
   When several migrations wait, they are applied one at a time with `--through <tag>`, with a
   look at the live site after each. Make a Neon branch of production first, as the way back.
   Afterwards local `main` catches up with `git merge --ff-only origin/main`. That is how 0108,
-  0109 and 0110 went live on 2026-12-23: the live database is at 0110.
+  0109 and 0110 went live on 2026-12-23: the live database is at 0110. A row a migration
+  adds can need the new code too: 0114's three regions come switched off, and stay off until
+  the code is live.
 
   **Going back.** Once any trip has a promo code, go back to `df2441f3` and no further:
   the code before it doesn't know a trip can have a discount. Don't undo a migration.

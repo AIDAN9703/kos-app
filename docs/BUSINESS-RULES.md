@@ -1,6 +1,6 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-12-23). Written from Aidan's answers in
+_Status: **For Luke's sign-off** (updated 2026-12-25). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and has been live since
 2026-12-22, with discount codes (4.4) and Marketing (14.2, 14.6 to 14.8) since 2026-12-23;
 the welcome email (14.6) is off until someone turns it on. Where a rule is still open, the app uses the default
@@ -24,9 +24,21 @@ shown, and section 16 lists every one for Luke to confirm or change._
   owner portal, but they don't have to, and most won't.
 - **1.4** A trip lasts a few hours, a full day, several days, or a week (term charters on
   the bigger boats).
-- **1.5** **Regions:** Miami, Chicago, Connecticut and Greece. Each boat is in one
-  region, and its trips are shown and run in that region's local time. Prices are in US
-  dollars; Greece ❓ (euros?).
+- **1.5** **Regions** are the areas KOS charters in. A super admin adds, renames and
+  switches them on or off in Settings > Regions. Each has one time zone, and the months
+  its boats go out (none set: all year). The first four are Miami, Chicago, Connecticut and
+  Greece. The Hamptons, the Bahamas and the Dominican Republic are in the list too, added
+  switched off ❓ (#18).
+  - Each boat is in one region, and its trips are shown and run in that region's local
+    time. A region's time zone is fixed once it has a boat or a trip, and moving a boat to
+    another region never changes a trip's time (3.1).
+  - A region that's off takes no new trips, leads or boats; what's already there carries
+    on. One with live boats can't be switched off.
+  - **Whose clock.** Guests and owners always see the time zone beside a trip's time or
+    their deadline ("10:00 AM EST"). The team sees it only when the boat's clock isn't
+    Miami's. A deadline the team acts on, and when something happened, is on the team's
+    clock, which is Miami's.
+  - Prices are in US dollars; Greece ❓ (euros?).
 
 ## 2. The people
 - **2.1** **Customers.** Everyone KOS deals with has one customer record: guests,
@@ -99,14 +111,22 @@ shown, and section 16 lists every one for Luke to confirm or change._
   - **When it's fixed.** The broker's rate is frozen on the trip when it's booked, so a
     later change to their rate doesn't touch it. Until the trip is over, the commission
     is an estimate: the frozen rate times the trip price as it stands. It's
-    locked when the trip is completed, and payable the day after the trip. After that,
-    a refund or a cost change doesn't move it.
+    locked when the trip is completed, and payable the day after the trip, from the start
+    of that day on the team's clock, wherever the trip was. After that, a refund or a cost
+    change doesn't move it.
   - **A cancelled trip** ❓: by default, the broker earns their frozen rate on what KOS
     kept after the refunds (less tax). It's locked at the cancel and payable the day after, and a
     refund that settles later still lowers it until it's paid. A lost trip pays none.
 
 ## 3. Boats
-- **3.1** A boat belongs to one owner and one region.
+- **3.1** A boat belongs to one owner and one region. It can't be turned on for the site
+  without a region and the place it leaves from.
+  - **Moving a boat to another region** takes its open trips with it, and never changes a
+    time. So it's refused while another boat is on one of those trips too (7.2), or when a
+    trip's or a block's time would read differently on the new region's clock. The refusal
+    names what to sort out first: trips to close or put on another boat, blocks to remove.
+  - A boat with open trips can't be left without a region. Its insurance keeps the same
+    last day after a move.
 - **3.2** **Rates.** Each boat has rates for set lengths (2, 3, 4, 6 or 8 hours, a day,
   a week). Each rate has two amounts:
   - the **owner's net**: what the owner gets
@@ -121,12 +141,18 @@ shown, and section 16 lists every one for Luke to confirm or change._
   - If staff set a rate's guest price by hand, an owner's new net doesn't change it. The
     notice asks staff to check the margin.
   - A new boat an owner lists stays off the site until staff turn it on and set its
-    margin.
+    margin. The owner says which region it's in, or Another location: that boat needs a
+    region before it can be turned on.
 - **3.5** The guest count can never be more than the boat's legal passenger limit ⚖️.
 - **3.6** Minimum hours, advance notice, operating hours and turnaround time are set per
-  boat and checked by the server, not only in the browser.
-- **3.7** A boat with expired insurance can't be booked. Staff and the owner get a
-  reminder before it expires.
+  boat and checked by the server, not only in the browser. A day is 24 hours, or until
+  the same time the next day, so a one-day charter still counts as a day on the night the
+  clocks go forward.
+- **3.7** A boat with expired insurance can't be booked. It's covered to the end of its
+  last day, on the boat's clock. Staff and the owner get a reminder before it expires.
+- **3.8** **Boarding details and parking** can hold a gate code, so a guest gets them only
+  once their trip is booked (Reserved, Confirmed, Completed), on the trip page and in its
+  emails. They're never on the boat's public page, or in what the iPhone app reads about it.
 
 ## 4. What the guest pays
 Every trip's price is a list of lines:
@@ -301,7 +327,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
 ## 7. Several boats or several days
 - **7.1** A trip has one or more boats. Each boat on the trip has its own time (usually
   the same), guest count, captain, owner and owner pay.
-- **7.2** All the boats on a trip are in one region.
+- **7.2** All the boats on a trip are in one region, so a boat can't move to another one
+  while it shares an open trip (3.1).
 - **7.3** One boat can be on a trip for hours, a day or a week. Separate days on the
   same boat (Friday and Saturday) are two entries on one trip.
 - **7.4** A trip has one payer and one price. A payment is never split across boats.
@@ -314,7 +341,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - **Balance:** due 7 days before the trip ❓ (today's terms say 24 hours). A trip
     booked inside that window is paid in full up front.
   - **Reminders** by email, 3 days before the due date and on the day ❓.
-  - **Overdue:** staff are alerted and decide whether to remind, extend or cancel.
+  - **Overdue:** staff are alerted and decide whether to remind, extend or cancel. A
+    balance that a bank payment still clearing covers isn't overdue, and nobody chases it.
+    If that payment fails, it's owed again.
   - **One trip's deposit or due date** can be changed by admins, super admins and
     Operations (2026-12-22). Operations can't set the deposit below the usual one (the
     Settings deposit), or make the balance due after the trip's first day: that would be
@@ -338,7 +367,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
   request to book keeps the schedule above.
 - **8.3** Ways to pay:
   - through Stripe: card, Apple Pay, Google Pay and US bank debit
-  - recorded by staff: Zelle, cash, check or wire
+  - recorded by staff: Zelle, cash, check or wire, with the day it arrived: a day on the
+    team's calendar, never one still to come
   - Affirm and Klarna: off (Aidan, 2026-12-18)
 - **8.4** The service fee is part of the price, so it's the same however the guest pays.
   There's no fee waiver for Zelle.
@@ -428,7 +458,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
     the charters they're part of (asked, answered or booked). The answer link in a
     request email works without signing in and can be forwarded, so it names the guest
     by first name only; the rest is in the owner portal.
-- **11.6** Each owner gets a monthly statement. 1099s go through Stripe ⚖️.
+- **11.6** Each owner gets a monthly statement. It goes out on the 1st to the 3rd, once the
+  month is over in every active region. 1099s go through Stripe ⚖️.
 - **11.7** An owner agreement (rates, payout timing, cancellations, insurance) comes
   later. Until then, these rules apply.
 - **11.8** When a boat changes owner, its past trips stay with the old owner, and its
@@ -448,7 +479,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **12.1** Staff assign a KOS captain to every boat on a trip ❓ (big yachts with their
   own crew).
 - **12.2** A captain can't be on two trips at once. Their license must be valid on the
-  trip date and right for the boat ⚖️.
+  trip date and right for the boat ⚖️. A trip whose captain turns out to be on another
+  one at that time stays Reserved, and the team is told.
 - **12.3** The app records each captain's cost per trip, for KOS's revenue. Their pay
   goes through payroll. Tips that guests give the crew directly are theirs ⚖️.
 - **12.4** Captains and crew see their own upcoming trips (2026-11-06): captains on
@@ -750,7 +782,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Payment received, with the receipt (the first one says we're confirming the date with the boat) | Each payment | ✓ |
 | Your trip is confirmed | Once the owner's OK and the captain are in (6.3) | ✓ |
 | Balance reminder, then balance due | 3 days before the due date, and on the day ❓ | New |
-| Trip details: where, when, what to bring, and that gratuity isn't included | 48 hours before | New (the FAQ promises it) |
+| Trip details: where, when, boarding details and parking (3.8), what to bring, and that gratuity isn't included | 48 hours before | New (the FAQ promises it) |
 | Thank you, and a review request | The day after | New |
 | Cancellation; refund | When it happens | New |
 | Welcome, with an offer's code if the team picked one (14.6) | An hour after they sign up, while it's on | Built 2026-12-23 |
@@ -898,13 +930,21 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - **An idea is only words.** Nothing is planned, sent or published until someone makes a
     post or a draft campaign from it, and those go by rules 14.7 to 14.9. A text it suggests
     is never put in a campaign by itself: Add SMS does that.
+  - Unless it's asked about one boat, it picks from the boats in season: the ones whose
+    region goes out in those months (Settings > Regions, 1.5).
   - It says a price only as the boat page does, with its hours, and a code only while that
     offer is on. It never calls a price all-in and says nothing about gratuity.
   - The person who publishes it checks it: it can be wrong.
   - Each person has 30 requests a day and the team 100. The KOS Agent has 60 and 200.
+- **14.11** **Settings > Automated emails** lists the emails the app sends guests, owners and
+  captains by itself (sign-in codes aside), and when each goes. Anyone who can read the
+  settings can open one, filled in with made-up details, and send a test of it. Changing
+  their words takes a code change; the welcome email's are the team's to change (14.6).
 
 ## 15. Reports
-- **15.1** Reports are per region, in that region's local time.
+- **15.1** Reports are per region, in that region's local time. The day money came in or
+  went out is a day on the team's clock, wherever the trip was. A region that's off still
+  shows in a report when trips sail there in the period.
 - **15.2** **KOS revenue** on a trip is what the guest pays, minus:
   - any tax (it's passed on)
   - owner pay and captain cost
@@ -941,13 +981,14 @@ Nothing here blocks the data model, and each item has a default.
 | 15 | Reminder and alert timing | Balance reminders 3 days before the due date and on the day; "not confirmed" alert 48 hours before the trip |
 | 16 | Broker commissions: who earns one on a trip | Only a broker who brings their own client, on that client's trips (decided by Luke, 2026-11-02) |
 | 17 | Broker commissions: how much, and when they're paid | A % of the trip price (about 10%), set per broker (Luke's B42, 2026-11-10; before that a % of KOS's revenue, which older commissions keep); paid after the trip; by Zelle today (direct deposit for brokers: wanted?) |
-| 18 | Boats listed outside the four regions (August's data had boats in Nassau, Santo Domingo and Singapore, and some with no time zone) | Hidden from the site until each is given a region |
+| 18 | Boats listed outside KOS's regions (August's data had boats in Nassau, Santo Domingo and Singapore, and some with no time zone) | Hidden from the site until each is given a region. The Hamptons, the Bahamas and the Dominican Republic are regions, added switched off: which does KOS sell? Singapore isn't one. |
 | 19 | Rounding guest prices worked out from the margin | Up to the nearest $5, as owner-listed boats do today |
 | 20 | Broker commission on a cancelled trip (2.6) | The broker's frozen rate on what KOS kept after refunds (less tax), payable the day after the cancel |
 
 **For the accountant**
 - Taxes on charters in each region: sales tax in Florida, Illinois and Connecticut
-  (plus any local tax), and VAT in Greece. Do they apply to the service fee too?
+  (plus any local tax), and VAT in Greece. Do they apply to the service fee too? The same
+  for the Hamptons (New York), the Bahamas and the Dominican Republic if KOS sells there.
 - Tips guests give captains directly (Zelle, Venmo): what captains have to report for
   payroll.
 - When revenue counts, and what the QuickBooks export needs.

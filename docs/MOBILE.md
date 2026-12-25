@@ -46,7 +46,7 @@ page at a time.
 
 | Query | Meaning |
 |---|---|
-| `region` | `miami`, `chicago`, `connecticut` or `greece`. Empty means all. |
+| `region` | The id of one of the regions the answer lists, `miami` for example. Empty means all. |
 | `guests` | Boats that take at least this many guests (1–500). |
 | `page` | From 1. Default 1. |
 | `pageSize` | 1–50. Default 20. |
@@ -75,6 +75,9 @@ page at a time.
 - `regions` lists the regions that are switched on and have live boats, in their
   order, with their live boat count before any filter: the app's filter pills.
 - `fromCents` is null when the boat has no rate yet ("Ask for a price").
+- `region` takes only the ids `regions` lists. Staff add regions and switch them on and
+  off, so read them from the answer and never keep a fixed list in the app. Any other,
+  one that's off or has no live boats included, is a 400 that names the ones there are.
 - A bad filter is a 400 that names the field:
   `{ "success": false, "error": "Pick a region: …", "fieldErrors": { "region": ["…"] } }`.
 
@@ -134,8 +137,9 @@ agree. Signed out is a 401.
 ### 2.4 Rules for changing the API
 
 - **Never returned:** owner names or accounts, owner pay (nets, markup, payouts),
-  insurance, registration, staff and owner notes, review notes, policy numbers
-  (service fee and deposit rates), anything admin-only. `features/boats/domain/boat-api.test.ts`
+  insurance, registration, boarding details and parking (they can hold a gate code),
+  staff and owner notes, review notes, policy numbers (service fee and deposit rates),
+  anything admin-only. `features/boats/domain/boat-api.test.ts`
   fails if a boat's private fields reach the output.
 - **Adding a field** to v1 is fine (old apps ignore it). Removing or renaming one,
   or changing what a field means, is a new version (`/api/v2/…`), and v1 stays up
@@ -151,8 +155,8 @@ agree. Signed out is a 401.
 |---|---|
 | `app/api/v1/boats/route.ts` | The list route: calls `listLiveBoats` |
 | `app/api/v1/boats/[id]/route.ts` | The boat route: composes `getPublicBoat`, `getBoatBookingOptions` and `getRegionChoices` (doors never call doors, so the route does) |
-| `features/search/search.data.ts` | `listLiveBoats`, the list door, next to the search page's `searchBoats` |
-| `features/search/services/query-builder.ts` | `addRegionFilter` (also works on the search page: `?region=miami`) |
+| `features/search/search.data.ts` | `listLiveBoats`, the list door, next to the search page's `searchBoats`. It refuses a region its answer doesn't list. |
+| `features/search/services/query-builder.ts` | `addRegionFilter` (also works on the search page: `?region=miami`, where a region that isn't there finds nothing) |
 | `features/boats/boat-api.types.ts` | The JSON shapes, the contract with the app |
 | `features/boats/boat-api.validation.ts` | The list's query (zod) |
 | `features/boats/domain/boat-api.ts` | The pure mapper: page reads in, API shapes out |
@@ -175,8 +179,7 @@ agree. Signed out is a 401.
   and name at once while the rest loads.
 - **API address:** `EXPO_PUBLIC_API_URL`, default `http://localhost:3000` (the iOS
   Simulator reaches the Mac's localhost). A real phone needs the Mac's network
-  address, or a deployed server. kosyachts.com doesn't serve `/api/v1` until the
-  redesign ships.
+  address, or a deployed server: kosyachts.com serves `/api/v1` since 2026-12-22.
 - **Native project:** generated from `app.json` (`npx expo prebuild`), not committed.
 
 ---
@@ -300,9 +303,9 @@ and the same EAS build.
 
 ## 5. Open questions
 
-- Where the app points before the redesign is live. The dev site (`dev.kosyachts.com`)
-  is a deploy of `dev`, but it sits behind Vercel's sign-in (APP-STATE 16.1), so the app
-  can't reach it as it is: open `/api/v1` there, or wait for the cutover.
+- Where a test build of the app points. The dev site (`dev.kosyachts.com`) is a deploy of
+  `dev`, but it sits behind Vercel's sign-in (APP-STATE 16.1), so the app can't reach it
+  as it is: open `/api/v1` there, or run the API on this Mac.
 - What deleting an account does to past trips and payments (phase 2).
 - Whether brokers or owners get anything in the app, or stay on the web.
 - Who answers in-app messages, and in what hours (phase 5).

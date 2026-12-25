@@ -288,7 +288,7 @@ the first run also completes or closes every trial trip that's already in the pa
       A new payout account must be **Approved** first (TRIAL-GUIDE step 26).
 - [ ] **Broker's commission.** Money → Commissions: the completed trip reads Owed →
       **Mark paid**. The broker's Earnings shows Paid.
-- [ ] Money → Report, and **Export CSV**: the totals match the trips you made.
+- [ ] Money → Financials, and **Export CSV**: the totals match the trips you made.
 
 ---
 
@@ -350,14 +350,13 @@ The search page was rebuilt the same day (section 6).
   (fixed 2026-12-20, PORTALS 5.1).
 - A boat's "From $…" on the cards can be lower than anything bookable, when its
   cheapest rate is shorter than its minimum hours.
-- Live site only: "Today / Tomorrow" on the guest's trip uses the server's clock, so it
-  reads a day off in the evening, Miami time.
 - Emails from Boatsetter and GetMyBoat: a lead made by the quick reader keeps only the
   name, date and guests, and any email from those sites (a payout notice, say) becomes
   a lead.
 
 **Fixed while checking:** the home page search dropped what you typed if you pressed
-Search without picking a suggestion. It now takes the first suggestion.
+Search without picking a suggestion. It now takes the first suggestion, and says "We
+couldn't find that place. Try a city or town nearby." when there is none.
 
 ---
 
@@ -379,4 +378,5 @@ Search without picking a suggestion. It now takes the first suggestion.
       step each time), the chip reads "Map area", and the heading names no place.
 - [ ] On a phone, **Map** shows the map in place of the list, and **List** brings the
       list back. (Before, the switch did nothing on a phone.)
-- [ ] A search with no boats offers Clear all filters and four places to try.
+- [ ] A search with no boats offers Clear all filters, every place that has live boats,
+      and a link to the home page's request form.

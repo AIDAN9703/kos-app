@@ -2,16 +2,15 @@
 
 A walk-through for Aidan and Luke, to try the redesign and write down what to change.
 It runs on its own copy: branch `dev` (the folder `~/kos-app`) and its own
-test database. Nothing here touches real guests or real owners, and only uploads reach the live
-site (below).
+test database. Nothing here touches real guests or real owners.
 
 - **Email** goes to Resend's test inbox, never to the person. The dev server also
   prints each email's text in its terminal, links included.
 - **Texts** are off. The terminal prints what would have been sent.
 - **Payments** are in Stripe test mode. Use the card 4242 4242 4242 4242, any future
   date and any CVC.
-- **Uploads** (photos, an insurance policy) land beside the live site's photos. Upload
-  only test files (`docs/BACKLOG.md` section 4).
+- **Uploads** (photos, an insurance policy) go to the same ImageKit account as the live
+  site's, in a `/dev` folder of their own. Upload only test files.
 - **The trial data is small:** a few test trips, a little over 200 boats, nearly all
   under KOS fleet, two owners with a boat of their own, and 3 broker records (the
   counts are in `docs/APP-STATE.md` section 13). Only the test broker can have clients
@@ -82,28 +81,33 @@ the price editor. There's no page-wide Edit mode any more.
 
 | Page | Worth trying |
 |---|---|
-| **Dashboard** | <ul><li>The header row: Month, Year and All time, the arrows, and a region when more than one is on. Every block on the left follows it; the right side doesn't.</li><li>Performance, where bookings come from and broker commissions for the period.</li><li>Upcoming trips: hover or tab along the 30-day strip, then click a day with trips: the list scrolls to it and lights it.</li><li>Cash position and Owner payouts, as they stand now, with their links to Financials and To pay.</li></ul> |
+| **Dashboard** | <ul><li>The header row: Month, Year and All time, the arrows, and a region when there's more than one to pick from. Every block on the left follows it; the right side doesn't.</li><li>Performance, where bookings come from and broker commissions for the period.</li><li>Upcoming trips: hover or tab along the 30-day strip, then click a day with trips: the list scrolls to it and lights it.</li><li>Cash position and Owner payouts, as they stand now, with their links to Financials and To pay.</li></ul> |
 | **Trips** | <ul><li>The lanes and the Next column. Open the Reserved trip: its money card, the owner line, and the timeline, where automatic steps carry an Auto chip.</li><li>A broker's trip has a small Broker tag in Assigned (section 5 makes one).</li><li>Cancel and refund on a test trip with a Zelle part you don't tick as sent. It waits in Money > To pay.</li></ul> |
 | **Calendar** | <ul><li>Boats × days, with region, size and owner filters.</li><li>Find a free boat for a date, a start and a length.</li><li>Drag across a row to block dates.</li></ul> |
-| **Boats** | <ul><li>The list's filters (Live, region, owner, No rate).</li><li>A boat page: the calendar, rates with Fill nets, booking rules, To go live.</li><li>Change the owner with the Set owner sheet, and upload an insurance policy.</li></ul> |
+| **Boats** | <ul><li>The list's filters (Live, region or No region, owner, No rate). Tick a few boats and press Set region to give them all one, or Put live to put the hidden ones on the site.</li><li>A boat page: the calendar, rates with Fill nets, booking rules, To go live.</li><li>Change the owner with the Set owner sheet, and upload an insurance policy.</li></ul> |
 | **Directory** (People until 2026-12-21; old links still work) | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers (KOS's own staff are Settings > Workspace members, the mailing list Marketing > Mailing list). The filter Marketing email OK is who gets offers and news by email. Someone who is only on the mailing list isn't listed here until they sign up, ask or book. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner. Brokers lists the outside brokers who sign in.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>Your own page: your email has no pencil, and a line under it says "Change your own email in Account settings, with a code."</li><li>A broker's page: the Broker panel (rate, Zelle, owed, paid this year, clients) and a Clients tab on the right (section 6, step 15).</li><li>A guest's Broker row: "KOS", or "Client of …", with Move and Unlink in its ⋯ for a super admin (section 5).</li><li>The ⋯ on a person: Stop being a captain or crew, Deactivate and Delete, in red; Delete shows only for someone with nothing on them (section 6, steps 16 to 20).</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
 | **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, To release (Release), Released, Waiting on a decision (Use $X), Problems; the pill's total counts To release, and trips not over yet aren't listed.</li><li>Commissions: one panel per broker, and Broker rates on the right, read-only: each name opens the broker's page, where the rate is set (change the test broker's rate there, then look at their Activity). The payroll month holds only the team's older commissions.</li><li>Financials (section 8).</li></ul> |
-| **Marketing** (in Settings until 2026-12-22) | <ul><li>A rail down the left like the gear's: Calendar, Idea Studio, Campaigns, Offers, Mailing list and Blog. The pill opens on Calendar.</li><li>Idea Studio (2026-12-24): pick Social posts or Email campaigns, add a brief, a theme, a boat, an offer or a key date, and press Generate ideas. Add to calendar makes a post, Create campaign a draft; nothing is sent or published. Save shares an idea with the team, Revise changes it, and Brand voice says how it should sound. The ideas are written by AI, so check prices, dates and names.</li><li>Texts with campaigns (2026-12-24): Add SMS in a draft. Here nothing is ever texted.</li><li>Calendar: campaigns, social posts and offers by day. Press a day to start a campaign or a post for it. A post is a plan: somebody posts it on Instagram, Facebook, TikTok or YouTube by hand, then marks it published here.</li><li>Offers (2026-12-23): create a promo code, copy its link and book with it (FLOW-TEST-PLAN A5).</li><li>Campaigns: New campaign by the title starts from a template (Holiday offer, New boat, Blank email) or a past campaign. A draft has Details, Content, Schedule and Social posts, and Review and send at the bottom goes to the first thing missing until it's ready. One that was sent shows how many were delivered, the open and click rates, and the bookings with its code. The welcome email for new sign-ups is under the list, off until someone turns it on. Here campaigns go only to `@resend.dev` test addresses.</li><li>Mailing list: everyone who gets marketing email, which is on for everyone who gives KOS their email until they unsubscribe. All, Subscribed and Unsubscribed, and a list picker beside them. Add contacts by the title takes a single contact or a file: use made-up `@example.test` addresses, and read the Import summary before you press the button. The ⋯ at the end of the toolbar has Export contacts and Sync unsubscribes. A row opens the person. An old People mailing list link comes here.</li><li>Blog: the posts, with New post by the title.</li></ul> |
+| **Marketing** (in Settings until 2026-12-22) | <ul><li>A rail down the left like the gear's: Calendar, Idea Studio, Campaigns, Offers, Mailing list and Blog. The pill opens on Calendar.</li><li>Idea Studio (2026-12-24): pick Social posts or Email campaigns, add a brief, a theme, a boat, an offer or a key date, and press Generate ideas. Add to calendar makes a post, Create campaign a draft; nothing is sent or published. Save shares an idea with the team, Revise changes it, and Brand voice says how it should sound. The ideas are written by AI, so check prices, dates and names.</li><li>Texts with campaigns (2026-12-24): Add SMS in a draft. Here nothing is ever texted.</li><li>Calendar: campaigns, social posts and offers by day. Press a day to start a campaign or a post for it. A post is a plan: somebody posts it on Instagram, Facebook, TikTok or YouTube by hand, then marks it published here.</li><li>Offers (2026-12-23): create a promo code, copy its link and book with it (FLOW-TEST-PLAN A5).</li><li>Campaigns: New campaign by the title starts from a template (Holiday offer, New boat, Blank email) or a past campaign. A draft has Details, Content, Schedule and Social posts, and Review and send at the bottom goes to the first thing missing until it's ready. One that was sent shows how many were delivered, the open and click rates, and the bookings with its code. The welcome email for new sign-ups is under the list, off until someone turns it on. Here campaigns go only to `@resend.dev` test addresses.</li><li>Mailing list: everyone who gets marketing email, which is on for everyone who gives KOS their email until they unsubscribe. All, Subscribed and Unsubscribed, and a list picker beside them. Add contacts by the title takes a single contact or a file: use made-up `@example.test` addresses, and read the Import summary before you press the button. The ⋯ at the end of the toolbar has Export contacts and Sync unsubscribes. A row opens the person. An old People mailing list link comes here.</li><li>Blog: the posts, with New post by the title. A Scheduled post needs a publish date; the job that publishes it runs only on the live site.</li></ul> |
 
 **The gear (Settings).** A rail down the left: Business rules, Workspace members, Add-ons,
-Regions and Automations. Each page is titled with its section, and its New … button sits by the
-title. On a phone the sections are one row of pills above the page, as in Marketing.
+Regions, Automations and Automated emails. Each page is titled with its section, and its
+New … button sits by the title. On a phone the sections are one row of pills above the
+page, as in Marketing.
 - Workspace members (Team until 2026-12-22; search still finds it by "team"): Members,
   everyone who opens the admin with their level, Invited for anyone who hasn't signed in
   yet, and Deactivated at the bottom; Access levels on the right shows each level's
   colored badge with what it Can and Can't do in two short lists (the Invite and Manage
   cards show the same). Invite member, Manage, Resend invite and Withdraw are a super
   admin's (step 6).
-- Regions: a region with live boats can't be turned off, and the switch says why. A
-  region that's off refuses new trips, leads and boats.
+- Regions: New region by the title adds one (its name, time zone and season), and a
+  row's pencil edits it; both are a super admin's. A region with live boats stays on, and
+  its row says why. A region that's off refuses new trips, leads and boats.
 - Automations lists each job's last run. Here the line at the top ends "Nothing runs on
   a schedule here: the schedule runs the jobs in production only.", and no job shows a
   next run, because the automatic jobs run only on the live site.
+- Automated emails lists what guests, owners and captains get by themselves. Open one to
+  read it, filled with sample details, and press Send test email: here it goes only to the
+  team alert inbox or a `@resend.dev` test address.
 
 **+** has New trip or lead, New boat, New owner and New person. New owner still opens
 the old sheet (section 9).
@@ -573,9 +577,9 @@ by messaging").
 ## 8. Finance
 
 **What to try.** Money > Financials, as a super admin and as an admin:
-- Month, Year and All time, the arrows, and a region when more than one is on. The
-  statement's All trips, Owners' boats and KOS fleet, then By trip, By month or By year,
-  and Export CSV.
+- Month, Year and All time, the arrows, and a region when there's more than one to pick
+  from. The statement's All trips, Owners' boats and KOS fleet, then By trip, By month or
+  By year, and Export CSV.
 - As a super admin: Company. Add an amount once and one every month, remove the one-off,
   and change or end the monthly one from a month. An admin sees no Company panel.
 - Right now and Owed to owners. The Dashboard's Cash position and Owner payouts show the
@@ -641,12 +645,10 @@ A page that adds trips up says when some are "being recalculated": step 1 clears
   is built on a default until then.
 
 **Not built yet:**
-- on To collect: Last reminder, Bank payments clearing, and Paid but the dates were
-  taken
+- on To collect: Last reminder, and Paid but the dates were taken
 - a daily bell row when Stripe's balance is short (it shows only on To pay)
 - a different commission rate for one trip
 - Download statement on the admin's owner face
-- the charter page's "Time changed" lines
 
 **Can't be seen here:** the automatic jobs (reminders, escalations, closing old leads,
 late-job warnings) run only on the live site. Real texts are off.

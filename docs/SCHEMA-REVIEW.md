@@ -43,23 +43,23 @@ Postgres enums were avoided because they're painful to change. A value can never
 
 ### Q3. Why do regions exist?
 
-A region is the area a boat runs trips in: Miami, Chicago, Connecticut or Greece. **Its main job is the clock.** Every time is stored in UTC, and the region's time zone turns it into "Saturday 2 PM". It also works out the local days: the balance due date, the morning-after owner payout, the day a commission becomes payable, and the reminders. Before the rebuild every boat carried its own time-zone text, and some had none.
+A region is the area a boat runs trips in: Miami, Chicago, Connecticut or Greece on the day of this review, and any that staff add since 0114. **Its main job is the clock.** Every time is stored in UTC, and the region's time zone turns it into "Saturday 2 PM". It also works out the local days: the balance due date, the morning-after owner payout, the day a commission becomes payable, and the reminders. Before the rebuild every boat carried its own time-zone text, and some had none.
 
 It also does four smaller jobs:
 
 - It keeps all the boats on one trip in one area.
 - It's an on/off switch for new leads, trips and boats in an area.
 - It splits the reports.
-- It keeps boats outside the four areas off the site (43 boats have no region, and all are hidden).
+- It keeps boats outside those areas off the site (43 boats have no region, and all are hidden).
 
-The trip keeps its own copy, so its clock doesn't change if a boat is dropped. It's 4 rows, so it's not over-built.
+The trip keeps its own copy, so its clock doesn't change if a boat is dropped. It was 4 rows on the day of this review, so it's not over-built.
 
 Loose ends:
 
 - `region.currency` and `trip.currency` can only ever be "USD", and nothing reads them. Drop them (section 5).
-- The names and time zones are also hard-coded in `REGION_OPTIONS`. The team's clock and the fallback zone are one constant each, `TEAM_TIMEZONE` and `DEFAULT_TIMEZONE` in `shared/domain/local-time.ts`.
+- The names and time zones are also hard-coded in `REGION_OPTIONS`. **Done 2026-12-25 (0114).** Regions are rows a super admin adds and edits in Settings > Regions, each with a name, a time zone and the months its boats go out. `REGION_OPTIONS` and `REGION_IDS` are gone: every list, name and season is read from the rows. A region's time zone is fixed once it has a boat or a trip. The team's clock and the fallback zone are one constant each, `TEAM_TIMEZONE` and `DEFAULT_TIMEZONE` in `shared/domain/local-time.ts`.
 - Greece is on with 0 boats. 0090 turned it off, and someone turned it back on in Settings on 2026-10-26 (see the questions in section 7).
-- Region **data** is wrong in two places: 4 live Dominican Republic boats are filed under Miami, and 8 of the 10 "Connecticut" boats are in the Hamptons, New York (4.4).
+- Region **data** is wrong in two places: 4 live Dominican Republic boats are filed under Miami, and 8 of the 10 "Connecticut" boats are in the Hamptons, New York (4.4). **2026-12-25 (0114):** the Hamptons, the Bahamas and the Dominican Republic are regions, added switched off. Moving the boats into them is still to do.
 
 ### Q4. Is `service_fee_bps` in cents?
 
@@ -150,8 +150,8 @@ Two small fixes. The comment in `appSettings.table.ts` calls it a "Card processi
 - **Chicago is priced as 1-hour trips.** A rate is a package: "4 HOUR, $1,200" means a 4-hour trip for $1,200. An hour rate only matches a trip of exactly that length. All 7 Chicago boats have a single "1 HOUR" rate ($275 to $1,500, described as "up to 20%"), and minimum hours of 1. So the site sells them only as 1-hour trips "from $275", and a 4-hour request gets no automatic price. It looks like an hourly price typed in as a package.
   - **Fix, in this order:** add the real packages, then raise the minimum hours, then delete the 1-hour rows. Raising the minimum first leaves nothing bookable.
   - Add a comment on `boat_rate.quantity`. Use a soft warning in the rate grid, not a CHECK: 5, 9 and 10-hour rates exist, and a real 1-hour product could too.
-- **4 live boats in the Dominican Republic are sold as Miami trips.** Their labels say "Dominican Republic" or "Cap Cana Marina". 0087 chose the region from the map pin, and their pins are placeholders in Miami. They're shown, timed and priced as Miami. Hide them until Luke decides. Selling the DR would need a new region (America/Santo_Domingo).
-- **8 of the 10 "Connecticut" boats are in the Hamptons, NY** (Sag Harbor, East Hampton, Montauk). The clock is the same, so nothing breaks today. But per-region reports, and any future state sales tax, would be wrong. Rename the region ("Hamptons & Connecticut") or split it.
+- **4 live boats in the Dominican Republic are sold as Miami trips.** Their labels say "Dominican Republic" or "Cap Cana Marina". 0087 chose the region from the map pin, and their pins are placeholders in Miami. They're shown, timed and priced as Miami. Hide them until Luke decides. Selling the DR would need a new region (America/Santo_Domingo). **2026-12-25 (0114):** that region is there, switched off. If Luke says yes: switch it on, then move the boats with Set region on the Boats list. A boat with an open trip whose time would change is refused by name.
+- **8 of the 10 "Connecticut" boats are in the Hamptons, NY** (Sag Harbor, East Hampton, Montauk). The clock is the same, so nothing breaks today. But per-region reports, and any future state sales tax, would be wrong. Rename the region ("Hamptons & Connecticut") or split it. **2026-12-25 (0114):** split. Hamptons is a region of its own, switched off. Switch it on, then move its boats in the same way; their open trips go with them.
 - **7 live yachts (112 to 222 ft) have no rates.** They have no "from" price and can't be booked online. That's probably "price on request"; check that those pages offer an inquiry rather than a dead end.
 - **Typo:** "52ft Prestige (2017)" has `length_ft` = 521.
 - **Capacity (a legal check, not code).** Rule 3.5 treats `capacity` as the legal passenger limit, but 188 boats sit at 10 to 18, which looks like listing copy. A crewed charter on an uninspected US boat is generally limited to 6 paying passengers. Luke should confirm the numbers. A `has_coi` flag may be worth adding.
@@ -208,12 +208,12 @@ Two small fixes. The comment in `appSettings.table.ts` calls it a "Card processi
 
 ### 4.8 Boat insurance expiry is stored as a moment, three different ways (low: do before anyone enters a date)
 
-SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` breaks that rule, as does the captain license (4.1). Its three writers already disagree. The admin panel and the owner portal store the end of the day in the boat's time zone. The owner "List your boat" flow stores noon UTC, so a policy entered there expires around 8am Miami time on its last day. No boat has an expiry yet, so changing the type costs nothing in data. **Change:** make it a `date`, have all three writers store plain YYYY-MM-DD, and compare it with today in the boat's region. About 12 files. Whether to check it against the trip date instead is Luke's call. Also document a fourth pattern: staff-picked "paid on" days are saved as noon UTC in `commission.paid_at` and manual `owner_payout.paid_at`.
+SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` breaks that rule, as does the captain license (4.1). Its three writers already disagree. The admin panel and the owner portal store the end of the day in the boat's time zone. The owner "List your boat" flow stores noon UTC, so a policy entered there expires around 8am Miami time on its last day. No boat has an expiry yet, so changing the type costs nothing in data. **Change:** make it a `date`, have all three writers store plain YYYY-MM-DD, and compare it with today in the boat's region. About 12 files. Whether to check it against the trip date instead is Luke's call. **2026-12-25 (no migration):** the three writers agree. "List your boat" stores the end of the day on the boat's clock too, and a boat that moves to another region keeps its last day. Making the column a `date` is still open. Also document a fourth pattern: staff-picked "paid on" days are saved as noon UTC in `commission.paid_at` and manual `owner_payout.paid_at`.
 
 ### 4.9 Smaller behaviour bugs the schema exposes (low)
 
 - **`display_title` is a copy of `name`** on 219 of 225 boats (counting case-only differences), so fixing a boat's name doesn't reach guests. Clear it where it matches, ignoring case, and have the admin save store null when the headline equals the name. Don't add a CHECK, because the owner flow requires a title.
-- **Blog "Scheduled" never publishes,** and a future publish date shows the post at once. Remove the Scheduled option, and add `published_at <= now()` to the public queries. Later, convert the status to text + CHECK, require `published_at` on PUBLISHED, and drop `scheduled_for`. (Separately, news posts aren't in the sitemap at all.)
+- **Blog "Scheduled" never publishes,** and a future publish date shows the post at once. Remove the Scheduled option, and add `published_at <= now()` to the public queries. Later, convert the status to text + CHECK, require `published_at` on PUBLISHED, and drop `scheduled_for`. (Separately, news posts aren't in the sitemap at all.) **2026-12-25 (no migration):** Scheduled stays and works. A scheduled post needs a publish date and goes up by itself within 15 minutes of it (the tick's `publish-news` step), and published posts are in the sitemap (`app/sitemap.ts`). A Published post given a future date still shows at once.
 - **`trip.confirmed_at` stays set when a Confirmed trip drops back to Reserved.** Clear it in `moveStage`. Nothing displays it today.
 - **Migrated open trips keep the old $0.99 fixed fee** in their fee line, but not in their fee rate. A reprice drops the 99 cents, and a fully paid guest then shows as "Overpaid $0.99". In the trial this is KOS-1005: its fee line is $185.33, while 3.99% of the charter is $184.34. Log these trips in 0087 (`fee_fixed_part`) so staff know. Don't add a 99-cent OTHER line: it would shift the fee by 4 cents.
 - **Agreeing to the terms is never recorded.** Booking forms make the guest tick "I agree", then throw the tick away, and `user.terms_accepted_at` is never written. For a chargeback, Stripe wants proof the guest accepted the terms for *that* charge. Log an event at payment (which terms, when) and on inquiries. **The two user columns went in 0100 (2026-11-10)**, empty on the trial; recording the terms is still to build. **Done 2026-11-10 (0101).** Per trip rather than an event: `trip.terms_accepted_at`, `terms_version` (`TERMS_VERSION`, the terms page's effective date), `terms_accepted_by_user_id`, `terms_accepted_ip` and `terms_accepted_user_agent`, with CHECK `trip_terms_pair`. Written once, when the guest first commits: request to book, Instant Book, or the first payment on a trip staff made (the trip page shows the tick until then, and checkout refuses without it). The booking page had no tick at all; it has one now. The staff trip page says "Terms accepted {date}", and an open dispute's team alert carries the time, the terms and the IP. Inquiries aren't recorded: a question isn't a booking, and its form already requires the tick. Nothing is sent to Stripe as evidence (no evidence path exists; ARCHITECTURE 4.7). Tests: `features/trips/trip.validation.test.ts` and `features/payments/checkout.data.test.ts` (the doors refuse without the tick and take the IP and browser from the request), `prepare-checkout.test.ts`, `expire-and-dispute.test.ts`, and `test/db/terms-acceptance.test.ts`.
@@ -321,13 +321,13 @@ _2026-11-04: the stale comments, SCHEMA.md §2 and §3 and DATA-MODEL.md are don
 | boat_external_calendar_event | Events imported from those feeds | 1 | Good |
 | boat_make | Boat makes | 181 | Good |
 | boat_model | Models under each make | 144 | Good |
-| region | The 4 areas: time zone and on/off switch | 4 | Good (currency dropped in 0094) |
+| region | The areas KOS charters in: time zone, months and on/off switch | 4 | Good (currency dropped in 0094; staff add their own since 0114) |
 | review | Meant for KOS's own reviews; nothing used it | 0 | Dropped in 0100 (2026-11-10) |
 | user | A login: Better Auth fields plus profile, and its first sign-in (`first_signed_in_at`, 0096 on 2026-11-06; not one of Better Auth's fields) | 288 | Small fixes (4.6, section 5) |
 | session | Signed-in devices | 6 | Good |
 | account | Sign-in methods (password or Google) | 288 | Good |
 | auth_verification | One-time email and reset tokens | 0 | Good |
-| rate_limit | Sign-in attempt counters: per caller, and codes sent per email address or phone, hashed (since 2026-11-06) | 2 | Good |
+| rate_limit | Sign-in attempt counters: per caller, and codes sent per email address or phone, hashed (since 2026-11-06); tries at the website's forms, texted codes, sign-ups and owner invites too (since 2026-12-25) | 2 | Good |
 | two_factor | Authenticator secrets, unused since two-factor sign-in was removed (2026-11-02) | 1 | Dropped in 0094 (2026-11-04) |
 | customer | Everyone KOS deals with, login or not: contact, consent, Stripe customer, and the broker whose client they are (0095) | 111 | Small fixes (4.5) |
 | broker | An outside broker, who has clients and earns when their login isn't an admin's, or a team record, which never does (0095). Since 2026-11-06 no screen makes a team record or one with no login | 3 | Small fixes (4.5; the dead payout columns dropped in 0094) |
@@ -383,7 +383,7 @@ That's one migration file plus the matching code edits. You run it on the trial 
 1. Who really owns each boat, and does KOS own any outright? (The owner list, 4.2.)
 2. When should a broker's commission lock: when the trip completes, on the payable day, or when staff close the books? (4.3)
 3. What does Chicago actually sell: 2, 3 or 4-hour packages, or truly by the hour? (4.4)
-4. Does KOS sell the Dominican Republic? Should "Connecticut" become "Hamptons & Connecticut", or be split? (4.4)
+4. Does KOS sell the Dominican Republic? Should "Connecticut" become "Hamptons & Connecticut", or be split? (4.4) (Both are regions since 0114, switched off. Which to switch on is still his call.)
 5. Should Greece stay switched on with no boats?
 6. Do the 3 captains with a Florida boater card captain paid trips? Which license types count for charters? (4.1)
 7. Are boat capacities the legal passenger limits? Which boats are inspected (COI)? (4.4)

@@ -5,6 +5,7 @@ applied to the Neon `dev` branch and, since the switch-over night (2026-12-22, s
 13), to prod. 0108 (the offers), 0109 (campaigns) and 0110 (social posts) are on
 both since 2026-12-23. 0111 (the welcome email's words) is on `dev`
 since 2026-12-24, not on prod yet, and so are 0112 (offers by text) and 0113 (Idea Studio).
+0114 (regions as rows) comes after them, and isn't on prod yet either.
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
 records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
 constraints, the migration files, and the old-to-new mapping. When it and the code
@@ -79,7 +80,7 @@ one uses it, and never works out its own.
 | **First start, last end** | Over the boats still on the trip. The schedule's dates: due dates, alerts, lists. | `tripSpan` (`shared/domain/trip-dates.ts`); `firstStartSql`, `lastEndSql` |
 | **Sails** | The first start of the boats still on the trip, else of any boat. The date a report files a trip under. | `sailsAt`; `sailsAtSql` |
 | **Month** | "YYYY-MM". A trip's month is on its region's calendar; a cash moment's is on the team's. | `localMonth(at, timezone)`, with `TEAM_TIMEZONE` for cash (`shared/domain/local-time.ts`) |
-| **Paid on** | A day staff picked is stored at midday UTC, so it's the same day in every region. A Stripe payment keeps its real moment. | `middayUtc` |
+| **Paid on** | A day on the team's calendar. One staff picked is stored at midday UTC, or for a payment recorded by hand at noon on the team's clock, so it still reads as that day. A Stripe payment keeps its real moment. | `middayUtc`; `atLocalMinutes` with `TEAM_TIMEZONE` |
 
 ---
 
@@ -89,8 +90,6 @@ This is `shared/domain/values.ts`, word for word (W0 wrote it from here; later w
 lists). It has no imports, so the browser can load it.
 
 ```ts
-export const REGION_IDS = ["miami", "chicago", "connecticut", "greece"] as const;
-
 export const TRIP_STAGES = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED", "COMPLETED", "LOST", "CANCELLED"] as const;
 // Typed as ARCHITECTURE 11.1 declares them, so `BOOKED_STAGES.includes(stage)` takes any TripStage.
 export const OPEN_STAGES: readonly TripStage[] = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"];
@@ -171,7 +170,12 @@ export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                    
 export const OWNER_DECLINE_REASONS = ["BOOKED_ELSEWHERE", "OWNER_USE", "MAINTENANCE", "PRICE", "OTHER"] as const;
 
 // One type per list, named in the singular: TripStage, BookingSource, LineKind, BusyKind, PaymentState, …
-export type RegionId = (typeof REGION_IDS)[number];
+/**
+ * A row of the region table, by its id ("miami", "dominican-republic"). Staff add regions in
+ * Settings > Regions, so there is no fixed list: read them with getRegionChoices, and never key a
+ * record by region.
+ */
+export type RegionId = string;
 export type TripStage = (typeof TRIP_STAGES)[number];
 export type BookedVia = (typeof BOOKED_VIA)[number];
 export type BookingSource = (typeof BOOKING_SOURCES)[number];
@@ -210,6 +214,11 @@ export type CommissionBasis = (typeof COMMISSION_BASES)[number];
 export type CompanyEntryKind = (typeof COMPANY_ENTRY_KINDS)[number];
 export type CompanyCategory = (typeof COMPANY_CATEGORIES)[CompanyEntryKind][number];
 export type OfferOpenTo = (typeof OFFER_OPEN_TO)[number];
+export type SocialChannel = (typeof SOCIAL_CHANNELS)[number];
+export type PostFormat = (typeof POST_FORMATS)[number];
+export type SocialShareStatus = (typeof SOCIAL_SHARE_STATUSES)[number];
+export type AiFeature = (typeof AI_FEATURES)[number];
+export type AiOutcome = (typeof AI_OUTCOMES)[number];
 export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
 export type StaffAnswerVia = (typeof STAFF_ANSWER_VIAS)[number];
 export type OwnerDeclineReason = (typeof OWNER_DECLINE_REASONS)[number];
@@ -230,21 +239,37 @@ imports left out. `users`, `boats`, `ownerAccounts` and `addOns` are the existin
 `trip_figures` and `trip.figures_stale_at`, 0106 the two company tables, 0107 renamed
 `trip.channel` and `inquiry.channel` to `source`, and 0108 added the offers with
 `trip.offer_id` and `trip_line.offer_id` (§6), 0109 the campaigns' offer, planned day
-and results and the welcome email's switch (§5, §6), 0110 the planned social posts (§6), 0111 the welcome email's words (§5), 0112 the texts (§3, §5, §14), and 0113 Idea Studio's ideas, publishing and the AI's use (§6). The chat tables (0097) are in §14. Regenerate this section from the files
+and results and the welcome email's switch (§5, §6), 0110 the planned social posts (§6), 0111 the welcome email's words (§5), 0112 the texts (§3, §5, §14), 0113 Idea Studio's ideas, publishing and the AI's use (§6), and 0114 a region's months, with no fixed list of ids (§6). The chat tables (0097) are in §14. Regenerate this section from the files
 when a table changes.
 
 ```ts
 // regions.table.ts
-/** Where KOS runs trips: a short fixed list, seeded by 0086. Money is USD everywhere for now. */
+/**
+ * Where KOS charters. Staff add and edit them in Settings > Regions. A region is one area whose
+ * boats could sail on the same trip, on one clock: a trip's boats are all in one region (rule 7.2).
+ * The town is the boat's own location_label, not a region.
+ */
 export const regions = pgTable("region", {
+  // A slug made once from the first name ("dominican-republic") and never changed: links, the
+  // history and the phone app hold it. Renaming changes only the name.
   id: text("id").primaryKey(),
   name: text("name").notNull(),
-  timezone: text("timezone").notNull(),                       // IANA
+  // IANA. Trips are stored as moments and their figures are cut in this zone (due_on, sails_on), so
+  // it can't change once the region has a boat or a trip (use-cases/save-region.ts).
+  timezone: text("timezone").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   sortOrder: smallint("sort_order").notNull().default(0),
+  // The first and last month boats go out (1 to 12; from 11 to 4 runs over New Year). Empty: all year.
+  seasonFrom: smallint("season_from"),
+  seasonTo: smallint("season_to"),
   createdAt: createdAt(),
 }, (t) => [
-  check("region_id_valid", oneOf(t.id, REGION_IDS)),
+  uniqueIndex("region_name_idx").on(sql`lower(${t.name})`),
+  check("region_id_slug", sql`${t.id} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+  check("region_name_set", sql`btrim(${t.name}) <> ''`),
+  // Both or neither: a comparison with NULL passes a CHECK, so the count is what refuses one alone.
+  check("region_season_months", sql`num_nonnulls(${t.seasonFrom}, ${t.seasonTo}) IN (0, 2)
+    AND ${t.seasonFrom} BETWEEN 1 AND 12 AND ${t.seasonTo} BETWEEN 1 AND 12`),
 ]);
 
 // customers.table.ts
@@ -1198,7 +1223,7 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `user` | kept, changed | Adds `two_factor_enabled boolean NOT NULL DEFAULT false` (unused since 2026-11-02). 0088 drops `marketing_emails_enabled` (moved to customer consent) and `stripe_customer_id` (moved to customer). 0094 drops `two_factor_enabled`, `username` (with its unique key and `user_search_username_idx`), `email_notifications` and `sms_notifications` (and the `NotificationPreference` enum), and `address`, `state`, `postal_code`, `country` (`city` and `bio` stay), plus the indexes `email_idx` (a duplicate of the unique key) and `user_search_name_idx`. 0096 adds `first_signed_in_at timestamptz` (null: never signed in), which isn't one of Better Auth's user fields. 0100 drops `terms_accepted_at` and `privacy_policy_accepted_at` (nothing ever set them). 0102 drops `status` with `status_idx` and the `UserStatus` enum: only the default was ever written, and `banned` switches a login off. |
 | `session` | kept, changed | Adds `two_factor_verified_at timestamptz` (unused since 2026-11-02; 0094 drops it). |
 | `blog_post` | kept, changed | 0094 drops `blog_post_slug_idx` (a duplicate of the unique key) and the author, featured, category and created indexes; `blog_post_status_idx` and `blog_post_published_idx` stay. |
-| `owner_account`, `owner_account_member`, `owner_account_invite`, `crew_profile`, `boat_make`, `boat_model`, `marketing_campaign`, `stripe_event`, `boat_external_calendar`, `boat_external_calendar_event`, `account`, `auth_verification`, `rate_limit` | kept as is | 0087 rewrites `marketing_campaign.audience` to the new customer sources (§8.13). 0102 drops the campaign status `CANCELLED` (cancelling a schedule makes it a draft again), the owner payout method `OUTSIDE_APP` (`owner_payout.method` is text and keeps it), and `boat_model_make_idx` and `stripe_event_type_idx`. 0109 adds to `marketing_campaign`: `offer_id` (FK `offer` restrict, partial index `marketing_campaign_offer_idx`), the code its email shows; `planned_for` (date), the day a draft is planned for, which sends nothing; and what Resend counted, in people: `delivered_count`, `opened_count`, `clicked_count`, `bounced_count`, `complained_count`, `unsubscribed_count` and `results_at`, all null until it has answered and always written together. |
+| `owner_account`, `owner_account_member`, `owner_account_invite`, `crew_profile`, `boat_make`, `boat_model`, `marketing_campaign`, `stripe_event`, `boat_external_calendar`, `boat_external_calendar_event`, `account`, `auth_verification`, `rate_limit` | kept as is | 0087 rewrites `marketing_campaign.audience` to the new customer sources (§8.13). 0102 drops the campaign status `CANCELLED` (cancelling a schedule makes it a draft again), the owner payout method `OUTSIDE_APP` (`owner_payout.method` is text and keeps it), and `boat_model_make_idx` and `stripe_event_type_idx`. `rate_limit` also counts, for every server together, what a stranger may try: the website's forms, the news sign-up, texted codes, sign-ups, owner invites and the answer link's note to KOS (`shared/lib/auth/try-limit.ts`; the key starts `try:` and holds only a hash of who or what is trying). 0109 adds to `marketing_campaign`: `offer_id` (FK `offer` restrict, partial index `marketing_campaign_offer_idx`), the code its email shows; `planned_for` (date), the day a draft is planned for, which sends nothing; and what Resend counted, in people: `delivered_count`, `opened_count`, `clicked_count`, `bounced_count`, `complained_count`, `unsubscribed_count` and `results_at`, all null until it has answered and always written together. |
 | `payment` | replaced | Renamed `legacy_payment` (0084), copied into `payment`, `refund` and `dispute`, dropped in 0088 |
 | `owner_payout` | replaced (same ids) | Renamed `legacy_owner_payout` (0084), copied into the new `owner_payout`, dropped in 0088 |
 | `boat_pricing_tier` | replaced (same ids) | → `boat_rate`, dropped in 0088 |
@@ -1243,8 +1268,9 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0111_welcome_email_words.sql` | generated | welcome email (2026-12-24) | (none) | The welcome email's words, the team's to change (BUSINESS-RULES 14.6): `app_setting.welcome_email_words` (jsonb), null while they're the ones in `domain/welcome-email.ts`. Additive, no backfill. On `dev` since 2026-12-24, not on prod yet. |
 | `0112_marketing_texts.sql` | generated | offers by text (2026-12-24) | (none) | Texts that go with campaigns, and guests' own texts (BUSINESS-RULES 14.1, 14.9). `customer.marketing_sms_consent_at`, `_source` and `_phone`: the yes to offers by text, all three set or none (`customer_marketing_sms_consent_set`). `message.campaign_id` (FK `marketing_campaign` set null; one text per campaign and customer, `message_campaign_customer_idx`) and `message.delivered_at`. `marketing_campaign.text_body` (blank: no text), `text_recipient_count`, `text_due_at` and `text_finished_at` (never without a due time). `chat_message.by_text`: it came in as a text. Additive, no backfill. **It must be on the live database before the code that reads it: every insert names every column.** On `dev` since 2026-12-24, not on prod yet. |
 | `0113_idea_studio.sql` | generated | Idea Studio (2026-12-24) | (none) | Idea Studio, publishing through Buffer and the AI's use (BUSINESS-RULES 14.8 and 14.10). Three new tables: `marketing.idea` (what a run came up with, saved or not, and the post or campaign made from it), `marketing.social_post_share` (one planned post on one account through Buffer, unique per post and channel, written before Buffer is asked) and `ai_use` (one request to the AI: who, for what, how it ended and its tokens, never the words; the daily limits count it). `social_post.format` and `visual`, `app_setting.brand_voice`. Additive, no backfill. **It must be on the live database before the code that reads it: `app_setting` is read whole.** On `dev` since 2026-12-24, not on prod yet. |
+| `0114_regions_as_rows.sql` | generated, the months and three regions added by hand | regions (2026-12-25) | (none) | Regions are rows staff add in Settings > Regions, not a fixed list (BUSINESS-RULES 1.5). Drops the CHECK `region_id_valid`, which named the four ids. Adds `region.season_from` and `season_to` (smallint, the first and last month boats go out; both empty: all year), with CHECK `region_season_months` (both or neither, each 1 to 12; from 11 to 4 runs over New Year); the unique index `region_name_idx` on `lower(name)`; and the CHECKs `region_id_slug` (lowercase letters, digits and single hyphens) and `region_name_set` (not blank). Sets the months Idea Studio had in its code: Chicago May to September, Connecticut and Greece May to October; Miami stays empty. Adds `hamptons`, `bahamas` and `dominican-republic`, switched off. **It must be on the live database before the code that reads it: the region list reads the two new columns. The three new regions stay off until that code is live: the code before it breaks on List your boat for a region it doesn't know.** Not on prod yet. |
 
-**Numbering.** The folder holds 110 files, 0000 to 0113. Four numbers are skipped:
+**Numbering.** The folder holds 111 files, 0000 to 0114. Four numbers are skipped:
 0029, 0037, 0043 and 0044. Nothing is missing. 0058 and 0059 have no snapshot in `meta/`. The journal lists the
 files that exist, and the runner goes by the journal.
 

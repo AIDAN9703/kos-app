@@ -84,6 +84,11 @@ One word per idea, on every screen, in every email, in the assistant and in the 
 `kosRevenueCents` to `kosKeepsCents`. Do it in two steps so the type checker catches
 every use, and the code's words match the screen's.
 
+**Whose clock.** Guests and owners always read a time with its zone ("11:00 AM–3:00 PM
+EST"). Staff read a boat's time with its zone only when the boat's clock isn't the team's
+("1:00 PM CST"). A deadline staff act on, and when something happened, is on the team's
+clock. UI-GUIDE (Text) names the helpers.
+
 ---
 
 ## 3. Admin: what goes where
@@ -122,7 +127,7 @@ every use, and the code's words match the screen's.
 | **Dashboard** `/admin` (Today until 2026-11-19) | <ul><li>Upcoming trips from today, with Luke's four tabs: Next 30 days, Next 7 days, Not ready, Balance overdue (9.1)</li><li>With money (admins, super admins, Finance): Cash position and Owner payouts right now, then the period's Performance (GMV, Expenses, Revenue, Trips), broker commissions and where bookings come from, for a month, a year or all time</li><li>Without money (Operations, or Hide money on): a Trips chart and where bookings come from, counts only</li></ul> | <ul><li>Removed: the greeting and its emoji, Total users, Total boats</li><li>`DeskCalendar` moves to the Calendar pill</li><li>`NeedsAttention` became Needs you, which lives in the bell</li><li>2026-11-19: the hero, Needs you, Next 7 days, Business and Recent money gave way to the dashboard</li><li>2026-12-21: rebuilt for the staff roles, with the Hide money switch</li></ul> |
 | **Trips** `/admin/trips` | <ul><li>**Every lead and every trip in one list**, from the first message to Done</li><li>The trip page and its lead face</li><li>The composer</li></ul> | <ul><li>**Inquiries is merged in.** A lead is the first stage of this list.</li><li>"Log an inquiry" and "New trip" become one door</li><li>The staff "Owner" column becomes Assigned</li><li>The Trips calendar view moves to Calendar</li></ul> |
 | **Calendar** `/admin/calendar` | <ul><li>A boats × days grid</li><li>**Find a free boat:** date, time, length, guests</li><li>Click an empty cell to start a trip there</li></ul> | <ul><li>The Trips calendar view, `DeskCalendar`, the per-boat calendar page and the showcase heat map: four calendars become one component</li></ul> |
-| **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region, owner, live, needs setup, no nets, insurance due</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
+| **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region (or none), owner, live, needs setup, no nets, insurance due</li><li>Tick boats to give them all one region (Set region), or put the hidden ones on the site (Put live)</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
 | **Directory** `/admin/directory` (People at `/admin/people` until 2026-12-21) | <ul><li>**Everyone KOS deals with**, filtered by role chips</li><li>The person page, and the owner face for owner records</li></ul> | <ul><li>**Customers, Users and the hidden Owners page**</li><li>Broker records, which had no page</li><li>Marketing > Contacts was its Mailing list view until 2026-12-21; it is Marketing > Mailing list now</li></ul> |
 | **Money** `/admin/money` | Tabs: **To collect · To pay · Commissions · Financials** (Report until 2026-11-18) | <ul><li>New</li><li>Takes in the Owners page's "Owed now" column, the desk's "Outstanding balances", Zelle payouts recorded one owner page at a time, and the monthly roll-ups</li></ul> |
 | **Marketing** `/admin/marketing` (since 2026-12-22) | A left rail of sections, like Settings (3.3): **Calendar · Campaigns · Offers · Mailing list · Blog** (Calendar and Offers since 2026-12-23) | <ul><li>Campaigns and the Blog were Settings sections from wave 1 (2026-10-26); they and the Mailing list moved here on 2026-12-22 (Aidan: "Don't put marketing in settings")</li><li>An Overview was here for a day and went on 2026-12-23 (Aidan: "we don't need the overview page")</li></ul> |
@@ -149,9 +154,21 @@ role) has nothing else.
   - **Add-ons:** the catalog. The add-on dialog's Delete shows only to admins and super
     admins (`boat:delete`, as deleting a boat; since 2026-12-22). Operations have no
     Delete and switch an add-on off with Active.
-  - **Regions:** turn Greece off (active, no boats).
+  - **Regions:** where KOS takes trips. One row per region: its time zone, its season (All
+    year, or its first and last month) and its boats, live and hidden, beside an On/Off
+    switch that saves at once. One with live boats stays on. A super admin adds one with
+    **New region** and edits one with its pencil, both in a side sheet (name, time zone,
+    season); for anyone else the panel reads "Read-only". A region with boats or trips
+    keeps its time zone. When boats have no region a line says how many, with a link to
+    them. Every change is logged.
   - **Automations:** a read-only list of each job's last run. Nobody has to watch it;
     failures go to the bell (10.3).
+  - **Automated emails** (`/admin/settings/emails`): the emails guests, boat owners and
+    captains get by themselves, each with when it goes. A row opens the email's own page:
+    From, Subject line, Preview text and the email itself (Desktop or Mobile), filled with
+    sample details, with **Send test email**. Read-only: the wording is in the code. The
+    welcome email isn't here (it's Marketing's), nor are sign-in codes, a staff reply,
+    texts or team alerts.
 - **Marketing → `/admin/marketing`** (since 2026-12-22; they were the gear's Marketing
   group): the pill opens the viewer's first section, the Calendar, and lights on every page
   under `/admin/marketing`.
@@ -265,7 +282,8 @@ role) has nothing else.
     - Unsubscribe, in a row's ⋯, asks first ("This can't be undone: only the contact can
       resubscribe."); Unsubscribe from SMS is its own item. No phone number shows here. A row opens the person in the Directory only for a role that opens person
       pages; Marketing's rows don't open.
-  - **Blog** (`/admin/marketing/blog`), with its New post.
+  - **Blog** (`/admin/marketing/blog`), with its New post. A Scheduled post needs a publish
+    date, and goes up by itself within 15 minutes of it.
 - **+** opens a menu: **New trip or lead · New boat · New owner · New person**. "New blog
   post" is Marketing > Blog's New post.
 - **Search** (the circle, or Cmd+K) finds:
@@ -298,8 +316,8 @@ role) has nothing else.
   (admins, super admins, Operations, Finance), and its count isn't read for anyone else.
 - **The gear** shows only to roles with a settings section, and opens their first one
   (Business rules). The rail shows each role only its sections: Finance see Business
-  rules, Workspace members, Regions and Automations; Operations add Add-ons. Marketing have no
-  settings section, so no gear.
+  rules, Workspace members, Regions, Automations and Automated emails; Operations add
+  Add-ons. Marketing have no settings section, so no gear.
 - **The Marketing pill** shows to roles that open any of its sections (admins, super
   admins and Marketing) and opens the first one they open; its rail shows only those.
 
@@ -338,6 +356,7 @@ role) has nothing else.
 | *(new, 2026-12-21)* | `/admin/not-for-your-role` (3.5): where `requirePage` sends staff whose role holds none of a page's permissions |
 | *(new, 2026-12-21)* | `/admin/settings/members` (3.5, Settings > Workspace members): KOS's own staff; `/admin/people?role=staff` (and `/admin/directory?role=staff`) goes there. It was Settings > Team at `/admin/settings/team` until 2026-12-22; that address was never pushed, so it has no redirect |
 | *(new, 2026-12-21)* | `/admin/directory` (9.6) and the Mailing list (3.3; `/admin/marketing/mailing-list` since 2026-12-22, it was never pushed at its Settings address). Every old address redirects (307, as the other moved pages do) in one hop; `features/people/domain/old-addresses.ts` says where each goes |
+| *(new, 2026-12-25)* | `/admin/settings/emails` and `/admin/settings/emails/[email]` (3.3, Settings > Automated emails) |
 | `/admin/bookings/**`, `/brokers/deals/[id]` | Legacy redirects stay, for old email links. An old link opens only a trip or lead the viewer can open; anyone else's is not found |
 
 ### 3.5 Admin and super admin
@@ -539,8 +558,9 @@ not the rest of the page) and after each send, and the unread counts every minut
   Yachts", never a full name, after a line asking them to keep messages and payments on
   KOS Yachts), and from 1280px the trip's details: photo, boat, Pay (while there's
   something to pay) and View trip, then status, date, time, duration, captain, guests and
-  number, and the price. It opens the newest. The thread's header is the boat and when;
-  below 1280px its Details chip opens the trip's details in a sheet. On a phone it's the
+  number, and the price. It opens the newest. The thread's header is the boat and when,
+  its time zone named ("Thu, Nov 12, 6:00–10:00 AM EST"); below 1280px its Details chip
+  opens the trip's details in a sheet. On a phone it's the
   list, and a thread fills the screen with a back button. Empty: "No messages yet. Each
   trip has its own conversation with the KOS Yachts team. Open a trip to ask anything
   about it." with Go to My trips. Their trip's page
@@ -560,6 +580,8 @@ not the rest of the page) and after each send, and the unread counts every minut
   holds and owners' answers never post. Nor does a change the team chose not to tell the
   guest about: a cancel, or a booked trip's new price, with "Tell the guest" unticked
   posts nothing, so no email follows either.
+- **Whose clock.** When a line was written, "Today" and "Yesterday" included, is on the
+  team's clock for the team, wherever the boat is, and on the trip's for the guest.
 - **Unread.** The guest has their own read mark. The team shares one: any admin or the
   trip's broker opening the thread or answering it clears it for the whole team, so
   admins don't each carry every trip's count. A line is unread for a side when the other
@@ -786,8 +808,8 @@ is Confirmed only once the owner's OK is in (and a captain).
   guest's name, email and phone and the trip price (A2, for Owners and Managers alike),
   and "You earn" for those who see the pay.
 - **The text:**
-  > KOS Yachts: can Kismet do Sat Nov 28, 11 AM–3 PM, 8 guests (anniversary)? You'd earn
-  > $2,400. Not booked yet. Answer by Fri 2:15 PM: kosyachts.com/o/x7Kq…
+  > KOS Yachts: can Kismet do Sat Nov 28, 11 AM–3 PM EST, 8 guests (anniversary)? You'd
+  > earn $2,400. Not booked yet. Answer by Fri 2:15 PM EST: kosyachts.com/o/x7Kq…
 
   Managers get the same text without the pay. No guest details in a text.
 - **The link** opens `/o/[token]`, the charter page in answer mode, with no login.
@@ -894,7 +916,7 @@ The window shrinks as the trip gets closer. The base is a setting Luke can chang
 ### 7.9 What the guest sees meanwhile
 - **Website request:**
   - The `guest.request_received` email says: "We're checking with the boat. You'll hear
-    by 6:00 PM."
+    by Fri 6:00 PM EST."
   - Their trip page shows the price they already saw; the link to pay comes with the
     owner's yes, or sooner from staff.
 - **Staff-built trip:** the quote goes out with the ask, and the guest may pay before
@@ -908,7 +930,7 @@ The window shrinks as the trip gets closer. The base is a setting Luke can chang
 - **Trips list:** the Next column shows **"Owner · 18h left"**. The Waiting on filter has
   Us, Owner and Guest.
 - **Trip page:** the owner line says "Asked by text and email 40 min ago · answer by
-  6:00 PM", with **Ask again** and **Answer for Bayview**.
+  6:00 PM" (the team's clock), with **Ask again** and **Answer for Bayview**.
 - **Today:** the hero chip "Waiting on owners 2". **Nothing in Needs you or the bell
   while the clock runs.** The bell flags only no-answers, declines, short-notice asks and
   failed sends.
@@ -1135,8 +1157,10 @@ themselves and send shapes with no amount: chip words, counts, trip slots.
 **Regions**
 - An sr-only h1 "Dashboard"; the tab title is "Dashboard".
 - **Row 1, the period row:** on the left the period's words as the h2 ("November 2026")
-  with ‹ › steps; on the right **Month · Year · All time** and the regions when more than
-  one is active (`PeriodControls`, the same as Money > Financials; the URL is the state:
+  with ‹ › steps; on the right **Month · Year · All time** and the regions when there's
+  more than one to pick from: the active ones, one that's off while trips sail there in
+  the period, and the one picked; pills up to four, a menu past that (`PeriodControls`,
+  the same as Money > Financials; the URL is the state:
   `?period=2026-11|2026|all&region=miami`), and, for someone who sees the money, the
   **Hide money** pill at the end. It wraps under itself on a phone.
 - **Row 2, right now:** `GlassColumns split="7/5"`: Upcoming trips in the main column;
@@ -1164,7 +1188,7 @@ themselves and send shapes with no amount: chip words, counts, trip slots.
    - **Not ready** (amber above zero): a trip in the 30 days with an amber owner chip
      (Waiting on owner, KOS fleet, no OK) or No captain.
    - **Balance overdue** (amber above zero): a trip in the 30 days whose balance is
-     overdue.
+     overdue (not while a bank payment that covers it is clearing).
    Every amber chip belongs to a trip counted under Not ready or Balance overdue. Every
    tab runs from the team's today: a trip whose own zone is still on the team's yesterday
    (Chicago for an hour after midnight in New York) isn't listed or counted
@@ -1266,7 +1290,8 @@ Then the table.
 3. **Boat and when:** "Kismet · Sat Nov 7 · 10 AM–2 PM". A lead shows what they asked:
    "Wants Sat Nov 21 · 12 guests · sandbar".
 4. **Next:** one gold verb button when the ball is with us, otherwise a countdown chip:
-   **Owner · 18h left** (pink), **Guest · hold ends 9 PM** (sky), **Ready** (green).
+   **Owner · 18h left** (pink), **Guest · pay by 9 PM** (sky), **Ready** (green). The time
+   is on the team's clock ("pay by 2 PM EST" when the boat is on another one).
 5. **Total**
 6. **Paid:** Unpaid · Deposit · Paid · Overdue
 7. **KOS keeps** (admins, can be hidden)
@@ -1280,7 +1305,7 @@ Then the table.
 | Lead | Priya Shah | Wants Sat Nov 21 · 12 guests · sandbar | **Reply** | Budget $3,000 | — | — | Claim |
 | KOS-1055 · Request | Omar Haddad | Kismet · Sat Nov 28 · 11 AM–3 PM | Owner · 21h left | $3,338.08 | Unpaid | $488.08 | Jane |
 | KOS-1051 · Staff | Sofia Grant | Lady Grey · Sat Nov 14 · 10 AM–2 PM | **Answer for Harbor Line** | $2,610.45 | Unpaid | $312.40 | Ana |
-| KOS-1049 · Staff | Tom Reyes | Sundance · Sun Nov 15 · 12–4 PM | Guest · hold ends 9 PM | $4,150.62 | Unpaid | $596.10 | Jane |
+| KOS-1049 · Staff | Tom Reyes | Sundance · Sun Nov 15 · 12–4 PM | Guest · pay by 9 PM | $4,150.62 | Unpaid | $596.10 | Jane |
 | KOS-1047 · Request | Chris Lee | Wavelength · Sun Nov 8 · 1–7 PM | **Assign a captain** | $6,208.33 | Paid | $702.85 | Jane |
 | KOS-1042 · Staff | Maria Alvarez | Kismet · Sat Nov 7 · 10 AM–2 PM | Ready | $3,338.08 | Paid | $488.08 | Jane |
 | KOS-1038 · Staff | Ben Carter | Lady Grey · Tue Nov 10 · 11 AM–3 PM | **Send Ben the balance link** | $3,608.45 | Overdue | $402.09 | Ana |
@@ -1882,7 +1907,8 @@ uses.
 
 **Blocks, in order**
 1. **To go live** (only while the boat isn't live): at least 5 photos, a rate with a net,
-   a region, insurance. Each item is an inline action.
+   a region, where it leaves from, insurance. Each item is an inline action. A boat can't
+   be turned on without its region and where it leaves from.
 2. **Calendar:** the month grid for November. The Sat Nov 7 trip is gold, the Sat Nov 28
    hold dashed ("Owner asked"), Fri Nov 20 hatched ("Owner using it"). Click or drag days
    to block them. Under it: Connected calendars and the export feed link.
@@ -1906,8 +1932,16 @@ uses.
      need this.
 4. **Booking rules** (rows): region Miami · up to 12 guests · minimum 2 hours · notice 24
    hours · turnaround 1 hour · hours 8 AM–9 PM · Instant Book Off. (Owner approval was
-   a row here until 2026-11-10: every booking asks the owner now.)
-5. **Listing:** photo strip, specs, features, description, in glass row editing.
+   a row here until 2026-11-10: every booking asks the owner now.) A new region takes the
+   boat's open trips with it, and never re-times one. It's refused, saying what to sort
+   out first, when a trip has another boat on it, or when a trip or a block would read a
+   different hour there.
+5. **Listing:** photo strip, specs, features, description, in glass row editing. Staff
+   also get:
+   - **Leaves from**, which fills the map point too. An amber line says when it names
+     another region, or the point is far from that region's other boats; it still saves.
+   - **Boarding details** and **Parking** (500 characters each). A guest reads them with
+     their booked trip and in its details email, never on the public boat page.
 6. **Trips:** the next 5, with "All trips" linking to Trips filtered by this boat.
 7. **Insurance:** ends Dec 1, 2026 (amber within 45 days), with the document.
 
@@ -1972,6 +2006,8 @@ isn't open to you." Admins see all four.
 **To collect**
 - Groups: Overdue (red), Due this week, Later, Bank payments clearing, Paid but the dates
   were taken.
+- **Bank payments clearing** holds a balance that a bank payment on its way covers: not
+  overdue, no reminders, no link to send. If the payment fails, it's owed again.
 - Rows: trip · guest · due · amount left · last reminder, with **Send link** and **Record
   payment**.
 - Sample: "KOS-1038 · Ben Carter · overdue 2 days · $1,804.22 · reminder sent Nov 3".
@@ -2003,8 +2039,9 @@ has rows. The pill's total is what's to send by hand plus what's to release:
     paid this year $1,140" → **Mark paid** (Zelle). A line from before 0099 reads "at 20%
     of what KOS keeps".
 - Each trip line shows Estimate, Owed or Paid.
+- A line is payable from midnight on the team's clock, wherever the trip was.
 - **Payroll** lists a team record's older commissions, paid through payroll. The team
-  earns nothing new.
+  earns nothing new. A past month keeps its paid lines, last year's too.
 - Empty: "No commissions yet. When a trip assigned to a broker is booked, their
   commission shows here."
 - **Broker rates** (built 2026-10-30; read-only since 2026-11-06, when the rate moved to
@@ -2024,8 +2061,8 @@ has rows. The pill's total is what's to send by hand plus what's to release:
     board.
 
 **Financials** (2026-11-18; it replaced Report, which showed one month's statement)
-- **Month · Year · All time**, with arrows, and **All regions** or one (only when more
-  than one is active).
+- **Month · Year · All time**, with arrows, and **All regions** or one (when there's more
+  than one to pick from, as on the Dashboard, 9.1).
 - **The statement** for the trips sailing in the period: Guest pays $38,400 → Owner share
   −$27,150 → Captains and costs −$5,290 → **KOS keeps $5,960** → Commissions −$420 →
   Stripe fees −$610 → **KOS net $4,930**. **Owners' boats** and **KOS fleet** beside All
@@ -2057,23 +2094,24 @@ underneath. Financials' statement becomes a stacked list.
 boat photo, then one column (max width 3xl).
 
 **Blocks, in order**
-1. **Hero:** "Next charter · **Sat Nov 7 · 10:00 AM · Kismet**", with two chips:
-   **Charters, next 90 days 6** · **Open weekend days, next 4 weeks 3**.
+1. **Hero:** "Next charter · **Sat Nov 7 · 10:00 AM–2:00 PM EST · Kismet**", with two
+   chips: **Charters, next 90 days 6** · **Open weekend days, next 4 weeks 3**.
 2. **Waiting on you** (only when there are requests). One card each:
-   - the boat photo, "Sat Nov 28 · 11:00 AM–3:00 PM", "Maria Lopez · 8 guests ·
+   - the boat photo, "Sat Nov 28 · 11:00 AM–3:00 PM EST", "Maria Lopez · 8 guests ·
      Anniversary", her email and phone (tap to write or call), Miami Beach Marina
    - "Not booked yet: the guest hasn't paid", or once they have, "The guest has paid.
      KOS confirms the booking once you say yes." (since 2026-11-10)
    - "**You'd earn $2,400**" (Owner role only), and "Trip price $3,100" (A2)
-   - "**Answer by tomorrow 2:15 PM**", red in the last hour
+   - "**Answer by tomorrow 2:15 PM EST**", red in the last hour
    - a gold **Yes, I can** and a glass **Can't do it** (which opens the reason chips and
      the "Block these dates" tick; not on a booked charter, which keeps its dates)
-3. **Coming up:** "Sat Nov 7 · 10:00 AM–2:00 PM · Kismet · 10 guests · Birthday ·
+3. **Coming up:** "Sat Nov 7 · 10:00 AM–2:00 PM EST · Kismet · 10 guests · Birthday ·
    Confirmed · Capt. Dan", then 3 rows. Each opens the charter page.
 4. **Needs attention** (only with items): "Kismet's insurance ends Dec 1 · Upload the new
    policy".
 5. **4-week outlook:** boats × 28 days. Booked days gold, held dashed, blocked hatched.
-   Tap an open day to block it.
+   Tap an open day to block it. A day that's already over where the boat is can't be
+   blocked, and isn't counted as open.
 
 **States**
 - A request answered by KOS meanwhile: the card collapses to "KOS confirmed this for
@@ -2089,13 +2127,13 @@ on top.
 component, two frames.
 
 **Header**
-- The boat photo, then "KOS-1055" above "Sat Nov 28 · 11:00 AM–3:00 PM".
+- The boat photo, then "KOS-1055" above "Sat Nov 28 · 11:00 AM–3:00 PM EST".
 - "Add to calendar" (.ics).
 
 **Blocks, in order**
 1. **Status line,** one sentence:
-   - "Waiting on your answer · by Fri 2:15 PM", with **Yes, I can** / **Can't do it**
-   - "The guest paid · waiting on your answer · by Fri 2:15 PM" (asked after payment,
+   - "Waiting on your answer · by Fri 2:15 PM EST", with **Yes, I can** / **Can't do it**
+   - "The guest paid · waiting on your answer · by Fri 2:15 PM EST" (asked after payment,
      since 2026-11-10)
    - "Booked: the guest paid the deposit"
    - "Confirmed: guest paid, captain assigned"
@@ -2108,9 +2146,11 @@ component, two frames.
    phone, and the trip price, are in the owner portal."
 3. **Your earnings** (Owner role): "**You earn $2,400** = 4 hours at your $2,400 net, set
    when booked on Nov 5", plus the payout word and its sentence (8.7).
-4. **What happened:** owner-safe lines only, for example "KOS asked you · Nov 5", "You
-   said yes · Nov 5", "Booked · Nov 6", "Time changed to 12–4 PM", "Paid".
+4. **What happened:** owner-safe lines only, in the order they happened, for example "KOS
+   asked you · Nov 5", "You said yes · Nov 5", "Booked · Nov 6", "Time changed to Sat,
+   Nov 28 · 12:00 PM–4:00 PM EST", "Paid".
 5. **Problem with this charter? Tell KOS:** logs an event and alerts the assigned person.
+   The answer link takes 5 notes in 10 minutes.
 
 **Answer mode** (`/o/[token]`, no login)
 - The same page without the tabs, mobile first, with big buttons.
@@ -2122,7 +2162,7 @@ component, two frames.
   - **"Text me future requests"**, a checkbox that sets `sms_consent_at`
   - "See all your charters" (sign in, or set up a login)
 - **States:**
-  - Already answered: "Ana at KOS recorded your yes at 3:10 PM."
+  - Already answered: "Ana at KOS recorded your yes at 3:10 PM EST."
   - Past the deadline: "The answer window has passed." A yes is still allowed while the
     date is free.
   - Changed: "This charter changed. Here's the new request."
@@ -2152,7 +2192,8 @@ component, two frames.
    | Oct 24 | Kismet | KOS-1031 | $2,400 | Paid · "Oct 25 · direct deposit •••4421" |
    | Oct 10 | Kismet | KOS-1024 | $1,800 | On hold · "The charter was cancelled. KOS is settling your share and will email you." |
 
-6. **Download a monthly statement:** the same content as the email on the 1st.
+6. **Download a monthly statement:** the same content as the email. A month is offered
+   once it's over where every one of their boats is.
 
 **States:** "No charters yet. Your first earnings will show here."
 
@@ -2201,13 +2242,13 @@ become cards.
 | 18 | Quote hold ends in 12 hours, unpaid | `guest.hold_ending`; a Needs you row with **Nudge** | Guest; assigned person | **New** |
 | 19 | Quote hold runs out after the owner said yes | `owner.date_released` (email) | Owner | **New** |
 | 20 | Every 15 minutes | Expired holds and past busy rows swept | — | Built |
-| 21 | Stale checkout | Asked of Stripe; fulfilled or expired | — | Built |
+| 21 | Stale checkout | Asked of Stripe; fulfilled or expired (the trip's timeline then says "Checkout closed without a payment: $519.95") | — | Built |
 | 22 | Guest pays by card or bank | Reserved, receipt, team alert, owner share set aside, **then `confirmIfReady`** | Guest, team | Built; the confirm call fixed in wave 0 |
 | 23 | Staff record Zelle, cash or check | Reserved, receipt, account invite | Guest | Built |
 | 24 | Paid, owner's OK and a captain on every boat | Confirmed; `guest.trip_confirmed` | Guest | Built (fires from payment too, since wave 0) |
 | 25 | Captain assigned or changed; the day before | `captain.trip_assigned` with the trip sheet and .ics; `captain.trip_tomorrow` | Captain | **New** |
 | 26 | Reserved, 48 hours out, not confirmed | Alert (now mostly a missing captain) | Assigned person | Built |
-| 27 | Balance due in 3 days, on the day, overdue | Reminders with the link; overdue → a Needs you row with **Send the balance link** | Guest; assigned person | Built + **New** (button) |
+| 27 | Balance due in 3 days, on the day, overdue | Reminders with the link, none while a bank payment that covers it is clearing; overdue → a Needs you row with **Send the balance link** | Guest; assigned person | Built + **New** (button) |
 | 28 | 48 hours before; 1–3 days after | Trip details; thank-you and review | Guest | Built |
 | 28a | An hour after someone makes their own account, while it's switched on (rule 14.6) | Welcome email, with an offer's code if one is picked | New account | Built 2026-12-23 |
 | 29 | Every boat on the trip has ended | Completed | — | Built |
@@ -2216,16 +2257,17 @@ become cards.
 | 32 | The local day after the trip, Zelle owner | A Money > To pay row and one rolled-up Needs you row (**Approve their Zelle** first while it isn't) | Admins | **New** |
 | 33 | Daily, before the payout run | "Stripe balance short for tomorrow's releases" | Admins (bell) | **New** |
 | 34 | Trip Reserved; price, refund or cost changes until Completed; a new assignee | Commission row (`BROUGHT`) for the broker the trip is assigned to, at their % of the trip price (B42; rows from before 0099 keep KOS keeps), recomputed; locked at Completed | Broker (Earnings) | **New** |
-| 35 | The day after a Completed trip | Commission payable in Money > Commissions, by Zelle | Admins; broker | **New** |
+| 35 | The day after a Completed trip, on the team's clock | Commission payable in Money > Commissions, by Zelle | Admins; broker | **New** |
 | 36 | An owner with a charter ahead and no payout method | Nudge email and an Overview item | Owner | **New** |
 | 36a | An owner's Zelle or bank is new or changed (B39) | A Needs you row, "Approve {owner}'s payout details" (Now), until a super admin approves it; an Owner's own change also emails the team and every Owner (`owner.payout_details_changed`, which now says payouts wait for KOS's check) | Super admins; owner | Batch 9 |
-| 37 | Days 1–3 of the month | Owner statements | Owner | Built |
+| 37 | Days 1–3 of the month, once last month is over in every active region | Owner statements | Owner | Built |
 | 38 | Daily | Stripe reconcile; insurance reminders 30 days ahead | Team; owner | Built |
 | 39 | Hourly | iCal import and clash alerts; **owners connect their own** | Team; owner | Built + **New** |
 | 40 | Hourly; webhooks | The mailing list kept up to date in Resend (everyone who gets marketing email, since 2026-12-23); STOP and unsubscribe, **owners included** (`sms_opted_out_at`) | — | Built + **New** |
 | 41 | A message fails 5 times | Bell item: "Text to Bayview failed: call them" | Assigned person | Retries built; **bell New** |
 | 42 | A job step fails, or hasn't logged a `job_run` in twice its interval | Bell item for admins: "Owner payouts didn't run yesterday" | Admins | **New** |
 | 43 | A broker adds a trip or a lead | Team alert: "New trip from {broker}", or the new-lead alert with Added by | Team, never the broker | Built (2026-11-05) |
+| 44 | A Scheduled blog post's publish date comes (checked every 15 minutes) | Published on the site | — | Built (2026-12-25) |
 
 ### 10.2 How staff see that it ran
 - Every automatic step writes an `event` row with actor `CRON`, `SYSTEM`, `STRIPE` or
@@ -3102,8 +3144,9 @@ them:
     - the actions: the gold New trip on this boat, Public page, and ⋯ (Hide while it's
       live, and Delete)
   - **To go live** shows while the boat is hidden. The items are at least 5 photos, a rate
-    with the owner's net (for KOS fleet, a rate guests can book), a region, and insurance
-    that hasn't ended. Each item links to its block. Put it live is always there.
+    with the owner's net (for KOS fleet, a rate guests can book), a region, where it
+    leaves from (since 2026-12-25), and insurance that hasn't ended. Each item links to
+    its block. Put it live is always there.
   - **Calendar:** the month grid, with `?month=2026-11`.
     - Trips show gold, holds dashed and blocks hatched.
     - Click or drag days to block them, and click a block to lift it.
@@ -3149,9 +3192,9 @@ them:
   One save (`setBoatOwner`) creates the owner when it's new and moves the boat with
   `changeBoatOwner` or `correctBoatOwner`. It also sets the approval and the nets. The
   door sends the invite after the commit.
-- **The Boats list's ops filters:** search, Live or Hidden, region, owner (KOS fleet is
-  one), Ask or Pre-approved, and No rate. The table has Owner and Owner approval columns
-  and an amber No rate chip.
+- **The Boats list's ops filters:** search, Live or Hidden, region (and No region, since
+  2026-12-25), owner (KOS fleet is one), Ask or Pre-approved, and No rate. The table has
+  Owner and Owner approval columns and an amber No rate chip.
 - **The Calendar pill** opens a block or an imported event on the boat page's calendar,
   at that month. A submitted owner listing's notice links to the boat page.
 
@@ -3184,7 +3227,8 @@ them:
 - **Rows** use a compact row editor (label left, value right, a pencil, an inline
   "Saved"), as in the mockup. It works like the person page's rows.
 - **Hide** is in ⋯ only while the boat is live. **Put it live** stays allowed while
-  checklist items are open; the server still requires a region.
+  checklist items are open; the server still requires a region and, since 2026-12-25,
+  where the boat leaves from.
 - **The New boat sheet** also asks for type, length and guests, because those columns are
   NOT NULL. Type starts at Yacht. It doesn't ask for the first rate's net (9.13): rates
   are set on the boat page.
@@ -3652,12 +3696,11 @@ The walk-through for Aidan and Luke is `docs/TRIAL-GUIDE.md`.
 
 **What moved**
 - **Not built, in no wave yet:**
-  - To collect's Last reminder, Bank payments clearing, and Paid but the dates were taken
-    (13.3)
+  - To collect's Last reminder, and Paid but the dates were taken (13.3)
   - Stripe balance short as a daily bell row (10.1 row 33). It's only To pay's problem
     row.
   - Download statement on the admin's owner face
-  - Tell KOS as a Needs you row, and the charter page's "Time changed" lines
+  - Tell KOS as a Needs you row
 - **Waits on Aidan and Luke:** BACKLOG's "Waiting on Aidan" lists every decision,
   including the cancelled-trip commission.
 

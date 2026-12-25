@@ -62,7 +62,7 @@ the switch-over night (2026-12-22, SCHEMA §13)._
 | **Pure** | `shared/domain/**`, `shared/money/**`, `features/*/domain/**`, `features/messaging/templates/**` | Rules and math: data in, data out | other pure modules, `date-fns`, `date-fns-tz`, `zod`, `@/shared/lib/errors`, `@/shared/lib/auth/permissions` | the database, queries, use cases, doors, services, `server-only`, `react`, `next/*` |
 | **Queries** | `features/*/queries/*.reads.ts`, `features/*/queries/*.writes.ts` | SQL. Reads take `q: Queryable`. Writes take `tx: Tx` and never open a transaction. | `@/database/schema`, types from `@/database/client`, pure modules, errors | use cases, doors, services, messaging, `@/shared/lib/use-case`, any value import of `@/database/client` |
 | **Use cases** | `features/*/use-cases/*.ts`, `features/history/log.ts` | One business event, as `UseCase<I, O>` run inside `ctx.tx` | <ul><li>queries (any feature), pure modules</li><li>`@/shared/lib/use-case` (types, `trySavepoint`)</li><li>other use cases, `features/history/log`</li><li>flows and `features/messaging/*`, but only to pass to `ctx.after` as effects</li></ul> | `@/database/client`, schema, doors, actions, components, `react`, `next/*`, services, `features/*/stripe/*` |
-| **Flows** | `features/*/use-cases/*.flow.ts`, `features/jobs/**` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts`, `features/inquiries/marketplace-email.ts`, `features/marketing/*.flow.ts` | An event with an outside call between transactions (Stripe, Twilio, ImageKit, an LLM, Resend) | everything a use case may, plus `runUseCase`, `inTransaction`, `db` (reads only), `features/*/stripe/*`, `shared/lib/services/*`, kept services | schema, doors, actions, components |
+| **Flows** | `features/*/use-cases/*.flow.ts`, `features/jobs/**` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts`, `features/inquiries/marketplace-email.ts`, `features/marketing/*.flow.ts`, `features/blog/*.flow.ts` | An event with an outside call between transactions (Stripe, Twilio, ImageKit, an LLM, Resend) | everything a use case may, plus `runUseCase`, `inTransaction`, `db` (reads only), `features/*/stripe/*`, `shared/lib/services/*`, kept services | schema, doors, actions, components |
 | **Doors** | `features/**/*.data.ts`, `features/*/*-access.ts` | Who is asking (`assertCan`, a signature, `CRON_SECRET`), zod, then one use case or flow (writes), or reads, then a view model | `db` (reads only), reads, use-case barrels, flows, `runUseCase`, auth utils, actor, pure modules, `*.validation.ts`, `*.types.ts` | writes, schema, services, components |
 | **UI** | `app/**`, `features/**/*.tsx`, `features/**/*.actions.ts`, `features/**/actions/**`, `features/**/hooks/**`, `features/**/components/**`, `shared/components/**`, `shared/admin/**`, `proxy.ts` | Pages call door reads. Client components call `"use server"` actions, which call doors. Routes call doors. | doors, actions, pure modules, `*.types.ts`, UI kits, pg enum value lists from `@/database/schema` | `@/database/client`, queries, use cases, flows, `@/shared/lib/use-case`, services, `features/*/stripe/*` |
 | **Integrations** | `shared/lib/services/**`, `features/*/stripe/*`, `features/owner-payouts/stripe-connect.ts`, `features/marketing/resend-marketing.service.ts` | Stripe, Resend, Twilio and ImageKit clients and thin wrappers | npm SDKs, config, pure modules | `@/database/*`, queries, use cases, `@/shared/lib/use-case`, doors, actions, UI, kept services (which reach the database) |
@@ -93,12 +93,12 @@ database/
                             cutover-stripe) were removed after the night of 2026-12-22;
                             they are in git history up to 4c18893d
 shared/
-  domain/                   values.ts, policy.ts, local-time.ts, when-words.ts, trip-dates.ts, period.ts, csv.ts, contact.ts, trip-ref.ts, event-types.ts, terms.ts   (pure, client-safe)
+  domain/                   values.ts, policy.ts, local-time.ts, zone.ts, when-words.ts, trip-dates.ts, period.ts, csv.ts, contact.ts, trip-ref.ts, event-types.ts, terms.ts   (pure, client-safe)
   money/                    types, cents, lines, rates, paid, cash, schedule, refunds, refund-split, owner, revenue, commission, receipt, trip-money, figures, company, margin, money-card, method-words (+ *.test.ts)
   lib/use-case.ts           Ctx, UseCase, runUseCase, inTransaction, trySavepoint            (server)
   lib/realtime.ts           getRealtime: Neon Realtime's sealing server, or null (7.1)       (server)
   lib/errors.ts             + SlotTakenError, StageError, RuleError, ConflictError, pg helpers
-  lib/auth/                 auth.ts (+emailOTP), auth-client.ts, permissions.ts, actor.ts (new), session-user.ts, code-limit.ts
+  lib/auth/                 auth.ts (+emailOTP), auth-client.ts, permissions.ts, actor.ts (new), session-user.ts, code-limit.ts, try-limit.ts
   lib/services/             stripe.service.ts, twilio.service.ts, resend.client.ts (new), email-transport.ts (new), imagekit-server.ts
 features/
   customers/  inquiries/  trips/  payments/  availability/  owner-payouts/  history/
@@ -156,7 +156,7 @@ features/<area>/
 | jobs | `job_run`, written only by `runJob` (section 8) and the Resend sync, which claims one so only one runs at a time |
 | boats | `boat` (other columns), `boat_rate`, `boat_add_on` |
 | app-settings | `app_setting` |
-| settings | `region.is_active`, only through `features/settings/queries/regions.writes.ts` (Settings > Regions) |
+| settings | `region`, only through `features/settings/queries/regions.writes.ts` (Settings > Regions) |
 | commissions | `broker`, `commission` |
 | money | `trip_figures`, written only by `refreshTripFigures` (`features/money/queries/trip-figures.writes.ts`; section 2); `company_entry`, `company_recurring` |
 | profiles | `captain_profile`, `crew_profile`: the status Stop being a captain or crew sets inside its use case (`features/profiles/queries/profiles.writes.ts`, `setJobStatus`, since 2026-11-06). Make a captain, Make crew and Captain details still write through the kept services (`captain-profile.service.ts`, `crew-profile.service.ts`) with `db`: lint keeps kept services off `*.writes.ts`. |
@@ -245,7 +245,7 @@ const noDbTransaction = {
 | 7 | Integrations: `features/*/stripe/**`, `features/owner-payouts/stripe-connect.ts`, `features/marketing/resend-marketing.service.ts`, `shared/lib/services/**` | `keptServices` (a kept service reaches the database), `client`, `schema`, `queries`, `useCases`, `runner`, `doors`, `actions`, `ui`, `legacy`. `keptServices`' `**/*.service` also matches the integrations named `*.service` (`stripe`, `twilio`, `resend-marketing`), so they're let back in, before the other groups. | `integrations` |
 | 8 | Kept services: `features/**/*.service.ts`, `features/search/services/**` (integrations excluded) | `writes`, `useCases`, `doors`, `actions`, `services`, `messaging`, `components`, `legacy`, the `runUseCase` export, plus `noDbTransaction` | `services` |
 | 9 | Doors: every `features/**/*.data.ts` and `features/*/*-access.ts` | `schema`, `writes`, `services`, `components`, `legacy`, plus `noDbWrites`. A door may use React's `cache()` and `next/headers`. No door is let back in to an integration: one that needs Stripe, Twilio or ImageKit calls a flow. | `doors` |
-| 10 | Flows: `features/*/use-cases/*.flow.ts`, `features/jobs/**/*.ts` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts`, `features/inquiries/marketplace-email.ts`, `features/marketing/*.flow.ts` | `schema`, `doors`, `actions`, `ui`, `legacy`, plus `noDbWrites` | `flows` |
+| 10 | Flows: `features/*/use-cases/*.flow.ts`, `features/jobs/**/*.ts` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts`, `features/inquiries/marketplace-email.ts`, `features/marketing/*.flow.ts`, `features/blog/*.flow.ts` | `schema`, `doors`, `actions`, `ui`, `legacy`, plus `noDbWrites` | `flows` |
 | 11 | Use cases: `features/*/use-cases/*.ts` and `features/history/log.ts` (not flows, not jobs) | `client`, `schema`, `doors`, `actions`, `services`, `keptServices`, `ui`, `legacy`, and any `.transaction` | `useCases` |
 | 12 | Queries: `features/*/queries/**` | `client`, `useCases`, `runner`, `doors`, `actions`, `services`, `keptServices`, `messaging`, `ui`, `legacy`, and any `.transaction` | `queries` |
 | 13 | Pure: `shared/domain/**`, `shared/money/**`, `features/*/domain/**`, `features/messaging/templates/**` | `client`, `schema`, `queries`, `useCases`, `runner`, `doors`, `actions`, `services`, `keptServices`, `server-only`, `ui`, `legacy` | `pure` |
@@ -448,8 +448,10 @@ reports; the facts stay the record.
   start) unless this transaction already did, so the stamp commits or rolls back with
   the money. A new trip is stamped by the column's default. A stamp made inside a failed
   `trySavepoint` is undone with it. Writers of a money input that don't take `lockTrip`
-  stamp in the same transaction: `markFiguresStaleForBoat` (a boat's region changes; the trips with no
-  region of their own take their zone from it), called by `updateBoatBookingSettings`,
+  stamp in the same transaction: `markFiguresStaleForBoat` (a boat's region changes; its
+  closed trips with no region of their own take their zone from it), called by
+  `updateBoatBookingSettings`, which locks the boat's open trips first, in id order, and
+  gives them the region (`features/boats/use-cases/region-move.ts`),
   and `after-rebuild.ts`, which stamps every trip as its last statement (skipped, and
   said, before 0105 adds the column: its default stamps every trip).
 - **The refresh.** `runUseCase`'s guard reads the trips stamped `now()`, and after
@@ -507,7 +509,7 @@ Signatures are in 11.3. These are the rules:
 | **Service fee** | One `SERVICE_FEE` line = round(fee base × `trip.service_fee_bps` / 10000). It is rebuilt whenever priced lines change, and a refund credit never changes it. Marketplace trips (source `BOATSETTER`, `GETMYBOAT` or `BACH`) are priced with 0 bps. |
 | **Received** | Σ `SUCCEEDED` payments − Σ `SUCCEEDED` refunds of kind `CORRECTION`. A payment entered by mistake and corrected was never received. |
 | **Paid** | received − Σ `SUCCEEDED` refunds of kind `REFUND` − Σ `LOST` disputes. An open dispute still counts as paid (DATA-MODEL). Pending refunds don't count yet. |
-| **Clearing** | Σ `PROCESSING` payments. It isn't paid yet. |
+| **Clearing** | Σ `PROCESSING` payments. It isn't paid yet. A balance it covers (`balanceIsClearing`) isn't overdue, and nobody is chased for it. |
 | **Balance** | max(0, total − paid). It is 0 once the trip is `LOST` or `CANCELLED`. |
 | **Refund due** | max(0, paid − total) for open and completed trips. This is the "overpaid" attention flag. |
 | **Deposit** | min(total, round(total × `deposit_bps` / 10000)) |
@@ -606,6 +608,13 @@ either paid ≥ needed to reserve or pay later is set. Then:
    still running, get `owner.new_booking` (with `answerBy` for a running ask). Nothing is recorded on its own (since 2026-11-10, BUSINESS-RULES
    6.3): a KOS fleet boat waits on staff's call. Then `confirmIfReady`.
 
+`confirmIfReady` (`trip-helpers.ts`) runs after whatever fills the last gap: a payment, the
+owner's yes, assigning a captain, dropping a boat. It checks every captain first
+(`captainClashesOnTrip`). One who is on another trip at the time keeps the trip `RESERVED`,
+and the team gets `captain_clash` (`queueCaptainClashAlert`), once per boat and captain.
+Once that's sorted out on either trip, the tick confirms this one (`confirm-ready`,
+section 8).
+
 ### 4.3 Failed and expired checkouts
 - **`checkoutPaymentFailed`** (`async_payment_failed`):
   - The payment becomes `FAILED`.
@@ -618,6 +627,10 @@ either paid ≥ needed to reserve or pay later is set. Then:
     (`deleteAbandonedInstantBook`).
   - Otherwise `revertCheckoutHold` sets `CHECKOUT_HOLD` back to `QUOTE_HOLD` if
     `expires_at` is still ahead, or deletes it.
+  - The trip's history says a checkout closed unpaid ("Checkout closed without a payment:
+    $1,150.00", `payment.checkout_expired`, `data.paymentId`), once per payment. Not when
+    its Stripe session was never made, another checkout is still open, or the trip was
+    deleted.
   - Stripe's event for a session whose payment we had already cancelled changes nothing.
 
 ### 4.4 Instant Book
@@ -693,8 +706,9 @@ A mistake is fixed with `correctPayment` (admin):
   `warning_under_review` → `OPEN`. `won`, `warning_closed` and `prevented` → `WON`.
   `lost` → `LOST`.
 - **Fields.** It records `evidence_due_at`, writes events, and after commit alerts the
-  team with the deadline. An open dispute's alert carries the guest's terms acceptance
-  ("Terms accepted": when, which terms, the address), or "Not recorded".
+  team with the deadline, on the team's clock with its zone named. An open dispute's alert
+  carries the guest's terms acceptance ("Terms accepted": when, on the same clock, which
+  terms, the address), or "Not recorded".
 - **Evidence.** Nothing is sent to Stripe from the app: the team responds in the
   Dashboard. Stripe's evidence fields for it are `customer_purchase_ip`, the
   acceptance time in `uncategorized_text` (or the terms disclosure), and the
@@ -849,6 +863,10 @@ it can safely re-run.
 | A payment landing | Flagged: an event and a team alert |
 | After each sync | `flagImportClashes` alerts once per (event `uid`, start, trip boat). Event ids change on every re-sync, so they can't be the key. |
 
+The import (`features/availability/ical.ts`) reads a time with no zone, or with a zone name
+it can't make out, in the calendar's own zone (`X-WR-TIMEZONE`), else the boat's. An
+all-day event covers whole local days on the boat's calendar.
+
 ### 5.4 Server checks (rules 3.5–3.7)
 `checkBoatWindow` (pure) runs on every create, change, quote and Instant Book.
 
@@ -858,6 +876,10 @@ it can safely re-run.
 | `BELOW_MIN_HOURS`, `OUTSIDE_HOURS`, `INSIDE_NOTICE` | hard | warning |
 | `NOT_INSTANT_BOOK`, `NO_RATE`, `NO_OWNER_NET` | hard (Instant Book only) | — |
 | `IMPORTED_CLASH` | hard | warning |
+
+For `BELOW_MIN_HOURS` and `OUTSIDE_HOURS`, a day is 24 hours or the same clock time the next
+day, so a night the clocks change counts as one (`lastsHours`,
+`features/trips/domain/booking-time.ts`).
 
 ### 5.5 Captains (rule 12.2)
 `assignCaptain` runs under the captain's advisory lock.
@@ -869,6 +891,9 @@ it can safely re-run.
 | License expiry ≥ the trip's local date (the expiry is a calendar day, stored at 12:00 UTC so it reads the same day in every region) | hard |
 | No overlapping trip boat in `RESERVED`, `CONFIRMED` or `QUOTED` | hard |
 | `max_passengers` (when set) ≥ the guest count | warning |
+
+The overlap is checked again when the trip is reserved and when it's confirmed
+(`captainClashesOnTrip`, 4.2): it never refuses the money, and it stops the confirmation.
 
 `setCrew` checks each person added: the crew role and not deactivated (`NOT_CREW`,
 `CREW_DEACTIVATED`). The captain picker lists only logins `assignCaptain` accepts.
@@ -908,14 +933,16 @@ off their upcoming trips, sets the profile `INACTIVE` and removes the role, so n
 - **What gets logged.** Every money action:
   - price changes
   - owner pay set
-  - payments: received, clearing, failed, recorded, corrected
+  - payments: received, clearing, failed, recorded, corrected, and a checkout closed unpaid
   - refunds: issued, synced, credit changed
   - disputes
   - payouts: split, made up, released, recorded, voided, reversed, failed
   - pay later and its reason
   - a discount, and whether the team gave it or it was kept
-  - settings changes and role changes
-- **Also logged:** stage changes, edits, notes, contact logs, holds, alerts, and a
+  - settings changes (a region added, changed, or turned on or off among them) and role
+    changes
+- **Also logged:** stage changes, edits, notes, contact logs, holds, alerts, a trip whose
+  region changed with its boat (`trip.details_changed`, `data.boatId`), and a
   guest's broker (`customer.broker_set`, before and after). Since 2026-11-06: a broker
   added through Add person > Broker (`user.roles_changed` and a `broker.changed` "Broker
   added at 10%", both on their login), a broker record deactivated or reactivated
@@ -973,7 +1000,11 @@ off their upcoming trips, sets the profile `INACTIVE` and removes the role, so n
 
 ## 7. Messaging
 
-- **The gate.** `features/messaging/send.ts` is the only place mail and texts leave from.
+- **The gate.** `features/messaging/send.ts` is the only place mail and texts leave from,
+  test copies of the automated emails apart (Settings > Automated emails,
+  `features/messaging/test-copy.flow.ts`). A test copy is made of sample details, has no
+  message row and starts its subject with "[Test]". Off the live site it goes only where
+  team email may, or to an `@resend.dev` address, and is refused for any other.
 
 **Sending: `sendMessage(m: OutgoingMessage)`**. It is called from `ctx.after` or a job
 and never throws.
@@ -1128,8 +1159,11 @@ a STOP. Reports come in any order: delivered is never undone.
 
 What the templates must say:
 - **Receipts (rule 8.6):** paid today, paid in total, what's left, and the due date.
-- **Trip details (rule 14):** where, when, what to bring, and that gratuity isn't
-  included (rule 4.3).
+- **Trip details (rule 14):** where (the dock, how to board, parking), when, what to
+  bring, and that gratuity isn't included (rule 4.3). The dock and parking are in a
+  message's data only once the trip is booked (`getTripEmailData`).
+- **Times:** a trip's time, to a guest, an owner or a captain, is on the trip's clock with
+  its zone named ("2:00 PM CST"). A deadline in a team alert is on the team's clock.
 - **Prices (rule 4.1):** the full price, service fee included, called a "Service fee"
   (4.2).
 
@@ -1155,7 +1189,7 @@ What the templates must say:
 | Owner paid | `owner_paid:<ownerAccountId>:<sha1 of payout ids>` |
 | Insurance | `insurance:<boatId>:<expiry date>:<owner\|team>` |
 | Monthly statement | `owner_statement:<ownerAccountId>:<yyyy-mm>` |
-| Team alerts | `team:<kind>:<subject id>[:<date>]`, e.g. `team:not_confirmed:<tripId>:<startsAt>`, `team:overdue:<tripId>:<dueDate>`, `team:reply_due:<inquiryId>`, `team:import_clash:<uid>:<start>:<tripBoatId>` |
+| Team alerts | `team:<kind>:<subject id>[:<date>]`, e.g. `team:not_confirmed:<tripId>:<startsAt>`, `team:overdue:<tripId>:<dueDate>`, `team:reply_due:<inquiryId>`, `team:import_clash:<uid>:<start>:<tripBoatId>`, `team:captain_clash:<tripBoatId>:<captainUserId>` |
 
 A message to several recipients adds `:to:<address>` to the key.
 
@@ -1237,9 +1271,9 @@ Confirmed ("New price: …"), `payment.received` and `payment.recorded` ("Paymen
 received: …"), `payment.corrected` ("Payment removed: … (recorded by mistake)", since
 lines are never edited or deleted), `trip.stage_changed` to Confirmed or Cancelled
 ("Booking confirmed", "Trip cancelled"), `trip.rescheduled` ("New time: …", on the trip's
-clock in the screen form with no spaces around the dash, naming the boat on a trip with
-several), `trip.boat_swapped` ("New boat: …") and `trip.captain_assigned` when a captain
-is put on ("Your captain: {first name}"). Nothing posts while an Instant Book trip is
+clock with its zone, in the screen form with no spaces around the dash, naming the boat on
+a trip with several), `trip.boat_swapped` ("New boat: …") and `trip.captain_assigned` when
+a captain is put on ("Your captain: {first name}"). Nothing posts while an Instant Book trip is
 still in checkout, nor for a write where the team unticked "Tell the guest" (the event's
 `data.notifyGuest` is false: Cancel and refund, or a booked trip's new price in the price
 editor), so the guest hears of it neither by email nor here. Any other event type costs
@@ -1271,6 +1305,10 @@ read. `ChatRoot` wraps the admin, broker and profile layouts: the page's Realtim
 and the person's unread count (`unreadQuery`: one row, one aggregate), which every count
 in the frame shows (`UnreadCount`: the Messages circle, the avatar and its menu, the
 profile rail).
+
+**Whose clock** (`readerClock`, `components/chat-words.ts`). The team reads every line's
+day and time on its own clock, wherever the boat is. The guest reads them on the trip's,
+with the zone named beside the time.
 
 **The nudge emails** (`features/jobs/jobs/chat-nudges.ts`, the `tick` job's
 `chat-nudges` step). For each side, the conversations with a line that side hasn't seen
@@ -1372,8 +1410,8 @@ doors would be the same `getThread`, `getInbox` and `sendMessage` on the guest's
 
 | `job` (vercel.json) | Schedule | Steps, in order |
 |---|---|---|
-| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`trip-figures`: every trip whose `trip_figures` row is behind (stamped, missing, or from older rules) is worked out again, 100 per transaction. Not ok while a trip can't be worked out; `left` counts what is still behind (section 2)</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`owner-asks`: every open ask to an owner on a trip that hasn't started: the text held through quiet hours, the reminder from halfway through the window, and "no answer" with a team alert at the deadline (PORTALS 7.7)</li><li>`owner-declines`: an owner's no that nobody has acted on within 4 working hours goes to every admin, once per no (PORTALS 7.7.6)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`welcome-email` (rule 14.6): while it's on and the mailing address is filled in, `peopleToWelcome`'s accounts, 1 hour to 3 days old, up to 50 a run, each asked about again right before its send. A failed one is tried again here with fresh words, not by `retry-messages`</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li><li>`campaign-texts` (rule 14.9, 2026-12-24): the text that says someone is signed up, then the texts of campaigns whose email Resend has sent, up to 100 a run, noon to 8 PM in Miami (2 PM on Sundays). Does nothing off the live site or without `TWILIO_MESSAGING_SERVICE_SID`</li></ol> |
-| `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on day 1 of the month, last month's trips, owner pay and payouts per owner (11.6). Not the house account.</li><li>`captain-tomorrow`: the captain of each captained boat on a booked trip that starts tomorrow, local, gets the trip sheet, once per boat, captain and start</li><li>`close-stale-leads`: `NEW` and `REPLIED` leads with nothing on them for 21 days, or whose fixed date has passed, are closed as `NO_ANSWER`</li><li>`clear-old-sessions`: sessions that expired more than 30 days ago are deleted, at most 1,000 a run</li><li>`trip-figures-audit`: every trip's stored figures compared with its facts under its lock, 200 per transaction. A trip that wasn't stamped but had no row or one that differed is drift: it is repaired, named with its columns, and the step fails (section 2). Last, after `stripe-reconcile` has filled late Stripe fees</li></ol> |
+| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`confirm-ready`: `RESERVED` trips not started, with every owner's OK and captain, that a captain's other trip held back → `CONFIRMED` once that's sorted out (4.2). One transaction per trip</li><li>`trip-figures`: every trip whose `trip_figures` row is behind (stamped, missing, or from older rules) is worked out again, 100 per transaction. Not ok while a trip can't be worked out; `left` counts what is still behind (section 2)</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`owner-asks`: every open ask to an owner on a trip that hasn't started: the text held through quiet hours, the reminder from halfway through the window, and "no answer" with a team alert at the deadline (PORTALS 7.7)</li><li>`owner-declines`: an owner's no that nobody has acted on within 4 working hours goes to every admin, once per no (PORTALS 7.7.6)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`welcome-email` (rule 14.6): while it's on and the mailing address is filled in, `peopleToWelcome`'s accounts, 1 hour to 3 days old, up to 50 a run, each asked about again right before its send. A failed one is tried again here with fresh words, not by `retry-messages`</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li><li>`campaign-texts` (rule 14.9, 2026-12-24): the text that says someone is signed up, then the texts of campaigns whose email Resend has sent, up to 100 a run, noon to 8 PM in Miami (2 PM on Sundays). Does nothing off the live site or without `TWILIO_MESSAGING_SERVICE_SID`</li><li>`publish-news`: news posts whose publish date has come go up (`publishDuePostsFlow`)</li></ol> |
+| `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on days 1 to 3 (`STATEMENT_DAYS`), once last month is over in every active region (`statementMonth`), its trips, owner pay and payouts per owner (11.6), once per owner, month and recipient. Not the house account.</li><li>`captain-tomorrow`: the captain of each captained boat on a booked trip that starts tomorrow, local, gets the trip sheet, once per boat, captain and start</li><li>`close-stale-leads`: `NEW` and `REPLIED` leads with nothing on them for 21 days, or whose fixed date has passed, are closed as `NO_ANSWER`</li><li>`clear-old-sessions`: sessions that expired more than 30 days ago are deleted, at most 1,000 a run</li><li>`trip-figures-audit`: every trip's stored figures compared with its facts under its lock, 200 per transaction. A trip that wasn't stamped but had no row or one that differed is drift: it is repaired, named with its columns, and the step fails (section 2). Last, after `stripe-reconcile` has filled late Stripe fees</li></ol> |
 | `calendar-sync` | `0 * * * *` | iCal import, then `flagImportClashes` |
 | `marketing-sync` | `30 * * * *` | Since 2026-12-22, first `followCampaignsFlow`: up to 50 campaigns with a broadcast (`campaignsToFollow`: `SCHEDULED` ones whose time has passed, and since 2026-12-23 `SENT` ones of the last 7 days with no results yet), each asked of Resend (`broadcasts.get`, `scheduledOutcome`): `sent` → `SENT` at Resend's `sent_at`; no broadcast → `DRAFT` with the broadcast cleared; `draft` or `canceled` → `DRAFT` only an hour or more after its time (`OUTCOME_GRACE_MS`: Resend may call a schedule it hasn't started "draft" too, and the job runs the moment a :30 schedule falls due); `failed` (Resend took it and sent it to nobody, as when the plan is full) → `DRAFT` after the same hour, logged as `campaign.failed`; one that stopped (`draft`, `canceled`, `failed`) after any email left (`reachedAnyone`) → `SENT`; `queued`, `scheduled`, a `draft` within the hour, or anything new waits. Only `failed` changes a campaign that is already `SENT`. A failed one makes that run a problem (the bell shows it to admins until the next good run). A rate limit or outage stops that check, one refusal is noted and the rest go on, and its failure never stops the contact sync; its counts are prefixed `campaigns` (`campaignsChecked`, `campaignsSent`, `campaignsBackToDraft`, `campaignsNotSent`, `campaignsWaiting`, `campaignsFailed`). Then bring Resend up to date with who gets marketing email (`resendAction`, 11.14), up to 1,000 customers a run, the ones coming off first: since 2026-12-23 everyone who gets it goes on the lists, new guests included; unsubscribes are passed on; whoever the rule now leaves out comes off, never marked unsubscribed. Counts: `pushed`, `takenOff`, `unsubscribedInResend`, `changedMeanwhile`, `deleted`, `failed`, `left`. Then a second step, `campaign-results` (2026-12-23): Resend's counts for every campaign sent in the last 30 days (`refreshRecentResultsFlow`, 11.14), up to 100 a call. Counts: `campaigns`, `updated`, `failed`. Last, a third, `buffer-posts` (2026-12-24, `followBufferPostsFlow`): what became of each post in Buffer. It never creates one, and does nothing without a Buffer key or off the live site. |
 | `owner-payouts` | `0 15 * * *` | `runDailyPayoutsFlow` (route `maxDuration = 300`) |
@@ -1481,9 +1519,10 @@ roles.marketing = ac.newRole({ portal: ["admin"], marketing: ["send"], blog: ["e
   catalog).
 - **Section rails (Settings and Marketing):** an area made of sections is an
   `AdminSectionArea` (its label and its `AdminSection` list, in the rail's order):
-  `ADMIN_SETTINGS_AREA` (Business rules, Workspace members, Add-ons, Regions, Automations, under
-  `/admin/settings`) and `ADMIN_MARKETING_AREA` (Calendar, Idea Studio, Campaigns, Offers,
-  Mailing list, Blog, under `/admin/marketing`). `sectionsFor(sections, may)` gives the ones the
+  `ADMIN_SETTINGS_AREA` (Business rules, Workspace members, Add-ons, Regions, Automations,
+  Automated emails, under `/admin/settings`) and `ADMIN_MARKETING_AREA` (Calendar, Idea
+  Studio, Campaigns, Offers, Mailing list, Blog, under `/admin/marketing`).
+  `sectionsFor(sections, may)` gives the ones the
   viewer opens; `activeSectionHref(sections, path)` lights the longest section path the
   page sits under (an editor lights its section; anything else under `/admin/settings`
   lights Business rules, whose path is Settings' own). `SectionFrame`
@@ -2260,8 +2299,12 @@ Brokers never see economics or owner pay. Views drop those fields without
     office or a phone carrier: 20 code sends and 30 code sign-ins per 10 minutes.
     Guessing stays bounded per address: 3 codes of 5 tries.
   - **Text codes** (`sendSignInCode`): 10 per caller, then 3 per number, per 10 minutes,
-    in the same table. A caller over its limit doesn't use up the number's. Checking a
-    text code and finishing a phone sign-up still count in each server's memory.
+    in the same table. A caller over its limit doesn't use up the number's.
+  - **Tries at what a stranger can reach** (`takeTry`, `shared/lib/auth/try-limit.ts`)
+    count there too, under a hash of who or what is trying: checking a text code (8 per
+    number per 10 minutes), finishing a phone sign-up, the owner invite, the website's
+    forms (5 per form and caller, 3 per email address), the news sign-up and Tell KOS.
+    When the database can't be read, this server's own count stands in.
   - No window is longer than an hour: Better Auth deletes `rate_limit` rows older than its
     longest rule (`/sign-up/email`).
 - **Sign-up** (`signUpSchema`, shared by `/sign-up`, the owner invite and List your
@@ -2432,7 +2475,7 @@ Brokers never see economics or owner pay. Views drop those fields without
     new password), so the app's hooks run (3 codes per address per 10 minutes, the
     breached-password check, the deactivated check) and `nextCookies` sets the session.
     The HTTP route's per-caller limits don't apply to a server call, so the doors keep
-    their own per caller and per invite (`checkRateLimit`). Google, a code by text and a
+    their own per caller and per invite (`takeTry`). Google, a code by text and a
     password sign-in go through the browser as everywhere else. Every way in ends at
     `/after-sign-in` with the invite (`?join=1`) as the page to come back to, and the
     page joins at once when the signed-in email is the invited one. A sign-up there
@@ -2462,8 +2505,8 @@ Brokers never see economics or owner pay. Views drop those fields without
   - When the try signs nobody in ("An account with this email already exists…"),
     `returnPhoneSignUpProof` deletes the row, so a genuine guest can fix the email.
   - `completeSignUp` is limited to 5 tries per proof per 15 minutes and 10 per address
-    per 10 minutes (`checkRateLimit`, in each server's memory, like checking the code;
-    sending one is counted in the database, Signing in, above).
+    per 10 minutes (`takeTry`: one count for every server, as for the codes; Signing in,
+    above).
   - One text no longer lets someone check a run of emails for an existing account.
 - **Sign-in redirects stay on the site.** `safeRedirectPath` resolves the path against a
   placeholder origin and keeps it only if the origin didn't change, returning path,
@@ -2646,7 +2689,8 @@ several features had each written for themselves moved to one place, and the cop
 // (TripStage, BookedVia, BookingSource, WebsiteForm, LostReason, CancelReason, InquiryStatus, InquiryCloseReason, LineKind,
 //  TripCostKind, BusyKind, TripBusyKind, BlockKind, PaymentMethod, ManualPaymentMethod, PaymentState, PaymentStatus,
 //  CheckoutOption, RefundKind, RefundStatus, RefundReason, DisputeStatus, PayoutMethod, PayoutStatus, RateUnit,
-//  ActorKind, MessageChannel, MessageStatus, CommissionRole, CommissionStatus, CompanyEntryKind, RegionId), plus
+//  ActorKind, MessageChannel, MessageStatus, CommissionRole, CommissionStatus, CompanyEntryKind), plus
+export type RegionId = string;                            // a region row's id ("miami"): staff add regions, so there is no list of them in code
 export const COMPANY_CATEGORIES: { INCOME: readonly [...]; EXPENSE: readonly [...] };   // what staff pick from; CompanyCategory is either kind's
 export const BOOKED_STAGES: readonly TripStage[];        // RESERVED, CONFIRMED, COMPLETED (rule 6.8)
 export const MONEY_STAGES: readonly TripStage[];         // booked, or CANCELLED for what was kept (15.3): what a report or statement counts
@@ -2673,9 +2717,11 @@ export type LocalDate = string;                                               //
 export type LocalMonth = string;                                              // "YYYY-MM"
 export const TEAM_TIMEZONE: string;                                           // "America/New_York": the desk's clock
 export function localDate(at: Date, timezone: string): LocalDate;
+export function teamToday(now: Date): LocalDate;                              // today on the team's clock
 export function addDays(d: LocalDate, days: number): LocalDate;
 export function diffDays(a: LocalDate, b: LocalDate): number;                 // a − b
 export function startOfLocalDay(d: LocalDate, timezone: string): Date;
+export function endOfLocalDay(d: LocalDate, timezone: string): Date;          // the day's last second: insurance that ends "on" a date covers it
 export function atLocalMinutes(d: LocalDate, minutes: number, timezone: string): Date;
 export function minutesAfterLocalMidnight(at: Date, timezone: string): number;
 // Months, in one place (2026-11-18).
@@ -2686,6 +2732,16 @@ export function monthsEndingWith(last: LocalMonth, count: number): LocalMonth[];
 export function monthDays(month: LocalMonth): { first: LocalDate; next: LocalDate };   // the half-open range of its days
 export function isMonth(value: unknown): value is LocalMonth;
 export function middayUtc(day: LocalDate): Date;                              // a day staff picked ("paid on"): the same day in every region
+
+// shared/domain/zone.ts — which clock a time is on, and its name. Guests and owners always read the zone; staff only when the
+//   boat's clock isn't the team's; a deadline staff act on, and when something happened, are on the team's clock
+export function zoneCity(timezone: string): string;                           // "America/Santo_Domingo" → "Santo Domingo"
+export function sameClock(at: Date, a: string, b: string): boolean;           // both read the same at that moment
+export function zoneLabel(at: Date, timezone: string): string;                // "EST"; "Athens time" where US English has no short name
+export function withZone(at: Date, timezone: string, pattern: string): string;        // for guests and owners: "Fri 2:15 PM EST"
+export function withZoneIfAway(at: Date, timezone: string, pattern: string): string;  // for staff
+export function awayZone(at: Date, timezone: string): string | null;          // the zone's name when it isn't the team's clock
+export function teamTime(at: Date, pattern: string, boatTimezone?: string): string;   // on the team's clock; named when the boat is on another
 
 // shared/domain/when-words.ts
 export function monthWords(month: string): string;                            // "2026-10" → "October 2026"
@@ -2868,7 +2924,9 @@ export function balanceDueDate(s: ScheduleFacts): LocalDate | null;
 export function requiredToReserveCents(i: { totalCents: Cents; depositBps: Bps; dueDate: LocalDate | null; today: LocalDate }): Cents;
 export function checkoutOptions(i: { stage: TripStage; totalCents: Cents; paidCents: Cents; depositBps: Bps;
   dueDate: LocalDate | null; today: LocalDate }): { option: CheckoutOption; amountCents: Cents }[];
-export function isOverdue(i: { dueDate: LocalDate | null; today: LocalDate; balanceCents: Cents; payLater: boolean; stage: TripStage }): boolean;
+export function balanceIsClearing(i: { balanceCents: Cents; clearingCents: Cents }): boolean;   // bank payments on their way in cover all of it
+export function isOverdue(i: { dueDate: LocalDate | null; today: LocalDate; balanceCents: Cents; clearingCents: Cents; payLater: boolean;
+  stage: TripStage }): boolean;   // never while it's clearing
 export function reminderDates(dueDate: LocalDate, daysBefore: number): { reminder: LocalDate; due: LocalDate };
 
 // refunds.ts
@@ -2907,7 +2965,7 @@ export function lowMargin(guestTotalCents: Cents, kosKeepsCents: Cents): boolean
 
 // money-card.ts (PORTALS 8.1–8.3): the card's ordered lines, each with its label, signed amount, detail and when the money moves
 export interface MoneyCardFacts extends TripMoneyFacts { /* lines, costs, payments and boats carry their labels, names and payout days */ }
-export function moneyCard(i: { facts: MoneyCardFacts; today: LocalDate; timezone: string; broker: MoneyCardBroker | null }): MoneyCard;
+export function moneyCard(i: { facts: MoneyCardFacts; today: LocalDate; broker: MoneyCardBroker | null }): MoneyCard;   // what moved is dated on the team's clock
   // broker: the outside broker the trip is assigned to (name, rate, payable day); null when it's KOS's
   // { guest: MoneyCardLine[]; whereItGoes: MoneyCardLine[] (admins; empty when LOST); forBroker: MoneyCardLine | null; lowMargin: boolean }
 
@@ -3202,7 +3260,8 @@ export function assertInquiryAccess(inquiryId: string, action: "view" | "edit" |
 
 ```ts
 // queries/trip-sql.ts — SQL pieces the trip reads share; each selects from `trip` (not aliased)
-export const tripTimezoneSql: SQL<string>;       // the trip's region's zone, else its first boat's region's, else New York
+export const tripTimezoneSql: SQL<string>;       // the trip's region's zone, else its first boat's region's, else New York: every read that shows a trip's time
+export const boatTimezoneSql: SQL<string>;       // the boat's region's, else New York: its calendar, hours and insurance; selects from `boat`
 export const firstStartSql: SQL<Date | null>;    // tripSpan's first start: boats still on the trip
 export const lastEndSql: SQL<Date | null>;       // tripSpan's last end
 export const sailsAtSql: SQL<Date | null>;       // sailsAt: those boats, else any boat; the reports' key
@@ -3236,7 +3295,7 @@ export function resolveLegacyId(q: Queryable, id: string): Promise<{ kind: "trip
 export function getTripAccess(q: Queryable, id: string): Promise<{ id: string; stage: TripStage; staffUserId: string | null;
   hiddenUntilPaid: boolean; customerId: string; customerUserId: string | null; customerEmail: string | null } | null>;
 export function listTripIds(q: Queryable, f: TripListFilters, scope: StaffScope): Promise<{ ids: string[]; total: number }>;  // hidden_until_paid = false, always
-export function tripsNeedingWork(q: Queryable, kind: "complete" | "lose" | "not_confirmed" | "trip_details" | "thank_you" | "balance" | "requests_awaiting_reply",
+export function tripsNeedingWork(q: Queryable, kind: "complete" | "lose" | "confirm" | "not_confirmed" | "trip_details" | "thank_you" | "balance" | "requests_awaiting_reply",
   now: Date, policy: Policy): Promise<{ tripId: string; tripBoatId?: string; dueKey: string }[]>;
 // queries/trip-boats.reads.ts
 export function getTripBoats(q: Queryable, tripId: string, o?: { includeRemoved?: boolean }): Promise<(TripBoatRow & { boatName: string; ownerIsHouse: boolean; turnaroundMinutes: number; crew: { userId: string; role: string | null }[] })[]>;
@@ -3266,7 +3325,7 @@ export function lockTrip(tx: Tx, id: string): Promise<TripRow>;                 
 export function lockTripsForRefresh(tx: Tx, ids: string[]): Promise<{ id: string; stale: boolean }[]>;   // the refresh's: id order, FOR NO KEY UPDATE SKIP LOCKED; never stamps
 export function clearFiguresStale(tx: Tx, ids: string[]): Promise<void>;                            // the caller holds each row
 export function markFiguresStaleForBoat(tx: Tx, boatId: string): Promise<void>;
-  // the boat's region is changing: stamps its trips with no region of their own; waits for a locked one, so call it before locking the boat
+  // the boat's region is changing: stamps its closed trips with no region of their own; waits for a locked one, so call it before locking the boat
 export function updateTrip(tx: Tx, id: string, patch: Partial<typeof trips.$inferInsert>): Promise<void>;
 export function deleteHiddenTrip(tx: Tx, id: string): Promise<boolean>;      // only hidden_until_paid with no SUCCEEDED/PROCESSING payment; deletes its PENDING/CANCELLED payments first
 export function recordTermsAccepted(tx: Tx, id: string, a: TermsAgreed & { at: Date; userId: string }): Promise<boolean>;   // TERMS_VERSION; only while terms_accepted_at is null (false after)
@@ -3337,6 +3396,7 @@ export const setCrew: UseCase<{ tripBoatId: string; crew: { userId: string; role
 export const markTripLost: UseCase<{ tripId: string; reason: LostReason; note?: string | null }, void>;              // nothing received; releases dates; expires checkouts
 export const cancelTrip: UseCase<{ tripId: string; reason: CancelReason; note?: string | null; notifyGuest: boolean }, void>;   // money received; trip:cancel-paid
 export const reopenTrip: UseCase<{ tripId: string }, { note: string | null }>;                                       // LOST → REQUESTED; keeps its code, note: past its limit
+  // a boat that changed region meanwhile takes the trip along where the clock is the same (reopenWhereBoatsAre); else note says what to do
 export const completeTrip: UseCase<{ tripId: string; noShow?: boolean }, { completed: boolean }>;                   // never before the last end (6.5)
 export const markNoShow: UseCase<{ tripId: string }, void>;
 export const claimTrip: UseCase<{ tripId: string }, void>;
@@ -3346,6 +3406,8 @@ export const logTripContact: UseCase<{ tripId: string; method: ContactMethod; su
 export const deleteAbandonedInstantBook: UseCase<{ tripId: string }, { deleted: boolean }>;                         // internal
 export const completeEndedTrips: UseCase<Record<string, never>, { completed: number; failed: number }>;              // job complete-trips; a savepoint per trip
 export const loseExpiredTrips: UseCase<Record<string, never>, { lost: number; flagged: number; failed: number }>;    // job lose-expired; a savepoint per trip
+export function confirmReadyTripsFlow(now: Date): Promise<JobResult>;
+  // job confirm-ready; a transaction per trip: each locks its trip, then its captains, so a batch could deadlock with staff assigning them
 
 // trip-access.ts
 export interface TripViewer { userId: string; basePath: "/admin/trips" | "/brokers/trips"; canAssign: boolean; canEdit: boolean;
@@ -3587,6 +3649,7 @@ export function listTimeline(q: Queryable, s: { tripId: string } | { inquiryId: 
   | { brokerId: string } /* broker.changed events only */, limit?: number): Promise<TimelineItem[]>;
 export function hasCustomerEventWith(q: Queryable, f: { customerId: string; type: string; field: string; value: string }): Promise<boolean>;
   // a note written once per thing (linkCustomerToUser's email clash, once per address); hasTripEventWith is the trip's twin
+export function listTripBoatMoves(q: Queryable, tripBoatId: string): Promise<TripBoatMove[]>;   // each time it was rescheduled or its boat swapped
 ```
 
 ### 11.12 Messaging (`features/messaging`)
@@ -3666,7 +3729,7 @@ export const updatePolicy: UseCase<Partial<Omit<Policy, "updatedAt">>, Policy>; 
 // features/reports/queries/dashboard.reads.ts (sums are finance.reads' over trip_figures)
 export function aheadTotals(q: Queryable, scope: SailScope, today: LocalDate): Promise<SailTotals | null>;   // the scope's trips still to sail (aheadPeriod); null once it's over
 export function flaggedTrips(q: Queryable, scope: StaffScope, now: Date, policy: Policy, economics: boolean): Promise<{ row: BoardRow; ownerPaySuggestion: string | null }[]>;
-export function insuranceExpiring(q: Queryable, now: Date): Promise<{ boatId: string; boatName: string; expiresAt: Date }[]>;
+export function insuranceExpiring(q: Queryable, now: Date): Promise<{ boatId: string; boatName: string; expiresAt: Date; timezone: string /* the boat's */ }[]>;
 
 // ── features/money: the finance reads and money not tied to a trip (2026-11-18) ──────
 // queries/trip-figures.writes.ts — the one writer of trip_figures; no server-only, so the script can load it (section 2)
@@ -3697,7 +3760,7 @@ export function sailTotals(q: Queryable, scope: SailScope): Promise<SailTotals>;
 export function sailTotalsBy<K extends "month" | "year" | "fleet">(q: Queryable, scope: SailScope, by: K): Promise<(SailTotals & { key: SailKeys[K] })[]>;
 export function sailTrips(q: Queryable, scope: SailScope): Promise<SailTripRow[]>;   // a row per trip, by sail day then number (the list and the CSV)
 export function tripCostsByKind(q: Queryable, scope: SailScope): Promise<{ isFleet: boolean; kind: TripCostKind; cents: Cents }[]>;
-export function balancesOwed(q: Queryable, o: { regionId?: RegionId }): Promise<BalanceRow[]>;   // booked trips with a balance: To collect, the desk
+export function balancesOwed(q: Queryable, o: { regionId?: RegionId }): Promise<BalanceRow[]>;   // booked trips with a balance, and what's clearing (clearingCents): To collect, the desk
 export function bookingsBySource(q: Queryable, o: { from?: Date; before?: Date; regionId?: RegionId }): Promise<{ source: BookingSource; trips: number; grossCents: Cents }[]>;
   // by trip.booked_at; left-joins trip_figures, so a trip with no row counts with no gross
 export function cashRows(q: Queryable, o: { from?: Date; before?: Date; regionId?: RegionId }): Promise<CashRow[]>;
@@ -3707,13 +3770,15 @@ export function unsailedMoney(q: Queryable, now: Date): Promise<UnsailedMoney>;
 export function commissionsPaidByBroker(q: Queryable, o: { from?: Date; before?: Date; regionId?: RegionId }): Promise<{ brokerId: string; cents: Cents }[]>;
 // queries/financials.reads.ts — the composite reads Financials and the dashboard share (2026-11-19), so the two agree:
 export function financialsScope(q: Queryable, params: PeriodParams, now: Date): Promise<FinancialsScope>;
-  // ?period (parsePeriod) and ?region (only one of several active): pick, range, regions, regionChoices, regionId, scope, instants
+  // ?period (parsePeriod) and ?region (one of regionChoices): pick, range, regions (every one, on or off), regionChoices (periodRegions,
+  // when there's more than one), regionId, scope, instants
 export function heldNow(q: Queryable, now: Date): Promise<HeldNowVM>;   // every region's: guests owe, held, sent to owners, on hand, owners
 export function brokerCommissions(q: Queryable, s: Pick<FinancialsScope, "scope" | "instants">, now: Date): Promise<BrokerRowVM[]>;
 export function companyTotals(q: Queryable, range: Period, kosNetCents: Cents, thisMonth: LocalMonth): Promise<{ figures: CompanyFigures; recurring: CompanyRecurringListRow[] }>;
 export function fleetLeaders(q: Queryable, scope: SailScope): Promise<{ boatId: string; boatName: string; trips: number; kosKeepsCents: number }[]>;
   // every boat sailing in the scope, most kept first; the split per boat (domain/boat-keeps.ts kosKeepsByBoat) comes from the facts: trip_figures keeps none
-// domain/financials.ts (pure): periodParams (a link's ?period and ?region as text), instantsOf (a period's instants, team zone), financialStatement, statementLines, statementTrips,
+// domain/financials.ts (pure): periodParams (a link's ?period and ?region as text), instantsOf (a period's instants, team zone),
+//   periodRegions (the active regions, an off one with trips sailing in the period, and the one picked), financialStatement, statementLines, statementTrips,
 //   expensesCents (Guest pays − KOS net: Financials' and the dashboard's one Expenses), slotKeys + slotTotals (a year's months or all time's
 //   years, zeros filled; the breakdown and the dashboard's bars), breakdownRows, sourceShares, companyEntryRows, brokerRows,
 //   onHandCents (held − sentToOwnersCents, no-boat trips' money included), financialsCsv, financialsFileName; domain/company-words.ts: COMPANY_KIND_WORDS, companyCategoryWords
@@ -3750,8 +3815,10 @@ export const setBoatRates: UseCase<{ boatId: string; rates: { id?: string; unit:
   // STAFF boat:edit + boat:edit-rates + trip:view-economics
 export const ownerSetNetRates: UseCase<{ boatId: string; rates: { unit: RateUnit; quantity: number; ownerNetCents: number }[] }, { staffNotified: boolean }>;
   // OWNER of the boat; guest price follows the net unless set by staff (3.4); team alert asks to check the margin
-export const updateBoatBookingSettings: UseCase<{ boatId: string; patch: BoatBookingPatch }, void>;   // turning on needs a region (CHECK);
-  // STAFF boat:edit, and boat:edit-rates for the markup or cleaning fee
+export const updateBoatBookingSettings: UseCase<{ boatId: string; patch: BoatBookingPatch }, void>;
+  // turning on needs a region (CHECK) and a place it leaves from; STAFF boat:edit, and boat:edit-rates for the markup or cleaning fee.
+  // Another region takes the boat's open trips along (region-move.ts), or is refused on regionId: a trip with another boat too, or a
+  // trip's or a block's time that would read differently there. The insurance keeps its day on the new clock.
 
 // features/commissions/queries/brokers.reads.ts + brokers.writes.ts
 export const isBrokerSql: SQL;   // an outside record whose login isn't an admin's: the only kind that has clients and earns
@@ -4033,14 +4100,16 @@ Each door has a matching `*.actions.ts`.
 | `features/marketing/welcome.data.ts` (2026-12-23) | `getWelcomeEmail()` (on since when, its words, the offer and why its code isn't going out, how many got it and booked, the mailing address) `saveWelcomeEmail({ on?, offerId?, words? })`, which changes only what it's given, and `sendWelcomeTest(to, words)`, the words on screen to one address; all `marketing:send`. Turning it on sets `welcome_email_on_at` to now, and is refused without a mailing address or with an offer that can't go in an email |
 | `features/marketing/unsubscribe.data.ts` (2026-12-23) | `unsubscribeLinkWorks(token)`, `unsubscribeByLink(token)`: `/unsubscribe/[token]` and the one-click `POST /api/unsubscribe/[token]`, no session or cookie. The token is the customer's id and an HMAC of it (`domain/unsubscribe-token.ts`, `authSecret()`). `recordConsent` as `SYSTEM`, source "unsubscribe link"; when that record was deleted, for whoever has the address the welcome email went to (`nowAtWelcomedAddress`); again changes nothing, and it never says whose link it is |
 | `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option, shownCents, agreed)` (`shownCents`: the amount on the button), `startInstantBook(raw)`, `requestToBook(raw)` (both need `termsAgreed: true`; the door adds the request's IP and user agent; one with a code runs under `withCodeTry`), `quoteBoatPrice(raw)` (what it says about `offerCode` is in `offer`, never in `problems`), `requoteBooking(raw, error)` (the price now, after a booking refused for its price or its code), `verifyLegacyCheckout(sessionId)` |
-| `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (rate-limited, no account) |
+| `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (limited per caller and per email address by `takeTry`, no account) |
 | `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
 | `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)`; since PORTALS wave 4: `getMyRequests()`, `getMyCharterView(tripBoatId)`, `answerMyRequest(raw)`, `getMyBoatMonth(boatId, month)`, `getMyOutlookBusy()`, `listMyCalendars(boatId)`, `connectMyCalendar(raw)`, `syncMyCalendar(id)`, `setMyCalendarEnabled(id, enabled)`, `removeMyCalendar(id)`, `setMyBoatApproval(raw)`, `updateMyBoatListing(boatId, raw)` |
 | `features/trips/owner-answer.data.ts` (PORTALS wave 4) | `getOwnerAnswerPage(token)`, `answerByLink(token, raw)`, `agreeToTextsByLink(token)`: the `/o/[token]` door, no session; a bad or old token is a 404 |
 | `features/auth/reset-link.data.ts` (2026-11-06) | `getResetLink(token)`: the `/reset-password` door, no session (the token is the key; no actions file, the browser finishes the link through Better Auth); a wrong, used or expired token, or a deactivated login's, is null |
 | `features/reports/dashboard.data.ts` (2026-11-19; staff roles 2026-12-21) | The dashboard's doors, each `cache()`d, the period ones taking Financials' `?period` and `?region` and reading `money/queries/financials.reads.ts`. Every one needs `trip:view-all`. `getMoneyView()` (what the viewer sees, with the Hide money cookie) and `setHideMoney(raw)` (`{ hide }`, the economics; `dashboard.actions.ts` wraps it). `getDashboardPeriod(raw)` (the header row's period and regions). Money doors, the economics: `getDashboardPerformance(raw)` (`PerformanceVM`: GMV, Expenses = GMV − KOS net, Revenue = KOS net, trips; the chart's `series`; the guests' payments split by trips still to sail; the company take only with `company:view` and every region), `getDashboardBrokers(raw)` (+ `commission:view-all`), `getCashPosition()` (`heldNow`), `getOwnerPayouts()` (+ `payout:view`; the same `heldNow` read). Mixed doors, money only when shown: `getDashboardSources(raw)` (`sourceShares`, or `sourceCounts`), `getDashboardTrips(raw)` (`TripSlot`s from Performance's slots), `getUpcomingTrips(raw?)` (`{ days }`, 30 by default, 60 at most; chips with or without amounts; the tabs' `counts`). `getTrailingMonths(raw)` and `getFleetLeaders(raw?)` (the assistant's). Pure: `domain/dashboard.ts`, `domain/dashboard-plan.ts`; types: `dashboard.types.ts`. |
 | `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |
-| `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRatesEditor(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)` |
+| `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRatesEditor(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)`, `setBoatsRegion(raw)` and `putBoatsLive(raw)` (the Boats list's Set region and Put live, `boat:edit`: one transaction per boat, so one that can't change is named with why, `{ changed, failed }`, and the rest still go; Put live leaves an owner's new listing and a boat with no rate to their own pages) |
+| `features/boats/boat.data.ts` | the boat pages' doors (a kept area); `getRegionPoints(boatId, regionId)` (`boat:edit`): where a region's other live boats are, to check the place typed for this one |
+| `features/search/places.data.ts` | `getPlaces()`: the places the site offers, each with live boats behind it. Public, cached for an hour and read again when a boat or a region changes; none when the read fails |
 | `features/app-settings/app-settings.data.ts` (W3-6, rewritten) | `getPolicyForAdmin()`, `updatePolicy(raw)` |
 | `features/payments/stripe-webhook.data.ts` (W3-7) | `handleStripeWebhook(body, signature)` → `receiveStripeWebhookFlow` |
 | `features/inquiries/inbound-email.data.ts` (W3-7) | `receiveInboundEmail(payload, headers)` (replaces `features/bookings/inbound-email.data.ts`) |
@@ -4082,7 +4151,8 @@ export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage;
 export interface MyTripSummary { tripId: string; tripRef: string; stage: TripStage; boatName: string; image: string | null; startsAt: Date | null; timezone: string;
   totalCents: number; balanceCents: number; paymentStatus: PaymentStatus; dueDate: LocalDate | null }
 export interface MyTripVM extends MyTripSummary { boats: { name: string; image: string | null; startsAt: Date; endsAt: Date; guestCount: number;
-  dockInfo: string | null; pickupLocation: string | null }[]; lines: { label: string; amountCents: number }[]; money: TripMoney;
+  dockInfo: string | null; parkingInfo: string | null /* both null until the trip is booked */; pickupLocation: string | null }[];
+  lines: { label: string; amountCents: number }[]; money: TripMoney;
   payments: { amountCents: number; method: PaymentMethod | null; state: PaymentState; receivedAt: Date | null }[]; holdExpiresAt: Date | null;
   occasion: string | null; gratuityNote: string; canPay: boolean; waitingCode: string | null /* a code on a trip with no price yet */ }
 // features/owner-dashboard/owner.types.ts (additions)
@@ -4090,7 +4160,8 @@ export interface OwnerTripRow { tripBoatId: string; tripRef: string; stage: Trip
   timezone: string; guestCount: number; occasion: string | null; ownerPayCents: number | null /* null for MANAGER */; payout: PayoutPosition | null }
 // features/trips/trip-email.types.ts
 export interface TripEmailData { tripId: string; tripRef: string; customerName: string; customerEmail: string | null; customerPhone: string | null; tripUrl: string;
-  boats: { tripBoatId: string; name: string; localWhen: string; dockInfo: string | null; pickupLocation: string | null; guestCount: number }[];
+  boats: { tripBoatId: string; name: string; localWhen: string /* with its zone */; dockInfo: string | null; parkingInfo: string | null /* both
+    null until the trip is booked */; pickupLocation: string | null; guestCount: number }[];
   lines: { label: string; amountCents: number }[]; money: TripMoney; occasion: string | null; timezone: string }
 ```
 
@@ -4123,7 +4194,8 @@ export function openBillingPortalFlow(userId: string): Promise<string>;
 // features/media/use-cases (index.ts barrel), called by uploadImage in features/media/upload.data.ts
 export function uploadImageFlow(i: { file: File; fileName: string; folder: string; tags: string[] }):
   Promise<{ url: string; fileId: string; thumbnailUrl: string; tags?: string[]; metadata?: FileMetadataResponse }>;
-  // ImageKit, with a unique file name; the return type is inferred from ImageKit's upload response
+  // ImageKit, with a unique file name; the return type is inferred from ImageKit's upload response.
+  // The live site and every test copy share one account: off the live site the door puts the folder under /dev (uploadFolder)
 ```
 
 ### 11.18 PORTALS waves 1–4: the new folders
@@ -4132,38 +4204,60 @@ The portals redesign (`docs/PORTALS.md` §13) added these folders and files. The
 1.3: pure rules in `domain/`, SQL in `queries/`, events in `use-cases/`, then a door.
 
 ```ts
-// ── features/settings (wave 1): Settings > Regions and Automations ──────────────────
+// ── features/settings (wave 1): Settings > Regions, Automations and Automated emails ──
 // domain/regions.ts (pure)
 export function pickableRegions<R extends { id: string; isActive: boolean }>(regions: readonly R[], current?: string | null): R[];
   // what a picker offers: the active regions, plus the one already chosen
 export function regionNameIn(regions: readonly { id: string; name: string }[], id: string): string;
 export function regionOffBlocker(region: { name: string; liveBoatCount: number }): string | null;   // live boats keep a region on
+export function regionIdFrom(name: string): RegionId;                            // "Dominican Republic" → "dominican-republic", once, from its first name
+export function freeRegionId(id: RegionId, taken: readonly RegionId[]): RegionId;   // with a number after it when it's taken
+export function timezoneLock(region: { boatCount: number; tripCount: number }): string | null;   // a boat or a trip fixes the region's zone
+export function seasonWords(s: RegionSeason): string;                            // "All year", "May to October"
+export function inSeason(s: RegionSeason, month: number): boolean;               // November to April runs over New Year
+export function timezoneWords(timezone: string): string;                         // "America/New_York" → "Eastern time"
 export type RegionNewRecord = "trips" | "leads" | "boats";
 export function regionClosedMessage(region: { name: string; isActive: boolean } | null, what: RegionNewRecord, audience: "staff" | "public"): string | null;
 // domain/automations.ts, domain/redirects.ts (pure): the Automations list's words; the 3.4 redirect map
+// domain/automated-emails.ts (pure): automatedEmails(times), what guests, owners and captains get without anyone pressing Send, and when;
+//   NOT_LISTED (sign-in, welcome, replies, texts, team alerts), so a template in neither fails its test; emailSlug, emailBySlug
+// region-param.ts: parseAsRegionId, `?region=` in a list's address; its shape is regionIdSchema (shared/lib/validation/common.ts)
 // queries/regions.reads.ts
-export function listRegions(q: Queryable): Promise<RegionRow[]>;                 // with boat and live-boat counts
+export function listRegions(q: Queryable): Promise<RegionRow[]>;                 // with boat, live-boat and trip counts
+export function countBoatsWithoutRegion(q: Queryable): Promise<number>;
 export function listRegionChoices(q: Queryable): Promise<RegionChoice[]>;        // on and off, in their order
+export function getRegionTimezone(q: Queryable, regionId: RegionId): Promise<string | null>;   // null when there's no such region
+export function getRegionIdsAndNextOrder(q: Queryable): Promise<{ ids: RegionId[]; nextOrder: number }>;
+export function countRegionUse(q: Queryable, regionId: RegionId): Promise<{ boatCount: number; tripCount: number }>;
 export function countLiveBoats(q: Queryable, regionId: RegionId): Promise<number>;
 export function getRegionStates(q: Queryable, ids: readonly RegionId[]): Promise<Map<RegionId, { name: string; isActive: boolean }>>;
-// queries/regions.writes.ts: the only writer of region.is_active (1.4)
-export function lockRegion(tx: Tx, regionId: RegionId): Promise<{ id: RegionId; name: string; isActive: boolean } | null>;
-export function setRegionActiveRow(tx: Tx, regionId: RegionId, active: boolean): Promise<void>;
+// queries/regions.writes.ts: the only writer of region (1.4); a name another region has is refused under the name field
+export function lockRegion(tx: Tx, regionId: RegionId): Promise<RegionDbRow | null>;
+export function insertRegion(tx: Tx, row: typeof regions.$inferInsert): Promise<void>;
+export function updateRegion(tx: Tx, regionId: RegionId, patch: Partial<Omit<typeof regions.$inferInsert, "id">>): Promise<void>;
 // use-cases
+export const saveRegion: UseCase<{ regionId: RegionId | null /* null adds one, on */; name: string; timezone: string; seasonFrom: number | null;
+  seasonTo: number | null }, { regionId: RegionId; changed: boolean }>;          // settings:edit; settings.changed
 export const setRegionActive: UseCase<{ regionId: RegionId; active: boolean }, { changed: boolean }>;   // settings:edit; settings.changed
 export function assertRegionTakesNew(q: Queryable, regionIds: RegionId | null | undefined | readonly (RegionId | null)[],
   what: RegionNewRecord, audience: "staff" | "public"): Promise<void>;
-  // wave 5: an off region refuses new trips (boatsForNewTrip: RuleError REGION_OFF), leads (submitInquiry), and boats
+  // wave 5: an off region, or an id that isn't one, refuses new trips (boatsForNewTrip: RuleError REGION_OFF), leads (submitInquiry), and boats
   // (the New boat door, the owner's listing, a boat moving in or going live): InvalidFields on regionId.
   // Records already there are untouched.
 // regions.data.ts
-export const REGIONS_CACHE_TAG = "regions";                                      // the switch expires it (updateTag)
+export const REGIONS_CACHE_TAG = "regions";                                      // every change to a region expires it (updateTag)
 export function getRegionChoices(): Promise<RegionChoice[]>;                     // public, cached an hour
-export function listRegionsForAdmin(): Promise<{ regions: RegionRow[]; canEdit: boolean }>;  // settings:view; canEdit = settings:edit
+export function getRegionsPage(): Promise<{ regions: RegionRow[]; boatsWithoutRegion: number; canEdit: boolean }>;  // settings:view; canEdit = settings:edit
+export function saveRegion(raw: unknown): Promise<{ changed: boolean }>;
 export function setRegionActive(raw: unknown): Promise<{ changed: boolean }>;
 // automations.data.ts
 export function listAutomations(): Promise<{ jobs: AutomationJob[]; scheduled: boolean }>; // each job's last run, read-only
-// The owner's listing words per region: LISTING_REGION_WORDS in features/owner-listing/listing.constants.ts.
+// automated-emails.data.ts, each settings:view
+export function listAutomatedEmails(): Promise<AutomatedEmailGroup[]>;
+export function getAutomatedEmail(slug: string): Promise<AutomatedEmailPreview | null>;   // the email as sample details fill it in
+export function sendAutomatedEmailTest(input: { slug: string; to: string }): Promise<void>;   // sendTestCopyFlow (section 7)
+// The owner's listing offers each active region by its name and timezoneWords, plus Another location (ANOTHER_LOCATION in
+// features/owner-listing/listing.constants.ts), which is saved as no region.
 
 // ── features/people (wave 1): the Directory (People until 2026-12-21) and the person page ──
 // domain/people.ts (pure): role chips, pills and filters, rolesOfPerson, resolveCanonicalPerson,

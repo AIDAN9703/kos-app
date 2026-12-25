@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-12-23** for discount codes (sections 1, 3, 4, 5, 10, 11 and 13) and
+_Last checked: **2026-12-25** for regions and for whose clock a time is on (sections 1, 3
+to 12, 14 and 15), **2026-12-23** for discount codes (sections 1, 3, 4, 5, 10, 11 and 13) and
 for marketing email and the Mailing list (sections 1, 4, 8, 9, 10, 11, 12, 14 and 16),
 both live since that evening, **2026-12-22** for the cutover, which ran that night
 (sections 1 and 16.8),
@@ -52,6 +53,11 @@ checked in the code, not assumed. Update the date when you check again._
 - **Texts are built on `dev` and wait for a number** (2026-12-24; rules 14.1 and 14.9;
   sections 8 and 11). Migration 0112 goes on the live database before the code. The Twilio
   steps are in BACKLOG, "Texts".
+- **Regions as rows staff add are built, not live** (rule 1.5; sections 7 and 11). Migration
+  0114 goes on the live database before the code. It adds Hamptons, Bahamas and Dominican
+  Republic switched off, and they stay off until the code is live. Then turn on Hamptons and
+  move the Sag Harbor, East Hampton and Montauk boats into it: until that's done they show
+  under Connecticut.
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
@@ -438,8 +444,12 @@ trips (PORTALS 9.2).
   move a broker's trip."); a super admin's menu also offers the guest's broker.
 - **Next** says who has the ball. It's a gold button when it's us ("Send the quote",
   "Answer for Harbor Line", "Send Ben the balance link"), a countdown when it's someone
-  else ("Owner · 18h left", "Guest · hold ends 9 PM"), or "Ready". Money and calendar
+  else ("Owner · 18h left", "Guest · pay by 9 PM"), or "Ready". Money and calendar
   trouble come first. The trip page's gold button uses the same rule.
+- **Whose clock.** A trip's time is on its boat's clock and names the zone when that isn't
+  the team's, Miami's ("Sat, Nov 7 · 10 AM–2 PM CST"). A deadline staff act on is on the
+  team's: "pay by 2 PM EST" for a boat in Greece. The same goes for the trip page, the
+  Dashboard, the bell and the team's emails.
 - **Filters:** Waiting on (Us, Owner or Guest); Mine, Unassigned or Everyone (admins);
   and region, source, boat, owner (admins), assigned (the admins, then brokers with
   work, as "Name · Broker"), and upcoming or past.
@@ -471,7 +481,8 @@ trips (PORTALS 9.2).
     another region, more guests than the boat takes, expired insurance.
   - Refused for guests, a warning for staff: under the minimum hours, outside operating
     hours, inside the advance notice, and a clash with an imported calendar. Staff can
-    go ahead after the warning.
+    go ahead after the warning. A day is 24 hours, or the same clock time the next day on
+    the night the clocks change.
 
 **The trip page** (`/admin/trips/<id>`; brokers at `/brokers/trips/<id>`)
 - **The header:** the trip number above the guest's name, "Created X ago" under it, one
@@ -487,8 +498,9 @@ trips (PORTALS 9.2).
   team's: a broker reads "The KOS team confirms with the owner." (2026-11-03).
 - **The money card** (section 5): Guest pays, each payment, what's left, and for admins
   where the money goes.
-- **The timeline:** events and messages together, with the reply box on top (Email,
-  Text, Log a call, Note).
+- **The timeline:** events and messages together, on the team's clock, with the reply box
+  on top (Email, Text, Log a call, Note). A checkout the guest left unpaid is on it
+  ("Checkout closed without a payment: $1,150.00").
 - **Edit trip** turns Trip details into the form, with the price lines editor under it.
 - **Actions:** price, send the quote, extend the hold, pay later, record a payment,
   refund, correct a payment, Send the balance link, confirm a boat, assign a captain,
@@ -518,7 +530,9 @@ trips (PORTALS 9.2).
   - Signing in takes a guest back to the page they were on (a booking, a trip email's
     link), else to their profile (section 10).
 - **The boat page** shows the all-in "from" price: the cheapest rate, plus cleaning,
-  plus the service fee (4.1). Busy times show with no names.
+  plus the service fee (4.1). Busy times show with no names. A start time names its zone
+  ("10:00 AM EST"), as every time a guest reads does. Boarding details and parking are
+  never on it, nor in what the public API gives.
 - **Instant Book** (on boats that allow it) just means "pay now". The guest picks a time
   and pays the full price: there is no deposit (rule 8.2). The time is held for 35
   minutes while they're in checkout. Paying makes the trip Reserved; the owner is then
@@ -552,10 +566,13 @@ trips (PORTALS 9.2).
   finding you options.") until staff offer another boat.
 - **My trips** (`/profile/trips`). Each trip shows its boats and times, the price lines,
   the payments, what's left and when it's due, and that gratuity isn't included (4.3).
+  Once it's Reserved, Confirmed or Completed it also shows each boat's boarding details
+  and parking, which can hold a gate code.
   - **Pay** offers the deposit or the full price before the due date, the full price from
     then on, and the balance once the trip is booked.
   - Coming back from Stripe shows the payment as received, or as clearing for a bank
-    debit.
+    debit. While one clears the trip says "Your bank payment is clearing" and doesn't ask
+    for that money again.
 - **Messages** (since 2026-11-07). `/profile/messages` lists their trips with messages
   beside the open conversation: the guest writes to the KOS Yachts team there and reads
   the trip's updates (the quote, payments, the booking confirmed, a new time, boat or
@@ -640,18 +657,22 @@ trips (PORTALS 9.2).
   the dev site have it since 2026-12-18 (16.3 step 12). A run without it offers the
   Stripe account's defaults. A trip has one open checkout at a time.
 - **Recorded by staff:** Zelle, cash, check, wire, a marketplace payout, or other, with a
-  reference and the date it arrived. A double click records it once. The team records
-  them; brokers don't (2026-11-03).
+  reference and the date it arrived. That's a day on the team's calendar, never one still
+  to come, as for refunds, owner pay and commissions marked by hand. A double click records
+  it once. The team records them; brokers don't (2026-11-03).
 - **One path records every Stripe payment**, whether it arrives by webhook, on the
   guest's return, or through the sweeper. It records once and announces once.
 - **A payment can confirm the trip.** When it reserves a trip whose boats all have the
   owner's OK and a captain, the trip is Confirmed too, and the receipt says so. Not when
-  a captain is on another trip at the same time: the trip stays Reserved until staff
-  assign another captain (12.2).
+  a captain is on another trip at the same time: the trip stays Reserved and the team is
+  told (12.2). That holds whichever comes last, the payment or the owner's OK. Once one of
+  the two trips has another captain, moved or was cancelled, it's Confirmed by itself,
+  within 15 minutes.
 - **Real money is never refused.** A payment on a closed trip, or on dates someone else
   took, is recorded and the team is alerted.
-- **Bank debits** hold the date while they clear. If one fails, the guest is asked to pay
-  again from the trip page.
+- **Bank debits** hold the date while they clear. A balance one covers isn't overdue, and
+  nobody is reminded or chased for it. If one fails, the money is owed again and the guest
+  is asked to pay again from the trip page.
 - **Receipts** say what was paid today, what's been paid in total, what's left and when
   it's due (8.6). A guest with no account also gets an invite to see the trip.
 - **Mistakes.** A payment entered by mistake is corrected by an admin with a correction
@@ -660,7 +681,8 @@ trips (PORTALS 9.2).
 **The money card** (PORTALS 8.1–8.5, since wave 2), on the trip page
 - **Guest pays:** the price lines, the service fee and the total; each payment (Deposit,
   Balance or Payment) with ⋯ Refund, Correct and, for a card, Stripe; refunds and lost
-  chargebacks; and the last line: Balance due, Left to pay, Refund due, or Kept.
+  chargebacks; and the last line: Balance due, Left to pay, Refund due, or Kept. Money
+  that moved is dated on the team's calendar, as Financials counts it.
 - **Where it goes** (admins only): what the guest pays; what each owner gets and when it
   moves; captain and costs; tax; **KOS keeps**; the broker's commission; Stripe's fees;
   and **KOS net**.
@@ -675,8 +697,9 @@ trips (PORTALS 9.2).
     since Batch 9, 0099), frozen on the trip when it's booked with its basis. Until the
     trip is over, the card shows an estimate ("10% of the trip price"). Rows written
     before 0099 keep their basis, a share of KOS keeps, and say "of what KOS keeps".
-  - It locks when the trip is Completed, payable the day after the trip. Then the card
-    reads "owed, payable Sun Nov 8", or "paid".
+  - It locks when the trip is Completed, payable the day after the trip, from the start of
+    that day in Miami wherever the trip was. Then the card reads "owed, payable Sun Nov 8",
+    or "paid".
   - **A cancelled trip** (the default, for Luke to confirm): the frozen rate on what was
     kept after refunds (less tax), locked at the cancel and payable the day after. A Lost
     trip pays none.
@@ -710,7 +733,8 @@ trips (PORTALS 9.2).
 - A refund never changes the stage, not even a full one (9.2).
 
 **Disputes** (rule 9.8)
-- Synced from Stripe, with the evidence deadline. The team is alerted.
+- Synced from Stripe, with the evidence deadline's day and hour on the team's clock. The
+  team is alerted.
 - An open dispute holds the owner's waiting pay. A lost one is absorbed by KOS (Luke
   #14). Nothing is clawed back on its own.
 
@@ -831,7 +855,8 @@ Luke's B21, B22, B33 and B36)
   than 7 days out, 8 hours from 2 to 7 days, 2 hours under 48 hours, and never later
   than 3 hours before the start. A reminder goes halfway. Texts wait for 8 AM to 9 PM,
   boat-local, unless it's short notice, when staff are alerted with the owner's phone too.
-  Under 3 hours to go, staff get "Call {owner} now" instead.
+  Under 3 hours to go, staff get "Call {owner} now" instead. The owner reads the deadline
+  on the boat's clock with its zone ("Answer by Fri 2:15 PM EST"), staff on the team's.
 - **The date is held** while the owner decides, until 2 hours after the deadline.
 - **The link** (`/o/[token]`) needs no login. It works until the trip starts and dies when
   the owner is asked again, or the boat or its owner changes. A bad link says "This link
@@ -857,20 +882,23 @@ Luke's B21, B22, B33 and B36)
 - Tabs: Overview, My boats and Charters, plus Earnings for the Owner role. Team, the
   owner switcher and Exit are in the account menu.
 - **Overview:** Waiting on you (request cards with Yes and Can't do it), Coming up,
-  Needs attention (problems only), and the 4-week outlook. Since wave 5, Needs attention
-  also flags a live rate with no net (Owner role) and a calendar whose last sync
-  failed, and the owner's own asks read "Owner asked" on their calendars.
+  Needs attention (problems only), and the 4-week outlook, from the earliest today among
+  their live boats. Since wave 5, Needs attention also flags a live rate with no net
+  (Owner role) and a calendar whose last sync failed, and the owner's own asks read
+  "Owner asked" on their calendars.
 - **Charters:** Requests, Upcoming, Past and Cancelled. Each opens its charter page,
   `/owner/charters/[tripBoatId]`, the same page the link opens. Since wave 5, **Tell
   KOS** there (and on the link) puts the owner's words on the trip's timeline and emails
-  the assigned person and `ADMIN_ALERT_EMAIL`.
+  the assigned person and `ADMIN_ALERT_EMAIL`. What happened lists, in order, when it was
+  booked, each changed time, and the owner's answers. Every time names its zone.
 - **The boat page:** Calendar (with Connect a calendar), Rates (Owner role; "Ask me
   before each booking" is gone since 2026-11-10), and Listing, where owners edit photos, specs, features, the description and insurance,
   with the policy's document. Since wave 5 the policy is a private file: View the
   policy signs a 5-minute link for admins and the boat's owner people only.
 - **Earnings:** next payout, booked ahead, by month, by boat and the statement, with one
-  set of payout words. Since wave 5, **Download a monthly statement** saves the 1st's
-  statement for a month that's over, as an `.html` file to print.
+  set of payout words. "This year" adds up every boat on the team's clock. Since wave 5,
+  **Download a monthly statement** saves the emailed statement for a month that's over in
+  every active region, as an `.html` file to print.
 - Owners see each trip's date, time, boat, guest count and occasion, and since
   2026-11-09 (Luke's A2) the guest's name, email and phone and the price KOS charged
   (the trip's total): on the charter page, the request cards and the request emails.
@@ -883,12 +911,19 @@ Luke's B21, B22, B33 and B36)
   (11.5; the role reads "No payouts or earnings"). They can answer requests.
 - Owners block dates, and remove only the blocks their own people made.
 - Owners set their net rates. Staff get a notice asking them to check the margin (3.4).
-- Each owner gets a monthly statement on the 1st (not KOS fleet), and insurance
-  reminders 30 days ahead.
+- Each owner gets a monthly statement between the 1st and the 3rd, once last month is over
+  in every active region (not KOS fleet), and insurance reminders 30 days ahead.
 
 **List your boat.** An owner lists a boat with its net rates. It stays off the site until
 staff set its margin and press Put it live in its boat page's To go live. There's no
 review queue (3.4).
+- They pick one of the active regions, each with its clock, or Another location, which is
+  saved as no region: nothing is picked for them. The marina comes from place suggestions,
+  with its point on the map, or is typed in without one.
+- The team's notice says where the boat leaves from and its region. For another location it
+  adds that a super admin has to add the region before the boat can go live.
+- The owner can hide a live listing and show it again, while it has a region and a place it
+  leaves from.
 
 ---
 
@@ -902,7 +937,8 @@ review queue (3.4).
   blocks.
 - **Imported calendars** (iCal, every hour). Guests can't book over an imported event.
   Staff get a warning. A payment that lands on one is flagged. After each sync, a clash
-  with a KOS trip is alerted once (10.4).
+  with a KOS trip is alerted once (10.4). An event with no time zone is read in the
+  calendar's own zone, else the boat's; an all-day one covers the boat's whole local days.
 - **The export feed** shows busy times only, labelled "Busy", each ending after the
   turnaround (10.5). Staff can revoke a boat's feed links.
 - **The Calendar pill** (`/admin/calendar`, PORTALS 9.5) is boats × days: 14 days from
@@ -921,14 +957,30 @@ review queue (3.4).
   - The composer and the lead face use the same free-boat rule. For a broker, a busy
     boat's reason reads only "Busy" and its hours, blocks included (2026-11-05).
   - A block or an imported event opens the boat page's calendar at that month.
-- **Regions.** Every boat is in Miami, Chicago, Connecticut or Greece, and its trips show
-  in that region's time. A boat with no region is off the site until staff give it one.
-  - Greece has no boats, and it's off (0090).
-  - Admins turn a region on or off in Settings > Regions. A region with live boats stays
-    on.
-  - Every region picker offers the active regions, plus the one a record already has.
+- **Regions.** Every boat is in a region, and its trips show in that region's time. A boat
+  with no region is off the site until staff give it one.
+  - Super admins add a region in Settings > Regions, rename it, set the months boats go out
+    there and its time zone, and turn it on or off; other staff who open Settings read
+    them. The time zone is fixed once the region has a boat or a trip. A region with live
+    boats stays on.
+  - There are seven to start with: Miami, Chicago, Connecticut and Greece (no boats, off
+    since 0090), and Hamptons, Bahamas and Dominican Republic (0114, off).
+  - Every region picker offers the active regions, plus the one a record already has. The
+    Boats filter also offers an off region that still holds boats, and Financials and the
+    Dashboard one with trips in the period.
   - Since wave 5, the server refuses a new trip, lead or boat in a region that's off,
     and a boat moving into it or going live. Editing an existing record isn't blocked.
+  - **A boat that changes region** takes its open trips along, each with a line on its
+    timeline. Nothing is re-timed: the change is refused, saying what to sort out first,
+    when a trip's or a block's time would read differently there, or while a trip has
+    another boat on it. The insurance keeps its last day. A Lost trip that's reopened goes
+    to the region its boat is in; where the clock differs it stays as it was, and staff are
+    told to swap the boat or start a new trip.
+  - A region that's on and has live boats is on the website by itself (section 12).
+  - For a country outside the US, the Bahamas, Puerto Rico, the Dominican Republic and
+    Greece, its code goes in `SUPPORTED_LOCATION_COUNTRIES`
+    (`shared/lib/constants/map-constants.ts`; Google takes 15 at most), so guests can find
+    it by typing.
 
 ---
 
@@ -938,7 +990,7 @@ review queue (3.4).
 
 | To | Messages |
 |---|---|
-| Guests | We got your question; we got your request; the quote with the trip link; payment received (the receipt); payment clearing; payment failed; trip confirmed; the balance went up; balance reminder; balance due; trip details 48 hours before, with "gratuity isn't included"; thank you, 1 to 3 days after (with a review link when `GUEST_REVIEW_URL` is set); trip cancelled; refund issued; account invite; since 2026-11-07, "You have a new message about your trip" (something in the trip's messages unread for 10 minutes, at most hourly) |
+| Guests | We got your question; we got your request; the quote with the trip link; payment received (the receipt); payment clearing; payment failed; trip confirmed; the balance went up; balance reminder; balance due; trip details 48 hours before, with the boarding details, parking and "gratuity isn't included"; thank you, 1 to 3 days after (with a review link when `GUEST_REVIEW_URL` is set); trip cancelled; refund issued; account invite; since 2026-11-07, "You have a new message about your trip" (something in the trip's messages unread for 10 minutes, at most hourly) |
 | Sign-in | Sign-in code; the code to confirm an email; one password email, whichever fits (since 2026-11-06): set-up ("You've been added to KOS Yachts", to a login an admin added that hasn't signed in: what they were added as, sign in with a code, a smaller link to choose a password), choose a password (a login with no password), or reset password; change email (a code to the current address when it's confirmed, then one to the new address, both typed in the profile) |
 | New accounts, while it's on (built 2026-12-23) | The welcome email, with an offer's code when one is picked (marketing, rule 14.6) |
 | Guests, from staff | Reply (staff's own words, by email or text, from a lead or a trip); the balance link, sent now |
@@ -952,6 +1004,11 @@ review queue (3.4).
 **How it behaves**
 - Each email or text is a message row with a dedupe key, so no job sends twice. A failed
   send is retried, up to 5 times.
+- **What guests, owners and captains get without anyone pressing Send** is listed in
+  Settings > Automated emails, with a preview and Send test email (section 11). A test is a
+  copy with made-up details: it has no message row.
+- **A time in a guest's or an owner's email or text** always names its zone ("Sat, Nov 28 ·
+  10:00 AM – 2:00 PM EST", or "Athens time").
 - **Texts** go only to customers who agreed (14.1). Every text says "Reply STOP to opt
   out". STOP and START come back through the Twilio webhook, and Twilio's "opted out"
   error counts as STOP too. Since 2026-12-22 every text to a guest or an owner needs the
@@ -1022,11 +1079,12 @@ key updates post into the same thread for the guest; owners, captains and crew h
 none. A guest sees only their own trips', a broker only the trips assigned to them
 (another trip is "not found"), and a broker never reads another broker's messages on a
 trip moved to them. A message is plain text, up to 4,000 characters, never edited or
-deleted. Unread: the guest has their own read mark, and the team shares one, so one
-admin or the broker reading a thread clears it for everyone on the team; updates count
-for the guest only. A line unread for 10 minutes sends that side one email, at most once
-an hour per trip: the guest's goes to their email (off production, the test inbox), the
-team's to the trip's assignee, else ADMIN_ALERT_EMAIL. No texts yet. Where the database
+deleted. The team reads its time on the team's clock, the guest on the trip's. Unread:
+the guest has their own read mark, and the team shares one, so one admin or the broker
+reading a thread clears it for everyone on the team; updates count for the guest only. A
+line unread for 10 minutes sends that side one email, at most once an hour per trip: the
+guest's goes to their email (off production, the test inbox), the team's to the trip's
+assignee, else ADMIN_ALERT_EMAIL. No texts yet. Where the database
 branch has Neon Realtime, messages and counts arrive live; elsewhere an open thread or
 list checks every 8 seconds, and the counts every minute. Updates the team chose not to
 tell the guest about ("Tell the guest" unticked) don't post. Deleting a trip deletes its messages; deleting a login
@@ -1041,8 +1099,8 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 
 | Job | When | What it does |
 |---|---|---|
-| `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Since 2026-12-23, while it's switched on, sends the welcome email to new accounts (rule 14.6), up to 50 people a run. Since 2026-11-07, emails a trip's guest or team about a message unread for 10 minutes (at most hourly). Retries failed messages. Since 2026-12-24, sends offers by text, from noon to 8 PM in Miami (rule 14.9). Since 2026-11-18, right after closing trips, works out again the figures of any trip still marked (section 5). |
-| `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. Since wave 5, closes a New or Replied lead as No answer after 21 days with no activity, or once its fixed date has passed. Since 2026-11-18, last, checks every trip's figures against its money and fails when one was wrong without being marked; it fixes it and names the trip and the figures. |
+| `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Confirms a trip its captain's other trip held back, once that's sorted out. Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Since 2026-12-23, while it's switched on, sends the welcome email to new accounts (rule 14.6), up to 50 people a run. Since 2026-11-07, emails a trip's guest or team about a message unread for 10 minutes (at most hourly). Retries failed messages. Since 2026-12-24, sends offers by text, from noon to 8 PM in Miami (rule 14.9). Publishes the news posts scheduled for then. Since 2026-11-18, right after closing trips, works out again the figures of any trip still marked (section 5). |
+| `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements, on days 1 to 3, once last month is over in every active region (each owner gets a month's once). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. Since wave 5, closes a New or Replied lead as No answer after 21 days with no activity, or once its fixed date has passed. Since 2026-11-18, last, checks every trip's figures against its money and fails when one was wrong without being marked; it fixes it and names the trip and the figures. |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
 | `marketing-sync` | Hourly, at :30 | Since 2026-12-22, first asks Resend about each campaign still Scheduled after its time (up to 50 a run): sent there becomes Sent, at Resend's time; deleted there becomes a draft again, and so does one Resend calls cancelled or a draft, but only an hour or more after its time (until then it may be a schedule Resend hasn't started); queued waits for the next run. Since 2026-12-23 it also asks about campaigns sent in the last 7 days with no results yet: one Resend took and then sent to nobody (its plan holds fewer contacts than KOS has) becomes a draft again after the same hour. The Campaigns list ("Not sent"), the Calendar and its own page say so until it is sent again or deleted; the bell shows the job until its next good run, to admins only. One that failed or was cancelled after its first emails were out counts as sent, never a draft. A failure there never stops the rest. Then brings Resend's lists up to date, up to 1,000 people a run. Since 2026-12-23 everyone who gets marketing email goes on them, new guests included; whoever unsubscribed is unsubscribed there; and someone the rule now leaves out (a new captain, a broker's client) comes off, never marked unsubscribed. People coming off go first. Off the live site only …@resend.dev addresses go. Last, since 2026-12-23, its own step: asks Resend what became of each campaign sent in the last 30 days (delivered, opened, clicked, bounced, spam, unsubscribed) and keeps the counts on the campaign. An answer it can't read changes nothing and shows as a failed step. Then, since 2026-12-24, "Social post status": asks Buffer what became of each post scheduled there, once Buffer is connected. |
 | `owner-payouts` | 15:00 UTC | Releases owners' pay a super admin released, to an approved bank, from the local day after each trip (PORTALS 8.6), and makes up any gap |
@@ -1093,8 +1151,8 @@ were empty: nothing automatic had ever run on the new data.
     `alertTeam` now returns what happened for each recipient, and the jobs count that
     (`redirected`, `duplicate`, `noTeamRecipient`). The overdue-balance and reply-due
     alerts count the same way now.
-  - The stale-checkout sweep writes no event on the trip, so the timeline doesn't show
-    it (PORTALS 10.2 says every automatic step should).
+  - The stale-checkout sweep wrote no event on the trip, so the timeline didn't show
+    it (PORTALS 10.2 says every automatic step should). It writes one since (section 3).
   - The first unknown-job call got a bare 400. That was the test harness: `.env.local`
     has Windows line endings, so the secret read from it carried a stray character. The
     app was fine.
@@ -1279,6 +1337,15 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 - **Limits:** 3 email codes per address in 10 minutes, and 20 from one network. A code
   to confirm an email counts only when it's sent (asked for signed in as that address).
   Text codes: 3 per number and 10 from one network. Text sign-in has "Send a new code".
+- **Trying a code, and the forms anyone can send,** have limits too, counted once for every
+  server, by a hash of who or what is trying:
+  - a texted code: 8 tries per number in 10 minutes. Finishing a phone sign-up: 5 tries
+    per code in 15 minutes, 10 from one network in 10.
+  - the website's forms: 5 per form from one network and 3 per email in 10 minutes. The
+    news page: 5 from one network.
+  - an owner invite: 20 codes sent and 20 tried from one network in 10 minutes, 8 tried per
+    invite; 10 sign-ups from one network, 5 per invite.
+  - Tell KOS on an owner's answer link: 5 per link and 5 from one network in 10 minutes.
 
 ---
 
@@ -1389,7 +1456,7 @@ Set owner's correction).
 | `/admin/boats/[id]/edit` (since wave 3) | `/admin/boats/[id]`, the boat page |
 | `/admin/boats/[id]/calendar` (since wave 3) | `/admin/boats/[id]#calendar`, keeping `?month=` |
 | `/admin/boats/create` (since wave 3) | `/admin/boats?new=1`, the New boat sheet, keeping `?owner=` |
-| *(new)* | `/admin/money`, `/admin/settings/regions`, `/admin/settings/automations` |
+| *(new)* | `/admin/money`, `/admin/settings/regions`, `/admin/settings/automations`, `/admin/settings/emails` |
 
 `/admin/assistant` hasn't moved. It's the KOS Agent: since 2026-12-24 a button in the top bar
 from md, an item in the account menu below it, and in search.
@@ -1397,16 +1464,17 @@ from md, an item in the account menu below it, and in search.
 **Dashboard** (`/admin`, since 2026-11-19, rebuilt 2026-12-21 for the staff roles;
 PORTALS 9.1)
 - **The period row:** the period's words with ‹ › steps, and Month · Year · All time and
-  the regions (when more than one is on), Financials' own `PeriodControls`; the URL
-  carries `?period=` and `?region=`. For someone who sees the money, a round **Hide
-  money** switch at its end.
+  the regions (when there's more than one to pick, as on Financials), Financials' own
+  `PeriodControls`; the URL carries `?period=` and `?region=`. For someone who sees the
+  money, a round **Hide money** switch at its end.
 - **Upcoming trips** (Luke's Charter Dash), always, from today: four tabs, each with
   how many trips it lists (Next 30 days, Next 7 days, Not ready, Balance overdue; the
   last two amber above zero), the tab's days as a strip, then every departure by day,
   Today first, with a muted "Week of Tue, Dec 29" line before each later
-  Tuesday-to-Monday week. A row: the boat's photo, the time out ("10:00 AM–2:00 PM"),
-  the boat and trip ref; guest, guests and the pickup; chips in words (Underway, the
-  owner's OK or KOS fleet, the captain, and Paid or what's due or overdue).
+  Tuesday-to-Monday week. A row: the boat's photo, the time out ("10:00 AM–2:00 PM", with
+  "CST" when the boat's clock isn't the team's), the boat and trip ref; guest, guests and
+  the pickup; chips in words (Underway, the owner's OK or KOS fleet, the captain, and Paid
+  or what's due or overdue).
 - **With money** (admins, super admins and Finance, money not hidden): Cash position and
   Owner payouts beside Upcoming ("Right now"), then Performance (GMV, Expenses, Revenue,
   Trips, the chart, the guests' payments split by trips ahead and sailed) and Broker
@@ -1433,6 +1501,8 @@ PORTALS 9.1)
   refund due or to review, an open dispute, a payment on a closed trip, owner pay
   missing or to decide, a calendar clash, a payout problem and insurance expiring.
 - Grouped Now, Today and This week, with Mine or Everyone.
+- A quote's end is on the team's clock. Insurance reads "ends today" through the boat's last
+  covered day, and expired only after it.
 - A broker sees only the rows assigned to them, and nothing about owner pay or the
   system.
 - **KOS fleet's boats** need their OK only on booked trips within 48 hours, so they
@@ -1465,7 +1535,8 @@ redirects)
   notes only, is saved (section 10).
 - **A person's page** (`/admin/directory/[id]`) opens whichever of their ids a link used:
   details edited in place, trips and leads, work, the owners they belong to, consent and
-  history. Login details' Access row shows their level as its colored badge and
+  history. A captain's, crew member's or owner's trips show on each trip's own clock. Login
+  details' Access row shows their level as its colored badge and
   "Workspace member" (since 2026-12-22; it read "Operations, workspace member" before),
   with Change access for a super admin, or Broker / "No admin or broker access" with a
   super admin's Broker on/off (only off for a deactivated login) and **Add to
@@ -1513,9 +1584,15 @@ redirects)
   money, team, details and history (section 6).
 
 **Boats** (`/admin/boats`, since wave 3, PORTALS 13.5)
-- **The list's filters:** search, Live or Hidden, region, owner (KOS fleet is one), and
-  No rate. Each row shows its owner, the cheapest rate (an amber No rate chip when
-  there's none) and its status.
+- **The list's filters:** search, Live or Hidden, region (or No region,
+  `?noRegion=true`), owner (KOS fleet is one), and No rate. Each row shows where it is, its owner, the
+  cheapest rate (an amber No rate chip when there's none) and its status.
+- **Set region** (`boat:edit`): tick boats on the page, pick a region in the bar above the
+  table, and each moves on its own. One that can't (section 7) stays ticked, listed with
+  why; the rest still move.
+- **Put live**, in the same bar while a hidden boat is ticked, puts them on the site
+  together with the boat page's own checks. An owner's new listing and a boat with no rate
+  are left to their pages.
 - **New boat** (+, or `?new=1`) is a sheet: name, owner, region, type, make and model,
   length and guests. It opens the new boat's
   page, where its rates, photos and rules are added.
@@ -1524,8 +1601,9 @@ redirects)
     Change (the Set owner sheet, section 6), how they're paid, and who runs the listing.
     It shows Booked this year and KOS keeps this year, New trip on this boat, Public
     page, and ⋯ with Hide and Delete.
-  - **To go live,** while it's hidden: 5 photos, a rate with the owner's net, a region
-    and current insurance, each linking to its block, and Put it live.
+  - **To go live,** while it's hidden: 5 photos, a rate with the owner's net, a region,
+    where it leaves from and current insurance, each linking to its block, and Put it live.
+    The server refuses a boat with no region or no place it leaves from.
   - **Calendar:** a month (`?month=2026-11`). Click or drag days to block them, and click
     a block to lift it. Under it are the connected calendars (sync state, Retry) and the
     export feed link.
@@ -1533,9 +1611,12 @@ redirects)
     margin, "Set by hand" and "Can't be quoted" chips, and the cleaning fee. Fill nets
     from guest prices sets every missing net in one confirm (price ÷ (1 + margin),
     rounded down to the business rules' price rounding).
-  - **Booking rules:** region, guests, minimum hours, notice, turnaround, hours and
-    Instant Book.
-  - **Listing:** photos, specs, features, description and add-ons.
+  - **Booking rules:** region (its open trips go with it, or the change is refused:
+    section 7), guests, minimum hours, notice, turnaround, hours and Instant Book.
+  - **Listing:** photos, specs, features, description, add-ons, where it leaves from, and
+    boarding details and parking, which only booked guests get. An amber line says when the
+    place names another region, or its map point is over 150 miles from that region's other
+    boats; it never stops a save.
   - **Trips:** the next 5, and All trips (Trips filtered by the boat).
   - **Insurance:** the end date (amber within 45 days), the policy details and its
     document, uploaded as a private file since wave 5 (View the policy signs a short
@@ -1547,7 +1628,9 @@ redirects)
 Financials replaced Report on 2026-11-18):
 - **To collect:** guests' balances, Overdue, Due this week and Later. **Send link** sends
   the guest's trip link to pay what's left (email, and text when they agreed). Copy pay
-  link copies it. With no email or texts on file, only Copy pay link.
+  link copies it. With no email or texts on file, only Copy pay link. Last, Bank payments
+  clearing: balances a bank payment covers, with nothing to send. If it fails, the balance
+  goes back to its group.
 - **To pay** (admins):
   - **Send by Zelle,** with Mark sent: owners' Zelle pay (late ones first), then guests'
     hand refunds not sent yet. Mark sent takes the day and an optional confirmation
@@ -1565,8 +1648,8 @@ Financials replaced Report on 2026-11-18):
     Stripe (asked only while this tab is open; a failure shows nothing), then payouts that
     failed.
 - **Commissions** (admins):
-  - **Payroll** for a month, with month arrows: a team record's older commissions. The
-    team earns nothing new.
+  - **Payroll** for a month, with month arrows: a team record's older commissions, paid
+    ones too, in any year. The team earns nothing new.
   - A panel per broker: Team or Outside, their rate, Owed and Paid this year, Mark paid
     for an outside broker (by Zelle), and a row per trip reading Estimate, Owed or Paid.
     Mark paid is a super admin's.
@@ -1578,12 +1661,13 @@ Financials replaced Report on 2026-11-18):
   - Only a locked commission on or after its payable day can be paid. Each payment is
     on the trip's timeline. The broker gets no message.
 - **Financials** (admins; it replaced Report on 2026-11-18): Month, Year or All time,
-  with arrows, and All regions or one when more than one is on.
+  with arrows, and All regions or one, when there's more than one to pick: the active ones,
+  an off one with trips in the period, and the one picked. Past four they're a dropdown.
   - **The statement:** the trips sailing in the period from Guest pays down to KOS net,
     with trip costs by kind; Owners' boats and KOS fleet beside All trips when the period
     has both. Cancelled trips count what was kept and are counted apart. Then **By trip**
     for a month, **By month** for a year, **By year** for all time. Export CSV gives a
-    line per trip and the total.
+    line per trip, with its region's name, and the total.
   - **Company** (super admins, every region): other income and overhead by category, and
     the company take, KOS net from trips plus other income less overhead. **Add** enters
     an amount once on a day or every month from a month, never ahead. A one-off is
@@ -1600,10 +1684,11 @@ Financials replaced Report on 2026-11-18):
 
 **Settings** (the gear, `/admin/settings`)
 - Since 2026-12-21 a left rail of sections, not a row of tabs (below lg, one row of pills
-  above the page): Business rules, Workspace members, Add-ons, Regions and Automations, one list, each
-  section shown only to a role that opens it. Each page is titled with its section's
-  name, with its New … in that title row. Campaigns, the Mailing list and the Blog were
-  its Marketing group until 2026-12-22; they are the Marketing pill now (below).
+  above the page): Business rules, Workspace members, Add-ons, Regions, Automations and
+  Automated emails, one list, each section shown only to a role that opens it. Each page
+  is titled with its section's name, with its New … in that title row. Campaigns, the
+  Mailing list and the Blog were its Marketing group until 2026-12-22; they are the
+  Marketing pill now (below).
 - **Business rules:** the settings in section 5.
 - **Workspace members** (`/admin/settings/members`, since 2026-12-21; PORTALS 3.5; it
   was Team at `/admin/settings/team` until 2026-12-22, renamed before it was pushed, so
@@ -1622,8 +1707,16 @@ Financials replaced Report on 2026-11-18):
   login with no role, whatever is sent).
 - **Add-ons:** the old page, moved. Its dialog's Delete shows only to admins and super
   admins (`boat:delete`, since 2026-12-22); Operations switch an add-on off with Active.
-- **Regions:** On or Off for each region (section 7).
+- **Regions:** each region's name, months, time zone, boats and trips, and On or Off, with
+  New region (section 7). It says how many boats have no region and opens them on the
+  Boats list.
 - **Automations:** each job's last run (section 9).
+- **Automated emails** (`/admin/settings/emails`): what guests, owners and captains get
+  without anyone pressing Send, and when, each opening a preview made of sample details with
+  Send test email. Sign-in emails, team alerts and the welcome email (Marketing's) aren't on
+  it. Admins, super admins, Operations and Finance open it, and nobody edits the words
+  there: they're in the code. Off the live site a test goes only to an `ADMIN_ALERT_EMAIL`
+  address or one at @resend.dev; anything else is refused.
 - Business rules, Regions and the mailing address are a super admin's to change; an
   admin reads them, with "Read-only" in each panel's aside.
 
@@ -1637,7 +1730,8 @@ Financials replaced Report on 2026-11-18):
 - **Campaigns and Blog:** the old pages, moved (`/admin/marketing/campaigns`,
   `/admin/marketing/blog`). Since 2026-12-22 Campaigns and the campaign page have
   loading skeletons, and a campaign's status and a post's share one tag style: Sent and
-  Published green, Scheduled blue, Draft (and Archived) neutral.
+  Published green, Scheduled blue, Draft (and Archived) neutral. A Scheduled news post needs
+  a publish date and goes up by itself, within 15 minutes of it (section 9).
 - **Campaigns since 2026-12-22:**
   - **The status is the one stored.** A schedule whose time has passed stays Scheduled,
     with "sending now" after its time, until `marketing-sync` asks Resend (section 9). One
@@ -1765,8 +1859,9 @@ Financials replaced Report on 2026-11-18):
     nothing of it, and Settings > Automations has one row, "Social publishing". It has never
     run against the real Buffer.
   - **Idea Studio (2026-12-24)** writes post and email ideas from the fleet, the offers, the
-    calendar and the brand voice (rule 14.10, PORTALS 3.3). It needs `ANTHROPIC_API_KEY`, the
-    KOS Agent's own.
+    calendar and the brand voice (rule 14.10, PORTALS 3.3). A boat is in season in its
+    region's months from Settings > Regions, or all year where none are set. It needs
+    `ANTHROPIC_API_KEY`, the KOS Agent's own.
   - A sent campaign keeps Resend's counts, asked for every hour for 30 days and again when
     someone opens it. Resend's first answer, 0 of everything, isn't kept: every page says
     the results aren't in yet. Until Resend's sending domain has open and click tracking on,
@@ -1896,7 +1991,9 @@ Financials replaced Report on 2026-11-18):
   no images and link only to the admin and kosyachts.com. Each person has 60 messages a day and
   the team 200 (`ai_use` counts them, never what was asked). Since wave 5 they read Trips'
   lanes and Next, the Dashboard's Upcoming trips read (30 days on the page; the tool
-  passes its own span, 7 by default) and Needs you (the bell's).
+  passes its own span, 7 by default) and Needs you (the bell's). Searching trips and the
+  months' figures take a region by its name or id, and an unknown one is answered with the
+  names there are.
 
 ---
 
@@ -1905,6 +2002,19 @@ Financials replaced Report on 2026-11-18):
 - The marketing site: about 30 public pages, the news blog, and Google reviews as
   testimonials.
 - Boat search with the map and filters, and the boat pages.
+  - **The places it offers** (the menu, the footer, the home page's tiles and a search with
+    no results) are one list, worked out from the live boats: Miami, Fort Lauderdale, Naples
+    and West Palm Beach by their area on the map, and every other region that's on and has
+    live boats. Nothing is typed in by hand.
+  - A region's place opens `/boats/search?region=<id>`: its name heads the results and shows
+    as a filter that can be taken off. A region that isn't there finds nothing.
+  - A place typed without picking a suggestion takes Google's first one, or says "We couldn't
+    find that place. Try a city or town nearby."
+  - No results offers the places and "send us a request", the home page's form.
+- `/sitemap.xml` and `/robots.txt`, built by the app (`app/sitemap.ts`, `app/robots.ts`): the
+  site's own pages, every live boat and every published post, worked out again at most once
+  an hour. The old `/sitemap-0.xml` and `/server-sitemap-boats.xml` redirect to it. Off the
+  live site, `robots.txt` asks search engines to read nothing.
 - Boat makes and models (an "Add" for staff, "Other" for owners), media uploads, add-ons.
 - Better Auth accounts and sessions, the cookie banner (analytics only after Accept),
   and owner accounts with invites.
@@ -2042,16 +2152,12 @@ Other things that aren't there yet:
   (BACKLOG, "Left open by messaging").
 
 **Known gaps** (each is in `docs/BACKLOG.md`)
-- The public inquiry forms, checking a texted code and finishing a phone sign-up are
-  rate-limited in each server's memory, so the limit doesn't hold across Vercel's
-  servers. Sending a code, by email or text, and passwords are limited in the database.
+- Promo code tries, the KOS Agent's and Idea Studio's per-minute limits and tests of the
+  automated emails are counted in each server's memory, so those limits don't hold across
+  Vercel's servers. The rest are counted in the database (section 10).
 - Captain double-booking is checked by the app, under a lock, not by the database.
 - The Trips list works out each row's Next in code, so the Waiting-on filter and the Open
   lanes' order load every candidate row. Fine at KOS's size.
-- A trip a payment left at Reserved because its captain is double-booked is still
-  confirmed if staff record an owner's OK again before swapping the captain. The confirm
-  step itself doesn't check for clashes.
-- Closing a stale checkout writes no event, so the trip's history doesn't show it.
 - Search by amount reads every trip that can still owe, 500 at a time, because money is
   worked out in code. Fine at KOS's size.
 - Crons run only on Vercel production, so off it nothing flags a late job, closes stale
@@ -2084,7 +2190,7 @@ without new code.
 | 14 | A chargeback after the owner was paid | KOS absorbs it | Code |
 | 15 | Reminder and alert timing | 3 days before the due date and on the day; "not confirmed" 48 hours before | Settings |
 | 16, 17 | Broker commissions | Only the client's own broker earns (Luke decided #16), on the trips assigned to them, at their own rate, a share of the trip price, frozen at booking; paid the day after the trip (section 5) | Code; each broker's rate on the broker's page (the Broker panel, super admins) |
-| 18 | Boats outside the four regions | Off the site until staff give each a region | The boat form |
+| 18 | Boats outside KOS's regions | Off the site until staff give each a region. A super admin can add one | Settings > Regions, and the boat page |
 | 19 | Rounding guest prices | Up to the nearest $5 | Settings |
 | 20 | Broker commission on a cancelled trip | The frozen rate on what KOS kept after refunds, payable the day after the cancel (section 5) | Code |
 
@@ -2556,7 +2662,7 @@ a page or route is neither seen by the proxy nor checking for itself.
   Vercel's command-line tool won't remove a variable without the account owner's
   approval, so `0` is the quick way and the dashboard is the other.
 - Still served while dark: `/_next/static`, `/_next/image`, the files in `public/`, the
-  icons, `robots.txt` and the sitemaps. A new top-level folder in `public/` has to be
+  icons, `robots.txt` and `sitemap.xml`. A new top-level folder in `public/` has to be
   added to the list in `shared/lib/maintenance.ts`.
 - A method a skipped route doesn't have answers 405, not 503. So check the Resend and
   Twilio webhooks with a POST, never a GET.

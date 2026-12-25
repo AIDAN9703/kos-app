@@ -103,6 +103,11 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   A row opens its record; no ⋯ column. The pager (`AdminListPagination`)
   sits 20px under the table and hides itself at a count of 0. Toolbars sit
   20px above the table (`pb-5`).
+- **Changing several rows at once** (Boats' Set region and Put live, `BoatsBulkBar`): a tick box
+  leads each row, for roles that may make the change, and the header's ticks the page.
+  While rows are ticked a glass bar sits over the table: "3 selected", the choice, one gold
+  button, any other change in glass, and Clear. Each row saves on its own; one that can't stays ticked, and the bar
+  lists it with the reason and a link.
 - **Section rails (Settings and Marketing):** an area made of sections
   gets one left rail. Each section's page renders `SectionFrame`
   (`shared/admin/components/section-frame/`) with its area
@@ -229,6 +234,9 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
 - **`flush`** for content that runs edge to edge (a photo, a table, a strip
   of `GlassFigure`s): no padding, clipped to the corners; a title keeps its
   padding above it. Never `className="p-0"`.
+- **An email shown in the admin is `EmailPreviewPanel`** (Desktop or Mobile), and its test
+  copy `SendTestButton` (`shared/admin/components`): Marketing and Settings > Automated
+  emails use both.
 - Don't nest boxes in boxes: inside a panel use rows separated by hairlines
   (`border-b border-glass-border`), not inset tiles inside tiles. Headline
   numbers in a panel are `GlassFigure`s in one `<dl>`, split by hairlines.
@@ -286,7 +294,9 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   leaves room for the close X, so a long title wraps before it; a dialog
   needs no `pr-8` of its own.
 - **Choices of two to six short options are pills** (`SegmentedPills` in
-  `shared/admin/filters`); longer lists are a `Select`. `disabled` locks
+  `shared/admin/filters`); longer lists are a `Select`, and so is one staff can add to
+  (regions: `pickableRegions`). The Dashboard's and Financials' region choice is pills up
+  to four regions, a menu past that (`RegionMenu`). `disabled` locks
   them while a change saves. Page tabs are `SegmentedNav` (also Settings'
   row of sections on a phone); `fill` makes the pills share the row on a
   phone. The track is as wide as its pills (no
@@ -401,6 +411,14 @@ instead of repeating classes:
   spaces around the dash ("9:00 AM–5:00 PM", `formatBoatWhen(…, { tight:
   true })`); emails and texts keep the spaced form. Helpers:
   `shared/domain/when-words.ts`, pure, for screens and domain files alike.
+- **A time says whose clock it's on** (`shared/domain/zone.ts`; never format "zzz"
+  yourself, it has no short name for some zones):
+  - Guests and owners may be anywhere, so a time they read always names its zone:
+    `withZone` ("Fri 2:15 PM EST"), or "Athens time" where there's no short name.
+  - Staff read a boat's time with its zone only when the boat's clock isn't the team's at
+    that moment: `withZoneIfAway` ("6:00 AM CST").
+  - A deadline staff act on, and when something happened, is on the team's clock:
+    `teamTime` ("2:00 PM", or "2:00 PM EST" when the boat is on another one).
 
 ## States
 

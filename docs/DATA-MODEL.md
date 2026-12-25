@@ -112,7 +112,7 @@ flowchart LR
 | Record | What it holds | Today |
 |---|---|---|
 | **boat** (kept) | Its owner and region, plus the boat's settings: who runs it (KOS or the owner), legal passenger limit, KOS margin %, Instant Book, turnaround, minimum hours, advance notice, operating hours, cleaning fee, insurance expiry, cancellation policy text. Also the listing details. Money in cents. | Money is in dollars. Only self-listed boats have a margin. A "security deposit" field is really the first payment (it goes away). Operating hours are fixed in the browser. |
-| **region** (new, a short fixed list) | Miami, Chicago, Connecticut, Greece: the time zone and currency of each | A time zone on each boat |
+| **region** (new) | Each area KOS charters in, added by staff: its name, time zone, the months its boats go out, and whether it's switched on | A time zone on each boat |
 | **boat rate** (`boat_pricing_tier`, reshaped) | A length (in hours or days), the owner's net and the guest price, all in cents | Hours only, and the guest price is in dollars |
 | **add-on** and **boat add-on** (kept) | The catalog and each boat's prices, plus what each add-on costs KOS and who the vendor is | No cost or vendor |
 | **busy time** (new) | One row for each period a boat is busy (see the list below) | Spread over 3 places (see below), and the database guards only booked bookings |

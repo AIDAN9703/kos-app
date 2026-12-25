@@ -1,8 +1,9 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-12-23 (discount
-codes, marketing email and the mailing list, section 7; 2026-12-22: the marketing pass;
+work; this file is what we've decided to do later. Last updated 2026-12-25 (what the
+switch-over settled, regions, the overnight fixes; 2026-12-23: discount codes, marketing
+email and the mailing list, section 7; 2026-12-22: the marketing pass;
 2026-12-20: brokers and other trips' numbers, done; 2026-12-19: the road from here, the
 go-live items, the boat counts and the 2026-12-18 sweep's findings; the rest is as of 2026-11-18), after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
@@ -38,40 +39,13 @@ is live (APP-STATE 16.8).** What it left open:
   so a longer one can be set any time (then redeploy).
 - The rest of step 3 below.
 
-1. **Before the night** (APP-STATE 16.3). What is left:
-   - The last case of the payment test pass (APP-STATE 16.3 step 10): direct deposit
-     end to end, which goes through Stripe's bank form and is Aidan's or Luke's to do.
-     The other four passed on 2026-12-18 (APP-STATE 16.1).
-   - Stripe's live mode (APP-STATE 16.3 step 12): the Connect endpoint and its setting
-     the day before, the platform webhook's events on the night. The payment method
-     configuration is made and set (2026-12-18: no Affirm, no Klarna). Production's
-     settings were checked the same day (step 11): nothing the night needs is missing.
-   - Luke's money rules in Settings (the deposit, when the balance is due, the fee) and
-     what happens to KOSi's lead email. Both are under "Waiting on Aidan" below.
-     Proposed with them: the Dashboard's "Revenue" reads "KOS net" until step 4.2 gives
-     him his own number.
-   - Pick the night: not the 1st to the 3rd of a month, with Luke free the next morning.
-   - The rest of the rehearsal on a copy of production (APP-STATE 16.4 steps 2 to 4):
-     the read-through with Luke, the click-through on a kept copy, and the way back
-     practised on a copy of production. The chain itself passed on 2026-12-18
-     (APP-STATE 16.1).
-   - A paid booking and a refund on the dev site, with Stripe's events in the shape the
-     live site will get (APP-STATE 16.1).
-   - The other calls under "Waiting on Aidan" that block the night: List your boat, the
-     one login that isn't ACTIVE, boats with a past insurance date, owner statements on
-     the 1st, old proposal links, what 0094 drops.
-   - The small fixes of APP-STATE 16.3 step 5.
-   - In Vercel: check that Fluid compute is on and that Production's `DATABASE_URL` is
-     the `-pooler` host, and call one cron on the dev site with the secret (APP-STATE
-     16.3 step 4).
-
-   New work lands on `dev` and shows on dev.kosyachts.com. Since the night, a change
-   with a migration goes live in two steps (`docs/WORKING-TOGETHER.md`).
-2. **The night** (APP-STATE 16.5). `main` becomes the rebuilt app.
-3. **The week after** (APP-STATE 16.7). What only production can show, error monitoring,
-   each boat to its owner and its region. Then the tidy: the trial database branches
-   go, local development gets a fresh branch from the new production, and the Vercel
-   project's Preview settings stop being production's.
+1. **Before the night:** done.
+2. **The night:** done on 2026-12-22. A change with a migration now goes live in two steps
+   (`docs/WORKING-TOGETHER.md`).
+3. **The week after** (section 1 and APP-STATE 16.7). What only production can show, error
+   monitoring, each boat to its owner and its region. Then the tidy: the old trial
+   database branches go once `dev` no longer stands on them, and the Vercel project's
+   Preview settings stop being production's.
 4. **Then the back office Luke runs the business with**, a piece at a time, each one
    usable by itself. Drafted 2026-12-13 from a read of KOSi; it waits on Luke's answers,
    and the full design is kept outside this public repository.
@@ -100,11 +74,13 @@ is live (APP-STATE 16.8).** What it left open:
 - **The owner setup.** Owners can be managed from the admin and from their own portal
   (and a test owner account shows both sides); how the two fit together, and what the
   owners themselves should do, needs sorting out with Luke.
-- **Regions.** Only Miami, Chicago, Connecticut and Greece exist, boats sail in other
-  places too, and boats are assigned to regions. Decide what a region is for (search,
-  money reports, the team's time zone) and which ones the business needs.
-- **Automations.** Settings > Automations shows them, but they can't be tested, changed
-  or switched off from there.
+- **Which regions KOS sells.** Regions are rows staff add and switch on themselves now
+  (Settings > Regions; BUSINESS-RULES 1.5). The Hamptons, Bahamas and Dominican Republic
+  are in, switched off, for the boats that sail there. Say which to switch on, and
+  whether Singapore (one boat) is one.
+- **Changing or switching off an automated email.** Settings > Automated emails lists
+  each one, shows it and sends a test. Changing the words or switching one off still
+  takes a code change.
 - **A marketing area: done 2026-12-22.** Marketing is its own pill at the end of the top
   bar (Campaigns, Mailing list, Blog; PORTALS 3.3), no longer in Settings. The pass on
   its campaigns and list that followed is done too, and Offers joined it on 2026-12-23,
@@ -128,40 +104,22 @@ Added 2026-12-22, in the order Aidan wants to take them:
 Decisions only you (with Luke, where it says) can make. Each has a default or an interim
 build, so nothing is blocked.
 
-- **Go-live: what the one-night cutover still waits on (2026-12-13).** The runbook is
-  APP-STATE section 16 (SCHEMA section 13 has the reasons). These block the night:
-  - **The night itself.** Not the 1st to the 3rd. The new build is promoted between
-    midnight and 9:00 local time of every region with trips, because the first scheduled
-    run emails guests within 15 minutes whenever it's later than that. Agree a give-up
-    time with Luke.
+- **Left open by the switch-over (2026-12-22), with Luke:**
+  - **Owner statements, before January 1.** They send by themselves on the 1st to the 3rd
+    of each month, for the month before (`features/jobs/jobs/monthly-statements.ts`). The
+    first ones from this app are December's. If they shouldn't go, say so before then.
   - **Luke's money rules.** Built: flat 3.99% on every trip, 50% deposit, balance due 7
-    days before, a quote holds the date 48 hours. Production: 3.99% + $0.99 on cards
-    only. Luke's written answers: no fee, 25%, no hold. Settings values, but the terms
-    and cancellation pages must match, and `TERMS_VERSION` goes up.
-  - **List your boat:** ship the restyle (committed as work in progress, `ff02cec6`)
-    after one signed-in click-through, or revert that commit.
-  - **The one login that isn't ACTIVE** (one on the dev copy; production is thought to
-    have one): deactivate or activate. The pre-drop fix refuses without the choice.
-  - **KOSi's leads (with Luke).** KOSi finds website leads by the old team email: subject
-    "New inquiry", a "Customer" line. The new app sends "New lead: …" with "Guest", so
-    KOSi stops getting leads at the promote, with no error. Keep the old wording in the
-    new app (a small change, not made), change KOSi's search, or switch its intake off.
-  - **Boats with a past insurance date (with Luke).** The new app refuses to book or
-    quote them, for guests and staff; production never checked. The rehearsal lists them
-    ("Boats whose insurance date has passed"). Per boat: the right date, no date, or off
-    sale.
-  - **Owner statements on the 1st (with Luke).** They send by themselves on the 1st to
-    the 3rd, built from migrated rows, and nothing pauses one job. The rehearsal lists
-    who gets one. If they shouldn't go, a guard has to be built first.
-  - **Guests whose old proposal link stops working on its own (with Luke).** The link
-    now asks for a login with the quote's email. Guests with no email, or only a
-    marketplace relay address, are stuck. The rehearsal lists them; someone calls them
-    or puts an email on their record.
-  - **What 0094 drops without asking.** Old address fields on logins and a few boat
-    fields. The rehearsal counts them ("What 0094 drops"). On the dev copy: 5 logins
-    with a state, 2 with a postal code, 1 with an address, no boat text. If any is
-    wanted, it's added to the pre-drop fix's export before the night; otherwise the only
-    copy is the branch kept at 0087.
+    days before, a quote holds the date 48 hours. Luke's written answers: no fee, 25%, no
+    hold. They are Settings values, but the terms and cancellation pages must match, and
+    `TERMS_VERSION` goes up.
+  - **KOSi's leads.** KOSi finds website leads by the old team email: subject "New
+    inquiry", a "Customer" line. This app sends "New lead: …" with "Guest", so KOSi gets
+    none. Keep the old wording (a small change, not made), change KOSi's search, or
+    switch its intake off.
+  - **Guests whose old proposal link stopped working on its own.** The link now asks for a
+    login with the quote's email. Guests with no email, or only a marketplace relay
+    address, are stuck: the list is in `~/kos-cutover-exports/night-15-checks.txt`.
+    Someone calls them or puts an email on their record.
 
 - **Booking sources (2026-11-19).** 0107 made Luke's list the trip's and lead's source:
   Direct, Referral, Broker, Website, Google, Phone, Instagram, Boatsetter, GetMyBoat
@@ -227,16 +185,6 @@ build, so nothing is blocked.
   has no trips and nothing goes wrong. That work is committed now (`ff02cec6`) and the
   step still doesn't mark them: it should call the same function, or refuse the change
   once the boat has trips.
-- **`npm run db:rehearse` stopped at 0100 (2026-11-18); it runs to the end now
-  (2026-12-13).** The rehearsal runs the pre-drop fix (`database/scripts/pre-drop-fix.ts`,
-  SCHEMA §11) between 0087 and 0088, which exports and clears what 0088's, 0100's and
-  0102's guards refuse on (0088's since 2026-12-18). Two things are still yours:
-  - The one login whose status isn't ACTIVE: deactivate it or activate it at the cutover
-    (`--inactive-logins`). The fix refuses without the choice.
-  - `npm run db:rehearse -- --fixtures` fails at its own check ("history payment of b:c1
-    is nothing, expected SUCCEEDED OTHER 70000"). Not looked into: the fixtures date
-    their trips from today while 0087's paid-history cutoff is the fixed 2026-10-22, so
-    the cases meant to end before the cutoff may no longer do so.
 
 - **The "Reserved for" badge isn't a hold yet (2026-11-12).** On an Instant Book boat the
   booking page shows a green "Reserved for 9:59" countdown, as you asked. Nothing is held
@@ -588,7 +536,7 @@ build, so nothing is blocked.
   - **0100 drops what SCHEMA-REVIEW left as your call:** the `review` table and the boat
     ratings, the captain profile's wish-list fields, and `user.terms_accepted_at` and
     `privacy_policy_accepted_at`, on your "get rid of ... any schema". All were empty on
-    the trial. On prod (at the cutover) it stops if any of them holds data. Each can
+    the trial. On the switch-over night they held nothing to keep. Each can
     come back in one migration.
   - **Terms acceptance is recorded now (2026-11-10, 0101, committed b16e4a48 and
     applied to the trial).** Each trip keeps when the guest agreed, by which login, which terms
@@ -636,129 +584,53 @@ build, so nothing is blocked.
 
 ---
 
-## 1. Next: try the rebuild, then move prod over
+## 1. After the switch-over
 
-The rebuild is complete on `dev` and runs on dev.kosyachts.com, but Aidan and Luke
-haven't walked all of it yet, and prod still runs the old app. The full cutover steps
-are in APP-STATE section 16 and SCHEMA section 13.
+The rebuilt app has been live since 2026-12-22. APP-STATE 16.8 says what ran that night;
+this is what it left.
 
-### Try the new screens
+### Try the screens
 - **The walk-through is `docs/TRIAL-GUIDE.md`:** how to run it, sign in, and what to try
   on each page.
-- **The smoke pass**, in Stripe test mode on `dev`. A quote from creation to paid and
-  confirmed and one Instant Book passed on 2026-12-18 (APP-STATE 16.1). Left: one Zelle
-  payment.
-- Then try the rest: Today and the bell, search, People and the owner face, Money,
-  Settings, Trips and the lead face, Reply, the trip page and its money card, Cancel and
-  refund, Calendar and Find a free boat, the captain picker, the Boats list and the boat
-  page, New boat and Set owner, the guest's trips, owner confirmation (ask an owner on a
-  test account, answer by the link and in the portal), the owner portal, the broker
-  portal. Waves 1 to 5's lists of what to look at closely are below.
+- **Left to try for real:** one Zelle payment, and direct deposit end to end (Stripe's
+  bank form is Aidan's or Luke's to fill in).
 
-### Before the cutover
-The order, who does what, and what is and isn't built are in APP-STATE 16.1 to 16.3.
-What's left to build or do:
-- **Check in Vercel that Fluid compute is on and that Production's `DATABASE_URL` is the
-  `-pooler` host** (the new app keeps a connection pool; the old one didn't). `dev`
-  itself is pushed and builds on Vercel on every push (APP-STATE 16.1). Also call one
-  cron on the dev site with the secret (APP-STATE 16.3 step 4).
-- **The rest of the rehearsal on a copy of production** (APP-STATE 16.4). The chain
-  passed on an untouched copy on 2026-12-18 (APP-STATE 16.1). Left: the read-through
-  with Luke, the click-through on a kept copy with one local run of `tick` and `daily`,
-  and the way back practised on a copy of production. `neon branches restore` has run
-  once, on a copy of the dev base (2026-12-18), and never on a copy of production.
-- **Direct deposit end to end**, the one case left of the payment test pass (APP-STATE
-  16.3 step 10).
-- **If decided:** the old "New inquiry" wording for KOSi, a guard on owner statements,
-  an export for 0094's columns. None is built.
-- **Small fixes, where they aren't in already:** hide the KOS Club credit lines, the
-  15-minute time picker production has, the "Reserved for 9:59" badge.
-- **`npm run db:rehearse -- --fixtures` fails** (Waiting on Aidan). It doesn't block the
-  night, but the fixture cases aren't guarding 0087 until it's fixed.
-- **The live Stripe webhook's events.** Stripe only sends the events a webhook is
-  subscribed to. Stripe Dashboard (live mode) → Developers → Webhooks → the endpoint
-  `https://www.kosyachts.com/api/webhook/stripe` (exact URL: the apex domain redirects,
-  and Stripe counts a redirect as a failed delivery) → **Edit destination** → events:
-  - `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-    `checkout.session.async_payment_failed`, `checkout.session.expired`
-  - `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`
-  - `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`
-  - Remove the six `payment_intent.*` events; the app doesn't use them.
-
-  As read on 2026-12-18 the endpoint has the first line's four and the six
-  `payment_intent.*`; the other seven are to add. Do it on the night, after the promote
-  (APP-STATE 16.3 step 12 says why).
-
-  The Connect endpoint (connected accounts) needs `account.updated`,
-  `account.application.deauthorized` and `payout.failed`. There is none yet: make it
-  the day before the night.
-- **The payment method configuration.** In Stripe, create one with card, Apple Pay,
-  Google Pay and US bank debit, and Affirm and Klarna off (Luke #13). Put its id in
-  `STRIPE_PAYMENT_METHOD_CONFIGURATION` in Vercel. **Done on 2026-12-18**, in live mode
-  for Production and in test mode for the dev site (APP-STATE 16.3 step 12).
-- **Twilio.** There was no number to point (see "Texts" at the top).
-- **Vercel production settings.** `ADMIN_ALERT_EMAIL`. `REQUIRE_ADMIN_2FA` is never set
-  (two-factor sign-in was removed). Turn off auto-assigning production domains, so the
-  merged build waits to be promoted.
-- **Words guests read that disagree with the rules (Luke, then the lawyer).** Found by
-  the 2026-12-18 sweep. The pages are left as they are until Luke picks the wording; the
-  terms and cancellation pages go to the lawyer with the fee (section 3).
-  - Terms of service and cancellation policy: "only confirmed once full payment is
-    received". The rules (BUSINESS-RULES 6.3) and the app confirm once the deposit is
-    paid, the owner has agreed and a captain is in, with the balance still due.
-  - FAQ: "a full refund under our weather policy". The terms say a refund for weather
-    is at our discretion (rules 9.1 and 9.4). The FAQ's text also goes to search
-    engines.
-  - FAQ: "Every package is either all in (…) or plus gratuity". Rule 4.3 and every boat page
-    say gratuity is never part of the price.
-  - Boat pages show the boat's cancellation choice as a promise ("Flexible: full refund
-    up to 24 hours before"). Rule 9.1 calls it a guide; KOS decides each refund. Add a
-    line under it, and reword the owner's form ("Guests see this before they book").
-  - List your boat: "Captain it yourself with a USCG license, use your own captain, or
-    have us provide one". Rule 1.1 says a KOS captain runs every trip. Luke's call (with
-    #10), and the listing form's "I captain it myself" and "I have my own captain"
-    choices go with it.
-  - Privacy policy: its list of who gets guests' details leaves out boat owners (they get
-    the guest's name, email and phone, rule 11.5) and the AI assistant staff use. It
-    also has no effective date, though it promises one.
-
-### After the cutover
+### To do
 - **Boats to their real owners.** 223 of 229 dev boats sit under KOS's own record
   (counted 2026-12-19). With Luke's list, staff move each one on the owner's face
   (`/admin/people/owners/[id]`): "Move boats here", then "It was filed under the wrong
   owner". PORTALS wave 3's Set owner sheet does it with the nets in one save.
-- **Regions.** Boats with no region are off the site (43 on dev). Staff set each one in
-  the boat form.
+- **Boats with no region are off the site.** Settings > Regions says how many, and opens
+  them on the Boats list, where Set region and then Put live do several at once. Switch on
+  the regions they sail in first (Hamptons, Bahamas and Dominican Republic are there, off).
 - **Owner nets.** Only 4 of 548 dev rates have one. Without a net, a boat KOS manages for
   another owner can't be quoted or Instant Booked until staff set its owner pay by hand.
-- **There is no release B (2026-12-13).** 0088 to 0107 run on the cutover night, after
-  the branch kept at 0087. What "a week of old tables to compare against" was is that
-  branch, `at-0087-<date>`: `npm run db:rehearse -- --report <ENV_NAME>` runs the report
-  on it any time. Keep it and `pre-rebuild-<date>`, and the pre-drop fix's export file.
-- **The first week.** Watch `daily` and `owner-payouts` in Settings > Automations; read
-  `npm run db:rehearse -- --checks PROD_DATABASE_URL` the day before the 1st (owner
-  statements); set up error monitoring; decide on one small real payment and refund.
+- **The first week.** Watch `daily` and `owner-payouts` in Settings > Automations; set up
+  error monitoring; decide on one small real payment and refund.
+- **Keep** the Neon branches `pre-rebuild-20261222` and `at-0087-20261222`, and the
+  exports in `~/kos-cutover-exports`.
+- **The "Reserved for 9:59" badge** (Waiting on Aidan).
 
-### Left open by wave 0 (2026-10-26)
-- **Trip 1005's live test on `dev`.** Nothing calls the crons locally, so:
-  - Call `/api/cron/tick` twice between 9 AM Mon Oct 26 and 9 AM Wed Oct 28 (Eastern).
-    The not-confirmed alert should show `redirected`, then `duplicate`.
-  - Call `/api/cron/owner-payouts` on Thu Oct 29, 11 AM Eastern or later. It should
-    release the $3,913 in Stripe test mode and email `owner.paid` to the test inbox.
-- **Trips stuck at Reserved, at the cutover.** Since wave 0 a payment confirms a trip
-  whose boats all have the owner's OK and a captain. A trip that was already Reserved
-  that way stays stuck until staff touch an OK or a captain. `dev` has none. On
-  prod, after the cutover, re-save one owner OK on each trip the checks list under
-  "Trips stuck at Reserved" (`npm run db:rehearse -- --checks PROD_DATABASE_URL`,
-  APP-STATE 16.5 step 23). It is this query:
-
-  ```sql
-  SELECT t.number FROM trip t
-  JOIN trip_boat tb ON tb.trip_id = t.id AND tb.removed_at IS NULL
-  WHERE t.stage = 'RESERVED'
-  GROUP BY t.id, t.number
-  HAVING bool_and(tb.owner_confirmed_at IS NOT NULL AND tb.captain_user_id IS NOT NULL);
-  ```
+### Words guests read that disagree with the rules (Luke, then the lawyer)
+Found by the 2026-12-18 sweep. The pages are left as they are until Luke picks the
+wording; the terms and cancellation pages go to the lawyer with the fee (section 3).
+- Terms of service and cancellation policy: "only confirmed once full payment is
+  received". The rules (BUSINESS-RULES 6.3) and the app confirm once the deposit is
+  paid, the owner has agreed and a captain is in, with the balance still due.
+- FAQ: "a full refund under our weather policy". The terms say a refund for weather
+  is at our discretion (rules 9.1 and 9.4). The FAQ's text also goes to search
+  engines.
+- FAQ: "Every package is either all in (…) or plus gratuity". Rule 4.3 and every boat page
+  say gratuity is never part of the price.
+- Boat pages show the boat's cancellation choice as a promise ("Flexible: full refund
+  up to 24 hours before"). Rule 9.1 calls it a guide; KOS decides each refund. Add a
+  line under it, and reword the owner's form ("Guests see this before they book").
+- List your boat: "Captain it yourself with a USCG license, use your own captain, or
+  have us provide one". Rule 1.1 says a KOS captain runs every trip. Luke's call (with
+  #10), and the listing form's "I captain it myself" and "I have my own captain"
+  choices go with it.
+- Privacy policy: its list of who gets guests' details leaves out boat owners (they get
+  the guest's name, email and phone, rule 11.5) and the AI assistant staff use.
 
 ### Left open by wave 1 (2026-10-26)
 - **Look at the new screens in a browser** at 1280px, `md` and phone width. The UI pass
@@ -808,8 +680,6 @@ What's left to build or do:
   since wave 4; every booking since 2026-11-10). The rest of PORTALS 12.6 isn't in yet: the
   Request to book row in §5, the Requested row in §6, 6.7, 10.1, 11.2, §14's owner and
   captain messages, and §16 (the answer window, the fleet share, the cleaning fee).
-- **How 0091 would reach prod** (PORTALS 13.2): settled 2026-12-13. The cutover is one
-  night, and 0088 to 0107 run in it (APP-STATE section 16).
 
 ### Left open by wave 4 (2026-10-27)
 - **Try an ask end to end.** Nobody has outside the database tests. Off production the
@@ -826,8 +696,6 @@ What's left to build or do:
   - the charter page, including an ask on a booked charter (no Block these dates)
   - `/o/[token]` on a phone, and the glass invite page with the sign-in form inside it
   - the owner boat page's calendar, and its Listing tab
-- **The charter page's "Time changed" and booked-date lines** aren't shown. What
-  happened is worked out from the answer and the stage.
 - **Edge cases, low priority:**
   - An owner who said no with Block these dates and then says yes gets "That date was
     taken in the meantime", because their own block refuses the hold. Staff are alerted
@@ -845,27 +713,23 @@ What's left to build or do:
     private files and signed links.
   - a guest refund's Mark sent, whose email lands in Resend's test inbox
 - **Not built, in no wave yet:**
-  - To collect's Last reminder, Bank payments clearing, and Paid but the dates were taken
-    (PORTALS 13.3)
+  - To collect's Last reminder, and Paid but the dates were taken (PORTALS 13.3)
   - Stripe balance short as a daily bell row (10.1 row 33). It's only To pay's problem
     row.
   - a rate or amount for one trip (PORTALS 8.3)
   - Download statement on the admin's owner face
-  - Tell KOS as a Needs you row. The answer link's Tell KOS has no rate limit.
-- **Before real data** (only matters with prod's history):
+  - Tell KOS as a Needs you row.
+- **With production's history:**
   - A trip booked before 0093 and assigned to a broker gets its commission row, or has
     it locked, on its next stage move. A trip already Completed or Cancelled never moves
     again, so its commission stays an Estimate or is never written, and can't be paid in
     the app. The Report and CSV count no commission for a trip with no row.
-  - The first production run of `close-stale-leads` closes every old New or Replied lead
-    at once. That's intended.
   - A policy uploaded before wave 5 is still a public ImageKit file.
 - **Small leftovers:**
   - Mark paid's date picker has no maximum. The server refuses a future day with a
     message.
   - In Open as owner, a policy upload reaches ImageKit before the save is refused,
     leaving a private file nothing points to.
-  - Once the year turns, an earlier month's payroll list stops showing its paid lines.
   - 0093's header comment says it's safe to run again, but its `ADD COLUMN`s have no
     `IF NOT EXISTS`. It's applied, so it was left alone.
 
@@ -878,29 +742,17 @@ What's left to build or do:
   redundant (`border-0`, `rounded-full px-5 font-semibold`). Harmless; strip them in one
   pass. A few still spell pill buttons as class strings (Trip details, the price
   editor's Save and Cancel).
-- **tailwind-merge 2.6** doesn't know Tailwind v4's `w-(--x)`, so `cn()` keeps both
-  widths and the old one wins. Pickers use `w-[var(--…)]` until it's upgraded to v3 in
-  a change of its own.
 - **Marketing contacts keep their ⋯ column,** against the list rule. The person page's
   Marketing email row has Unsubscribe too since 2026-12-23, but the Marketing level's
   Mailing list rows don't open person pages, so the column is their only one. Drop it only
   with another way in for them.
-- **Make a captain:** "USCG licensed" sits in its own bordered box, the notes use their
-  placeholder as a label, and both Make dialogs say "ACTIVE" in capitals. (License
-  expiry is a `DatePicker` with "Leave blank" since 2026-10-30.)
-- **Earnings > By month:** the current month's bar is gold ("Sailed") even when its
-  money is only booked ahead.
 - **Where things live:** `TimelineEntry` (features/inquiries) and `Assignee` /
   `ContactLine` (features/trips/components/shared) are used by trips, leads and people.
   The composer's When and who could reuse the calendar's `SlotFields` pieces.
 - **EditRow** has no supported way to show a save error in the row's own Field;
   `PayoutSetupCard` returns an empty error and shows its own (commented there).
-- **The blog editor's** publish date is a `DateTimePicker` since 2026-10-30, which
-  keeps a stored minute that isn't on the half hour and has "Use now".
 - **The price editor's** "Total now" row sits between the fee and New total. Move it
   under New total if it reads like a sum.
-- **On a phone the top bar** shows the menu button before the portal name, while the
-  keyboard reaches the name first.
 
 ### Left open by the People and sign-in pass (2026-10-30)
 - **A broker's Zelle contact: done** on 2026-11-06. A super admin sets it on the broker's
@@ -921,8 +773,9 @@ What's left to build or do:
 - **The rest of SCHEMA-REVIEW 4.5 (contact details that drift).** The email is done
   (trip emails follow a confirmed new email). Still copied once, at linking, and never
   again:
-  - **The name.** A guest who renames themselves in their profile keeps the old name on
-    their guest record (trips, emails). Plan: copy it at once.
+  - **The name.** It's copied while the guest record still has a stand-in name, and a
+    name the team typed is kept on purpose. A later rename in the profile isn't copied;
+    copying every rename is a decision.
   - **The phone.** Copy it only once it's verified, never an unverified one (a phone-only
     inquiry attaches to the guest with that phone, so an unverified copy could pull in
     someone else's bookings).
@@ -1058,7 +911,7 @@ thread and an email when something waits (`docs/PORTALS.md` 3.6, ARCHITECTURE 7.
   - Realtime is a beta: its SDK (pinned at 0.2.0) and protocol may change, and pricing
     after the beta isn't known.
 
-### Check on prod after the cutover
+### Check on the live site
 Wave 0's proof ran every job and the webhook on `dev`, in Stripe test mode, by hand
 (APP-STATE section 9). These parts only production can show:
 - **The crons fire on their own.** Vercel runs them only on production. Look for a
@@ -1151,7 +1004,7 @@ What changes for us:
 
 Checkout already takes its payment methods from a payment method configuration, which
 is the newer way. Roughly a day, with a test pass in Stripe test mode. Best done after
-the cutover settles.
+the switch-over settles.
 
 ### Use Stripe's restricted keys
 Stripe now recommends "restricted" API keys (starting with `rk_`) that can only do what
@@ -1162,20 +1015,14 @@ variables.
 ---
 
 ## 4. Security and abuse protection
-- **Rate limits that hold across servers.** The public inquiry forms, checking a texted
-  code and finishing a phone sign-up are limited in each server's memory, so the limit
-  doesn't survive across Vercel's servers. (Sending a code, by email or text, and
-  passwords are limited in the database; texted codes moved there on 2026-11-06.)
+- **Promo code tries** are counted in each server's memory, unlike the website's forms,
+  texted codes, sign-ups and invites, which share one count in the database since
+  2026-12-25 (`shared/lib/auth/try-limit.ts`).
 - **SMS countries:** restrict texted codes to the countries we serve. That stops SMS
   fraud running up the Twilio bill.
 - **A real captcha** (Cloudflare Turnstile) on sign-up and the inquiry forms. (The
   sign-in page's untrue "protected by reCAPTCHA" line is gone.)
 - **Content Security Policy** header.
-- **Uploads from the dev site and laptops land in the same folders as the live site's
-  photos.** Give the trial its own ImageKit account, or put a folder prefix on uploads
-  outside production (`features/media/upload.data.ts`, and `insuranceFolder` in
-  `features/media/domain/insurance-file.ts` with it). Until then, upload only test
-  files there (WORKING-TOGETHER says so).
 - **Update the packages `npm audit` names** (seen 2026-12-24): better-auth 1.7.7 to the newest
   1.7 (the fault is in its phone-number sign-in, which this app doesn't use), and axios and
   es-toolkit, which come with ImageKit and the charts. A change of its own: run the sign-in
@@ -1218,12 +1065,9 @@ variables.
 - **Captain double-booking in the database.** It's checked by the app today, under a
   lock. A database rule would need the trip's stage on each boat row (ARCHITECTURE
   section 13, #19).
-- **A captain clash and the confirm step.** Since wave 0, a payment leaves a trip at
-  Reserved when its captain is on another trip at the same time. But the confirm step
-  doesn't check clashes itself, so if staff record an owner's OK again before swapping
-  the captain, the trip is confirmed with the captain still double-booked. And freeing
-  the captain on the other trip doesn't confirm this one; only assigning a captain here
-  does. A clash check inside the confirm step would close both.
+- **A boat moves to a region on another clock only with nothing booked ahead** (rule
+  1.5). If it ever has to with trips on the calendar, each trip's time needs a person's
+  answer first: same hour on the new clock, or the same moment.
 
 ## 7. Marketing email
 
@@ -1288,8 +1132,8 @@ and the welcome email (off until someone turns it on).
   steps under "Texts" at the top. Nobody on file has said yes to offers by text: the old
   site's box said "SMS updates". Whether those count is a lawyer's question. Until then the
   list starts empty, and an email can invite people to turn texts on in their profile.
-- **Publishing social posts from KOS.** The calendar plans them and somebody posts them by
-  hand. Sending them ourselves needs each network's approval and a business login for each.
+- **Publishing social posts from KOS.** Built 2026-12-24 through Buffer; it waits for the
+  Buffer key (below).
 
 **Before the first campaign:**
 1. **The people who asked not to be emailed go in first.** Import that file (Add contacts >
@@ -1326,8 +1170,8 @@ and the welcome email (off until someone turns it on).
   model is changed by hand to `BACKUP_MODEL` (`shared/lib/ai/model.ts`).
 - Set a monthly spend limit in the Anthropic console.
 - Put KOS's own best captions in the Brand voice. The default ones were written for it.
-- Confirm the seasons (`REGION_SEASONS`): Miami all year, Chicago May to September,
-  Connecticut and Greece May to October.
+- Check each region's months in Settings > Regions (Idea Studio reads them): Miami all
+  year, Chicago May to September, Connecticut and Greece May to October.
 - Once a year, type in the new dates of the Miami Boat Show and the Grand Prix
   (`features/marketing/domain/key-dates.ts`). A year without them just doesn't show them.
 - Say in the privacy policy that KOS uses AI tools to run the business.
@@ -1402,17 +1246,6 @@ from what worked.
   went to the standard professional names on 2026-12-23 (UI-GUIDE, Text); other screens
   still have chatty ones ("What are they?", "What they want", "Why it's moving", "How they
   sign in", "What can they open?") and "optional" tags.
-- **The news page shows only the first featured post** (`app/(root)/(misc)/news/page.tsx`).
-  Any other featured post is left out of the list, so visitors never see it.
-- **Closing a stale checkout leaves no trace on the trip.** The `tick` sweep cancels the
-  payment but writes no event, so the trip's history doesn't show it (PORTALS 10.2 wants
-  every automatic step there). Seen in wave 0's proof on trip 1002.
-- Replace `public/sitemap.xml` / `robots.txt` with Next's built-in `app/sitemap.ts` and
-  `app/robots.ts`. Vercel serves the committed copies, not the ones the build writes
-  (seen on the dev site, 2026-12-18), so they are only as fresh as their last commit.
-  They were regenerated that day; the sitemap still lists `/icon.png`, `/apple-icon.png`
-  and ten boat pages by id. The change also removes the last `npm audit` warnings, which
-  come from next-sitemap.
 - **The boat page's Save heart saves nothing.** It fills until a reload
   (`features/boat-page/components/BoatActions.tsx`). Build saved boats, or take the
   heart off.
@@ -1426,10 +1259,7 @@ from what worked.
   `messageOf` and `clock` are copied between files. `sailsAtSql`
   (`features/trips/queries/trip-sql.ts`) is used only by its own test. Three database
   scripts keep private copies of the host-guard helpers that
-  `database/scripts/target.rules.ts` exports, and `clientConfig` is copied into seven
-  scripts, with a read-only variant in an eighth (`rehearse-rebuild.ts`); seven of the
-  eight are scripts of the switch-over night, so change them only together with a new
-  rehearsal.
+  `database/scripts/target.rules.ts` exports.
 
 ## 10. Later: not built in the rebuild
 Left out on purpose (APP-STATE section 14).
@@ -1470,7 +1300,7 @@ The proper build, when it's worth it:
 
 It needs a schema change, so it waits for a go-ahead.
 
-## Done by the rebuild (on `dev`, live at the cutover)
+## Done by the rebuild (live since 2026-12-22)
 - **Brokers see no other trip's number or imported event title (2026-12-20).** In what a
   change they make tells them (errors and warnings) and on the trip's timeline (PORTALS
   5.1, `features/trips/domain/hide-trip-refs.ts`).
@@ -1480,9 +1310,6 @@ It needs a schema change, so it waits for a go-ahead.
     built").
   - **`dev` is pushed** and builds on Vercel on every push, as dev.kosyachts.com on the
     trial database.
-  - **The rehearsal on a copy of production** passed from start to end on an untouched
-    copy, with Aidan's OK. It was the first time production's data was read. What is
-    left of it is in section 1, "Before the cutover".
   - **Stripe's test-mode webhook** goes to the dev site, so test payments made there
     are recorded. The old test endpoint that sent to the live site is deleted.
   - **Bank debit at launch: on.** The live payment method configuration has it on;
@@ -1490,17 +1317,8 @@ It needs a schema change, so it waits for a go-ahead.
   - **The repo stays public** (decided 2026-12-17).
   - **The database passwords were changed** on 2026-12-18: production's and the trial
     database's (APP-STATE 16.1).
-- **The cutover's scripts and runbook (2026-12-13).** One night instead of two releases
-  (APP-STATE section 16, SCHEMA section 13). `npm run db:rehearse` runs the whole chain
-  to 0107 and passes on the dev copy, and takes `--parent` for a copy of production.
-  `after-rebuild.ts` exits 0 at 0087 and has `--no-stripe`; its `--live` needs
-  `--confirm-prod` and `main`. On prod the runner refuses to apply 0088 without
-  `--include-drop`. `set-super-admin.ts` has a
-  production mode. The pre-drop fix exports, then clears, what 0088, 0100 and 0102 refuse on.
-  `npm run db:rehearse -- --checks <ENV_NAME>` prints, read-only, who the first
-  scheduled runs would write to, what the first owner-payouts run would pull back, boats
-  with expired insurance and guests who can't sign in on their own. Production's two
-  newer commits are merged into `dev`.
+- **The switch-over (2026-12-22).** One night instead of two releases (APP-STATE 16.8). Its
+  one-time scripts are gone from the code.
 - **Money in SQL (2026-11-18).** Each trip's figures are kept in `trip_figures`, worked
   out again after every money change, so reports, To collect, the Trips list's money and
   search by amount add trips up in the database (ARCHITECTURE section 2). The rules stay
