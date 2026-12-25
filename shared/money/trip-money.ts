@@ -98,6 +98,7 @@ export function tripMoney(f: TripMoneyFacts, today: LocalDate): TripMoney {
       dueDate,
       today,
       balanceCents: standing.balanceCents,
+      clearingCents: standing.clearingCents,
       payLater: f.schedule.payLater,
       stage: f.stage,
     }),

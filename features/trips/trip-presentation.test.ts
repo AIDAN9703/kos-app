@@ -60,6 +60,18 @@ describe("formatBoatWhen", () => {
     ).toBe("Sat, Oct 31, 10:00 AM – Mon, Nov 2, 6:00 PM");
   });
 
+  it("names a zone US English has no short name for by its city, never GMT+3", () => {
+    // 10:00 AM to 2:00 PM in Athens (UTC+3 in June).
+    expect(
+      formatBoatWhen(
+        new Date("2027-06-12T07:00:00Z"),
+        new Date("2027-06-12T11:00:00Z"),
+        "Europe/Athens",
+        { zone: true }
+      )
+    ).toBe("Sat, Jun 12 · 10:00 AM – 2:00 PM Athens time");
+  });
+
   it("drops the spaces around the dash for the screens when `tight`", () => {
     expect(
       formatBoatWhen(new Date("2026-10-24T14:00:00Z"), new Date("2026-10-24T18:00:00Z"), MIAMI, {

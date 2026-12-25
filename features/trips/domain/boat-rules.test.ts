@@ -224,6 +224,34 @@ describe("checkBoatWindow", () => {
       expect(at("2026-03-08T11:30:00Z", "2026-03-08T15:00:00Z")).toEqual(["OUTSIDE_HOURS"]);
     });
 
+    it("takes a day over the night the clocks go forward, which is 23 hours", () => {
+      const oneDay = { minRentalHours: 24 };
+      // Sat 10 AM EST – Sun 10 AM EDT, then the same in Athens.
+      expect(at("2027-03-13T15:00:00Z", "2027-03-14T14:00:00Z", oneDay)).toEqual([]);
+      expect(
+        at("2027-03-27T08:00:00Z", "2027-03-28T07:00:00Z", {
+          ...oneDay,
+          timezone: "Europe/Athens",
+        })
+      ).toEqual([]);
+      // 25 hours when they go back.
+      expect(at("2027-11-06T14:00:00Z", "2027-11-07T15:00:00Z", oneDay)).toEqual([]);
+      // An hour short of a day on the clock is still short, and still a night away.
+      expect(at("2027-03-13T15:00:00Z", "2027-03-14T13:00:00Z", oneDay)).toEqual([
+        "BELOW_MIN_HOURS",
+        "OUTSIDE_HOURS",
+      ]);
+    });
+
+    it("counts a minimum under a day in real hours on that night", () => {
+      const allDay = { operatingStartMinute: 0, operatingEndMinute: 1440, minRentalHours: 5 };
+      // 11 PM – 4 AM on the clock is four hours.
+      expect(at("2027-03-14T04:00:00Z", "2027-03-14T08:00:00Z", allDay)).toEqual([
+        "BELOW_MIN_HOURS",
+      ]);
+      expect(at("2027-03-14T04:00:00Z", "2027-03-14T09:00:00Z", allDay)).toEqual([]);
+    });
+
     it("lets a trip end at midnight when the boat runs until midnight", () => {
       const late = { operatingStartMinute: 18 * 60, operatingEndMinute: 1440 };
       expect(at("2026-07-10T22:00:00Z", "2026-07-11T04:00:00Z", late)).toEqual([]); // 6 PM – midnight

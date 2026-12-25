@@ -9,7 +9,9 @@ import { getImageKitProps } from "@/shared/lib/utils/imagekit";
 import { GLASS_HERO_SIZES, GlassHero, RecordTitle } from "@/shared/admin/components/glass";
 import type { TripPageVM } from "../../trip-page.types";
 import { StageBadge } from "../shared/StageBadge";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { dayWords, timeRange } from "@/shared/domain/when-words";
+import { awayZone } from "@/shared/domain/zone";
 import { ContactBand } from "./ContactBand";
 import { NextButton } from "./NextButton";
 import { activeBoats } from "./trip-page-rules";
@@ -36,16 +38,21 @@ function HeaderPhoto({ src }: { src: string }) {
   );
 }
 
-/** The first boat (or "2 boats"), then ["Wed, Oct 28, 9:00 AM–5:00 PM", "8 guests"], as the When row says it. */
+/**
+ * The first boat (or "2 boats"), then ["Wed, Oct 28, 9:00 AM–5:00 PM", "8 guests"], as the When row
+ * says it, its zone named where the clock isn't the team's ("9:00 AM–5:00 PM CST").
+ */
 function summary(trip: TripPageVM, now: Date): { boat: string; when: string[] } | null {
   const boats = activeBoats(trip);
   const first = boats[0];
   if (!first) return null;
   const guests = boats.reduce((n, b) => n + b.guestCount, 0);
+  const tz = trip.timezone;
+  const away = awayZone(first.startsAt, tz) ?? awayZone(first.endsAt, tz);
   return {
     boat: boats.length > 1 ? `${boats.length} boats · ${first.boatName} and more` : first.boatName,
     when: [
-      `${dayWords(first.startsAt, trip.timezone, now)}, ${timeRange(first.startsAt, first.endsAt, trip.timezone)}`,
+      `${dayWords(first.startsAt, tz, now)}, ${timeRange(first.startsAt, first.endsAt, tz)}${away ? ` ${away}` : ""}`,
       `${guests} ${guests === 1 ? "guest" : "guests"}`,
     ],
   };
@@ -101,7 +108,7 @@ export function TripHeader({ trip, assign }: { trip: TripPageVM; assign: AssignC
                   <span>
                     Terms accepted{" "}
                     <span className="tabular-nums">
-                      {formatInTimeZone(trip.termsAcceptedAt, trip.timezone, "MMM d, yyyy")}
+                      {formatInTimeZone(trip.termsAcceptedAt, TEAM_TIMEZONE, "MMM d, yyyy")}
                     </span>
                   </span>
                 </>

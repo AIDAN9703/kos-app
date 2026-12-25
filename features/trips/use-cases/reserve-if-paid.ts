@@ -2,7 +2,6 @@ import { importClashKey } from "@/features/availability/queries/imported-events.
 import { holdTripDates } from "@/features/availability/use-cases/hold-trip-dates";
 import { releaseTripDates } from "@/features/availability/use-cases/release-trip-dates";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { formatTripRef } from "@/shared/domain/trip-ref";
 import { SlotTakenError } from "@/shared/lib/errors";
 import { trySavepoint, type UseCase } from "@/shared/lib/use-case";
 import { lockTrip, updateTrip } from "../queries/trips.writes";
@@ -14,6 +13,7 @@ import {
   confirmIfReady,
   moneyNow,
   moveStage,
+  queueCaptainClashAlert,
   queueTeamAlert,
   tripEvent,
   tripRef,
@@ -130,23 +130,7 @@ export const reserveIfPaid: UseCase<
         : {}),
     },
   });
-  for (const c of captainClashes) {
-    queueTeamAlert(ctx, {
-      kind: "captain_clash",
-      subject: `${ref}: ${c.captainName} is on two trips at once`,
-      heading: "A reserved trip's captain is on another trip at the same time",
-      lines: [
-        { label: "Trip", value: ref },
-        { label: "Boat", value: c.boatName },
-        { label: "Captain", value: c.captainName },
-        { label: "Also on", value: c.clashes.map((x) => formatTripRef(x.number)).join(", ") },
-      ],
-      note: "The trip is reserved, not confirmed. Assign another captain to one of them; a captain assigned on this trip confirms it.",
-      link: adminTripUrl(trip.id),
-      tripId: trip.id,
-      dedupeKey: `team:captain_clash:${c.tripBoatId}:${c.captainUserId}`,
-    });
-  }
+  for (const c of captainClashes) queueCaptainClashAlert(ctx, trip, c);
 
   // holdTripDates writes no events for "flag": the caller flags each clash once
   // (the same event and alert key flagImportClashes uses, so it isn't flagged twice).

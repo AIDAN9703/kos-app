@@ -18,7 +18,11 @@ type ActiveFilterTag = {
 
 const formatMoney = (n: number) => `$${n.toLocaleString()}`;
 
-export function getActiveFilterTags(searchParams: URLSearchParams): ActiveFilterTag[] {
+/** `region` is the name of the region in the URL (`?region=`), read on the server; null without one. */
+export function getActiveFilterTags(
+  searchParams: URLSearchParams,
+  region: string | null
+): ActiveFilterTag[] {
   const tags: ActiveFilterTag[] = [];
 
   const minPrice = parseNumberParam(searchParams.get("minPrice"));
@@ -75,6 +79,8 @@ export function getActiveFilterTags(searchParams: URLSearchParams): ActiveFilter
     const amenity = searchAmenity(id);
     if (amenity) tags.push({ id: `feature-${id}`, label: amenity.label, keys: ["features"] });
   }
+
+  if (region) tags.push({ id: "region", label: region, keys: ["region"] });
 
   // The place is its name and the box searched: clearing one without the other
   // would leave the results limited to a place the page no longer names. A box

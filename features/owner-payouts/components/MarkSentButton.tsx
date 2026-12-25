@@ -2,7 +2,6 @@
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { SegmentedPills } from "@/shared/admin/filters";
@@ -18,6 +17,7 @@ import {
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { MoneyInput } from "@/shared/components/ui/money-input";
+import { teamToday } from "@/shared/domain/local-time";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { markRefundSentAction } from "@/features/money/money.actions";
 import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
@@ -88,7 +88,7 @@ export function MarkSentButton({
   function openDialog() {
     setForm({
       amount: (target.amountCents / 100).toFixed(2),
-      paidOn: format(new Date(), "yyyy-MM-dd"),
+      paidOn: teamToday(new Date()),
       reference: "",
       method: "ZELLE",
       notify: true,

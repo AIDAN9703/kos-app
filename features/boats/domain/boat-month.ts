@@ -6,6 +6,7 @@ import {
   type PlacedItem,
 } from "@/features/availability/domain/fleet-calendar";
 import type { LocalDate } from "@/shared/domain/local-time";
+import { withZone, withZoneIfAway } from "@/shared/domain/zone";
 
 /**
  * The boat page's month grid (PORTALS 9.8), pure: the month in Sunday-first
@@ -100,8 +101,16 @@ export function boatMonthWeeks(
   return Array.from({ length: padded.length / 7 }, (_, w) => padded.slice(w * 7, w * 7 + 7));
 }
 
-/** "Mar 3, 9:00 AM – Mar 5, 5:00 PM", or "Mar 3 – Mar 5" for whole days, on the boat's clock. */
-export function formatBlockRange(startsAt: Date, endsAt: Date, timezone: string): string {
+/**
+ * "Mar 3, 9:00 AM – Mar 5, 5:00 PM", or "Mar 3 – Mar 5" for whole days, on the boat's clock. Times
+ * name their zone for an owner ("always"), and for staff when it isn't the team's ("away").
+ */
+export function formatBlockRange(
+  startsAt: Date,
+  endsAt: Date,
+  timezone: string,
+  zone: "always" | "away" = "away"
+): string {
   const time = (d: Date) => formatInTimeZone(d, timezone, "HH:mm");
   if (time(startsAt) === "00:00" && time(endsAt) === "00:00") {
     const from = formatInTimeZone(startsAt, timezone, "MMM d");
@@ -111,5 +120,6 @@ export function formatBlockRange(startsAt: Date, endsAt: Date, timezone: string)
   const sameDay =
     formatInTimeZone(startsAt, timezone, "yyyy-MM-dd") ===
     formatInTimeZone(endsAt, timezone, "yyyy-MM-dd");
-  return `${formatInTimeZone(startsAt, timezone, "MMM d, h:mm a")} – ${formatInTimeZone(endsAt, timezone, sameDay ? "h:mm a" : "MMM d, h:mm a")}`;
+  const name = zone === "always" ? withZone : withZoneIfAway;
+  return `${formatInTimeZone(startsAt, timezone, "MMM d, h:mm a")} – ${name(endsAt, timezone, sameDay ? "h:mm a" : "MMM d, h:mm a")}`;
 }

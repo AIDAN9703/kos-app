@@ -206,7 +206,10 @@ describe("the owner's boat page tabs (PORTALS 4.2)", () => {
 
 describe("formats", () => {
   it("reads times on the boat's clock", () => {
-    expect(tripTimeRange(charter())).toBe("10:00 AM–2:00 PM");
+    expect(tripTimeRange(charter())).toBe("10:00 AM–2:00 PM EDT");
+    expect(tripTimeRange(charter({ timezone: "Europe/Athens" }))).toBe(
+      "5:00 PM–9:00 PM Athens time"
+    );
     expect(
       tripTimeRange(
         charter({

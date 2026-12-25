@@ -749,6 +749,10 @@ describe("a boat's region", () => {
       .orderBy(asc(trips.id));
     expect(stamped.filter((t) => t.staleAt !== null).map((t) => t.id)).toEqual([regionless.tripId]);
     await refigure(regionless.tripId);
+    // A move that would change an open trip's hours is refused, so both close first.
+    for (const { tripId } of [regionless, own]) {
+      await runUseCase(markTripLost, { tripId, reason: "PRICE" }, staff.actor);
+    }
 
     await runUseCase(
       updateBoatBookingSettings,

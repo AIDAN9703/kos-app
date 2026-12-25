@@ -57,6 +57,7 @@ const trip: TripEmailData = {
       name: "Azimut 60",
       localWhen: "Sat, Nov 7 · 10:00 AM – 2:00 PM",
       dockInfo: null,
+      parkingInfo: null,
       pickupLocation: null,
       guestCount: 8,
     },

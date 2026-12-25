@@ -80,7 +80,10 @@ export const moveBoatsSchema = z.object({
   }),
 });
 
-/** A calendar day (YYYY-MM-DD), kept as midday UTC so it reads as that day across US time zones. */
+/**
+ * A calendar day (YYYY-MM-DD), no later than the team's today, kept as midday UTC so it reads as
+ * that day across US time zones.
+ */
 const paidOnSchema = pastDaySchema.transform(middayUtc);
 
 /**

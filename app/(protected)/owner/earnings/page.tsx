@@ -37,8 +37,8 @@ import {
   getMyPayouts,
   syncMyDirectDeposit,
 } from "@/features/owner-payouts/owner-payouts.data";
+import { getRegionChoices } from "@/features/settings/regions.data";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
-import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 export const metadata: Metadata = { title: "Earnings · Owner portal" };
 
@@ -61,7 +61,7 @@ export default async function OwnerEarningsPage({
   await requireOwnerPortal();
   const [view, { stripe }] = await Promise.all([getMyOwnerView(), searchParams]);
   if (!view.canSeeMoney) redirect("/owner");
-  const [boats, charters, setup, payouts] = await Promise.all([
+  const [boats, charters, setup, payouts, regions] = await Promise.all([
     getMyBoats(),
     getMyCharters(),
     // Back from Stripe's setup pages: read where it stands (what we have if Stripe is down).
@@ -70,10 +70,11 @@ export default async function OwnerEarningsPage({
       ? syncMyDirectDeposit().catch(() => getMyPayoutSetup())
       : getMyPayoutSetup(),
     getMyPayouts(),
+    getRegionChoices(),
   ]);
   const now = new Date();
-  const year = now.getFullYear();
   const { kpis } = buildOwnerAnalytics(charters, boats, now);
+  const { year } = kpis;
   const next = nextPayout(charters, now);
   // With no payout day ahead, the figure is everything coming, money already sending too.
   const afterNextCents = next ? afterNextPayoutCents(charters, next) : kpis.comingToYouCents;
@@ -84,11 +85,10 @@ export default async function OwnerEarningsPage({
     setup.payoutMethod === "ZELLE"
       ? Boolean(setup.zelleContact)
       : setup.payoutMethod === "STRIPE" && setup.stripeReady;
-  const timezone = boats[0]?.timezone ?? DEFAULT_TIMEZONE;
   const booked = charters.filter((c) => c.status !== "REQUEST");
   const statementMonths = statementMonthOptions({
     now,
-    timezone,
+    timezones: regions.filter((r) => r.isActive).map((r) => r.timezone),
     earliest:
       booked.length > 0 ? new Date(Math.min(...booked.map((c) => c.startsAt.getTime()))) : null,
   });
@@ -208,7 +208,7 @@ export default async function OwnerEarningsPage({
                 {months.map((month) => {
                   const paid = sumCents(month.rows.map((c) => c.paidOutCents));
                   const toCome = sumCents(month.rows.map(stillToComeCents));
-                  const sameYear = month.key.startsWith(String(year));
+                  const sameYear = month.key.startsWith(year);
                   const total =
                     [
                       paid > 0 ? `${formatCentsAsWholeDollars(paid)} paid` : null,

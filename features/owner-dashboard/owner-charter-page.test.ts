@@ -44,7 +44,7 @@ function view(
       state: "WAITING",
       askedAt: ASKED,
       dueAt: DUE,
-      answerBy: "Fri 2:15 PM",
+      answerBy: "Fri 2:15 PM EST",
       dueSoon: false,
       answeredAt: null,
       via: null,
@@ -52,6 +52,8 @@ function view(
       declineReason: null,
       ...answer,
     },
+    bookedAt: null,
+    moves: [],
     closed: false,
     textsOn: false,
     ...over,
@@ -60,9 +62,9 @@ function view(
 
 describe("the charter's words", () => {
   it("reads the time and party as the mockups do", () => {
-    expect(charterWhen(view())).toBe("Sat, Nov 28 · 11:00 AM–3:00 PM");
+    expect(charterWhen(view())).toBe("Sat, Nov 28 · 11:00 AM–3:00 PM EST");
     expect(charterWhen(view(), new Date("2027-02-01T12:00:00Z"))).toBe(
-      "Sat, Nov 28, 2026 · 11:00 AM–3:00 PM"
+      "Sat, Nov 28, 2026 · 11:00 AM–3:00 PM EST"
     );
     expect(charterParty(view())).toBe("8 guests · Anniversary");
     expect(charterParty({ guestCount: 1, occasion: null })).toBe("1 guest");
@@ -70,16 +72,37 @@ describe("the charter's words", () => {
 
   it("gives both days for a charter over midnight", () => {
     expect(charterWhen(view({ endsAt: new Date("2026-11-29T15:00:00Z") }))).toBe(
-      "Sat, Nov 28, 11:00 AM – Sun, Nov 29, 10:00 AM"
+      "Sat, Nov 28, 11:00 AM–Sun, Nov 29, 10:00 AM EST"
     );
   });
 
   it("says the deadline as today, tomorrow or the weekday", () => {
     expect(answerByLine(DUE, TZ, new Date("2026-11-05T20:00:00Z"))).toBe(
-      "Answer by tomorrow 2:15 PM"
+      "Answer by tomorrow 2:15 PM EST"
     );
-    expect(answerByLine(DUE, TZ, new Date("2026-11-06T13:00:00Z"))).toBe("Answer by today 2:15 PM");
-    expect(answerByLine(DUE, TZ, new Date("2026-11-04T13:00:00Z"))).toBe("Answer by Fri 2:15 PM");
+    expect(answerByLine(DUE, TZ, new Date("2026-11-06T13:00:00Z"))).toBe(
+      "Answer by today 2:15 PM EST"
+    );
+    expect(answerByLine(DUE, TZ, new Date("2026-11-04T13:00:00Z"))).toBe(
+      "Answer by Fri 2:15 PM EST"
+    );
+  });
+
+  it("says whose clock a time is on, wherever the boat is", () => {
+    const athens = {
+      startsAt: new Date("2027-06-12T07:00:00Z"),
+      endsAt: new Date("2027-06-12T11:00:00Z"),
+      timezone: "Europe/Athens",
+    };
+    expect(charterWhen(athens)).toBe("Sat, Jun 12 · 10:00 AM–2:00 PM Athens time");
+    // Due 1:00 AM Saturday in Athens: tomorrow there, though it's still today in Miami.
+    expect(
+      answerByLine(
+        new Date("2027-06-11T22:00:00Z"),
+        "Europe/Athens",
+        new Date("2027-06-11T12:00:00Z")
+      )
+    ).toBe("Answer by tomorrow 1:00 AM Athens time");
   });
 
   it("says a late yes still goes through while the date is free", () => {
@@ -116,7 +139,7 @@ describe("what can be answered (Waiting on you)", () => {
 describe("charterStatusLine (9.11)", () => {
   it("asks for an answer while waiting, with the deadline", () => {
     expect(charterStatusLine(view())).toEqual({
-      text: "Waiting on your answer · by Fri 2:15 PM",
+      text: "Waiting on your answer · by Fri 2:15 PM EST",
       tone: "warning",
       answer: true,
     });
@@ -131,7 +154,7 @@ describe("charterStatusLine (9.11)", () => {
     );
     // Asked after the guest paid: the answer is what's left (B33).
     expect(charterStatusLine(view({ stage: "RESERVED" }))).toEqual({
-      text: "The guest paid · waiting on your answer · by Fri 2:15 PM",
+      text: "The guest paid · waiting on your answer · by Fri 2:15 PM EST",
       tone: "warning",
       answer: true,
     });
@@ -172,11 +195,11 @@ describe("answeredLine (an answer link opened again)", () => {
   it("names the staff member who recorded it", () => {
     expect(
       answeredLine(view({}, { state: "YES", answeredAt: at, via: "PHONE", answeredBy: "Ana" }))
-    ).toBe("Ana at KOS recorded your yes at 3:10 PM.");
+    ).toBe("Ana at KOS recorded your yes at 3:10 PM EST.");
   });
   it("says the owner's own answer", () => {
     expect(answeredLine(view({}, { state: "NO", answeredAt: at, via: "LINK" }))).toBe(
-      "You said no at 3:10 PM."
+      "You said no at 3:10 PM EST."
     );
     expect(answeredLine(view())).toBeNull();
   });
@@ -218,6 +241,50 @@ describe("whatHappened is owner-safe", () => {
       "KOS asked you",
       "You said you can't do it",
       "Booked",
+    ]);
+  });
+
+  it("says when it was booked and when its time changed, in order", () => {
+    const booked = new Date("2026-11-06T15:00:00Z");
+    const moved = {
+      at: new Date("2026-11-10T15:00:00Z"),
+      startsAt: new Date("2026-11-28T17:00:00Z"),
+      endsAt: new Date("2026-11-28T21:00:00Z"),
+    };
+    const early = { ...moved, at: new Date("2026-11-04T15:00:00Z") };
+    const v = view(
+      { stage: "CONFIRMED", captainFirstName: "Dan", bookedAt: booked, moves: [early, moved] },
+      { state: "YES", answeredAt: new Date("2026-11-05T20:10:00Z"), via: "LINK" }
+    );
+    const lines = whatHappened(v);
+    expect(lines.map((l) => l.text)).toEqual([
+      "Time changed to Sat, Nov 28 · 12:00 PM–4:00 PM EST",
+      "KOS asked you",
+      "You said yes",
+      "Booked",
+      "Capt. Dan assigned",
+      "Time changed to Sat, Nov 28 · 12:00 PM–4:00 PM EST",
+    ]);
+    expect(lines.find((l) => l.key === "booked")?.at).toEqual(booked);
+  });
+
+  it("ends with Cancelled when the change asked the owner again", () => {
+    // The change and the new ask are the same moment; the cancellation has no time of its own.
+    const changed = new Date("2026-11-10T15:00:00Z");
+    const move = {
+      at: changed,
+      startsAt: new Date("2026-11-28T17:00:00Z"),
+      endsAt: new Date("2026-11-28T21:00:00Z"),
+    };
+    const v = view(
+      { stage: "CANCELLED", moves: [move] },
+      { state: "YES", askedAt: changed, answeredAt: new Date("2026-11-10T18:00:00Z"), via: "LINK" }
+    );
+    expect(whatHappened(v).map((l) => l.text)).toEqual([
+      "Time changed to Sat, Nov 28 · 12:00 PM–4:00 PM EST",
+      "KOS asked you",
+      "You said yes",
+      "Cancelled",
     ]);
   });
 

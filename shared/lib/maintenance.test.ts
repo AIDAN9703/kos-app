@@ -88,7 +88,6 @@ const PAGE_CALLS: [method: string, path: string][] = [
   ["POST", "/bookings/7f0c9a1e-0000-4000-8000-000000000000/details"],
   ["POST", "/profile/trips/7f0c9a1e-0000-4000-8000-000000000000"],
   // Routes among the pages: they read the database
-  ["GET", "/server-sitemap-boats.xml"],
   ["GET", "/admin/money/export"],
   ["GET", "/owner/earnings/statement"],
 ];
@@ -103,7 +102,6 @@ const STATIC_FILES = [
   "/apple-icon.png",
   "/robots.txt",
   "/sitemap.xml",
-  "/sitemap-0.xml",
   "/images/boats/aerial4.jpg",
   "/icons/logo.png",
   "/clients/king.JPG",

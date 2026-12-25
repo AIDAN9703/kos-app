@@ -3,7 +3,8 @@ import { formatInTimeZone } from "date-fns-tz";
 import { dayWords } from "@/shared/domain/when-words";
 import type { MyTripCard, MyTripSummary } from "@/features/trips/my-trips.types";
 import { formatBoatWhen } from "@/features/trips/trip-presentation";
-import { DEFAULT_TIMEZONE, type LocalDate } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, diffDays, localDate, type LocalDate } from "@/shared/domain/local-time";
+import { withZone } from "@/shared/domain/zone";
 import type { ChipTone } from "./components/Chip";
 import type { AccountUser, ProfileCompletionItem, ProfileOverview } from "./profile.types";
 
@@ -66,7 +67,7 @@ export function tripDay(
   return dayWords(trip.startsAt, trip.timezone ?? DEFAULT_TIMEZONE, now);
 }
 
-/** "Thu, Nov 12 · 6:00 AM–10:00 AM" on the boat's clock: what a trip card says about when. */
+/** "Thu, Nov 12 · 6:00 AM–10:00 AM EST" on the boat's clock: what a trip card says about when. */
 export function tripWhen(trip: {
   startsAt: Date | null;
   endsAt: Date | null;
@@ -74,8 +75,8 @@ export function tripWhen(trip: {
 }): string {
   if (!trip.startsAt) return "Date to be confirmed";
   const zone = trip.timezone ?? DEFAULT_TIMEZONE;
-  if (!trip.endsAt) return formatInTimeZone(trip.startsAt, zone, "EEE, MMM d · h:mm a");
-  return formatBoatWhen(trip.startsAt, trip.endsAt, zone, { tight: true });
+  if (!trip.endsAt) return withZone(trip.startsAt, zone, "EEE, MMM d · h:mm a");
+  return formatBoatWhen(trip.startsAt, trip.endsAt, zone, { tight: true, zone: true });
 }
 
 /** "10:00 AM – 2:00 PM EDT" on the boat's clock; empty when undated. */
@@ -86,9 +87,9 @@ export function tripTimeRange(trip: {
 }): string {
   if (!trip.startsAt) return "";
   const zone = trip.timezone ?? DEFAULT_TIMEZONE;
+  if (!trip.endsAt) return withZone(trip.startsAt, zone, "h:mm a");
   const start = formatInTimeZone(trip.startsAt, zone, "h:mm a");
-  if (!trip.endsAt) return formatInTimeZone(trip.startsAt, zone, "h:mm a zzz");
-  return `${start} – ${formatInTimeZone(trip.endsAt, zone, "h:mm a zzz")}`;
+  return `${start} – ${withZone(trip.endsAt, zone, "h:mm a")}`;
 }
 
 /** "Oct 24" for a due date. */
@@ -101,14 +102,16 @@ export function payHref(tripId: string): string {
   return `${myTripHref(tripId)}#pay`;
 }
 
-/** "Today", "Tomorrow", "In 9 days": the countdown the trip cards lead with. */
+/**
+ * "Today", "Tomorrow", "In 9 days": the countdown the trip cards lead with, in
+ * the trip's own days, so an evening trip isn't "Tomorrow" on the server's clock.
+ */
 export function relativeDeparture(
-  trip: Pick<MyTripSummary, "startsAt">,
+  trip: Pick<MyTripSummary, "startsAt" | "timezone">,
   now: Date = new Date()
 ): string | null {
   if (!trip.startsAt) return null;
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOfDay(trip.startsAt) - startOfDay(now)) / 864e5);
+  const days = diffDays(localDate(trip.startsAt, trip.timezone), localDate(now, trip.timezone));
   if (days < 0) return null;
   if (days === 0) return "Today";
   if (days === 1) return "Tomorrow";

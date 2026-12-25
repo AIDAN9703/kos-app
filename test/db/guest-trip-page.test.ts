@@ -1,10 +1,25 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/database/client";
-import { boats, captainProfiles, tripBoats, users } from "@/database/schema";
-import { getGuestTripData } from "@/features/trips/queries/trip-views.reads";
-import { inTransaction } from "@/shared/lib/use-case";
-import { makeBoat, makeCaptain, makeQuotedTrip, makeStaff, tripRow, tripWindow } from "./setup";
+import { boats, captainProfiles, customers, tripBoats, users } from "@/database/schema";
+import { getMyTrip } from "@/features/trips/my-trips.data";
+import { getGuestTripData, getTripEmailData } from "@/features/trips/queries/trip-views.reads";
+import { reserveWithoutPayment } from "@/features/trips/use-cases/reserve-without-payment";
+import { inTransaction, runUseCase } from "@/shared/lib/use-case";
+import {
+  makeBoat,
+  makeCaptain,
+  makeGuest,
+  makeQuotedTrip,
+  makeStaff,
+  tripRow,
+  tripWindow,
+} from "./setup";
+
+const session = vi.hoisted(() => ({ userId: "" }));
+vi.mock("@/shared/lib/utils/auth-utils", () => ({
+  assertSignedIn: async () => ({ id: session.userId }),
+}));
 
 /**
  * The guest's trip page read (getGuestTripData): the boat's facts for the
@@ -90,5 +105,36 @@ describe("the guest's trip page read", () => {
     const other = await makeQuotedTrip(staff.actor, boatId, { window: tripWindow(40) });
     const otherCustomer = (await tripRow(other.tripId))!.customerId;
     expect(await getGuestTripData(db, tripId, otherCustomer)).toBeNull();
+  });
+
+  it("keeps boarding details and parking (a gate code) until the trip is booked", async () => {
+    const staff = await makeStaff();
+    const { boatId } = await makeBoat();
+    await inTransaction((tx) =>
+      tx
+        .update(boats)
+        .set({ dockInfo: "Slip 12, gate code 4417", parkingInfo: "Garage, level 2" })
+        .where(eq(boats.id, boatId))
+    );
+    const { tripId } = await makeQuotedTrip(staff.actor, boatId, { window: tripWindow(41) });
+    const guest = await makeGuest();
+    session.userId = guest.userId;
+    const customerId = (await tripRow(tripId))!.customerId;
+    await inTransaction((tx) =>
+      tx.update(customers).set({ userId: guest.userId }).where(eq(customers.id, customerId))
+    );
+
+    const said = async () =>
+      JSON.stringify([await getMyTrip(tripId), await getTripEmailData(db, tripId)]);
+    expect(await said()).not.toMatch(/4417|level 2/);
+
+    await runUseCase(
+      reserveWithoutPayment,
+      { tripId, reason: "Paying cash on the day" },
+      staff.actor
+    );
+    const booked = await said();
+    expect(booked.match(/4417/g)).toHaveLength(2);
+    expect(booked.match(/level 2/g)).toHaveLength(2);
   });
 });

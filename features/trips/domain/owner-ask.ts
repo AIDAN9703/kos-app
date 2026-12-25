@@ -13,6 +13,7 @@ import {
   type OwnerDeclineReason,
   type TripStage,
 } from "@/shared/domain/values";
+import { awayZone, withZone, zoneLabel } from "@/shared/domain/zone";
 
 /**
  * Owner confirmation (PORTALS 7): who can be asked, the answer window, quiet
@@ -256,17 +257,28 @@ function clock(at: Date, timezone: string): string {
   return formatInTimeZone(at, timezone, formatInTimeZone(at, timezone, "mm") === "00" ? "h a" : "h:mm a");
 }
 
-/** "Sat Nov 28, 11 AM–3 PM", on the boat's clock: the short time a text carries. */
-export function textWhen(startsAt: Date, endsAt: Date, timezone: string): string {
-  return `${formatInTimeZone(startsAt, timezone, "EEE MMM d")}, ${clock(startsAt, timezone)}–${clock(endsAt, timezone)}`;
+/**
+ * "Sat Nov 28, 11 AM–3 PM", on the boat's clock: the short time a text or a
+ * team alert carries. It names the zone when the boat's clock isn't the team's
+ * ("11 AM–3 PM AST"); `zone` always names it, for an owner, who may be anywhere.
+ */
+export function textWhen(
+  startsAt: Date,
+  endsAt: Date,
+  timezone: string,
+  opts: { zone?: boolean } = {}
+): string {
+  const zone = opts.zone ? zoneLabel(endsAt, timezone) : awayZone(endsAt, timezone);
+  const when = `${formatInTimeZone(startsAt, timezone, "EEE MMM d")}, ${clock(startsAt, timezone)}–${clock(endsAt, timezone)}`;
+  return zone ? `${when} ${zone}` : when;
 }
 
-/** "Fri 2:15 PM": the owner's deadline on the boat's clock. */
+/** "Fri 2:15 PM EST": the deadline as the owner reads it, on the boat's clock. */
 export function answerByWords(dueAt: Date, timezone: string): string {
-  return formatInTimeZone(dueAt, timezone, "EEE h:mm a");
+  return withZone(dueAt, timezone, "EEE h:mm a");
 }
 
-/** "was Sat Nov 7, 10 AM–2 PM, now Sat Nov 7, 1–5 PM" when the time moved, else null. */
+/** "was Sat Nov 7, 10 AM–2 PM EST, now Sat Nov 7, 1 PM–5 PM EST" for the owner when the time moved, else null. */
 export function changedWords(
   before: { startsAt: Date; endsAt: Date },
   after: { startsAt: Date; endsAt: Date },
@@ -278,5 +290,7 @@ export function changedWords(
   ) {
     return null;
   }
-  return `was ${textWhen(before.startsAt, before.endsAt, timezone)}, now ${textWhen(after.startsAt, after.endsAt, timezone)}`;
+  const when = (at: { startsAt: Date; endsAt: Date }) =>
+    textWhen(at.startsAt, at.endsAt, timezone, { zone: true });
+  return `was ${when(before)}, now ${when(after)}`;
 }

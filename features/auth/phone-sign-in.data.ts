@@ -17,9 +17,10 @@ import {
   TEXT_CODES_PER_CALLER,
 } from "@/shared/lib/auth/code-limit";
 import { verifyPhoneSignUpProof } from "@/shared/lib/auth/phone-booking-proof";
+import { takeTry } from "@/shared/lib/auth/try-limit";
 import { InvalidFields, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
-import { checkRateLimit, getClientIp, TEN_MINUTES } from "@/shared/lib/utils/rate-limit";
+import { getClientIp } from "@/shared/lib/utils/rate-limit";
 
 /**
  * Phone sign-in doors: the booking flow's "text me a code". Each throttles,
@@ -29,8 +30,10 @@ import { checkRateLimit, getClientIp, TEN_MINUTES } from "@/shared/lib/utils/rat
  * (completePhoneSignUpFlow).
  */
 
-/** A sign-up proof's lifetime (phone-booking-proof.ts). */
-const FIFTEEN_MINUTES = 15 * 60 * 1000;
+/** Tries, in seconds: 8 at a texted code; a sign-up proof's 5 last as long as the proof does. */
+const CODE_TRIES = { window: 10 * 60, max: 8 };
+const TRIES_PER_PROOF = { window: 15 * 60, max: 5 };
+const SIGN_UPS_PER_CALLER = { window: 10 * 60, max: 10 };
 
 /** A typed number as E.164 (+13055550100), the way verified numbers are stored. */
 const phoneInput = z
@@ -91,8 +94,7 @@ export async function verifySignInCode(
   rawCode: string
 ): Promise<PhoneCodeResult> {
   const { phone, code } = parse(codeInput, { phone: rawPhone, code: rawCode });
-  const attempts = checkRateLimit(`otp-check:phone:${phone}`, { limit: 8, windowMs: TEN_MINUTES });
-  if (!attempts.allowed) {
+  if (!(await takeTry("otp-check", phone, CODE_TRIES))) {
     throw new UserFacingError(
       "Too many attempts. Please request a new code in a few minutes.",
       409
@@ -118,13 +120,10 @@ export async function completeSignUp(
   const proven = verifyPhoneSignUpProof(proof);
   if (!proven) throw new UserFacingError("That code has expired. Request a new one.");
   // Keyed by the proof's signed id, so re-encodings of one proof share a count.
-  const ip = await getClientIp();
-  const perProof = checkRateLimit(`signup-complete:proof:${proven.id}`, {
-    limit: 5,
-    windowMs: FIFTEEN_MINUTES,
-  });
-  const perIp = checkRateLimit(`signup-complete:ip:${ip}`, { limit: 10, windowMs: TEN_MINUTES });
-  if (!perProof.allowed || !perIp.allowed) {
+  const allowed =
+    (await takeTry("signup-proof", proven.id, TRIES_PER_PROOF)) &&
+    (await takeTry("signup-caller", await getClientIp(), SIGN_UPS_PER_CALLER));
+  if (!allowed) {
     throw new UserFacingError(
       "Too many attempts. Please request a new code in a few minutes.",
       409

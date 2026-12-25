@@ -43,6 +43,7 @@ beforeAll(async () => {
         features: [],
         ownerAccountId,
         regionId: OFF,
+        locationLabel: "Test marina",
         active: false,
       })
       .returning({ id: boats.id });

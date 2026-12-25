@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Input } from "@/shared/components/ui/input";
+import { PlacesAutocomplete } from "@/shared/components/ui/places-autocomplete";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { pickableRegions } from "@/features/settings/domain/regions";
+import { pickableRegions, timezoneWords } from "@/features/settings/domain/regions";
 import type { RegionChoice } from "@/features/settings/settings.types";
-import { LISTING_REGION_WORDS, listingStepHref } from "../../listing.constants";
+import { regionAnswer } from "../../listing-progress";
+import { ANOTHER_LOCATION, listingStepHref } from "../../listing.constants";
 import type { ListingDraft } from "../../listing.types";
 import { Field, fieldError } from "../fields";
 import { StepFooter } from "../StepFooter";
@@ -26,39 +27,58 @@ export function LocationForm({
   const choices = pickableRegions(regions, draft.regionId);
   const [values, setValues] = useState({
     locationLabel: draft.locationLabel ?? "",
+    locationCoordinates: draft.locationCoordinates,
     dockInfo: draft.dockInfo ?? "",
     parkingInfo: draft.parkingInfo ?? "",
-    // Most boats leave from Miami; "Somewhere else" stays a choice.
-    regionId:
-      draft.regionId ?? (draft.locationLabel || !choices.some((r) => r.id === "miami") ? "" : "miami"),
+    // Nothing is picked for the owner: "" until they choose, and the step won't save without it.
+    region: regionAnswer(draft),
   });
   // Once KOS has turned the listing on, the region is the team's to change.
   const regionLocked = draft.status === "APPROVED";
   const set =
-    (key: keyof typeof values) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    (key: "dockInfo" | "parkingInfo" | "region") =>
+    (e: React.ChangeEvent<HTMLTextAreaElement | HTMLSelectElement>) =>
       setValues((v) => ({ ...v, [key]: e.target.value }));
 
   const patch = usePreviewPatch();
   useEffect(() => patch({ locationLabel: values.locationLabel }), [values.locationLabel, patch]);
 
+  const setPlaceText = (text: string) =>
+    setValues((v) => ({ ...v, locationLabel: text, locationCoordinates: null }));
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    save({ ...values, regionId: values.regionId || null });
+    const { region, ...location } = values;
+    save({ ...location, regionId: region === ANOTHER_LOCATION ? null : region });
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-7" noValidate>
       <Field
         label="Marina or dock"
-        htmlFor="locationLabel"
-        hint="Guests see this on your listing."
-        error={fieldError(fieldErrors, "locationLabel")}
+        hint={
+          values.locationCoordinates
+            ? "Guests see this on your listing, with its place on the map."
+            : "Guests see this on your listing. Pick it from the suggestions to put it on the map."
+        }
+        error={
+          fieldError(fieldErrors, "locationLabel") ?? fieldError(fieldErrors, "locationCoordinates")
+        }
       >
-        <Input
-          id="locationLabel"
+        <PlacesAutocomplete
+          ariaLabel="Marina or dock"
           value={values.locationLabel}
-          onChange={set("locationLabel")}
+          onPick={(place) =>
+            setValues((v) => ({
+              ...v,
+              locationLabel: place.label,
+              locationCoordinates: place.location,
+            }))
+          }
+          // Typed text may be another place than the one picked before it, so its point goes. A
+          // place just picked is saved by its name even before its point comes in.
+          onEdit={setPlaceText}
+          onChosen={setPlaceText}
           placeholder="Miami Beach Marina, Miami Beach, FL"
         />
       </Field>
@@ -93,27 +113,32 @@ export function LocationForm({
       </Field>
       <Field
         label="Region"
-        htmlFor="regionId"
+        htmlFor="region"
         hint={
           regionLocked
             ? "To move the boat to another region, contact the KOS team."
-            : "Where KOS runs the boat. Trip times are shown on its local clock."
+            : values.region === ANOTHER_LOCATION
+              ? "KOS doesn't run boats there yet. The team will be in touch."
+              : "Where KOS runs the boat. Trip times are shown on its local clock."
         }
         error={fieldError(fieldErrors, "regionId")}
       >
         <select
-          id="regionId"
-          value={values.regionId}
-          onChange={set("regionId")}
+          id="region"
+          value={values.region}
+          onChange={set("region")}
           disabled={regionLocked}
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60"
         >
+          <option value="" disabled>
+            Choose the region
+          </option>
           {choices.map((r) => (
             <option key={r.id} value={r.id}>
-              {LISTING_REGION_WORDS[r.id].label} ({LISTING_REGION_WORDS[r.id].hint})
+              {r.name} ({timezoneWords(r.timezone)})
             </option>
           ))}
-          <option value="">Somewhere else (the team will be in touch)</option>
+          <option value={ANOTHER_LOCATION}>Another location</option>
         </select>
       </Field>
       <StepFooter

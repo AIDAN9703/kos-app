@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MarketingBoat } from "@/features/boats/boat.types";
+import type { RegionChoice } from "@/features/settings/settings.types";
 import { rolesCan, type PermissionRequest, type Role } from "@/shared/lib/auth/permissions";
 import { AccessDenied, ConflictError } from "@/shared/lib/errors";
 import { DEFAULT_VOICE } from "./domain/brand";
@@ -11,6 +12,7 @@ const m = vi.hoisted(() => ({
   ready: true,
   smsConnected: true,
   boats: [] as unknown[],
+  regions: [] as unknown[],
   offers: [] as unknown[],
   posts: [] as unknown[],
   idea: null as unknown,
@@ -36,6 +38,7 @@ vi.mock("@/shared/lib/utils/auth-utils", () => ({
 vi.mock("@/shared/lib/ai/model", () => ({ aiReady: () => m.ready }));
 vi.mock("@/features/ai/ai-use.data", () => ({ startAiUse: m.startAiUse }));
 vi.mock("@/features/boats/boat.data", () => ({ getBoatsForMarketing: async () => m.boats }));
+vi.mock("@/features/settings/regions.data", () => ({ getRegionChoices: async () => m.regions }));
 vi.mock("@/features/offers/queries/offers.reads", () => ({ listOffers: async () => m.offers }));
 vi.mock("./campaign-texts.flow", () => ({ offerTextsAvailable: () => m.smsConnected }));
 vi.mock("./studio.flow", () => ({
@@ -87,6 +90,14 @@ const boat = (n: number): MarketingBoat => ({
   gallery: [`https://example.com/${n}.jpg`, `https://example.com/${n}b.jpg`],
   listedAt: new Date("2026-01-01T17:00:00Z"),
 });
+const region = (id: string, name: string): RegionChoice => ({
+  id,
+  name,
+  timezone: "America/New_York",
+  isActive: true,
+  seasonFrom: null,
+  seasonTo: null,
+});
 const offer = (n: number, over: object = {}) => ({
   id: uuid(n),
   code: `CODE${n}`,
@@ -136,6 +147,7 @@ beforeEach(() => {
   m.ready = true;
   m.smsConnected = true;
   m.boats = [boat(1), boat(2)];
+  m.regions = [region("miami", "Miami"), region("hamptons", "Hamptons")];
   m.offers = [offer(10), offer(11, { openTo: "PICKED" }), offer(12, { status: "ENDED" })];
   m.posts = [];
   m.idea = kept(20);
@@ -184,7 +196,7 @@ describe("runStudio", () => {
       },
     });
     expect(m.startAiUse).toHaveBeenCalledExactlyOnceWith({ feature: "STUDIO", userId: m.user!.id });
-    const [{ facts, regions, finish }, actor] = m.generate.mock.calls[0];
+    const [{ facts, finish }, actor] = m.generate.mock.calls[0];
     expect(facts.boats.map((b: MarketingBoat) => b.name)).toEqual(["Boat 2"]);
     expect(facts.offers).toEqual([
       {
@@ -200,7 +212,8 @@ describe("runStudio", () => {
     expect(facts.campaigns[0].body.length).toBeLessThanOrEqual(400);
     expect(facts.campaigns[0]).not.toHaveProperty("imageUrl");
     expect(facts.takenDays).toEqual(["2027-01-05"]);
-    expect(regions).toEqual(["miami"]);
+    // Only where there are boats.
+    expect(facts.regions).toEqual([region("miami", "Miami")]);
     expect(finish).toBe(m.finish);
     expect(actor).toMatchObject({ kind: "STAFF", userId: m.user!.id });
   });
@@ -219,6 +232,17 @@ describe("runStudio", () => {
       });
     }
     expect(m.startAiUse).not.toHaveBeenCalled();
+  });
+
+  it("takes a boat in any region the list has, or none it has", async () => {
+    m.boats = [
+      { ...boat(1), regionId: "hamptons" },
+      { ...boat(2), regionId: "atlantis" },
+    ];
+    expect(await doors.runStudio(BRIEF)).toMatchObject({ ok: true });
+    const [{ facts }] = m.generate.mock.calls[0];
+    expect(facts.boats.map((b: MarketingBoat) => b.name)).toEqual(["Boat 1"]);
+    expect(facts.regions).toEqual([region("hamptons", "Hamptons")]);
   });
 
   it("says what's wrong with the brief under its field", async () => {

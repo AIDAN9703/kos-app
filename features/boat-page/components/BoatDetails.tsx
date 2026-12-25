@@ -124,11 +124,7 @@ export default function BoatDetails({
       : null,
     "Gratuity for the crew isn't included",
   ].filter((line): line is string => line !== null);
-  const onTheDay = [
-    { title: "House rules", body: boat.rules?.trim() },
-    { title: "Departure and dock", body: boat.dockInfo?.trim() },
-    { title: "Parking", body: boat.parkingInfo?.trim() },
-  ].filter((note) => note.body);
+  const rules = boat.rules?.trim();
 
   return (
     <article>
@@ -190,12 +186,7 @@ export default function BoatDetails({
       ) : null}
 
       <Section title="Things to know">
-        <div
-          className={cn(
-            "grid grid-cols-1 gap-8 sm:grid-cols-2",
-            onTheDay.length > 0 && "lg:grid-cols-3"
-          )}
-        >
+        <div className={cn("grid grid-cols-1 gap-8 sm:grid-cols-2", rules && "lg:grid-cols-3")}>
           <Note title="Booking">
             {bookingNotes.map((line) => (
               <p key={line}>{line}</p>
@@ -204,11 +195,11 @@ export default function BoatDetails({
           <Note title="Cancellation policy">
             <p>{boat.cancellationPolicy?.trim() || DEFAULT_CANCELLATION}</p>
           </Note>
-          {onTheDay.map((note) => (
-            <Note key={note.title} title={note.title}>
-              <p>{note.body}</p>
+          {rules ? (
+            <Note title="House rules">
+              <p>{rules}</p>
             </Note>
-          ))}
+          ) : null}
         </div>
       </Section>
 

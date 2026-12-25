@@ -8,6 +8,8 @@ import { getResend } from "./resend.client";
  */
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "bookings@kosyachts.com";
 const FROM_NAME = process.env.RESEND_FROM_NAME || "KOS Yachts";
+/** "KOS Yachts <bookings@kosyachts.com>" */
+export const MAIL_FROM = `${FROM_NAME} <${FROM_EMAIL}>`;
 
 /**
  * Sends one email through Resend, with the message id as its idempotency key,
@@ -33,7 +35,7 @@ export async function deliverEmail(e: {
 }): Promise<{ id: string | null }> {
   const { data, error } = await getResend().emails.send(
     {
-      from: e.from ?? `${FROM_NAME} <${FROM_EMAIL}>`,
+      from: e.from ?? MAIL_FROM,
       to: e.to,
       subject: e.subject,
       html: e.html,

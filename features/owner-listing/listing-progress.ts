@@ -1,4 +1,9 @@
-import { LISTING_STEPS, MIN_PHOTOS, type ListingStepId } from "./listing.constants";
+import {
+  ANOTHER_LOCATION,
+  LISTING_STEPS,
+  MIN_PHOTOS,
+  type ListingStepId,
+} from "./listing.constants";
 import type { ListingRecord, StepProgress } from "./listing.types";
 
 /** What the progress rules read: the same on the saved record and on the flow's view. */
@@ -19,6 +24,15 @@ export function stepProgress(d: ListingFacts): StepProgress {
     rules: Boolean(d.cancellationPolicy),
     documents: Boolean(d.hullId && d.registrationNumber && d.insuranceInfo),
   };
+}
+
+/**
+ * The saved answer to Region, as the form holds it: the region's id, ANOTHER_LOCATION, or "" while
+ * it isn't answered. The step saves the place and the region together, and needs both, so a saved
+ * place with no region is another location.
+ */
+export function regionAnswer(d: Pick<ListingFacts, "regionId" | "locationLabel">): string {
+  return d.regionId ?? (d.locationLabel ? ANOTHER_LOCATION : "");
 }
 
 /** What still stops the listing from going to review, in the owner's words. */

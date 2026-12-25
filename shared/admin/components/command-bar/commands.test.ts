@@ -54,6 +54,7 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
     "Add-ons (typed)",
     "Regions (typed)",
     "Automations (typed)",
+    "Automated emails (typed)",
     "Business rules (typed)",
     "Calendar (typed)",
     "Idea Studio (typed)",
@@ -99,6 +100,7 @@ describe("the admin bar's pages and Ask KOS follow the viewer's role", () => {
       "Workspace members (typed)",
       "Regions (typed)",
       "Automations (typed)",
+      "Automated emails (typed)",
       "Business rules (typed)",
       "KOS Agent",
     ]);

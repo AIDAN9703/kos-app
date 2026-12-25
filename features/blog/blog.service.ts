@@ -2,7 +2,7 @@ import "server-only";
 
 import { db } from "@/database/client";
 import { blogPosts } from "@/database/schema";
-import { eq, desc, and, or, like, count, sql } from "drizzle-orm";
+import { eq, desc, and, or, like, lte, count, sql } from "drizzle-orm";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
 import type {
   BlogDetails,
@@ -230,6 +230,16 @@ export const blogService = {
       .update(blogPosts)
       .set({ ...values, updatedAt: new Date() })
       .where(eq(blogPosts.id, id));
+  },
+
+  /** Scheduled posts whose time has come go up, dated the time they were planned for. */
+  async publishDue(now: Date): Promise<number> {
+    const rows = await db
+      .update(blogPosts)
+      .set({ status: "PUBLISHED", publishedAt: blogPosts.scheduledFor, updatedAt: now })
+      .where(and(eq(blogPosts.status, "SCHEDULED"), lte(blogPosts.scheduledFor, now)))
+      .returning({ id: blogPosts.id });
+    return rows.length;
   },
 
   async deletePost(id: string): Promise<void> {

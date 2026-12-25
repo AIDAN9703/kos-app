@@ -28,15 +28,18 @@ import {
   startOwnerView,
 } from "@/features/owner-accounts/owner-access";
 import type { TemplateData } from "@/features/messaging/templates";
+import { listTripBoatMoves } from "@/features/history/queries/events.reads";
 import { ownerMonthStatement } from "@/features/jobs/jobs/statement-rows";
 import type { PayoutLine } from "@/features/owner-payouts/payout.types";
 import { payoutLines } from "@/features/owner-payouts/queries/payouts.reads";
 import { listCalendar, listOwnerTripBoats } from "@/features/trips/queries/trip-views.reads";
 import { systemActor } from "@/shared/lib/auth/actor";
+import { takeTry } from "@/shared/lib/auth/try-limit";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { requireAuth, type AppSession } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
+import { getClientIp } from "@/shared/lib/utils/rate-limit";
 import { ownerCharterStatus, ownerPayState } from "./owner-presentation";
 import { boatTitles, getOwnerBoat, listOwnerBoats } from "./queries/owner-boats.reads";
 import { ownerBoatProblems, type OwnerBoatProblems } from "./queries/owner-attention.reads";
@@ -348,7 +351,8 @@ async function readMyCharterView(tripBoatId: string): Promise<OwnerCharterView> 
   if (!f || f.ownerAccountId !== current.accountId || f.hiddenUntilPaid) {
     throw new AccessDenied("That charter isn't there.", 404);
   }
-  return charterViewFor(f, canSeeMoney, new Date());
+  const view = await charterViewFor(f, canSeeMoney, new Date());
+  return { ...view, moves: await listTripBoatMoves(db, f.tripBoatId) };
 }
 
 /** One read per request: the page and its tab title share it. */
@@ -554,11 +558,20 @@ export async function reportCharterProblem(raw: unknown): Promise<{ eventId: str
 
 const LINK = systemActor("owner-link");
 
+/** Notes from the answer link, per link and per address: each one alerts the team. */
+const LINK_NOTES = { window: 10 * 60, max: 5 };
+
 /** From the answer link, /o/[token]: no session, the token is the key. */
 export async function reportProblemByLink(
   token: string,
   raw: unknown
 ): Promise<{ eventId: string }> {
   const input = parseOrThrow(reportProblemByLinkSchema, raw);
+  const allowed =
+    (await takeTry("owner-note-ip", await getClientIp(), LINK_NOTES)) &&
+    (await takeTry("owner-note", token, LINK_NOTES));
+  if (!allowed) {
+    throw new UserFacingError("You've sent a few already. Please try again in a few minutes.", 409);
+  }
   return runUseCase(ownerUseCases.reportProblemByLink, { token: token.trim(), ...input }, LINK);
 }

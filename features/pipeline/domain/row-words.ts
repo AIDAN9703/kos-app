@@ -4,11 +4,13 @@ import type { BookedVia, PaymentStatus, TripStage } from "@/shared/domain/values
 import { formatCents } from "@/shared/money/cents";
 import type { TripMoney } from "@/shared/money/trip-money";
 import { dayWords } from "@/shared/domain/when-words";
+import { awayZone } from "@/shared/domain/zone";
 
 /**
  * How a Trips row reads (PORTALS 9.2): the boat and when, the Paid column,
  * and in the Leads table what a lead asked for and when it came in. Pure and
- * client-safe; times in the trip's zone, a lead's on the team's clock.
+ * client-safe; times in the trip's zone, named where its clock isn't the
+ * team's, and a lead's on the team's clock.
  */
 
 export const BOOKED_VIA_LABELS: Record<BookedVia, string> = {
@@ -28,9 +30,16 @@ function clock(at: Date, timezone: string, meridiem: boolean): string {
  * "Sat, Nov 7 · 10 AM–2 PM", "Sun, Nov 15 · 12–4 PM" (one AM or PM when both
  * share it), "Sat, Nov 7 · 8 PM–midnight", and across days
  * "Sat, Nov 7 · 10 AM–Mon, Nov 9 · 6 PM". Days as the rest of the portals
- * write them ("Sat, Nov 7"); the times stay short for the list.
+ * write them ("Sat, Nov 7"); the times stay short for the list. The rows sort
+ * by the moment, so one on another clock than the team's names it at the end
+ * ("Sat, Nov 7 · 10 AM–2 PM CST").
  */
 export function compactWhen(startsAt: Date, endsAt: Date, timezone: string): string {
+  const away = awayZone(startsAt, timezone) ?? awayZone(endsAt, timezone);
+  return `${rangeWords(startsAt, endsAt, timezone)}${away ? ` ${away}` : ""}`;
+}
+
+function rangeWords(startsAt: Date, endsAt: Date, timezone: string): string {
   const day = (d: Date) => formatInTimeZone(d, timezone, "EEE, MMM d");
   const ymd = (d: Date) => formatInTimeZone(d, timezone, "yyyy-MM-dd");
   const half = (d: Date) => formatInTimeZone(d, timezone, "a");

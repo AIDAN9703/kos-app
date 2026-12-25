@@ -34,8 +34,14 @@ export interface ListingRecord {
   locationLabel: string | null;
   dockInfo: string | null;
   parkingInfo: string | null;
-  /** Where KOS runs the boat; null for somewhere else (the team follows up). */
+  /** The label's point on the map; null for a place typed in without picking a suggestion. */
+  locationCoordinates: { lat: number; lng: number } | null;
+  /**
+   * Where KOS runs the boat. Null with a locationLabel is another location (the team follows up);
+   * null without one isn't answered yet (regionAnswer).
+   */
   regionId: RegionId | null;
+  regionName: string | null;
   /** The region's zone (New York until there is one). */
   timezone: string;
 
@@ -62,6 +68,7 @@ export interface ListingRecord {
   hullId: string | null;
   registrationNumber: string | null;
   insuranceInfo: string | null;
+  /** The end of its last day on the boat's clock. */
   insuranceExpiry: Date | null;
 }
 

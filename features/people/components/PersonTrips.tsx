@@ -5,7 +5,7 @@ import { BoatTimes } from "@/features/trips/components/shared/BoatTimes";
 import { Money } from "@/features/trips/components/shared/Money";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { TripRef } from "@/features/trips/components/shared/TripRef";
-import { BOOKING_SOURCE_LABELS, formatBoatWhen } from "@/features/trips/trip-presentation";
+import { BOOKING_SOURCE_LABELS } from "@/features/trips/trip-presentation";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { Badge } from "@/shared/components/ui/badge";
 import { teamToday } from "@/shared/domain/local-time";
@@ -209,7 +209,7 @@ export function NextThirtyDaysList({ work }: { work: NonNullable<PersonPageVM["c
                 ) : null}
               </p>
               <p className="mt-1 truncate text-[13px] text-muted-foreground">
-                {formatBoatWhen(t.startsAt, t.endsAt, t.timezone, { tight: true })}
+                <BoatTimes startsAt={t.startsAt} endsAt={t.endsAt} timezone={t.timezone} />
               </p>
             </div>
             <StageBadge stage={t.stage} className="shrink-0" />

@@ -25,6 +25,8 @@ const PRIVATE = {
   registrationNumber: "PRIVATE-REG",
   markupPercent: 15,
   listingReviewNote: "PRIVATE review note",
+  dockInfo: "PRIVATE slip and gate code",
+  parkingInfo: "PRIVATE garage",
 };
 
 function boat(patch: Partial<PublicBoat> = {}): PublicBoat {
@@ -45,8 +47,6 @@ function boat(patch: Partial<PublicBoat> = {}): PublicBoat {
     galleryImages: ["https://img/main.jpg", "https://img/2.jpg", "", "https://img/3.jpg"],
     cleaningFeeCents: 25_000,
     locationLabel: "Miami Beach Marina",
-    dockInfo: "Dock B",
-    parkingInfo: "Garage",
     dayCharter: true,
     termCharter: false,
     instantBook: false,

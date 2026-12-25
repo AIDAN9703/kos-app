@@ -82,8 +82,7 @@ export default async function OwnerOverviewPage() {
   const attention = attentionItems(boats, now, money, problems);
   const outlook = buildOutlook(boats, busy, now);
   const payout = money ? nextPayout(charters, now) : null;
-  const { kpis, byBoat } = buildOwnerAnalytics(charters, boats, now);
-  const chartersThisYear = byBoat.reduce((sum, b) => sum + b.charters, 0);
+  const { kpis } = buildOwnerAnalytics(charters, boats, now);
   const heroPhoto =
     boats.find((b) => b.active && b.mainImage)?.mainImage ??
     boats.find((b) => b.mainImage)?.mainImage ??
@@ -91,12 +90,12 @@ export default async function OwnerOverviewPage() {
 
   // The year so far, in time like /profile's stat tiles (sailed or booked, as My boats counts).
   const thisYear =
-    chartersThisYear > 0 ? (
-      <GlassPanel title={`In ${now.getFullYear()}`} flush>
+    kpis.chartersThisYear > 0 ? (
+      <GlassPanel title={`In ${kpis.year}`} flush>
         <dl className="grid grid-cols-2 divide-x divide-glass-border border-t border-glass-border">
           <GlassFigure
-            label={chartersThisYear === 1 ? "Charter" : "Charters"}
-            value={chartersThisYear}
+            label={kpis.chartersThisYear === 1 ? "Charter" : "Charters"}
+            value={kpis.chartersThisYear}
           />
           <GlassFigure label="Hours on the water" value={kpis.hoursThisYear} />
         </dl>

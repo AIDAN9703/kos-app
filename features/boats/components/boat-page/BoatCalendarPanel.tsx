@@ -293,6 +293,8 @@ export function BoatCalendarPanel({
       <PickedDialog
         item={picked}
         timezone={timezone}
+        // The owner's portal passes its own doors; staff read the team's clock.
+        zone={given ? "always" : "away"}
         removeBlock={readOnly ? null : doors.removeBlock}
         onClose={() => setPicked(null)}
       />
@@ -325,11 +327,13 @@ function MonthLink({
 function PickedDialog({
   item,
   timezone,
+  zone,
   removeBlock,
   onClose,
 }: {
   item: MonthCellItem | null;
   timezone: string;
+  zone: "always" | "away";
   removeBlock: BoatCalendarDoors["removeBlock"] | null;
   onClose: () => void;
 }) {
@@ -364,7 +368,7 @@ function PickedDialog({
             <DialogHeader>
               <DialogTitle>{item.kind === "import" ? "Booked elsewhere" : item.text}</DialogTitle>
               <DialogDescription>
-                {formatBlockRange(item.startsAt, item.endsAt, timezone)}
+                {formatBlockRange(item.startsAt, item.endsAt, timezone, zone)}
               </DialogDescription>
             </DialogHeader>
             {item.kind === "import" ? (

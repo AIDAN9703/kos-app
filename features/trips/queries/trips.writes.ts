@@ -70,6 +70,7 @@ export async function clearFiguresStale(tx: Tx, ids: string[]): Promise<void> {
 /**
  * The boat's region is changing: its trips with no region of their own take their time zone
  * from it, so their figures are behind. Stamped like lockTrip, so runUseCase refreshes them.
+ * These are closed trips: the open ones are locked and given the new region (region-move.ts).
  * It waits for any of those trips that is locked: call it before the boat is locked.
  */
 export async function markFiguresStaleForBoat(tx: Tx, boatId: string): Promise<void> {

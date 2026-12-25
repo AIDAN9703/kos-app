@@ -21,8 +21,9 @@ import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * The trip's time zone: its region's; else the region of its first boat that
- * has one; else New York. Use it in a query that selects from `trip` (not
- * aliased).
+ * has one; else New York. Every read that shows a trip's time uses it, never
+ * the boat's zone, so a trip reads the same hour on every screen. Use it in a
+ * query that selects from `trip` (not aliased).
  */
 export const tripTimezoneSql: SQL<string> = sql<string>`coalesce(
   (select r.timezone from region r where r.id = "trip"."region_id"),
@@ -35,7 +36,7 @@ export const tripTimezoneSql: SQL<string> = sql<string>`coalesce(
     limit 1),
   ${DEFAULT_TIMEZONE})`;
 
-/** A boat's time zone: its region's, else New York. Selects from `boat`. */
+/** A boat's own time zone, for its calendar, hours and insurance: its region's, else New York. Selects from `boat`. */
 export const boatTimezoneSql: SQL<string> = sql<string>`coalesce(
   (select r.timezone from region r where r.id = "boat"."region_id"),
   ${DEFAULT_TIMEZONE})`;

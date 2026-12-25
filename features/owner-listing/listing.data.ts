@@ -4,11 +4,19 @@ import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { resolveMakeAndModel } from "@/features/boat-catalog/boat-catalog.service";
+import { placeLabel } from "@/features/boats/boat-place";
+import { blocksAhead } from "@/features/boats/queries/boat-busy.reads";
+import {
+  insuranceOnNewClock,
+  moveBlocker,
+  moveTarget,
+} from "@/features/boats/use-cases/region-move";
 import { OWNER_MEMBERS } from "@/features/owner-accounts/domain/staff-access";
 import { ensureAccountFor } from "@/features/owner-accounts/owner-accounts.service";
 import { assertRegionTakesNew } from "@/features/settings/use-cases";
+import { endOfLocalDay } from "@/shared/domain/local-time";
 import { ownerActor } from "@/shared/lib/auth/actor";
-import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
+import { AccessDenied, InvalidFields, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { holdsAdminPortal } from "@/shared/lib/auth/permissions";
 import { assertSignedIn, can } from "@/shared/lib/utils/auth-utils";
@@ -155,15 +163,23 @@ export async function saveListingStep(boatId: string, step: EditableStep, input:
       const draft = await listingService.getDraft(me.id, boatId);
       if (!draft) throw notYours();
       // Once KOS has turned the listing on, its region is the team's to change.
-      // A new listing can't go into a switched-off region.
-      if (draft.status !== "APPROVED" && regionId !== draft.regionId) {
-        await assertRegionTakesNew(db, regionId, "boats", "public");
+      if (draft.status === "APPROVED" || regionId === draft.regionId) {
+        return listingService.updateDraft(me.id, boatId, location);
       }
-      return listingService.updateDraft(
-        me.id,
-        boatId,
-        draft.status === "APPROVED" ? location : { ...location, regionId }
-      );
+      // A new listing can't go into a switched-off region.
+      await assertRegionTakesNew(db, regionId, "boats", "public");
+      const to = await moveTarget(db, regionId);
+      // Days blocked on it would move to other hours on another clock. A listing has no trips yet.
+      const blocker = moveBlocker(draft, to, [], await blocksAhead(db, boatId, new Date()));
+      if (blocker) throw new InvalidFields({ regionId: [blocker] });
+      return listingService.updateDraft(me.id, boatId, {
+        ...location,
+        regionId,
+        // The insurance keeps its last day, now on the new region's clock.
+        insuranceExpiry:
+          draft.insuranceExpiry &&
+          insuranceOnNewClock(draft.insuranceExpiry, draft.timezone, to.timezone),
+      });
     }
     case "details": {
       const { name, ...rest } = parseOrThrow(stepSchemas.details, input);
@@ -172,8 +188,19 @@ export async function saveListingStep(boatId: string, step: EditableStep, input:
     }
     case "rules":
       return listingService.updateDraft(me.id, boatId, parseOrThrow(stepSchemas.rules, input));
-    case "documents":
-      return listingService.updateDraft(me.id, boatId, parseOrThrow(stepSchemas.documents, input));
+    case "documents": {
+      const { insuranceExpiry, ...documents } = parseOrThrow(stepSchemas.documents, input);
+      const draft = await listingService.getDraft(me.id, boatId);
+      if (!draft) throw notYours();
+      return listingService.updateDraft(me.id, boatId, {
+        ...documents,
+        // Covered to the end of the day on the boat's clock; undefined keeps the date it has.
+        insuranceExpiry:
+          insuranceExpiry == null
+            ? insuranceExpiry
+            : endOfLocalDay(insuranceExpiry, draft.timezone),
+      });
+    }
   }
 }
 
@@ -212,6 +239,15 @@ export async function deleteMyListing(boatId: string): Promise<void> {
 export async function setMyListingLive(boatId: string, live: boolean): Promise<void> {
   const me = await assertSignedIn();
   if (!isUuid(boatId)) throw new UserFacingError("Listing not found", 404);
+  if (live) {
+    const draft = await listingService.getDraft(me.id, boatId);
+    if (!draft) throw notYours();
+    // The same two checks as when staff turn a boat on.
+    if (draft.status === "APPROVED" && !placeLabel(draft.locationLabel)) {
+      throw new UserFacingError("Set where the boat leaves from before it goes live.", 409);
+    }
+    await assertRegionTakesNew(db, draft.regionId, "boats", "public");
+  }
   await listingService.setListingLive(me.id, boatId, live);
 }
 

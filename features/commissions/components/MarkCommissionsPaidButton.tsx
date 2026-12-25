@@ -2,7 +2,6 @@
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
 import { Button } from "@/shared/components/ui/button";
@@ -17,6 +16,7 @@ import {
 } from "@/shared/components/ui/dialog";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
+import { teamToday } from "@/shared/domain/local-time";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { markCommissionsPaidAction } from "../commissions.actions";
 import { formatCents } from "@/shared/money/cents";
@@ -54,7 +54,7 @@ export function MarkCommissionsPaidButton({ target }: { target: MarkPaidTarget }
   const payroll = target.via === "PAYROLL";
 
   function openDialog() {
-    setForm({ paidOn: format(new Date(), "yyyy-MM-dd"), reference: target.defaultReference ?? "" });
+    setForm({ paidOn: teamToday(new Date()), reference: target.defaultReference ?? "" });
     setErrors({});
     setOpen(true);
   }

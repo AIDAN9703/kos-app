@@ -73,6 +73,8 @@ export function ownerCharterView(
       answeredBy: firstName(o.answeredBy),
       declineReason: (f.ownerDeclineReason as OwnerCharterView["answer"]["declineReason"]) ?? null,
     },
+    bookedAt: f.bookedAt,
+    moves: [],
     closed:
       !OPEN_STAGES.includes(f.stage) ||
       f.hiddenUntilPaid ||

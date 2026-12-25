@@ -4,14 +4,14 @@ import { headers } from "next/headers";
  * Minimal in-memory fixed-window rate limiter.
  *
  * Per-instance only (resets on deploy/restart, not shared across serverless
- * instances) — but it stops cheap, high-volume abuse: guessing texted codes,
- * finishing a phone sign-up, and the public inquiry forms. Sending a code,
- * by email or text, is counted in the database instead, shared by every
- * server (shared/lib/auth/code-limit.ts). Swap for a Redis-backed limiter
- * (e.g. Upstash Ratelimit) when multi-instance enforcement is needed.
+ * instances): for staff who press a button too often, and promo-code tries,
+ * which give some back (code-tries.ts). What a stranger can reach is counted
+ * in the database instead, one count for every server: codes sent
+ * (shared/lib/auth/code-limit.ts) and codes, sign-ups and forms tried
+ * (shared/lib/auth/try-limit.ts).
  */
 
-/** The window the sign-in and public form limits count over. */
+/** The window promo-code tries count over. */
 export const TEN_MINUTES = 10 * 60 * 1000;
 
 type WindowEntry = { count: number; resetAt: number };

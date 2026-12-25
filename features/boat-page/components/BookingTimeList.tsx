@@ -2,7 +2,6 @@
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { formatInTimeZone } from "date-fns-tz";
 
 import { clockLabel } from "@/features/availability/domain/slot";
 import {
@@ -12,6 +11,7 @@ import {
 } from "@/features/trips/domain/booking-time";
 import type { BoatBookingOptions, BookableRate } from "@/features/trips/my-trips.types";
 import { addDays, atLocalMinutes, type LocalDate } from "@/shared/domain/local-time";
+import { zoneLabel } from "@/shared/domain/zone";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 const NO_WINDOWS: BusyWindow[] = [];
@@ -75,12 +75,8 @@ export function BookingTimeList({
   onSelect: (minute: number) => void;
 }) {
   const { slots, loading, error } = useBoatTimeSlots({ date, options, rate });
-  // "EST", "EDT": the boat's zone on that day, so a viewer elsewhere isn't misled.
-  const zone = formatInTimeZone(
-    atLocalMinutes(date, 12 * 60, options.timezone),
-    options.timezone,
-    "zzz"
-  );
+  // "EST", "Athens time": the boat's zone on that day, so a viewer elsewhere isn't misled.
+  const zone = zoneLabel(atLocalMinutes(date, 12 * 60, options.timezone), options.timezone);
 
   return (
     <div className="w-full space-y-3">

@@ -10,10 +10,12 @@ const GROUPS: Record<CollectGroupKey, { title: string; tone: "bad" | "warn" | "n
   OVERDUE: { title: "Overdue", tone: "bad" },
   THIS_WEEK: { title: "Due this week", tone: "warn" },
   LATER: { title: "Later", tone: "neutral" },
+  CLEARING: { title: "Bank payments clearing", tone: "neutral" },
 };
 
-/** When it's due, in words: "Overdue 2 days", "Due today", "Due Fri, Nov 20". */
+/** When it's due, in words: "Overdue 2 days", "Due today", "Due Fri, Nov 20"; "Clearing" once a bank payment covers it. */
 function DueChip({ row }: { row: CollectRow }) {
+  if (row.clearing) return <MoneyChip tone="neutral">Clearing</MoneyChip>;
   if (row.dueDate === null) return <MoneyChip tone="neutral">No due date</MoneyChip>;
   if (row.overdue) {
     return (
@@ -68,7 +70,7 @@ export function ToCollectList({ data }: { data: ToCollectVM }) {
                   {row.send ? (
                     <SendBalanceLinkButton tripId={row.tripId} channels={row.send} />
                   ) : null}
-                  <CopyTripLinkButton tripId={row.tripId} />
+                  {row.clearing ? null : <CopyTripLinkButton tripId={row.tripId} />}
                 </>
               }
             />

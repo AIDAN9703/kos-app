@@ -3,6 +3,9 @@
  * Centralized function to get the application base URL
  */
 
+/** The public site's address, whatever deployment this is: for what search engines read. */
+export const SITE_URL = "https://www.kosyachts.com";
+
 export function getBaseUrl(): string {
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL;
   
@@ -10,7 +13,7 @@ export function getBaseUrl(): string {
   if (!baseUrl) {
     return process.env.NODE_ENV === "development" 
       ? "http://localhost:3000" 
-      : "https://www.kosyachts.com";
+      : SITE_URL;
   }
   
   // If base URL doesn't have a scheme, add https

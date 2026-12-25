@@ -37,7 +37,7 @@ import { OwnerLine } from "./OwnerLine";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { TRIP_DETAILS_ID, useTripEditing } from "./TripEditing";
 import { useTripRunner } from "./TripRunner";
-import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { awayZone } from "@/shared/domain/zone";
 
 type Boat = TripPageVM["boats"][number];
 
@@ -203,7 +203,8 @@ function BoatRows({
   const sameDay =
     formatInTimeZone(boat.startsAt, tz, "yyyy-MM-dd") ===
     formatInTimeZone(boat.endsAt, tz, "yyyy-MM-dd");
-  const zone = tz === TEAM_TIMEZONE ? "" : ` ${formatInTimeZone(boat.startsAt, tz, "zzz")}`;
+  // Named where the boat's clock isn't the team's, as the header does.
+  const away = awayZone(boat.startsAt, tz) ?? awayZone(boat.endsAt, tz);
   const length = lengthWords(boat.startsAt, boat.endsAt);
   const lengthMs = boat.endsAt.getTime() - boat.startsAt.getTime();
   // "Wed, Oct 28, 9:00 AM–5:00 PM" (the header's words): a narrow row wraps
@@ -303,7 +304,7 @@ function BoatRows({
           value={
             <span>
               {when}
-              {zone ? <Muted>{zone}</Muted> : null}
+              {away ? <Muted> {away}</Muted> : null}
               {length ? (
                 <span className="block text-xs font-medium text-muted-foreground">{length}</span>
               ) : null}

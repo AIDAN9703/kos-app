@@ -12,7 +12,7 @@ describe("statementMonthOptions", () => {
   it("offers each month that's over, newest first, back to the first charter", () => {
     const options = statementMonthOptions({
       now: new Date("2026-11-05T15:00:00Z"),
-      timezone: NY,
+      timezones: [NY],
       earliest: new Date("2026-08-14T16:00:00Z"),
     });
     expect(options).toEqual([
@@ -26,18 +26,31 @@ describe("statementMonthOptions", () => {
     // 03:00 UTC on Jan 1 is still Dec 31 in New York: December isn't over there.
     const options = statementMonthOptions({
       now: new Date("2027-01-01T03:00:00Z"),
-      timezone: NY,
+      timezones: [NY],
       earliest: new Date("2026-10-31T23:30:00-04:00"),
     });
     expect(options.map((o) => o.value)).toEqual(["2026-11", "2026-10"]);
   });
 
+  it("waits until the month is over where every one of their boats is", () => {
+    // 6 PM on Oct 31 in Miami, already Nov 1 in Athens: October isn't over for both.
+    const at = (timezones: string[]) =>
+      statementMonthOptions({
+        now: new Date("2026-10-31T22:00:00Z"),
+        timezones,
+        earliest: new Date("2026-09-14T16:00:00Z"),
+      }).map((o) => o.value);
+    expect(at(["Europe/Athens"])).toEqual(["2026-10", "2026-09"]);
+    expect(at(["Europe/Athens", NY])).toEqual(["2026-09"]);
+    expect(at([])).toEqual(["2026-09"]);
+  });
+
   it("offers nothing before anything happened, or when the first charter is this month", () => {
-    expect(statementMonthOptions({ now: new Date("2026-11-05T15:00:00Z"), timezone: NY, earliest: null })).toEqual([]);
+    expect(statementMonthOptions({ now: new Date("2026-11-05T15:00:00Z"), timezones: [NY], earliest: null })).toEqual([]);
     expect(
       statementMonthOptions({
         now: new Date("2026-11-05T15:00:00Z"),
-        timezone: NY,
+        timezones: [NY],
         earliest: new Date("2026-11-02T15:00:00Z"),
       })
     ).toEqual([]);
@@ -46,7 +59,7 @@ describe("statementMonthOptions", () => {
   it("goes back two years at most", () => {
     const options = statementMonthOptions({
       now: new Date("2026-11-05T15:00:00Z"),
-      timezone: NY,
+      timezones: [NY],
       earliest: new Date("2020-01-10T15:00:00Z"),
     });
     expect(options).toHaveLength(STATEMENT_MONTHS_BACK);

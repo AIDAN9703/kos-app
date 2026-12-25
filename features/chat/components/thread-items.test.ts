@@ -37,7 +37,7 @@ const shape = (items: ReturnType<typeof threadItems>) =>
   );
 
 describe("dayDividerWords", () => {
-  it("says Today and Yesterday on the trip's calendar, else the day", () => {
+  it("says Today and Yesterday on the reader's calendar, else the day", () => {
     expect(dayDividerWords(new Date("2026-11-07T05:00:00Z"), NOW, ZONE)).toBe("Today");
     // 11:59 PM on Nov 6 in Miami, though Nov 7 in UTC.
     expect(dayDividerWords(new Date("2026-11-07T04:59:00Z"), NOW, ZONE)).toBe("Yesterday");

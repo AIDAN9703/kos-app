@@ -2,6 +2,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoatCard } from "@/features/boats/boat.types";
+import type { RegionRow } from "@/features/settings/settings.types";
 import { InvalidFields } from "@/shared/lib/errors";
 
 const m = vi.hoisted(() => ({
@@ -12,11 +13,15 @@ const m = vi.hoisted(() => ({
 vi.mock("@/database/client", () => ({ db: {} }));
 vi.mock("@/features/boats/boat.service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/boats/boat.service")>()),
-  boatService: { serviceFeeBps: m.serviceFeeBps, searchActiveCards: m.searchActiveCards },
+  boatService: {
+    serviceFeeBps: m.serviceFeeBps,
+    searchActiveCards: m.searchActiveCards,
+    getMapPins: async () => [],
+  },
 }));
 vi.mock("@/features/settings/queries/regions.reads", () => ({ listRegions: m.listRegions }));
 
-const { listLiveBoats } = await import("./search.data");
+const { listLiveBoats, searchBoats } = await import("./search.data");
 
 const dialect = new PgDialect();
 const render = (q: SQL | undefined) => (q ? dialect.sqlToQuery(q) : { sql: "", params: [] });
@@ -36,27 +41,27 @@ const CARD: BoatCard = {
   startingHourlyRate: 375,
 };
 
+const region = (patch: Partial<RegionRow>): RegionRow => ({
+  id: "miami",
+  name: "Miami",
+  timezone: "America/New_York",
+  isActive: true,
+  seasonFrom: null,
+  seasonTo: null,
+  boatCount: 160,
+  liveBoatCount: 156,
+  tripCount: 0,
+  ...patch,
+});
+
 beforeEach(() => {
   vi.resetAllMocks();
   m.serviceFeeBps.mockResolvedValue(1_299);
   m.searchActiveCards.mockResolvedValue({ cards: [CARD], totalCount: 21 });
   m.listRegions.mockResolvedValue([
-    {
-      id: "miami",
-      name: "Miami",
-      timezone: "America/New_York",
-      isActive: true,
-      boatCount: 160,
-      liveBoatCount: 156,
-    },
-    {
-      id: "greece",
-      name: "Greece",
-      timezone: "Europe/Athens",
-      isActive: true,
-      boatCount: 2,
-      liveBoatCount: 0,
-    },
+    region({ id: "miami", name: "Miami", liveBoatCount: 156 }),
+    region({ id: "greece", name: "Greece", liveBoatCount: 0 }),
+    region({ id: "the-hamptons", name: "The Hamptons", liveBoatCount: 8 }),
   ]);
 });
 
@@ -99,13 +104,50 @@ describe("listLiveBoats", () => {
       pageSize: 20,
       total: 21,
       totalPages: 2,
-      regions: [{ id: "miami", name: "Miami", boatCount: 156 }],
+      regions: [
+        { id: "miami", name: "Miami", boatCount: 156 },
+        { id: "the-hamptons", name: "The Hamptons", boatCount: 8 },
+      ],
     });
   });
 
-  it("refuses a bad filter before reading anything", async () => {
-    await expect(listLiveBoats({ region: "narnia" })).rejects.toBeInstanceOf(InvalidFields);
+  it("takes every region it offers, and refuses any other by naming them", async () => {
+    const { regions } = await listLiveBoats({});
+    for (const { id } of regions) await listLiveBoats({ region: id });
+    m.searchActiveCards.mockClear();
+
+    // Not a region, one with no live boats, and text that couldn't be a region.
+    for (const id of ["narnia", "greece", "Miami Beach!"]) {
+      const refusal = await listLiveBoats({ region: id }).catch((error) => error);
+      expect(refusal).toBeInstanceOf(InvalidFields);
+      expect(refusal.fieldErrors).toEqual({ region: ["Pick a region: miami, the-hamptons."] });
+    }
+    expect(m.searchActiveCards).not.toHaveBeenCalled();
+  });
+
+  it("refuses another bad filter before reading anything", async () => {
+    await expect(listLiveBoats({ guests: "abc" })).rejects.toBeInstanceOf(InvalidFields);
     expect(m.searchActiveCards).not.toHaveBeenCalled();
     expect(m.listRegions).not.toHaveBeenCalled();
+  });
+});
+
+describe("searchBoats", () => {
+  const regionSearched = async (region?: string) => {
+    await searchBoats({ searchParams: { region } });
+    return render(m.searchActiveCards.mock.lastCall![0].where);
+  };
+
+  it("finds a region's boats, and none for a region that isn't there", async () => {
+    for (const id of ["the-hamptons", "narnia"]) {
+      const { sql, params } = await regionSearched(id);
+      expect(sql).toContain('"boat"."region_id" = $');
+      expect(params).toContain(id);
+    }
+  });
+
+  it("filters nothing for text that can't be a region", async () => {
+    for (const text of [undefined, "", "Miami Beach!"])
+      expect((await regionSearched(text)).sql).not.toContain("region_id");
   });
 });

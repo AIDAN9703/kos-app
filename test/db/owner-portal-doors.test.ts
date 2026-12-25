@@ -962,6 +962,19 @@ describe("Problem with this charter? Tell KOS", () => {
     await denied(ownerDoor.reportProblemByLink(`${ask.token}x`, { message: "Hi" }), 404);
     expect(await eventsOf(ask.tripId, EVENT_TYPES.OWNER_REPORTED_PROBLEM)).toHaveLength(1);
   });
+
+  it("stops one link after five notes in ten minutes", async () => {
+    const ask = await askedRequest(mine.boatId, 73);
+    signIn(null);
+    // The address's own limit is the same five: another caller isn't held back by this one's.
+    request.headers = new Headers({ "x-forwarded-for": `198.51.100.${ask.token.length}` });
+    for (let i = 1; i <= 5; i++)
+      await ownerDoor.reportProblemByLink(ask.token, { message: `${i}` });
+    await expect(ownerDoor.reportProblemByLink(ask.token, { message: "6" })).rejects.toThrow(
+      "You've sent a few already. Please try again in a few minutes."
+    );
+    expect(await eventsOf(ask.tripId, EVENT_TYPES.OWNER_REPORTED_PROBLEM)).toHaveLength(5);
+  });
 });
 
 describe("Download a monthly statement", () => {

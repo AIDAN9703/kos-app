@@ -4,22 +4,25 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { getBoatCalendarFacts } from "@/features/availability/queries/busy-time.reads";
 import * as availabilityUseCases from "@/features/availability/use-cases";
-import { regionTimezone } from "@/features/boats/boat-presentation";
-import type { BoatRatesEditorVM } from "@/features/boats/boat-rates.types";
+import type { BoatRatesEditorVM, BoatsChangeResult } from "@/features/boats/boat-rates.types";
 import {
   bookingSettingsPatchSchema,
+  putBoatsLiveSchema,
   saveBoatBookingSettingsSchema,
   saveBoatRatesSchema,
+  setBoatsRegionSchema,
 } from "@/features/boats/boat-rates.validation";
 import { rateFor, touchesRateSettings } from "@/features/boats/domain/boat-money";
-import { getRates } from "@/features/boats/queries/boat-rates.reads";
+import { type BoatState, getBoatStates, getRates } from "@/features/boats/queries/boat-rates.reads";
 import type { BoatBookingPatch } from "@/features/boats/queries/boat-rates.writes";
 import * as boatUseCases from "@/features/boats/use-cases";
+import { getRegionTimezone } from "@/features/settings/queries/regions.reads";
+import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
 import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
 import { endOfLocalDay } from "@/shared/domain/local-time";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { EDIT_MARGIN, EDIT_RATES, SEE_ECONOMICS } from "@/shared/lib/auth/money-access";
-import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
+import { AccessDenied, InvalidFields, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
@@ -92,9 +95,11 @@ export async function saveBoatRates(raw: unknown): Promise<void> {
 /**
  * The booking settings that change (a field left out keeps its value). A
  * new turnaround re-pads the boat's trips and blocks in the same step; one
- * that no longer fits refuses the save (SlotTakenError). Turning a boat on
- * needs a region, and approves a listing its owner made. The markup and the
- * cleaning fee change only with boat:edit-rates.
+ * that no longer fits refuses the save (SlotTakenError). A new region takes
+ * the boat's open trips with it, or is refused with what to sort out first.
+ * Turning a boat on needs a region and somewhere it leaves from, and approves
+ * a listing its owner made. The markup and the cleaning fee change only with
+ * boat:edit-rates.
  */
 export async function saveBoatBookingSettings(raw: unknown): Promise<void> {
   const { boatId, patch: rawPatch } = parseOrThrow(saveBoatBookingSettingsSchema, raw);
@@ -119,12 +124,86 @@ export async function saveBoatBookingSettings(raw: unknown): Promise<void> {
   );
 }
 
+/**
+ * Moves boats to a region from the Boats list: each one as its own Region row
+ * would (updateBoatBookingSettings), in its own transaction, so one that can't
+ * move yet is named with why and the rest still go. A region that takes no
+ * boats refuses them all. Boats already there are left alone.
+ */
+export async function setBoatsRegion(raw: unknown): Promise<BoatsChangeResult> {
+  const { boatIds, regionId } = parseOrThrow(setBoatsRegionSchema, raw);
+  const user = await assertCan({ boat: ["edit"] });
+  await assertRegionTakesNew(db, regionId, "boats", "staff");
+  return changeEach(boatIds, { regionId }, user, (boat) => boat.regionId === regionId);
+}
+
+/**
+ * Puts boats on the site from the Boats list, each with its page's own checks
+ * (a region that takes boats, somewhere it leaves from). Two more stay for
+ * the boat's page, which shows what's missing: an owner's new listing, looked
+ * over there first, and a boat with no rate.
+ */
+export async function putBoatsLive(raw: unknown): Promise<BoatsChangeResult> {
+  const { boatIds } = parseOrThrow(putBoatsLiveSchema, raw);
+  const user = await assertCan({ boat: ["edit"] });
+  return changeEach(
+    boatIds,
+    { active: true },
+    user,
+    (boat) => boat.active,
+    (boat) => {
+      if (boat.awaitingSetup) return "Its owner listed it. Look it over on its page first.";
+      return boat.hasRate ? null : "It has no rate. Add one, or put it live from its page.";
+    }
+  );
+}
+
+/** The same patch for each boat, one transaction a boat: one that's refused is named with why. */
+async function changeEach(
+  boatIds: readonly string[],
+  patch: BoatBookingPatch,
+  user: Parameters<typeof staffActor>[0],
+  already: (boat: BoatState) => boolean,
+  refusal: (boat: BoatState) => string | null = () => null
+): Promise<BoatsChangeResult> {
+  const boats = await getBoatStates(db, boatIds);
+  const result: BoatsChangeResult = { changed: 0, failed: [] };
+  for (const boatId of new Set(boatIds)) {
+    const boat = boats.get(boatId);
+    if (boat && already(boat)) continue;
+    try {
+      const refused = boat && refusal(boat);
+      if (refused) throw new UserFacingError(refused, 409);
+      await runUseCase(
+        availabilityUseCases.updateBoatBookingSettingsWithBlocks,
+        { boatId, patch },
+        staffActor(user)
+      );
+      result.changed += 1;
+    } catch (error) {
+      result.failed.push({ boatId, name: boat?.name ?? "Deleted boat", error: whyNot(error) });
+    }
+  }
+  return result;
+}
+
+/** One boat's refusal in words. Anything unexpected is logged, and the other boats still change. */
+function whyNot(error: unknown): string {
+  if (error instanceof InvalidFields) {
+    return Object.values(error.fieldErrors).flat()[0] ?? error.message;
+  }
+  if (error instanceof UserFacingError) return error.message;
+  console.error("[boats-bulk]", error);
+  return "Couldn't change this boat. Try again.";
+}
+
 /** The time zone the boat's dates are read on: the region being set, else its own. */
 async function boatTimezone(
   boatId: string,
   regionId: BoatBookingPatch["regionId"]
 ): Promise<string> {
-  const fromPatch = regionTimezone(regionId ?? null);
+  // No zone when there's no such region: the save refuses it (assertRegionTakesNew).
+  const fromPatch = regionId ? await getRegionTimezone(db, regionId) : null;
   if (fromPatch) return fromPatch;
   const facts = await getBoatCalendarFacts(db, boatId);
   if (!facts) throw new AccessDenied("That boat doesn't exist.", 404);

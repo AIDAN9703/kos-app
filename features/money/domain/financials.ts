@@ -56,6 +56,19 @@ export function periodParams(raw: { period?: unknown; region?: unknown }): Perio
 }
 
 /**
+ * The regions Financials and the dashboard pick from: the active ones, a switched-off one with
+ * trips sailing in the period (its past stays readable on its own), and the one picked, so a step
+ * to another month keeps it.
+ */
+export function periodRegions<R extends { id: string; isActive: boolean }>(
+  regions: readonly R[],
+  picked: string | null,
+  sailing: ReadonlySet<string>
+): R[] {
+  return regions.filter((r) => r.isActive || r.id === picked || sailing.has(r.id));
+}
+
+/**
  * The period's days as instants on the team's calendar: money in, bookings
  * and commission paid count by when they happened, against one bank
  * statement.

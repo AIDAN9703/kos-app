@@ -1,7 +1,9 @@
+import { reopenWhereBoatsAre } from "@/features/boats/use-cases/region-move";
 import { overLimitNote } from "@/features/offers/domain/offer-rules";
 import { getTripOfferUse } from "@/features/offers/queries/offers.reads";
 import type { UseCase } from "@/shared/lib/use-case";
 import { NO_OWNER_ANSWER } from "../domain/confirmation";
+import { getBoatRuleFacts } from "../queries/trip-boats.reads";
 import { lockTripBoats, updateTripBoat } from "../queries/trip-boats.writes";
 import { lockTrip } from "../queries/trips.writes";
 import { retryReserve } from "./retry-reserve";
@@ -17,9 +19,13 @@ import { assertVisible, moneyNow, moveStage, requireStaff } from "./trip-helpers
  * Reserved, not Confirmed, until staff record each owner's OK again. Captains
  * stay: reserving checks them again (5.5).
  *
+ * A boat that moved to another region while the trip was closed takes it along,
+ * where the clock is the same (reopenWhereBoatsAre).
+ *
  * The trip keeps its code, and counts as a use of it again. That can take the
- * offer past its limit, which never refuses: `note` says so for staff, or is
- * null. The trip page keeps saying it (TripPageVM.offer).
+ * offer past its limit, which never refuses. `note` tells staff about that, or
+ * about a boat now on another clock; else it's null. The trip page keeps
+ * saying the first (TripPageVM.offer).
  */
 export const reopenTrip: UseCase<{ tripId: string }, { note: string | null }> = async (
   ctx,
@@ -51,7 +57,16 @@ export const reopenTrip: UseCase<{ tripId: string }, { note: string | null }> = 
     if (b.ownerConfirmedAt === null && b.ownerDeclinedAt === null && b.ownerAskedAt === null) continue;
     await updateTripBoat(ctx.tx, b.id, { ...NO_OWNER_ANSWER, ownerAskedAt: null, ownerAnswerDueAt: null });
   }
+  const facts = await getBoatRuleFacts(ctx.tx, active.map((b) => b.boatId));
+  const away = await reopenWhereBoatsAre(
+    ctx,
+    trip,
+    active.flatMap(({ boatId, startsAt, endsAt }) => {
+      const boat = facts.get(boatId);
+      return boat ? [{ id: boatId, name: boat.name, regionId: boat.regionId, startsAt, endsAt }] : [];
+    })
+  );
   await retryReserve(ctx, trip.id);
   const use = trip.offerId ? await getTripOfferUse(ctx.tx, trip.id) : null;
-  return { note: use && overLimitNote(use) };
+  return { note: [away, use && overLimitNote(use)].filter(Boolean).join(" ") || null };
 };

@@ -51,6 +51,7 @@ describe("goLiveSteps (To go live)", () => {
     ownerIsHouse: false,
     rates: [{ isActive: true, ownerNetCents: 130_000 }],
     regionId: "miami",
+    locationLabel: "Miami Beach Marina",
     insuranceExpiry: new Date("2027-06-01T00:00:00Z"),
   };
 
@@ -65,6 +66,7 @@ describe("goLiveSteps (To go live)", () => {
         ownerIsHouse: false,
         rates: [{ isActive: true, ownerNetCents: null }],
         regionId: null,
+        locationLabel: " ",
         insuranceExpiry: new Date("2026-11-01T00:00:00Z"),
       },
       now
@@ -73,6 +75,7 @@ describe("goLiveSteps (To go live)", () => {
       "photos",
       "rate",
       "region",
+      "location",
       "insurance",
     ]);
     expect(steps[0].label).toBe("At least 5 photos (2 now)");
@@ -320,5 +323,19 @@ describe("formatBlockRange", () => {
     expect(
       formatBlockRange(new Date("2026-11-20T14:00:00Z"), new Date("2026-11-20T18:00:00Z"), NY)
     ).toBe("Nov 20, 9:00 AM – 1:00 PM");
+  });
+
+  it("names the clock for an owner, and for staff when it isn't theirs", () => {
+    const at = [new Date("2026-11-20T15:00:00Z"), new Date("2026-11-20T19:00:00Z")] as const;
+    expect(formatBlockRange(...at, NY, "always")).toBe("Nov 20, 10:00 AM – 2:00 PM EST");
+    expect(formatBlockRange(...at, "America/Chicago")).toBe("Nov 20, 9:00 AM – 1:00 PM CST");
+    // A whole day has no hour to misread.
+    expect(
+      formatBlockRange(
+        new Date("2026-11-20T06:00:00Z"),
+        new Date("2026-11-21T06:00:00Z"),
+        "America/Chicago"
+      )
+    ).toBe("Nov 20, all day");
   });
 });

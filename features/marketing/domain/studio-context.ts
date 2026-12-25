@@ -3,6 +3,8 @@ import type { z } from "zod";
 import { categoryLabel } from "@/features/boats/boat-presentation";
 import type { MarketingBoat } from "@/features/boats/boat.types";
 import { SEARCH_AMENITIES } from "@/features/search/lib/amenities";
+import { inSeason, seasonWords } from "@/features/settings/domain/regions";
+import type { RegionChoice } from "@/features/settings/settings.types";
 import { addDays, diffDays, middayUtc, type LocalDate } from "@/shared/domain/local-time";
 import type { RegionId } from "@/shared/domain/values";
 import { plural } from "@/shared/lib/utils/plural";
@@ -17,7 +19,6 @@ import {
   type IdeaContent,
   type KeptPost,
 } from "../studio.validation";
-import { inSeason, REGION_SEASONS } from "./brand";
 import { offerForEmail } from "./campaign-offer";
 import type { KeyDate } from "./key-dates";
 import { byDayThenTime } from "./social-posts";
@@ -67,6 +68,10 @@ const row = (...cells: (string | null | false)[]) => cells.filter(Boolean).join(
 /** A heading and its lines. With none it says so, or the model would fill it in. */
 const section = (title: string, lines: readonly string[]) =>
   lines.length === 0 ? `${title}: none` : [`${title}:`, ...lines].join("\n");
+
+/** Null for a boat with no region, or in one that isn't in the list. */
+const regionIn = (regions: readonly RegionChoice[], id: RegionId | null) =>
+  regions.find((r) => r.id === id) ?? null;
 
 // ----------------------------------------------------------------------------
 // The boats a request is told about
@@ -125,6 +130,7 @@ export function boatsFor(
   brief: Pick<Brief, "boatId" | "theme" | "about">,
   o: {
     today: LocalDate;
+    regions: readonly RegionChoice[];
     keyDate: KeyDate | null;
     shown: readonly Shown[];
     already?: readonly (string | null)[];
@@ -134,8 +140,10 @@ export function boatsFor(
   // By then a season may have begun.
   const days = o.keyDate ? [o.keyDate.from] : [o.today, addDays(o.today, PLAN_DAYS)];
   const months = days.map((day) => Number(day.slice(5, 7)));
-  const goesOut = (region: RegionId | null) =>
-    region !== null && months.some((month) => inSeason(region, month));
+  const goesOut = (regionId: RegionId | null) => {
+    const region = regionIn(o.regions, regionId);
+    return region !== null && months.some((month) => inSeason(region, month));
+  };
   const already = boats.filter((b) => o.already?.includes(b.id));
   const others = boats.filter((b) => !already.includes(b));
   const ready = others.filter((b) => b.imageUrl !== null && goesOut(b.regionId));
@@ -195,7 +203,13 @@ export function postsToTell(
 const fromPrice = ({ cents, lasts }: NonNullable<MarketingBoat["from"]>) =>
   `from ${formatCents(cents, { showZeroCents: false })} for ${lasts}, service fee included`;
 
-function boatLines(boat: MarketingBoat, index: number, today: LocalDate, full: boolean): string[] {
+function boatLines(
+  boat: MarketingBoat,
+  index: number,
+  { today, regions }: Pick<CaptionFacts, "today" | "regions">,
+  full: boolean
+): string[] {
+  const region = regionIn(regions, boat.regionId);
   const listed = formatInTimeZone(boat.listedAt, "UTC", "yyyy-MM-dd");
   const amenities = amenitiesOf(boat).map((a) => a.label.toLowerCase());
   const line = row(
@@ -206,7 +220,7 @@ function boatLines(boat: MarketingBoat, index: number, today: LocalDate, full: b
     boat.lengthFt !== null && `${boat.lengthFt} ft`,
     `up to ${plural(boat.capacity, "guest")}`,
     boat.location && value(boat.location),
-    boat.regionId && REGION_SEASONS[boat.regionId].name,
+    region && value(region.name),
     boat.from && fromPrice(boat.from),
     amenities.join(", "),
     diffDays(today, listed) <= NEW_DAYS && "new to the fleet"
@@ -219,15 +233,6 @@ function boatLines(boat: MarketingBoat, index: number, today: LocalDate, full: b
     ...(full && features ? [`Features: ${features}`] : []),
     ...(full && description ? [`Description: ${description}`] : []),
   ];
-}
-
-const MONTHS = Array.from({ length: 12 }, (_, i) =>
-  formatInTimeZone(new Date(Date.UTC(2026, i, 15)), "UTC", "MMMM")
-);
-
-function seasonLine(region: RegionId): string {
-  const { name, from, to } = REGION_SEASONS[region];
-  return `${name}: ${from === 1 && to === 12 ? "all year" : `${MONTHS[from - 1]} to ${MONTHS[to - 1]}`}`;
 }
 
 const keyDateWords = (d: KeyDate) =>
@@ -263,8 +268,8 @@ const inContext = (lines: readonly string[]) => ["<context>", ...lines, "</conte
 const inBrief = (lines: readonly (string | false | null | undefined)[]) =>
   ["<brief>", ...lines.filter(Boolean), "</brief>"].join("\n");
 
-/** Everything a run or a revision may use. `regions`: where KOS has listed boats. */
-function contextOf(facts: StudioFacts, regions: readonly RegionId[]): string {
+/** Everything a run or a revision may use. */
+function contextOf(facts: StudioFacts): string {
   const { today } = facts;
   const onlyOne = facts.boats.length === 1;
   return inContext([
@@ -275,12 +280,12 @@ function contextOf(facts: StudioFacts, regions: readonly RegionId[]): string {
     ),
     section(
       "Regions and their seasons",
-      regions.map((r) => `- ${seasonLine(r)}`)
+      facts.regions.map((r) => `- ${value(r.name)}: ${seasonWords(r)}`)
     ),
     ...voiceLines(facts.voice),
     section(
       "Boats",
-      facts.boats.flatMap((b, i) => boatLines(b, i, today, onlyOne))
+      facts.boats.flatMap((b, i) => boatLines(b, i, facts, onlyOne))
     ),
     section(
       "Offers",
@@ -332,14 +337,14 @@ export function runTopic(brief: Brief, facts: Pick<StudioFacts, "keyDates" | "bo
 }
 
 /** "Generate ideas" */
-export function runPrompt(facts: StudioFacts, regions: readonly RegionId[], brief: Brief): string {
+export function runPrompt(facts: StudioFacts, brief: Brief): string {
   const about = typed(brief.about);
   const boat = facts.boats.findIndex((b) => b.id === brief.boatId);
   const offer = facts.offers.find((o) => o.id === brief.offerId);
   const keyDate = facts.keyDates.find((d) => d.key === brief.keyDate);
   const n = IDEAS_PER_RUN[brief.kind];
   return [
-    contextOf(facts, regions),
+    contextOf(facts),
     inBrief([
       brief.kind === "POST"
         ? `Write: ${n} social post ideas`
@@ -355,12 +360,7 @@ export function runPrompt(facts: StudioFacts, regions: readonly RegionId[], brie
 }
 
 /** "Revise": one idea again, with what to change. */
-export function revisePrompt(
-  facts: StudioFacts,
-  regions: readonly RegionId[],
-  idea: IdeaContent,
-  changes: string
-): string {
+export function revisePrompt(facts: StudioFacts, idea: IdeaContent, changes: string): string {
   // As the model writes it: with references for our ids, and no photo's address.
   const boat = (id: string | null) => {
     const index = facts.boats.findIndex((b) => b.id === id);
@@ -379,7 +379,7 @@ export function revisePrompt(
     current = { ...email, boat: boat(boatId), posts: posts.map(post) };
   }
   return [
-    contextOf(facts, regions),
+    contextOf(facts),
     inBrief([
       `Rewrite this one ${kind === "POST" ? "social post" : "email campaign"} idea and return exactly one idea. Keep what the changes don't ask about.`,
       `Current idea: ${json(current)}`,
@@ -391,6 +391,7 @@ export function revisePrompt(
 /** What a caption may use beside the post's own fields. */
 export interface CaptionFacts {
   today: LocalDate;
+  regions: readonly RegionChoice[];
   voice: BrandVoice;
   /** The one the post is about (boatOfPost). */
   boat: MarketingBoat | null;
@@ -405,15 +406,13 @@ export interface CaptionFacts {
 }
 
 /** "Generate" beside a post's caption. */
-export function captionPrompt(
-  { today, voice, boat, campaign }: CaptionFacts,
-  post: z.output<typeof captionSchema>
-): string {
+export function captionPrompt(facts: CaptionFacts, post: z.output<typeof captionSchema>): string {
+  const { today, voice, boat, campaign } = facts;
   return [
     inContext([
       `Today: ${dayWords(today)}`,
       ...voiceLines(voice),
-      section("Boats", boat ? boatLines(boat, 0, today, true) : []),
+      section("Boats", boat ? boatLines(boat, 0, facts, true) : []),
       section("Offers", campaign?.offer ? [offerLine(campaign.offer, today)] : []),
       ...(campaign
         ? [

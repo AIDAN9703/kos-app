@@ -938,6 +938,7 @@ export async function getTripEmailData(
     ? await q
         .select({
           number: trips.number,
+          stage: trips.stage,
           occasion: trips.occasion,
           timezone: tripTimezoneSql,
           customerName: customers.name,
@@ -957,6 +958,7 @@ export async function getTripEmailData(
       startsAt: tripBoats.startsAt,
       endsAt: tripBoats.endsAt,
       dockInfo: boats.dockInfo,
+      parkingInfo: boats.parkingInfo,
       pickupLocation: tripBoats.pickupLocation,
       guestCount: tripBoats.guestCount,
     })
@@ -971,6 +973,8 @@ export async function getTripEmailData(
     .orderBy(asc(tripLines.sortOrder), asc(tripLines.createdAt), asc(tripLines.id));
   const facts = (await loadTripMoneyFacts(q, [tripId])).get(tripId);
   if (!facts) throw new AccessDenied("That trip doesn't exist.", 404);
+  // Boarding details and parking can hold a gate code: only once the trip is booked.
+  const isBooked = BOOKED_STAGES.includes(head.stage);
   return {
     tripId,
     tripRef: formatTripRef(head.number),
@@ -982,7 +986,8 @@ export async function getTripEmailData(
       tripBoatId: b.tripBoatId,
       name: b.name,
       localWhen: formatBoatWhen(b.startsAt, b.endsAt, head.timezone, { zone: true }),
-      dockInfo: b.dockInfo,
+      dockInfo: isBooked ? b.dockInfo : null,
+      parkingInfo: isBooked ? b.parkingInfo : null,
       pickupLocation: b.pickupLocation,
       guestCount: b.guestCount,
     })),

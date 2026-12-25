@@ -25,7 +25,7 @@ export async function monthlyStatements(now: Date): Promise<JobResult> {
   const month = statementMonth(now, await activeRegionTimezones(db));
   if (!month) {
     tally.note(
-      `Statements go out on days 1 to ${STATEMENT_DAYS} of the month, once every region is on the same day.`
+      `Statements go out on days 1 to ${STATEMENT_DAYS} of the month, once last month is over in every region.`
     );
     return tally.result();
   }

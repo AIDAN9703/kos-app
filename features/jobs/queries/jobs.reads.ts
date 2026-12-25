@@ -189,7 +189,7 @@ export interface UnhandledDecline {
   boatName: string;
   startsAt: Date;
   endsAt: Date;
-  /** The boat's time zone (boatTimezoneSql). */
+  /** The trip's time zone (tripTimezoneSql). */
   timezone: string;
   ownerName: string;
   ownerIsHouse: boolean;
@@ -219,7 +219,7 @@ export async function unhandledDeclines(
       boatName,
       startsAt: tripBoats.startsAt,
       endsAt: tripBoats.endsAt,
-      timezone: boatTimezoneSql,
+      timezone: tripTimezoneSql,
       ownerName: ownerAccounts.name,
       ownerIsHouse: ownerAccounts.isHouse,
       declinedAt: tripBoats.ownerDeclinedAt,

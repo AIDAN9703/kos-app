@@ -55,6 +55,13 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
   };
 });
 
+// The list is kept in Next's cache, which isn't here.
+vi.mock("@/features/settings/regions.data", async () => {
+  const { db: database } = await import("@/database/client");
+  const { listRegionChoices } = await import("@/features/settings/queries/regions.reads");
+  return { getRegionChoices: () => listRegionChoices(database) };
+});
+
 const doors = await import("@/features/marketing/studio.data");
 
 // Far from any other file's days, so what's on them is this file's own. Mon, Jun 2, 2092, at noon.

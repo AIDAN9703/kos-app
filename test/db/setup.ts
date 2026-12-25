@@ -381,6 +381,7 @@ vi.mock(
   "@/shared/lib/services/email-transport",
   () =>
     ({
+      MAIL_FROM: "KOS Yachts <bookings@example.com>",
       deliverEmail: async (e: {
         to: string;
         subject: string;

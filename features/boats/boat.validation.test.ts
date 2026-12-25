@@ -27,15 +27,16 @@ describe("createBoatSchema", () => {
     expect(createBoatSchema.safeParse({ ...newBoat, ownerAccountId: OWNER }).success).toBe(true);
   });
 
-  it("needs one of KOS's regions", () => {
-    const result = createBoatSchema.safeParse({
-      ...newBoat,
-      ownerAccountId: OWNER,
-      regionId: "paris",
-    });
-    expect(!result.success && result.error.flatten().fieldErrors.regionId).toEqual([
-      "Pick the region",
-    ]);
+  it("needs a region, any staff have added (createBoat checks it's there)", () => {
+    const withRegion = (regionId: unknown) =>
+      createBoatSchema.safeParse({ ...newBoat, ownerAccountId: OWNER, regionId });
+    expect(withRegion("dominican-republic").success).toBe(true);
+    for (const none of [undefined, null, "", "Miami Beach"]) {
+      const result = withRegion(none);
+      expect(!result.success && result.error.flatten().fieldErrors.regionId?.[0]).toBe(
+        "Pick a region."
+      );
+    }
   });
 });
 
@@ -50,5 +51,20 @@ describe("updateBoatSchema", () => {
     expect(updateBoatSchema.parse({})).toEqual({});
     expect(updateBoatSchema.parse({ name: "Lady Grey" })).toEqual({ name: "Lady Grey" });
     expect(updateBoatSchema.parse({ featured: true })).toEqual({ featured: true });
+  });
+
+  it("saves boarding details and parking, blank as none", () => {
+    expect(
+      updateBoatSchema.parse({ dockInfo: " Slip C-14, gate code 4471 ", parkingInfo: "  " })
+    ).toEqual({ dockInfo: "Slip C-14, gate code 4471", parkingInfo: null });
+    expect(updateBoatSchema.safeParse({ dockInfo: "x".repeat(501) }).success).toBe(false);
+  });
+
+  it("saves a location that only says there is none as none", () => {
+    expect(updateBoatSchema.parse({ locationLabel: "N/A" })).toEqual({ locationLabel: null });
+    expect(updateBoatSchema.parse({ locationLabel: null })).toEqual({ locationLabel: null });
+    expect(updateBoatSchema.parse({ locationLabel: "Miami Beach Marina " })).toEqual({
+      locationLabel: "Miami Beach Marina",
+    });
   });
 });

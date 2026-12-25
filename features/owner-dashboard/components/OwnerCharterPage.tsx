@@ -11,6 +11,7 @@ import {
   RecordTitle,
 } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
+import { withZone } from "@/shared/domain/zone";
 import { buildIcs } from "@/shared/lib/calendar/ics";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
@@ -308,7 +309,7 @@ export function OwnerCharterPage({
                   <span className="text-foreground">{l.text}</span>
                   {l.at ? (
                     <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
-                      {formatBoatLocal(l.at, v.timezone, "MMM d, h:mm a")}
+                      {withZone(l.at, v.timezone, "MMM d, h:mm a")}
                     </span>
                   ) : null}
                 </li>

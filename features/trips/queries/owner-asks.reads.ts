@@ -19,6 +19,8 @@ export interface OwnerAskFacts {
   bookedVia: BookedVia;
   hiddenUntilPaid: boolean;
   staffUserId: string | null;
+  /** When the trip became booked; null until it is. */
+  bookedAt: Date | null;
   timezone: string;
   occasion: string | null;
   guestNotes: string | null;
@@ -62,6 +64,7 @@ const columns = {
   stage: trips.stage,
   bookedVia: trips.bookedVia,
   hiddenUntilPaid: trips.hiddenUntilPaid,
+  bookedAt: trips.bookedAt,
   staffUserId: trips.staffUserId,
   timezone: tripTimezoneSql,
   occasion: trips.occasion,

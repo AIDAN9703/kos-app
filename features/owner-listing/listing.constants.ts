@@ -1,5 +1,3 @@
-import type { RegionId } from "@/shared/domain/values";
-
 /**
  * "List your boat": the self-serve listing flow.
  *
@@ -131,16 +129,10 @@ export const AMENITIES = [
 ] as const;
 
 /**
- * How the listing names each region (the region sets the boat's clock and
- * market). Which ones it offers, and in what order, is the region table's:
- * the active regions (pickableRegions).
+ * The Region field's answer for a boat outside KOS's regions, saved as no region (the team follows
+ * up). Never a region's id: those are lowercase (regionIdSchema).
  */
-export const LISTING_REGION_WORDS: Record<RegionId, { label: string; hint: string }> = {
-  miami: { label: "Miami and South Florida", hint: "Eastern time" },
-  connecticut: { label: "Connecticut", hint: "Eastern time" },
-  chicago: { label: "Chicago", hint: "Central time" },
-  greece: { label: "Greece", hint: "Athens time" },
-};
+export const ANOTHER_LOCATION = "OTHER";
 
 /** Build years for the year picker, newest first (next model year down to 1960). */
 export const BUILD_YEARS = Array.from(

@@ -10,7 +10,7 @@ import { apiRegions, regionNames, toApiBoatList } from "@/features/boats/domain/
 import { CATEGORY_LABELS, type CategoryOption } from "@/features/search/lib/categories";
 import { SearchQueryBuilder } from "@/features/search/services/query-builder";
 import { listRegions } from "@/features/settings/queries/regions.reads";
-import { parseOrThrow } from "@/shared/lib/errors";
+import { InvalidFields, parseOrThrow } from "@/shared/lib/errors";
 import type { SearchParamsType, SearchResults } from "@/shared/lib/types/types";
 
 /**
@@ -51,29 +51,36 @@ export const searchBoats = cache(
 /**
  * One page of live boats for the app (GET /api/v1/boats, docs/MOBILE.md): the
  * search page's query and cards, filtered by region and party size, featured
- * boats first. Public. Also returns the regions the app's filter offers.
+ * boats first. Public. Also returns the regions the app's filter offers, and
+ * takes only those: any other is refused, with the ones there are.
  */
 export async function listLiveBoats(raw: unknown): Promise<ApiBoatList> {
   const input = parseOrThrow(liveBoatsQuerySchema, raw);
+  const [regions, serviceFeeBps] = await Promise.all([
+    listRegions(db),
+    boatService.serviceFeeBps(),
+  ]);
+  const offered = apiRegions(regions);
+  if (input.region && !offered.some((r) => r.id === input.region)) {
+    const message = `Pick a region: ${offered.map((r) => r.id).join(", ")}.`;
+    throw new InvalidFields({ region: [message] });
+  }
   const query = SearchQueryBuilder.forSearch(
     { region: input.region, passengers: input.guests?.toString() },
-    { fromPrice: fromPriceSql(await boatService.serviceFeeBps()) }
+    { fromPrice: fromPriceSql(serviceFeeBps) }
   );
-  const [{ cards, totalCount }, regions] = await Promise.all([
-    boatService.searchActiveCards({
-      where: query.buildConditions(),
-      orderBy: query.getOrderBy(),
-      limit: input.pageSize,
-      offset: (input.page - 1) * input.pageSize,
-    }),
-    listRegions(db),
-  ]);
+  const { cards, totalCount } = await boatService.searchActiveCards({
+    where: query.buildConditions(),
+    orderBy: query.getOrderBy(),
+    limit: input.pageSize,
+    offset: (input.page - 1) * input.pageSize,
+  });
   return toApiBoatList({
     cards,
     total: totalCount,
     page: input.page,
     pageSize: input.pageSize,
-    regions: apiRegions(regions),
+    regions: offered,
     names: regionNames(regions),
   });
 }

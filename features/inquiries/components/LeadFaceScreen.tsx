@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { formatDistanceStrict } from "date-fns";
 import { redirect } from "next/navigation";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
+import { regionNameIn } from "@/features/settings/domain/regions";
+import { getRegionChoices } from "@/features/settings/regions.data";
 import { BOOKING_SOURCE_LABELS } from "@/features/trips/trip-presentation";
 import { getAssignChoices } from "@/features/trips/trips-board.data";
 import { pageError } from "@/shared/lib/utils/page-errors";
@@ -12,7 +14,7 @@ import { LEAD_BECAME_TEAMS } from "../domain/inquiry-status";
 import { leadSlot } from "../domain/lead-slot";
 import { getInquiryPage } from "../inquiries.data";
 import { ActivityTimeline } from "./ActivityTimeline";
-import { CLOSE_REASON_LABELS, localDateLabel, REGION_LABELS } from "./inquiry-presentation";
+import { CLOSE_REASON_LABELS, localDateLabel } from "./inquiry-presentation";
 import { LeadFreeBoats } from "./LeadFreeBoats";
 import { LeadHeader } from "./LeadHeader";
 import { teamToday } from "@/shared/domain/local-time";
@@ -80,6 +82,7 @@ export async function LeadFaceScreen({
   const assign = canAssign
     ? await getAssignChoices({ customerId: lead.customerId, assignedId: lead.staffUserId })
     : null;
+  const region = lead.regionId ? regionNameIn(await getRegionChoices(), lead.regionId) : null;
   const now = new Date();
 
   const source = lead.websiteForm
@@ -128,7 +131,7 @@ export async function LeadFaceScreen({
     },
     { label: "Length", value: length },
     { label: "Boat", value: lead.boatName },
-    { label: "Region", value: lead.regionId ? REGION_LABELS[lead.regionId] : null },
+    { label: "Region", value: region },
     { label: "Occasion", value: lead.occasion },
     { label: "Where", value: lead.destination },
   ];

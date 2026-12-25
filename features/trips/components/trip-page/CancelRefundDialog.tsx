@@ -16,6 +16,7 @@ import {
 } from "@/shared/components/ui/dialog";
 import { Field } from "@/shared/components/ui/field";
 import { Textarea } from "@/shared/components/ui/textarea";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { CANCEL_REASONS, type CancelReason } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
 import { PAYMENT_METHOD_LABELS } from "@/shared/money/method-words";
@@ -168,7 +169,7 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
                     const p = payment(part.paymentId);
                     const method = p?.method ? PAYMENT_METHOD_LABELS[p.method] : "Payment";
                     const day = p?.receivedAt
-                      ? formatInTimeZone(p.receivedAt, trip.timezone, "MMM d")
+                      ? formatInTimeZone(p.receivedAt, TEAM_TIMEZONE, "MMM d")
                       : null;
                     return (
                       <li

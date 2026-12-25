@@ -13,11 +13,12 @@ import {
 import { askOwnerAgainAction } from "@/features/trips/trip.actions";
 import { formatBoatWhen, STAGE_LABELS } from "@/features/trips/trip-presentation";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { awayZone } from "@/shared/domain/zone";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 const detailOf = (row: OwnerWaitingRow) =>
-  `${row.tripRef} · ${row.boatName} · ${formatBoatWhen(row.startsAt, row.endsAt, row.timezone, { tight: true })}`;
+  `${row.tripRef} · ${row.boatName} · ${formatBoatWhen(row.startsAt, row.endsAt, row.timezone, { tight: true, zone: awayZone(row.startsAt, row.timezone) !== null })}`;
 
 /** Ask again (7.2.4): a fresh link to the owner; the old one stops working. */
 function AskAgain({ row }: { row: OwnerWaitingRow }) {

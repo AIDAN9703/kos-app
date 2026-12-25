@@ -31,3 +31,10 @@ export interface BoatRatesEditorVM {
   /** The viewer may change the rates, the margin and the cleaning fee (boat:edit-rates). */
   canEditRates: boolean;
 }
+
+/** What a change to several boats did (a region, putting them live): how many changed, and why the others didn't. */
+export interface BoatsChangeResult {
+  /** Boats that were already so aren't counted. */
+  changed: number;
+  failed: { boatId: string; name: string; error: string }[];
+}

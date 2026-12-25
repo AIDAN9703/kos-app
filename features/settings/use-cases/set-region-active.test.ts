@@ -6,13 +6,13 @@ import type { Ctx } from "@/shared/lib/use-case";
 
 const mocks = vi.hoisted(() => ({
   lockRegion: vi.fn(),
-  setRegionActiveRow: vi.fn(),
+  updateRegion: vi.fn(),
   countLiveBoats: vi.fn(),
   logEvent: vi.fn(),
 }));
 vi.mock("@/features/settings/queries/regions.writes", () => ({
   lockRegion: mocks.lockRegion,
-  setRegionActiveRow: mocks.setRegionActiveRow,
+  updateRegion: mocks.updateRegion,
 }));
 vi.mock("@/features/settings/queries/regions.reads", () => ({ countLiveBoats: mocks.countLiveBoats }));
 vi.mock("@/features/history/log", () => ({ logEvent: mocks.logEvent }));
@@ -36,7 +36,7 @@ describe("setRegionActive", () => {
     await expect(setRegionActive(ctx(superAdmin), { regionId: "greece", active: false })).resolves.toEqual({
       changed: true,
     });
-    expect(mocks.setRegionActiveRow).toHaveBeenCalledWith(tx, "greece", false);
+    expect(mocks.updateRegion).toHaveBeenCalledWith(tx, "greece", { isActive: false });
     expect(mocks.logEvent).toHaveBeenCalledWith(expect.anything(), {
       subjectUserId: "admin-1",
       type: "settings.changed",
@@ -50,7 +50,7 @@ describe("setRegionActive", () => {
     mocks.lockRegion.mockResolvedValue({ id: "greece", name: "Greece", isActive: false });
     await setRegionActive(ctx(superAdmin), { regionId: "greece", active: true });
     expect(mocks.countLiveBoats).not.toHaveBeenCalled();
-    expect(mocks.setRegionActiveRow).toHaveBeenCalledWith(tx, "greece", true);
+    expect(mocks.updateRegion).toHaveBeenCalledWith(tx, "greece", { isActive: true });
   });
 
   it("keeps a region with live boats on", async () => {
@@ -59,7 +59,7 @@ describe("setRegionActive", () => {
     const run = setRegionActive(ctx(superAdmin), { regionId: "miami", active: false });
     await expect(run).rejects.toBeInstanceOf(UserFacingError);
     await expect(run).rejects.toThrow("Miami has 156 live boats.");
-    expect(mocks.setRegionActiveRow).not.toHaveBeenCalled();
+    expect(mocks.updateRegion).not.toHaveBeenCalled();
     expect(mocks.logEvent).not.toHaveBeenCalled();
   });
 
@@ -68,7 +68,7 @@ describe("setRegionActive", () => {
     await expect(setRegionActive(ctx(superAdmin), { regionId: "miami", active: true })).resolves.toEqual({
       changed: false,
     });
-    expect(mocks.setRegionActiveRow).not.toHaveBeenCalled();
+    expect(mocks.updateRegion).not.toHaveBeenCalled();
     expect(mocks.logEvent).not.toHaveBeenCalled();
   });
 

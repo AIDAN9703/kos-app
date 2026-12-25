@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { formatInTimeZone } from "date-fns-tz";
 import { Loader2 } from "lucide-react";
 import { useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
 import {
@@ -30,7 +29,7 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { atLocalMinutes } from "@/shared/domain/local-time";
+import { atLocalMinutes, teamToday, TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import {
   MANUAL_PAYMENT_METHODS,
   isMarketplace,
@@ -75,26 +74,27 @@ export function RecordPaymentDialog({
     isMarketplace(trip.source) ? "MARKETPLACE" : "ZELLE"
   );
   const [amount, setAmount] = useState("");
-  const [day, setDay] = useState(() => formatInTimeZone(new Date(), trip.timezone, "yyyy-MM-dd"));
+  const [day, setDay] = useState(() => teamToday(new Date()));
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const cents = inputToCents(amount);
+  const notYet = day > teamToday(new Date());
   // What's still needed to reserve: the deposit before the due date, the whole price from it (8.1).
   const depositLeft = Math.max(0, m.requiredToReserveCents - m.paidCents);
   const left = m.balanceCents - (cents ?? 0);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (cents === null || cents <= 0 || !day) return;
+    if (cents === null || cents <= 0 || !day || notYet) return;
     setBusy(true);
     const r = await run(() =>
       recordManualPaymentAction(trip.tripId, {
         tripId: trip.tripId,
         amountCents: cents,
         method,
-        // The day staff type, at noon where the trip is: the date is what matters.
-        receivedAt: atLocalMinutes(day, 12 * 60, trip.timezone),
+        // The day staff pick, at noon on the team's clock, as Financials counts money in.
+        receivedAt: atLocalMinutes(day, 12 * 60, TEAM_TIMEZONE),
         reference,
         note,
         idempotencyKey: key,
@@ -130,8 +130,12 @@ export function RecordPaymentDialog({
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Received on" htmlFor="record-payment-day">
-              <DatePicker id="record-payment-day" value={day} onChange={setDay} />
+            <Field
+              label="Received on"
+              htmlFor="record-payment-day"
+              error={notYet ? "That day hasn't happened yet" : undefined}
+            >
+              <DatePicker id="record-payment-day" value={day} onChange={setDay} invalid={notYet} />
             </Field>
           </div>
           {/* The amounts it's likely to be, under the field so a typo's error doesn't hide them. */}
@@ -204,7 +208,7 @@ export function RecordPaymentDialog({
             <Button
               type="submit"
               size="pill"
-              disabled={busy || cents === null || cents <= 0 || !day}
+              disabled={busy || cents === null || cents <= 0 || !day || notYet}
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : "Record payment"}
             </Button>

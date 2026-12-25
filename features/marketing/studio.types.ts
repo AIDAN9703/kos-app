@@ -1,6 +1,7 @@
 /** Shapes Idea Studio shows and passes around. Client-safe. */
 
 import type { MarketingBoat } from "@/features/boats/boat.types";
+import type { RegionChoice } from "@/features/settings/settings.types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { OfferOpenTo, SocialChannel } from "@/shared/domain/values";
 import type { KeyDate } from "./domain/key-dates";
@@ -84,6 +85,8 @@ export interface StudioFacts {
   today: LocalDate;
   keyDates: KeyDate[];
   voice: BrandVoice;
+  /** Where KOS has active boats, with the months they go out. */
+  regions: RegionChoice[];
   /** In the order they're numbered: B1, B2… */
   boats: MarketingBoat[];
   offers: StudioOffer[];

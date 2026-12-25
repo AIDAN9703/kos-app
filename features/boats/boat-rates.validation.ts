@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { RATE_UNITS, REGION_IDS } from "@/shared/domain/values";
-import { wrongType } from "@/shared/lib/validation/common";
+import { RATE_UNITS } from "@/shared/domain/values";
+import { regionIdSchema, wrongType } from "@/shared/lib/validation/common";
 
 const cents = (what: string) =>
   z
@@ -47,7 +47,7 @@ const minuteOfDay = z
  */
 export const bookingSettingsPatchSchema = z
   .object({
-    regionId: z.enum(REGION_IDS).nullable(),
+    regionId: regionIdSchema.nullable(),
     markupPercent: z
       .number({ error: wrongType("Enter the markup as a number.") })
       .int("The markup is a whole percent.")
@@ -90,3 +90,15 @@ export const saveBoatBookingSettingsSchema = z.object({
   boatId: z.string().guid(),
   patch: z.record(z.string(), z.unknown()),
 });
+
+/** The boats ticked on the Boats list. */
+const tickedBoats = z
+  .array(z.string().guid())
+  .min(1, "Pick at least one boat.")
+  .max(200, "Change at most 200 boats at a time.");
+
+/** The Boats list's bulk move: these boats, to one region. */
+export const setBoatsRegionSchema = z.object({ boatIds: tickedBoats, regionId: regionIdSchema });
+
+/** The Boats list's Put live: these boats, on the site. */
+export const putBoatsLiveSchema = z.object({ boatIds: tickedBoats });

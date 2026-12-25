@@ -58,6 +58,15 @@ export async function updatePost(id: string, input: BlogPostInput): Promise<void
   if (values.status === "PUBLISHED" && !current.publishedAt) {
     values.publishedAt = values.publishedAt ?? new Date();
   }
+  // Saved from a form opened before its time came: it went up meanwhile, and stays up.
+  if (
+    current.status === "PUBLISHED" &&
+    values.status === "SCHEDULED" &&
+    values.scheduledFor &&
+    values.scheduledFor <= new Date()
+  ) {
+    values.status = "PUBLISHED";
+  }
   await blogService.updatePost(id, values);
 }
 

@@ -5,13 +5,20 @@ import { CAPTAIN_DUE_HOURS, firstName } from "@/features/reports/domain/needs-yo
 import type { AttentionFlag } from "@/features/trips/domain/attention";
 import { ownerAskable } from "@/features/trips/domain/owner-ask";
 import { awaitsOwner, ownerJob, type OwnerJob } from "@/features/trips/domain/owner-job";
-import { diffDays, localDate, startOfLocalDay, type LocalDate } from "@/shared/domain/local-time";
+import {
+  diffDays,
+  localDate,
+  startOfLocalDay,
+  TEAM_TIMEZONE,
+  type LocalDate,
+} from "@/shared/domain/local-time";
 import type {
   BookedVia,
   InquiryStatus,
   OwnerDeclineReason,
   TripStage,
 } from "@/shared/domain/values";
+import { teamTime } from "@/shared/domain/zone";
 import { formatCents } from "@/shared/money/cents";
 
 /**
@@ -22,7 +29,8 @@ import { formatCents } from "@/shared/money/cents";
  * - **do**: the ball is with us. One gold verb, often with a name in it
  *   ("Send Ben the pay link").
  * - **wait**: someone else has it, with when it's due: "Owner · 18h left",
- *   "Guest · pay by 9 PM". A broker waits on an admin for owner pay.
+ *   "Guest · pay by 9 PM". Staff act on both, so they're on the team's clock.
+ *   A broker waits on an admin for owner pay.
  * - **ready**: booked, paid in full, every boat has its OK and a captain.
  * - **none**: nothing left to do (Done, Closed).
  *
@@ -167,9 +175,10 @@ function wait(party: Party, label: string, dueAt: Date | null = null): Next {
 
 // ── Words ───────────────────────────────────────────────────────────────────
 
-/** "9 PM", or "9:30 PM". */
-function clock(at: Date, timezone: string): string {
-  return formatInTimeZone(at, timezone, formatInTimeZone(at, timezone, "mm") === "00" ? "h a" : "h:mm a");
+/** "9 PM", or "9:30 PM", on the team's clock; "9 PM EST" when the boat is on another one. */
+function clock(at: Date, boatTimezone: string): string {
+  const whole = formatInTimeZone(at, TEAM_TIMEZONE, "mm") === "00";
+  return teamTime(at, whole ? "h a" : "h:mm a", boatTimezone);
 }
 
 /** "Nov 14" for a calendar date. */
@@ -179,26 +188,29 @@ function dayOf(d: LocalDate): string {
 
 /**
  * Time left until a deadline: "45m left", "18h left" inside two days,
- * "5d left" inside two weeks, then "by Nov 28". "Overdue" once it's passed.
+ * "5d left" inside two weeks, then "by Nov 28", the team's day. "Overdue"
+ * once it's passed.
  */
-export function timeLeftWords(dueAt: Date, now: Date, timezone: string): string {
+export function timeLeftWords(dueAt: Date, now: Date): string {
   const ms = dueAt.getTime() - now.getTime();
   if (ms <= 0) return "overdue";
   if (ms < HOUR_MS) return `${Math.max(1, Math.floor(ms / MINUTE_MS))}m left`;
   if (ms < 2 * DAY_MS) return `${Math.floor(ms / HOUR_MS)}h left`;
   if (ms < 14 * DAY_MS) return `${Math.floor(ms / DAY_MS)}d left`;
-  return `by ${formatInTimeZone(dueAt, timezone, "MMM d")}`;
+  return `by ${formatInTimeZone(dueAt, TEAM_TIMEZONE, "MMM d")}`;
 }
 
 /**
  * When a quote's hold ends, as the time the guest should pay by: "pay by 9 PM"
- * today, "pay by Fri 9 PM" this week, "pay by Nov 14" after.
+ * today, "pay by Fri 9 PM" this week, "pay by Nov 14" after. Staff chase the
+ * guest before then, so it's on the team's clock, named when the boat is on
+ * another one ("pay by 2 PM EST").
  */
-export function payByWords(at: Date, now: Date, timezone: string): string {
+export function payByWords(at: Date, now: Date, boatTimezone: string): string {
   const days = (at.getTime() - now.getTime()) / DAY_MS;
-  if (localDate(at, timezone) === localDate(now, timezone)) return `pay by ${clock(at, timezone)}`;
-  if (days < 6) return `pay by ${formatInTimeZone(at, timezone, "EEE")} ${clock(at, timezone)}`;
-  return `pay by ${formatInTimeZone(at, timezone, "MMM d")}`;
+  if (localDate(at, TEAM_TIMEZONE) === localDate(now, TEAM_TIMEZONE)) return `pay by ${clock(at, boatTimezone)}`;
+  if (days < 6) return `pay by ${formatInTimeZone(at, TEAM_TIMEZONE, "EEE")} ${clock(at, boatTimezone)}`;
+  return `pay by ${formatInTimeZone(at, TEAM_TIMEZONE, "MMM d")}`;
 }
 
 // ── The rule ────────────────────────────────────────────────────────────────
@@ -249,13 +261,13 @@ function ownerStep(f: TripNextFacts, o: NextOptions): Next | null {
       case "WAITING":
         return job.shortNotice
           ? answer(job.dueAt)
-          : wait("owner", `Owner · ${timeLeftWords(job.dueAt, o.now, f.timezone)}`, job.dueAt);
+          : wait("owner", `Owner · ${timeLeftWords(job.dueAt, o.now)}`, job.dueAt);
       case "NO_ANSWER":
       case "CALL":
         return answer(job.dueAt);
       case "ANSWER":
         if (b.ownerIsHouse || job.dueAt.getTime() <= o.now.getTime()) return answer(job.dueAt);
-        return wait("owner", `Owner · ${timeLeftWords(job.dueAt, o.now, f.timezone)}`, job.dueAt);
+        return wait("owner", `Owner · ${timeLeftWords(job.dueAt, o.now)}`, job.dueAt);
     }
   }
   return null;

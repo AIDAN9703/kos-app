@@ -1,6 +1,7 @@
 import "server-only";
 
 import { db } from "@/database/client";
+import { listTripBoatMoves } from "@/features/history/queries/events.reads";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -44,10 +45,11 @@ export async function getOwnerAnswerPage(token: string): Promise<OwnerCharterVie
   ) {
     throw new AccessDenied(NOT_FOUND, 404);
   }
-  const [captainName, answeredBy, title] = await Promise.all([
+  const [captainName, answeredBy, title, moves] = await Promise.all([
     f.captainUserId ? getUserName(db, f.captainUserId) : null,
     f.ownerConfirmedByUserId ? getUserName(db, f.ownerConfirmedByUserId) : null,
     getBoatTitle(db, f.boatId),
+    listTripBoatMoves(db, f.tripBoatId),
   ]);
   const view = ownerCharterView(f, {
     now: new Date(),
@@ -57,7 +59,7 @@ export async function getOwnerAnswerPage(token: string): Promise<OwnerCharterVie
     answeredBy,
   });
   // The boat by its public title, as the owner portal's charter page names it.
-  return { ...view, boatName: title ?? view.boatName };
+  return { ...view, boatName: title ?? view.boatName, moves };
 }
 
 /** Yes, or no with its reason and the block tick (answerByLink). */

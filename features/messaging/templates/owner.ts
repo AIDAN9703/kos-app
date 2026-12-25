@@ -39,7 +39,7 @@ export interface OwnerCharterNote {
   boatName: string;
   /** "Sat, Nov 28 · 11:00 AM – 3:00 PM EST". */
   localWhen: string;
-  /** "Sat Nov 28, 11 AM–3 PM", for texts. */
+  /** "Sat Nov 28, 11 AM–3 PM EST", for texts and subjects. */
   shortWhen: string;
   guestCount: number;
   occasion: string | null;

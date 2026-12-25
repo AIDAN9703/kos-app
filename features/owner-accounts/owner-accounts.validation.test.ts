@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { newOwnerSchema, setBoatOwnerSchema } from "./owner-accounts.validation";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { newOwnerSchema, ownerPayoutSchema, setBoatOwnerSchema } from "./owner-accounts.validation";
 
 /**
  * New owner and Set owner ask for basic details only (Luke's D1): how the
@@ -46,5 +46,24 @@ describe("a new owner's basic details", () => {
     expect(parsed.success).toBe(false);
     const fields = parsed.error?.issues.map((i) => i.path.join("."));
     expect(fields).toEqual(expect.arrayContaining(["zelleContact", "contactEmail"]));
+  });
+});
+
+describe("the day owner pay was sent", () => {
+  afterEach(() => vi.useRealTimers());
+  const sentOn = (paidOn: string) =>
+    ownerPayoutSchema.safeParse({ tripBoatId: BOAT, amountDollars: "100", paidOn });
+
+  it("takes the team's today and days before it, never one still to come", () => {
+    // 6 PM on Nov 7 in Miami: already Nov 8 in Athens.
+    vi.useFakeTimers({ now: new Date("2026-11-07T23:00:00Z") });
+    expect(sentOn("2026-11-07").data?.paidOn).toEqual(new Date("2026-11-07T12:00:00Z"));
+    expect(sentOn("2026-10-30").success).toBe(true);
+    expect(sentOn("2026-11-08").error?.issues).toEqual([
+      expect.objectContaining({ path: ["paidOn"], message: "That day hasn't happened yet" }),
+    ]);
+    // Midnight in Miami.
+    vi.setSystemTime(new Date("2026-11-08T05:00:00Z"));
+    expect(sentOn("2026-11-08").success).toBe(true);
   });
 });

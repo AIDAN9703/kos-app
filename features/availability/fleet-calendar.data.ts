@@ -8,9 +8,9 @@ import { portalCan, tripsBaseFor, type StaffPortal } from "@/features/trips/staf
 import { tripStaffOf } from "@/features/trips/queries/trip-staff.reads";
 import { listCalendar } from "@/features/trips/queries/trip-views.reads";
 import { DEFAULT_TIMEZONE, localDate } from "@/shared/domain/local-time";
-import { REGION_IDS } from "@/shared/domain/values";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { regionIdSchema } from "@/shared/lib/validation/common";
 import { scopeGridItem } from "./domain/calendar-scope";
 import {
   GRID_RANGES,
@@ -56,7 +56,7 @@ const localDay = z
 const inputSchema = z.object({
   from: localDay.nullish(),
   range: z.enum(GRID_RANGES).nullish(),
-  regionId: z.enum(REGION_IDS).nullish(),
+  regionId: regionIdSchema.nullish(),
   ownerAccountId: z.string().guid().nullish(),
   size: z.enum(BOAT_SIZES).nullish(),
   boatIds: z.array(z.string().guid()).max(1000).nullish(),

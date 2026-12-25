@@ -6,7 +6,8 @@ import { getFleetCalendar } from "@/features/availability/fleet-calendar.data";
 import { getBoatCatalog } from "@/features/boat-catalog/boat-catalog.data";
 import { getBoatPageExtras } from "@/features/boats/boat-page.data";
 import { getBoatRatesEditor } from "@/features/boats/boat-rates.data";
-import { getBoatDetail } from "@/features/boats/boat.data";
+import { getBoatDetail, getRegionPoints } from "@/features/boats/boat.data";
+import { placeWarning } from "@/features/boats/boat-place";
 import { BoatCalendarPanel } from "@/features/boats/components/boat-page/BoatCalendarPanel";
 import { BoatHero } from "@/features/boats/components/boat-page/BoatHero";
 import { BoatInsurancePanel } from "@/features/boats/components/boat-page/BoatInsurancePanel";
@@ -61,19 +62,31 @@ export default async function BoatPage({
   const now = new Date();
   const month = boatPageMonth(query.month, localDate(now, boat.timezone));
 
-  const [rates, extras, calendar, calendars, feed, owner, owners, regions, catalog, addOns] =
-    await Promise.all([
-      getBoatRatesEditor(boat.id),
-      getBoatPageExtras(boat.id, boat.timezone),
-      getFleetCalendar({ from: month, range: "month", boatIds: [boat.id] }),
-      listExternalCalendars(boat.id),
-      getBoatFeedLink(boat.id),
-      getOwnerAccount(boat.ownerAccountId),
-      listOwnerAccountOptions(),
-      getRegionChoices(),
-      getBoatCatalog(),
-      listActiveAddOns(),
-    ]);
+  const [
+    rates,
+    extras,
+    calendar,
+    calendars,
+    feed,
+    owner,
+    owners,
+    regions,
+    regionPoints,
+    catalog,
+    addOns,
+  ] = await Promise.all([
+    getBoatRatesEditor(boat.id),
+    getBoatPageExtras(boat.id, boat.timezone),
+    getFleetCalendar({ from: month, range: "month", boatIds: [boat.id] }),
+    listExternalCalendars(boat.id),
+    getBoatFeedLink(boat.id),
+    getOwnerAccount(boat.ownerAccountId),
+    listOwnerAccountOptions(),
+    getRegionChoices(),
+    getRegionPoints(boat.id, boat.regionId),
+    getBoatCatalog(),
+    listActiveAddOns(),
+  ]);
 
   const photos = [boat.mainImage, ...(boat.galleryImages ?? [])].filter((p): p is string =>
     Boolean(p)
@@ -116,6 +129,7 @@ export default async function BoatPage({
                 ownerIsHouse: boat.ownerIsHouse,
                 rates: rates.rates,
                 regionId: boat.regionId,
+                locationLabel: boat.locationLabel,
                 insuranceExpiry: boat.insuranceExpiry,
               },
               now
@@ -168,6 +182,17 @@ export default async function BoatPage({
                     addOnNames: boat.boatAddOns.filter((a) => a.isActive).map((a) => a.name),
                     locationLabel: boat.locationLabel,
                     locationCoordinates: boat.locationCoordinates,
+                    locationWarning: placeWarning(
+                      {
+                        locationLabel: boat.locationLabel,
+                        regionId: boat.regionId,
+                        point: boat.locationCoordinates,
+                      },
+                      regions,
+                      regionPoints
+                    ),
+                    dockInfo: boat.dockInfo,
+                    parkingInfo: boat.parkingInfo,
                     dayCharter: boat.dayCharter ?? true,
                     termCharter: boat.termCharter ?? false,
                     fuelIncluded: boat.fuelIncluded ?? false,

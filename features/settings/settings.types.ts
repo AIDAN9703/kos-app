@@ -5,8 +5,14 @@ import type { RegionId } from "@/shared/domain/values";
  * Regions and Automations.
  */
 
+/** The months boats go out, first and last (1 to 12, both or neither). From 11 to 4 runs over New Year. */
+export interface RegionSeason {
+  seasonFrom: number | null;
+  seasonTo: number | null;
+}
+
 /** One region on Settings > Regions. */
-export interface RegionRow {
+export interface RegionRow extends RegionSeason {
   id: RegionId;
   name: string;
   /** IANA, e.g. America/New_York. */
@@ -16,6 +22,17 @@ export interface RegionRow {
   boatCount: number;
   /** The live ones: a region with any can't be turned off. */
   liveBoatCount: number;
+  /** Its trips, any stage: with a boat or a trip, the time zone is fixed. */
+  tripCount: number;
+}
+
+/** What Settings > Regions shows. */
+export interface RegionsPage {
+  regions: RegionRow[];
+  /** Boats in no region: they can't be on the site until they have one. */
+  boatsWithoutRegion: number;
+  /** Super admins add and edit regions (settings:edit). */
+  canEdit: boolean;
 }
 
 /**
@@ -23,7 +40,7 @@ export interface RegionRow {
  * regions come too, so a record already in one still shows it; what a
  * picker offers is pickableRegions (domain/regions.ts).
  */
-export interface RegionChoice {
+export interface RegionChoice extends RegionSeason {
   id: RegionId;
   name: string;
   /** IANA, e.g. America/New_York. */

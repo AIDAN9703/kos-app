@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   afterNextPayoutCents,
+  buildMonthly,
+  buildOwnerAnalytics,
   chartersWithin,
   earningsByBoat,
   nextPayout,
@@ -83,6 +85,18 @@ describe("Needs attention: problems only (PORTALS 4.1)", () => {
         cta: "Upload the new policy",
       },
     ]);
+  });
+
+  it("counts the last covered day as covered to its end, on the boat's clock", () => {
+    // Covered through Mar 31: stored as the end of that day in Miami.
+    const insured = [boat({ insuranceExpiry: new Date("2027-04-01T03:59:59.999Z") })];
+    const title = (now: string) => attentionItems(insured, new Date(now))[0]?.title;
+    // 9 PM on Mar 31 in Miami, already April in UTC: still covered.
+    expect(title("2027-04-01T01:00:00Z")).toBe("Kismet's insurance ends Mar 31");
+    // 6 AM on Apr 1 in Miami.
+    expect(title("2027-04-01T10:00:00Z")).toBe("Kismet's insurance ended Mar 31");
+    // More than 45 days ahead: nothing to do yet.
+    expect(title("2027-02-01T15:00:00Z")).toBeUndefined();
   });
 
   it("asks the Owner role to choose how they're paid, and flags a returned payout", () => {
@@ -193,8 +207,81 @@ describe("the 4-week outlook (PORTALS 9.10)", () => {
     expect(outlook.openWeekendDays).toBe(9);
   });
 
+  it("starts on today where the boat is, though it's already tomorrow in UTC", () => {
+    // Thu Nov 5, 8 PM in Miami.
+    const outlook = buildOutlook([boat()], [], new Date("2026-11-06T01:00:00Z"));
+    expect(outlook.days[0]).toMatchObject({ key: "2026-11-05", weekday: "T", dayOfMonth: "5" });
+    expect(outlook.boats[0].today).toBe("2026-11-05");
+    expect(outlook.days.at(-1)?.key).toBe("2026-12-02");
+  });
+
+  it("gives each boat its own today, and never counts a day that's over there", () => {
+    // Fri Nov 6, 6 PM in Miami, already Saturday in Athens. The Athens boat comes first.
+    const now = new Date("2026-11-06T23:00:00Z");
+    const outlook = buildOutlook(
+      [boat({ id: "thalassa", name: "Thalassa", timezone: "Europe/Athens" }), boat()],
+      [],
+      now
+    );
+    expect(outlook.days[0].key).toBe("2026-11-06");
+    expect(outlook.boats.map((b) => b.today)).toEqual(["2026-11-07", "2026-11-06"]);
+    // Four weeks hold 12 Fri–Sun days; in Athens the first Friday is over.
+    expect(outlook.boats.map((b) => b.openWeekendDays)).toEqual([11, 12]);
+  });
+
   it("leaves hidden boats off", () => {
     expect(buildOutlook([boat({ active: false })], [], NOW).boats).toEqual([]);
+  });
+});
+
+describe("the year and the months turn over at the local midnight, not UTC's", () => {
+  // Dec 31, 8 PM in Miami, already 2027 in UTC.
+  const NEW_YEARS_EVE = new Date("2027-01-01T01:00:00Z");
+  const sailed = charter({
+    status: "COMPLETED",
+    stage: "COMPLETED",
+    payState: "PAID",
+    paidOutCents: 2_400_00,
+    startsAt: new Date("2026-12-12T15:00:00Z"),
+    endsAt: new Date("2026-12-12T19:00:00Z"),
+  });
+
+  it("keeps the year's figures through New Year's Eve", () => {
+    const { kpis, byBoat } = buildOwnerAnalytics([sailed], [boat()], NEW_YEARS_EVE);
+    expect(kpis).toMatchObject({
+      year: "2026",
+      paidThisYearCents: 2_400_00,
+      chartersThisYear: 1,
+      hoursThisYear: 4,
+    });
+    expect(byBoat[0]).toMatchObject({ charters: 1, hours: 4 });
+    expect(earningsByBoat([sailed], [boat()], NEW_YEARS_EVE)[0]?.paidThisYearCents).toBe(2_400_00);
+
+    const after = buildOwnerAnalytics([sailed], [boat()], new Date("2027-01-01T05:00:00Z"));
+    expect(after.kpis).toMatchObject({ year: "2027", chartersThisYear: 0 });
+  });
+
+  it("turns one boat's year on that boat's own clock, and the totals on the team's", () => {
+    const thalassa = boat({ id: "thalassa", timezone: "Europe/Athens" });
+    const there = { ...sailed, boatId: "thalassa", timezone: "Europe/Athens" };
+    // 6 PM on Dec 31 in Miami, already 2027 in Athens.
+    const { kpis, byBoat } = buildOwnerAnalytics(
+      [there],
+      [thalassa],
+      new Date("2026-12-31T23:00:00Z")
+    );
+    expect(byBoat[0].charters).toBe(0);
+    expect(kpis).toMatchObject({ year: "2026", chartersThisYear: 1 });
+  });
+
+  it("ends the chart's months behind on this month, with the ones ahead after it", () => {
+    const months = buildMonthly([sailed], NEW_YEARS_EVE, 2, 1);
+    expect(months.map((m) => [m.key, m.label, m.longLabel, m.charters, m.future])).toEqual([
+      ["2026-10", "Oct", "October 2026", 0, false],
+      ["2026-11", "Nov", "November 2026", 0, false],
+      ["2026-12", "Dec", "December 2026", 1, false],
+      ["2027-01", "Jan", "January 2027", 0, true],
+    ]);
   });
 });
 

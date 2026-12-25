@@ -3,6 +3,7 @@ import { BoatPhoto } from "@/features/profile/components/BoatPhoto";
 import { TripStatusBadge } from "@/features/profile/components/trips/TripStatusBadge";
 import { myTripHref, payHref, tripDate } from "@/features/profile/trip-presentation";
 import { timeRange } from "@/shared/domain/when-words";
+import { zoneLabel } from "@/shared/domain/zone";
 import { TripPriceLines } from "@/features/trips/components/guest/TripPriceLines";
 import { lengthWords } from "@/features/trips/domain/money-card-facts";
 import type { MyTripVM } from "@/features/trips/my-trips.types";
@@ -92,7 +93,7 @@ export function TripDetails({ trip }: { trip: MyTripVM }) {
         {first ? (
           <KeyValueRow
             label="Time"
-            value={timeRange(first.startsAt, first.endsAt, trip.timezone)}
+            value={`${timeRange(first.startsAt, first.endsAt, trip.timezone)} ${zoneLabel(first.endsAt, trip.timezone)}`}
           />
         ) : null}
         {length ? <KeyValueRow label="Duration" value={length} /> : null}

@@ -15,9 +15,9 @@ import {
 import { figuresBehind } from "@/features/money/queries/trip-figures.reads";
 import { monthDays, monthOf, monthsEndingWith, teamToday } from "@/shared/domain/local-time";
 import { periodRange } from "@/shared/domain/period";
-import { REGION_IDS } from "@/shared/domain/values";
 import { parseOrThrow } from "@/shared/lib/errors";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
+import { regionIdSchema } from "@/shared/lib/validation/common";
 import {
   dashboardTotals,
   fillSlots,
@@ -276,7 +276,7 @@ export const getOwnerPayouts = cache(async (): Promise<OwnerPayoutsVM> => {
 const trailingInput = z
   .object({
     months: z.number().int().min(1).max(36).optional(),
-    regionId: z.enum(REGION_IDS).nullish(),
+    regionId: regionIdSchema.nullish(),
   })
   .nullish()
   .transform((v) => ({ months: v?.months ?? 12, regionId: v?.regionId ?? undefined }));

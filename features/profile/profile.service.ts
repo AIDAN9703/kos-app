@@ -5,13 +5,13 @@ import { db } from "@/database/client";
 import {
   boats,
   captainProfiles,
-  regions,
   sessions,
   tripBoatCrew,
   tripBoats,
   trips,
   users,
 } from "@/database/schema";
+import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import type { AccountUser, CaptainAssignment, CaptainSummary } from "./profile.types";
 
 /**
@@ -88,7 +88,8 @@ function crewOf(userId: string) {
 /**
  * Booked trips (Reserved or Confirmed) on the boats `on` picks that haven't
  * started, soonest first, at most 10: the captain dashboard's and the crew
- * page's list.
+ * page's list. The times are on the trip's clock, as the guest and staff read
+ * them, whatever region the boat is in now.
  */
 async function upcomingOn(on: SQL | undefined): Promise<CaptainAssignment[]> {
   const rows = await db
@@ -98,14 +99,13 @@ async function upcomingOn(on: SQL | undefined): Promise<CaptainAssignment[]> {
       boatImage: boats.mainImage,
       startsAt: tripBoats.startsAt,
       endsAt: tripBoats.endsAt,
-      timezone: regions.timezone,
+      timezone: tripTimezoneSql,
       guests: tripBoats.guestCount,
       pickupLocation: tripBoats.pickupLocation,
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
     .innerJoin(boats, eq(boats.id, tripBoats.boatId))
-    .leftJoin(regions, eq(regions.id, boats.regionId))
     .where(
       and(on, inArray(trips.stage, ["RESERVED", "CONFIRMED"]), gte(tripBoats.startsAt, new Date()))
     )

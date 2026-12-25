@@ -63,6 +63,11 @@ interface BoatListingValues {
   addOnNames: string[];
   locationLabel: string | null;
   locationCoordinates: { lat: number; lng: number } | null;
+  /** What doesn't add up between the label, the map point and the region (placeWarning). */
+  locationWarning?: string | null;
+  /** The next two are staff's rows: the owner's Listing tab leaves them out. */
+  dockInfo?: string | null;
+  parkingInfo?: string | null;
   dayCharter: boolean;
   termCharter: boolean;
   fuelIncluded: boolean;
@@ -124,8 +129,9 @@ export function BoatListingPanel({
   saveListing?: ListingSave;
   /**
    * The owner's Listing tab (PORTALS 4.2): photos, type, size, features,
-   * safety and description. The name, model, where it leaves from, what's
-   * included, add-ons, the home page and staff notes stay with staff.
+   * safety and description. The name, model, where it leaves from, boarding,
+   * parking, what's included, add-ons, the home page and staff notes stay
+   * with staff.
    */
   forOwner?: boolean;
   /** An admin's "Open as owner": the listing as it is, with no pencils and no photo editing. */
@@ -405,6 +411,26 @@ export function BoatListingPanel({
         />
         {staff ? <LocationRow v={v} onSave={save} readOnly={readOnly} /> : null}
         {staff ? (
+          <GuestDetailRow
+            label="Boarding details"
+            field="dockInfo"
+            value={v.dockInfo}
+            placeholder="Slip C-14, gate code, where to meet"
+            onSave={save}
+            readOnly={readOnly}
+          />
+        ) : null}
+        {staff ? (
+          <GuestDetailRow
+            label="Parking"
+            field="parkingInfo"
+            value={v.parkingInfo}
+            placeholder="Garage next to the marina, $20 a day"
+            onSave={save}
+            readOnly={readOnly}
+          />
+        ) : null}
+        {staff ? (
           <EditRow
             readOnly={readOnly}
             label="Includes"
@@ -644,9 +670,15 @@ function LocationRow({
       label="Leaves from"
       value={v.locationLabel ?? <span className="text-warning">Not set</span>}
       aside={
-        v.locationCoordinates ? null : (
-          <span className="text-xs font-normal text-warning">No map point</span>
-        )
+        <>
+          {v.locationCoordinates ? null : (
+            <span className="text-xs font-normal text-warning">No map point</span>
+          )}
+          {/* Its own line under the value. */}
+          {v.locationWarning ? (
+            <span className="basis-full text-xs font-normal text-warning">{v.locationWarning}</span>
+          ) : null}
+        </>
       }
       initial={{ label: v.locationLabel ?? "", point: v.locationCoordinates }}
       onSave={(d) => onSave({ locationLabel: textOrNull(d.label), locationCoordinates: d.point })}
@@ -661,7 +693,8 @@ function LocationRow({
           </RowField>
           <RowField label="Map point">
             <PlacesAutocomplete
-              onPick={(place) => set({ label: d.label || place.label, point: place.location })}
+              // The name comes with the point, so an old one never stays over a new place.
+              onPick={(place) => set({ label: place.label, point: place.location })}
               placeholder="Search for the marina"
             />
             <span className="text-xs text-muted-foreground tabular-nums">
@@ -671,6 +704,60 @@ function LocationRow({
             </span>
           </RowField>
         </div>
+      )}
+    />
+  );
+}
+
+/**
+ * Boarding details or parking: what a guest needs on the day. It can hold a
+ * gate code, so it goes out with the guest's trip and never on the public page.
+ */
+function GuestDetailRow({
+  label,
+  field,
+  value,
+  placeholder,
+  onSave,
+  readOnly,
+}: {
+  label: string;
+  field: "dockInfo" | "parkingInfo";
+  value: string | null | undefined;
+  placeholder: string;
+  onSave: (patch: Record<string, unknown>) => Promise<ActionResponse<unknown>>;
+  readOnly: boolean;
+}) {
+  const id = `boat-${field}`;
+  return (
+    <EditRow
+      readOnly={readOnly}
+      label={label}
+      stacked
+      value={
+        value ? (
+          <p className="whitespace-pre-line">{value}</p>
+        ) : (
+          <span className="text-muted-foreground">Not set</span>
+        )
+      }
+      initial={value ?? ""}
+      onSave={(text) => onSave({ [field]: textOrNull(text) })}
+      edit={(d, set) => (
+        <RowField
+          label="Details"
+          htmlFor={id}
+          hint="Shown with the guest's trip, never on the public boat page."
+        >
+          <Textarea
+            id={id}
+            value={d}
+            onChange={(e) => set(e.target.value)}
+            placeholder={placeholder}
+            maxLength={500}
+            aria-describedby={`${id}-message`}
+          />
+        </RowField>
       )}
     />
   );

@@ -76,7 +76,7 @@ export interface ChatThread extends LiveRows<ChatMessageRow> {
   /** The side reading: its own lines sit on the right. */
   side: ChatSide;
   guestName: string;
-  /** The trip's clock, for the lines' times. */
+  /** The trip's clock: the guest reads the lines on it, the team on its own (readerClock). */
   timezone: string;
   /** The side's read mark when the page was read (null: never opened). */
   readMark: Date | null;

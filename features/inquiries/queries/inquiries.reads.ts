@@ -17,7 +17,6 @@ import type { Queryable } from "@/database/client";
 import { boats, customers, inquiries, trips, users } from "@/database/schema";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import { isUuid } from "@/shared/lib/utils/general-utils";
-import type { RegionId } from "@/shared/domain/values";
 import type { InquiryFilters, InquiryRow, StaffScope } from "../inquiry.types";
 
 /**
@@ -88,8 +87,6 @@ function toRow(raw: RawRow, now: Date | null): InquiryRow {
   return {
     ...rest,
     customerCanText: smsConsentAt !== null && smsOptedOutAt === null,
-    // The FK to region (whose id CHECK lists REGION_IDS) makes the column a RegionId.
-    regionId: rest.regionId as RegionId | null,
     replyDueAt: replyDueAt(rest.createdAt),
     overdue: isReplyOverdue(rest, now ?? dbNow),
   };

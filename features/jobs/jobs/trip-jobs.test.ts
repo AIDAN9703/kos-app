@@ -91,6 +91,7 @@ function emailData(t: TripFixture): TripEmailData {
       name: `Boat ${b.id}`,
       localWhen: "Sat, Oct 24, 10:00 AM",
       dockInfo: null,
+      parkingInfo: null,
       pickupLocation: null,
       guestCount: 6,
     })),

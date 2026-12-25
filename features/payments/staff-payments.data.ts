@@ -5,6 +5,7 @@ import { db } from "@/database/client";
 import { getPayment, getRefund } from "@/features/payments/queries/payments.reads";
 import { assertTripAccess } from "@/features/trips/trip-access";
 import type { ReserveOutcome } from "@/features/trips/trip.types";
+import { localDate, teamToday, TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { MANUAL_PAYMENT_METHODS, REFUND_REASONS } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import type { statement } from "@/shared/lib/auth/permissions";
@@ -43,7 +44,13 @@ const recordManualPaymentSchema = z.object({
   tripId: id,
   amountCents: cents.min(1, "Enter an amount above $0."),
   method: z.enum(MANUAL_PAYMENT_METHODS),
-  receivedAt: z.coerce.date({ error: wrongType("Pick the day it arrived.") }),
+  /** No later than the team's today, whatever hour of it. */
+  receivedAt: z.coerce
+    .date({ error: wrongType("Pick the day it arrived.") })
+    .refine(
+      (at) => localDate(at, TEAM_TIMEZONE) <= teamToday(new Date()),
+      "That day hasn't happened yet"
+    ),
   reference: note(200),
   note: note(2000),
   idempotencyKey,

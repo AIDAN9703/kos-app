@@ -22,6 +22,7 @@ import { Input } from "@/shared/components/ui/input";
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { addDays, atLocalMinutes, localDate, type LocalDate } from "@/shared/domain/local-time";
+import { zoneLabel } from "@/shared/domain/zone";
 import type { BlockKind } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 
@@ -72,7 +73,7 @@ export function BlockDatesDialog({
           <DialogTitle>Block dates</DialogTitle>
           <DialogDescription>
             {boatName} can&apos;t be booked then. Times are on the boat&apos;s clock (
-            {timezone.replace(/_/g, " ")}).
+            {zoneLabel(new Date(), timezone)}).
           </DialogDescription>
         </DialogHeader>
         <BlockForm

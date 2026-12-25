@@ -189,6 +189,8 @@ export interface MyPayoutsVM {
 }
 
 export interface OwnerKpis {
+  /** "2026": the year the figures are for, on the team's clock, as they add up every boat. */
+  year: string;
   /** Paid out on this year's charters. */
   paidThisYearCents: number;
   /**
@@ -196,6 +198,8 @@ export interface OwnerKpis {
    * for their payout, and the ones booked ahead. Nothing on hold.
    */
   comingToYouCents: number;
+  /** Sailed or booked this year. */
+  chartersThisYear: number;
   hoursThisYear: number;
 }
 

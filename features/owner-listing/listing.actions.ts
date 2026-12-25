@@ -1,7 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
+import { PUBLIC_BOATS_TAG } from "@/features/boats/boat.data";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import * as listingData from "./listing.data";
@@ -68,6 +69,8 @@ export async function setListingLiveAction(
   try {
     await listingData.setMyListingLive(boatId, live);
     refreshListing(boatId);
+    // The search, the home page and the places in the menu show live boats only.
+    updateTag(PUBLIC_BOATS_TAG);
     revalidatePath(`/boats/${boatId}`);
     return { success: true, data: null };
   } catch (error) {

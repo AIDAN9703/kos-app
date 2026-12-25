@@ -45,7 +45,7 @@ export interface OwnerCharterView {
     state: OwnerAnswerState;
     askedAt: Date | null;
     dueAt: Date | null;
-    /** "Fri 2:15 PM" on the boat's clock. */
+    /** "Fri 2:15 PM EST", on the boat's clock. */
     answerBy: string | null;
     /** The last hour before the deadline: the card's deadline turns red. */
     dueSoon: boolean;
@@ -55,6 +55,10 @@ export interface OwnerCharterView {
     answeredBy: string | null;
     declineReason: OwnerDeclineReason | null;
   };
+  /** When the guest booked it; null until they have. */
+  bookedAt: Date | null;
+  /** Each time its hours changed, oldest first: read for the charter's own page only. */
+  moves: { at: Date; startsAt: Date; endsAt: Date }[];
   /** The trip closed, the boat left it, or it started: nothing to answer. */
   closed: boolean;
   /** The owner account already agreed to texts. */

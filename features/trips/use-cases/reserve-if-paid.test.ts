@@ -44,6 +44,8 @@ vi.mock("../queries/trips.reads", () => ({ getTripTimezone: m.getTripTimezone })
 vi.mock("../queries/trip-boats.reads", () => ({
   getTripBoat: m.getTripBoat,
   getTripBoats: m.getTripBoats,
+  // No boats found: where they are now is region-move.test.ts's.
+  getBoatRuleFacts: async () => new Map(),
 }));
 vi.mock("../queries/trip-boats.writes", () => ({
   lockTripBoats: m.lockTripBoats,
@@ -80,6 +82,7 @@ vi.mock("@/features/payments/use-cases/expire-checkout-sessions.flow", () => ({
 
 const { reserveIfPaid } = await import("./reserve-if-paid");
 const { reopenTrip } = await import("./reopen-trip");
+const { confirmIfReady } = await import("./trip-helpers");
 const { SlotTakenError } = await import("@/shared/lib/errors");
 
 const NOW = new Date("2026-10-22T15:00:00Z");
@@ -247,6 +250,34 @@ describe("reserveIfPaid and confirmIfReady", () => {
     await h.run();
     expect(m.alertTeam).toHaveBeenCalledWith(expect.objectContaining({ kind: "captain_clash" }));
     expect(confirmations()).toHaveLength(0);
+  });
+
+  it("doesn't confirm a Reserved trip while its captain is on another trip, whatever came last", async () => {
+    trip.stage = "RESERVED";
+    const clash = {
+      tripBoatId: "tb1",
+      captainUserId: "cap1",
+      captainName: "Sam",
+      boatName: "Kismet",
+      clashes: [{ number: 1050 }],
+      violation: { code: "CAPTAIN_BUSY", message: "Sam is on KOS-1050.", hard: true },
+    };
+    m.captainClashesOnTrip.mockResolvedValueOnce([clash]);
+    const h = harness();
+    expect(await confirmIfReady(h.ctx, "trip1")).toBe(false);
+    await h.run();
+    expect(trip.stage).toBe("RESERVED");
+    expect(confirmations()).toHaveLength(0);
+    expect(m.alertTeam).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "captain_clash",
+        dedupeKey: "team:captain_clash:tb1:cap1",
+        lines: expect.arrayContaining([{ label: "Also on", value: "KOS-1050" }]),
+      })
+    );
+    // Sorted out on the other trip: the same step confirms it.
+    expect(await confirmIfReady(h.ctx, "trip1")).toBe(true);
+    expect(trip.stage).toBe("CONFIRMED");
   });
 
   it("doesn't confirm when it doesn't reserve", async () => {

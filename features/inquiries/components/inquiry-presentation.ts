@@ -1,5 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
-import type { InquiryCloseReason, InquiryStatus, RegionId } from "@/shared/domain/values";
+import type { InquiryCloseReason, InquiryStatus } from "@/shared/domain/values";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
@@ -24,13 +24,6 @@ export const CLOSE_REASON_LABELS: Record<InquiryCloseReason, string> = {
   SPAM: "Spam",
   DUPLICATE: "Duplicate",
   OTHER: "Other",
-};
-
-export const REGION_LABELS: Record<RegionId, string> = {
-  miami: "Miami",
-  chicago: "Chicago",
-  connecticut: "Connecticut",
-  greece: "Greece",
 };
 
 /**

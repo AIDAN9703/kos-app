@@ -7,6 +7,8 @@ import {
   listCommissionLines,
 } from "@/features/commissions/queries/commissions.reads";
 import { ownerBalances } from "@/features/owner-payouts/queries/payouts.reads";
+import { listRegionChoices } from "@/features/settings/queries/regions.reads";
+import type { RegionChoice } from "@/features/settings/settings.types";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { teamToday, type LocalMonth } from "@/shared/domain/local-time";
 import { parsePeriod, periodRange, type Period, type PeriodPick } from "@/shared/domain/period";
@@ -19,7 +21,13 @@ import {
   type CompanyFigures,
 } from "@/shared/money";
 import { kosKeepsByBoat } from "../domain/boat-keeps";
-import { brokerRows, instantsOf, onHandCents, type PeriodParams } from "../domain/financials";
+import {
+  brokerRows,
+  instantsOf,
+  onHandCents,
+  periodRegions,
+  type PeriodParams,
+} from "../domain/financials";
 import type { BrokerRowVM, HeldNowVM } from "../money.types";
 import {
   companyEntrySums,
@@ -33,7 +41,7 @@ import {
   unsailedMoney,
   type SailScope,
 } from "./finance.reads";
-import { activeRegions, ownerPayFacts } from "./money.reads";
+import { ownerPayFacts } from "./money.reads";
 
 /**
  * The reads Financials and the dashboard share, each built from the finance
@@ -46,9 +54,9 @@ import { activeRegions, ownerPayFacts } from "./money.reads";
 export interface FinancialsScope {
   pick: PeriodPick;
   range: Period;
-  /** Every active region, in order (the CSV names them). */
+  /** Every region, on or off, in order (the CSV names them). */
   regions: { id: RegionId; name: string }[];
-  /** The regions to pick from: only when more than one is active. */
+  /** The regions to pick from (periodRegions): only when there's more than one. */
   regionChoices: { id: RegionId; name: string }[];
   regionId: RegionId | null;
   /** The trips sailing in the period (and region). */
@@ -57,23 +65,35 @@ export interface FinancialsScope {
   instants: { from?: Date; before?: Date; regionId?: RegionId };
 }
 
-/** A bad period is this month, and a region counts only when it's one of several active ones. */
+/** The regions the trips sailing in the period are in. */
+async function regionsSailing(q: Queryable, range: Period): Promise<Set<RegionId>> {
+  const rows = await q
+    .selectDistinct({ id: trips.regionId })
+    .from(tripFigures)
+    .innerJoin(trips, eq(trips.id, tripFigures.tripId))
+    .where(sailing(range));
+  return new Set(rows.flatMap((r) => (r.id === null ? [] : [r.id])));
+}
+
+/** A bad period is this month, and a region counts only when it's one of several to pick from. */
 export async function financialsScope(
   q: Queryable,
   params: PeriodParams,
   now: Date
 ): Promise<FinancialsScope> {
   const pick = parsePeriod(params.period, teamToday(now));
-  const regions = await activeRegions(q);
-  const regionId =
-    regions.length > 1 ? (regions.find((r) => r.id === params.region)?.id ?? null) : null;
   const range = periodRange(pick);
+  const all = await listRegionChoices(q);
+  const offered = periodRegions(all, params.region, await regionsSailing(q, range));
+  const regionId =
+    offered.length > 1 ? (offered.find((r) => r.id === params.region)?.id ?? null) : null;
+  const named = ({ id, name }: RegionChoice) => ({ id, name });
   const inRegion = regionId ?? undefined;
   return {
     pick,
     range,
-    regions,
-    regionChoices: regions.length > 1 ? regions : [],
+    regions: all.map(named),
+    regionChoices: offered.length > 1 ? offered.map(named) : [],
     regionId,
     scope: { ...range, regionId: inRegion },
     instants: { ...instantsOf(range), regionId: inRegion },

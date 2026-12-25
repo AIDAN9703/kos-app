@@ -194,11 +194,25 @@ describe("the words", () => {
   it("says the time short, the deadline and what changed", () => {
     expect(textWhen(at(28, 11), at(28, 15), MIAMI)).toBe("Sat Nov 28, 11 AM–3 PM");
     expect(textWhen(at(28, 11, 30), at(28, 15), MIAMI)).toBe("Sat Nov 28, 11:30 AM–3 PM");
-    expect(answerByWords(at(27, 14, 15), MIAMI)).toBe("Fri 2:15 PM");
+    expect(answerByWords(at(27, 14, 15), MIAMI)).toBe("Fri 2:15 PM EST");
     expect(
       changedWords({ startsAt: at(7, 10), endsAt: at(7, 14) }, { startsAt: at(7, 13), endsAt: at(7, 17) }, MIAMI)
-    ).toBe("was Sat Nov 7, 10 AM–2 PM, now Sat Nov 7, 1 PM–5 PM");
+    ).toBe("was Sat Nov 7, 10 AM–2 PM EST, now Sat Nov 7, 1 PM–5 PM EST");
     expect(changedWords({ startsAt: at(7, 10), endsAt: at(7, 14) }, { startsAt: at(7, 10), endsAt: at(7, 14) }, MIAMI)).toBeNull();
+  });
+});
+
+describe("the words, away from the team's clock", () => {
+  it("always tells an owner whose clock a deadline is on", () => {
+    // 2:15 PM in Miami is 9:15 PM in Athens.
+    expect(answerByWords(at(27, 14, 15), "Europe/Athens")).toBe("Fri 9:15 PM Athens time");
+    expect(answerByWords(at(27, 14, 15), "America/Santo_Domingo")).toBe("Fri 3:15 PM AST");
+  });
+
+  it("names the zone of a short time when the boat's clock isn't the team's, or when asked", () => {
+    expect(textWhen(at(28, 11), at(28, 15), "America/Chicago")).toBe("Sat Nov 28, 10 AM–2 PM CST");
+    expect(textWhen(at(28, 11), at(28, 15), "America/Nassau")).toBe("Sat Nov 28, 11 AM–3 PM");
+    expect(textWhen(at(28, 11), at(28, 15), MIAMI, { zone: true })).toBe("Sat Nov 28, 11 AM–3 PM EST");
   });
 });
 

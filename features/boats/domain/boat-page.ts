@@ -36,7 +36,7 @@ export function boatCalendarHref(boatId: string, day: LocalDate): string {
 
 const PHOTOS_TO_GO_LIVE = 5;
 
-export type GoLiveStep = "photos" | "rate" | "region" | "insurance";
+export type GoLiveStep = "photos" | "rate" | "region" | "location" | "insurance";
 
 export interface GoLiveItem {
   step: GoLiveStep;
@@ -47,8 +47,8 @@ export interface GoLiveItem {
 /**
  * What a hidden boat needs before it goes live (PORTALS 9.8, "To go live"):
  * at least 5 photos, a bookable rate with the owner's net (any bookable rate
- * on a KOS fleet boat, which has no net), a region, and insurance that
- * hasn't ended.
+ * on a KOS fleet boat, which has no net), a region, where it leaves from, and
+ * insurance that hasn't ended.
  */
 export function goLiveSteps(
   boat: {
@@ -57,6 +57,7 @@ export function goLiveSteps(
     /** `hasOwnerNet` says a net is there when the viewer can't see it (BoatRateRow). */
     rates: readonly { isActive: boolean; ownerNetCents: number | null; hasOwnerNet?: boolean }[];
     regionId: string | null;
+    locationLabel: string | null;
     insuranceExpiry: Date | null;
   },
   now: Date
@@ -79,6 +80,7 @@ export function goLiveSteps(
       label: boat.ownerIsHouse ? "A rate guests can book" : "A rate with the owner's net",
     },
     { step: "region", done: boat.regionId !== null, label: "A region" },
+    { step: "location", done: Boolean(boat.locationLabel?.trim()), label: "Where it leaves from" },
     {
       step: "insurance",
       done: insurance === "ok" || insurance === "soon",

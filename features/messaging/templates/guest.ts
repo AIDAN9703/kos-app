@@ -1,6 +1,6 @@
-import { formatInTimeZone } from "date-fns-tz";
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { CancelReason, PaymentMethod } from "@/shared/domain/values";
+import { withZone } from "@/shared/domain/zone";
 import { tripTotalCents } from "@/shared/money";
 import {
   KOS_CONTACT_PHONE,
@@ -41,11 +41,9 @@ export interface Built<E extends EmailDraft | RenderedEmail = EmailDraft> {
   sms: string;
 }
 
-/** An ISO time as "Fri 6:00 PM", on the trip's clock. */
-function hearByWords(iso: string, timezone: string): string {
-  const at = new Date(iso);
-  return formatInTimeZone(at, timezone, "EEE h:mm a");
-}
+/** An ISO time as "Fri 6:00 PM EDT", on the trip's clock. */
+const hearByWords = (iso: string, timezone: string) =>
+  withZone(new Date(iso), timezone, "EEE h:mm a");
 
 const NEED_US_SOONER = `Need us sooner? Call or text ${KOS_CONTACT_PHONE}.`;
 const QUESTIONS = "Questions or special requests? Reply to this email.";
@@ -218,7 +216,7 @@ export const guestTemplates = {
   },
 
   "guest.request_received": ({ trip, hearBy }: TemplateData["guest.request_received"]): Built => {
-    // PORTALS 7.9: the owner's deadline, worded on the trip's clock ("6:00 PM").
+    // PORTALS 7.9: the owner's deadline, worded on the trip's clock ("Fri 6:00 PM EDT").
     const by = hearBy ? hearByWords(hearBy, trip.timezone) : null;
     return {
       email: guestEmail(
@@ -544,12 +542,18 @@ export const guestTemplates = {
     const boat = trip.boats.find((b) => b.tripBoatId === tripBoatId);
     if (!boat) throw new RangeError(`Trip boat ${tripBoatId} isn't on trip ${trip.tripRef}`);
     const name = boat.name;
-    const where = boat.pickupLocation ?? boat.dockInfo ?? null;
+    const pickup = boat.pickupLocation?.trim() || null;
+    const dock = boat.dockInfo?.trim() || null;
+    const parking = boat.parkingInfo?.trim() || null;
+    const where = pickup ?? dock;
     const rows = [
       { label: "Trip", value: trip.tripRef },
       { label: "Yacht", value: name },
       { label: "When", value: boat.localWhen },
       { label: "Where", value: where ?? "We'll confirm the meeting point with you." },
+      // A pickup typed on the trip doesn't replace how to board, which can hold the gate code.
+      ...(pickup && dock && dock !== pickup ? [{ label: "Boarding details", value: dock }] : []),
+      ...(parking ? [{ label: "Parking", value: parking }] : []),
       { label: "Guests", value: String(boat.guestCount) },
     ];
     return {

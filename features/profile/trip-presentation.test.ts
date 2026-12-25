@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { MyTripCard } from "@/features/trips/my-trips.types";
-import { buildOverview, tripDay, tripStatus, tripWhen } from "./trip-presentation";
+import {
+  buildOverview,
+  relativeDeparture,
+  tripDay,
+  tripStatus,
+  tripTimeRange,
+  tripWhen,
+} from "./trip-presentation";
 
 /** The guest's words for a trip on the overview and My trips: status, when. */
 
@@ -76,9 +83,50 @@ describe("tripDay and tripWhen", () => {
   });
 
   it("writes the day and the times as the portals do", () => {
-    expect(tripWhen(trip())).toBe("Thu, Nov 12 · 6:00 AM–10:00 AM");
-    expect(tripWhen(trip({ endsAt: null }))).toBe("Thu, Nov 12 · 6:00 AM");
+    expect(tripWhen(trip())).toBe("Thu, Nov 12 · 6:00 AM–10:00 AM EST");
+    expect(tripWhen(trip({ endsAt: null }))).toBe("Thu, Nov 12 · 6:00 AM EST");
     expect(tripWhen(trip({ startsAt: null, endsAt: null }))).toBe("Date to be confirmed");
+  });
+
+  it("names the boat's own zone, by its city where there's no short name", () => {
+    const athens = trip({
+      startsAt: new Date("2027-06-12T07:00:00Z"),
+      endsAt: new Date("2027-06-12T11:00:00Z"),
+      timezone: "Europe/Athens",
+    });
+    expect(tripWhen(athens)).toBe("Sat, Jun 12 · 10:00 AM–2:00 PM Athens time");
+    expect(tripTimeRange(athens)).toBe("10:00 AM – 2:00 PM Athens time");
+    expect(tripTimeRange({ ...athens, endsAt: null })).toBe("10:00 AM Athens time");
+    expect(tripTimeRange(trip())).toBe("6:00 AM – 10:00 AM EST");
+  });
+});
+
+describe("relativeDeparture", () => {
+  // Sat, Jan 16 2027, 8:00 PM in Miami: already Sunday in UTC.
+  const evening = trip({ startsAt: new Date("2027-01-17T01:00:00Z") });
+
+  it("says Today for an evening trip, though it's tomorrow in UTC", () => {
+    expect(relativeDeparture(evening, new Date("2027-01-16T15:00:00Z"))).toBe("Today");
+    expect(relativeDeparture(evening, new Date("2027-01-15T15:00:00Z"))).toBe("Tomorrow");
+  });
+
+  it("says Tomorrow the evening before, though it's already the trip's day in UTC", () => {
+    const morning = trip({ startsAt: new Date("2026-12-26T15:00:00Z") });
+    expect(relativeDeparture(morning, new Date("2026-12-26T01:00:00Z"))).toBe("Tomorrow");
+  });
+
+  it("counts on the boat's clock, not the team's", () => {
+    // Sat, Jun 12, 1:00 AM in Athens: still Friday in Miami.
+    const athens = trip({ startsAt: new Date("2027-06-11T22:00:00Z"), timezone: "Europe/Athens" });
+    expect(relativeDeparture(athens, new Date("2027-06-11T09:00:00Z"))).toBe("Tomorrow");
+  });
+
+  it("counts in days, weeks, then months, and stops once the day is over", () => {
+    expect(relativeDeparture(evening, new Date("2027-01-07T15:00:00Z"))).toBe("In 9 days");
+    expect(relativeDeparture(evening, new Date("2026-12-26T15:00:00Z"))).toBe("In 3 weeks");
+    expect(relativeDeparture(evening, new Date("2026-10-16T15:00:00Z"))).toBe("In 3 months");
+    expect(relativeDeparture(evening, new Date("2027-01-17T15:00:00Z"))).toBeNull();
+    expect(relativeDeparture(trip({ startsAt: null }), NOW)).toBeNull();
   });
 });
 

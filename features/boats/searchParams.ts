@@ -3,21 +3,22 @@ import {
   parseAsBoolean,
   parseAsInteger,
   parseAsString,
-  parseAsStringEnum,
 } from "nuqs/server";
+import { parseAsRegionId } from "@/features/settings/region-param";
 import { ADMIN_LIST_DEFAULT_PAGE_SIZE } from "@/shared/admin/list-pagination";
-import { REGION_IDS } from "@/shared/domain/values";
 
 /**
  * The Boats list's ops filters (PORTALS 9.8, wave 3): search, live or
- * hidden, region, owner (KOS fleet is an owner), and boats with no rate. `new=1` opens the New boat sheet, with the owner
- * filtered on already picked.
+ * hidden, region or no region (Settings > Regions links there), owner (KOS
+ * fleet is an owner), and boats with no rate. `new=1` opens the New boat
+ * sheet, with the owner filtered on already picked.
  * Read by the page (createSearchParamsCache) and the toolbar (useQueryStates).
  */
 export const boatSearchParams = {
   search: parseAsString.withDefault(""),
   active: parseAsBoolean,
-  region: parseAsStringEnum([...REGION_IDS]),
+  region: parseAsRegionId,
+  noRegion: parseAsBoolean,
   owner: parseAsString,
   noRate: parseAsBoolean,
   new: parseAsInteger,

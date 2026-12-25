@@ -147,7 +147,9 @@ function leakyFacts(): NeedsYouFacts {
       },
     ],
     payoutsFailed: [],
-    insurance: [{ boatId: "b1", boatName: "Lady Grey", expiresAt: soon(3) }],
+    insurance: [
+      { boatId: "b1", boatName: "Lady Grey", expiresAt: soon(3), timezone: "America/New_York" },
+    ],
     messages: [],
     stripeEvents: [],
     jobs: [{ runId: "r1", job: "tick", startedAt: soon(-0.1), failedSteps: [] }],

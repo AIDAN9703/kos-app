@@ -1,5 +1,13 @@
-import { addDays, addMonths, format, startOfMonth } from "date-fns";
+import { addDays } from "date-fns";
 import { autoPayoutDate } from "@/features/owner-accounts/owner-accounts.constants";
+import {
+  localMonth,
+  monthsEndingWith,
+  shiftMonth,
+  TEAM_TIMEZONE,
+  teamToday,
+} from "@/shared/domain/local-time";
+import { monthWords } from "@/shared/domain/when-words";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { sumCents } from "@/shared/money";
 import type {
@@ -15,7 +23,9 @@ import type {
 /**
  * Pure analytics for the owner dashboard, derived from the owner's charters.
  * Dates bucket in each BOAT's own timezone, so a 9pm Miami charter never
- * lands on the next day because the server runs in UTC.
+ * lands on the next day because the server runs in UTC. "This year" and "this
+ * month" turn over with the boat's clock for one boat's figures, and with the
+ * team's for figures that add up every boat.
  */
 
 /**
@@ -72,14 +82,20 @@ export function stillToComeCents(
   return Math.max(0, (c.payoutCents ?? 0) - c.paidOutCents);
 }
 
+/** "2026", on the team's clock: the year of every figure that adds up the owner's boats. */
+const teamYear = (now: Date) => teamToday(now).slice(0, 4);
+
 function buildKpis(charters: OwnerCharter[], now: Date): OwnerKpis {
-  const year = String(now.getFullYear());
+  const year = teamYear(now);
   const earning = charters.filter(isEarning);
   const thisYear = earning.filter((c) => formatBoatLocal(c.startsAt, c.timezone, "yyyy") === year);
+  const sailed = thisYear.filter(isSailing);
   return {
+    year,
     paidThisYearCents: thisYear.reduce((s, c) => s + c.paidOutCents, 0),
     comingToYouCents: sumCents(earning.map(stillToComeCents)),
-    hoursThisYear: thisYear.filter(isSailing).reduce((s, c) => s + charterHours(c), 0),
+    chartersThisYear: sailed.length,
+    hoursThisYear: sailed.reduce((s, c) => s + charterHours(c), 0),
   };
 }
 
@@ -93,17 +109,15 @@ export function buildMonthly(
   back = 11,
   ahead = 0
 ): MonthlyPoint[] {
-  const months: MonthlyPoint[] = Array.from({ length: back + 1 + ahead }, (_, i) => {
-    const month = addMonths(startOfMonth(now), i - back);
-    return {
-      key: format(month, "yyyy-MM"),
-      label: format(month, "MMM"),
-      longLabel: format(month, "MMMM yyyy"),
-      earningsCents: 0,
-      charters: 0,
-      future: i > back,
-    };
-  });
+  const last = shiftMonth(localMonth(now, TEAM_TIMEZONE), ahead);
+  const months: MonthlyPoint[] = monthsEndingWith(last, back + 1 + ahead).map((key, i) => ({
+    key,
+    label: monthWords(key).slice(0, 3),
+    longLabel: monthWords(key),
+    earningsCents: 0,
+    charters: 0,
+    future: i > back,
+  }));
   const byKey = new Map(months.map((m) => [m.key, m]));
   for (const c of charters.filter(isEarning)) {
     const point = byKey.get(formatBoatLocal(c.startsAt, c.timezone, "yyyy-MM"));
@@ -115,8 +129,8 @@ export function buildMonthly(
 }
 
 function buildByBoat(charters: OwnerCharter[], boats: OwnerBoat[], now: Date): BoatPerformance[] {
-  const year = String(now.getFullYear());
   return boats.map((boat) => {
+    const year = formatBoatLocal(now, boat.timezone, "yyyy");
     const mine = charters.filter((c) => c.boatId === boat.id);
     const sailed = mine.filter(
       (c) =>
@@ -253,7 +267,7 @@ export function earningsByBoat(
   paidThisYearCents: number;
   comingCents: number;
 }[] {
-  const year = String(now.getFullYear());
+  const year = teamYear(now);
   return boats
     .map((b) => {
       const mine = charters.filter((c) => c.boatId === b.id && isEarning(c));

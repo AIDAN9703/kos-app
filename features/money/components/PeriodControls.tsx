@@ -5,6 +5,10 @@ import { periodWords, shiftPeriod, type PeriodPick } from "@/shared/domain/perio
 import type { RegionId } from "@/shared/domain/values";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { MonthStep } from "./MoneyRow";
+import { RegionMenu } from "./RegionMenu";
+
+/** More regions than this don't fit a row of pills: they go in a menu. */
+const PILL_REGIONS = 4;
 
 /**
  * Month · Year · All time, the period's words as the row's h2 with a step
@@ -82,17 +86,16 @@ export function PeriodControls({
         />
       </div>
     ) : null;
+  const regionLinks = [
+    { href: href(period), label: "All regions" },
+    ...regions.map((r) => ({ href: href(period, r.id), label: r.name })),
+  ];
   const regionNav =
-    regions.length > 0 ? (
-      <SegmentedNav
-        label="Region"
-        activeHref={here}
-        links={[
-          { href: href(period), label: "All regions" },
-          ...regions.map((r) => ({ href: href(period, r.id), label: r.name })),
-        ]}
-      />
-    ) : null;
+    regions.length === 0 ? null : regions.length > PILL_REGIONS ? (
+      <RegionMenu links={regionLinks} activeHref={here} />
+    ) : (
+      <SegmentedNav label="Region" activeHref={here} links={regionLinks} />
+    );
 
   if (split) {
     return (

@@ -8,14 +8,12 @@ import {
   parseNumberParam,
   parseStringParam,
 } from "@/shared/lib/utils/search-params-utils";
-import { REGION_IDS, type RegionId } from "@/shared/domain/values";
+import { parseAsRegionId } from "@/features/settings/region-param";
 import { searchAmenity } from "@/features/search/lib/amenities";
 
 type BoatCategory = (typeof boatCategoryEnum.enumValues)[number];
 const isBoatCategory = (value: string): value is BoatCategory =>
   (boatCategoryEnum.enumValues as readonly string[]).includes(value);
-const isRegionId = (value: string): value is RegionId =>
-  (REGION_IDS as readonly string[]).includes(value);
 
 /**
  * Service for building complex database queries for boat search
@@ -64,10 +62,13 @@ export class SearchQueryBuilder {
     return this;
   }
 
-  /** The region the boat sails in (`?region=miami`). An unknown region filters nothing. */
+  /**
+   * The region the boat sails in (`?region=miami`). One that isn't there has
+   * no boats, so it finds nothing; text that can't be a region filters nothing.
+   */
   addRegionFilter(searchParams: SearchParamsType): this {
-    const region = parseStringParam(searchParams.region);
-    if (region && isRegionId(region)) {
+    const region = parseAsRegionId.parse(parseStringParam(searchParams.region) ?? "");
+    if (region) {
       this.conditions.push(eq(boats.regionId, region));
     }
     return this;

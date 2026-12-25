@@ -4,11 +4,16 @@ import type { Metadata } from "next";
 import { MyOfferLine } from "@/features/offers/components/public/MyOfferLine";
 import SearchPageClient from "@/features/search/components/SearchPageClient";
 import SearchSkeleton from "@/features/search/components/SearchSkeleton";
+import { getPlaces } from "@/features/search/places.data";
 import { getSearchCategories, searchBoats } from "@/features/search/search.data";
+import { regionNameIn } from "@/features/settings/domain/regions";
+import { parseAsRegionId } from "@/features/settings/region-param";
+import { getRegionChoices } from "@/features/settings/regions.data";
 import {
   extractBoundingBox,
   normalizeSearchParams,
   parseNumberParam,
+  parseStringParam,
 } from "@/shared/lib/utils/search-params-utils";
 
 export const metadata: Metadata = {
@@ -46,9 +51,11 @@ async function Results({ searchParams }: Props) {
   const params = normalizeSearchParams(await searchParams);
   // A page below 1 (or not a number) is the first page.
   const page = Math.max(1, Math.floor(parseNumberParam(params.page) ?? 1));
-  const [data, categories] = await Promise.all([
+  const regionId = parseAsRegionId.parse(parseStringParam(params.region) ?? "");
+  const [data, categories, region] = await Promise.all([
     searchBoats({ searchParams: params, limit: PAGE_SIZE, page }),
     getSearchCategories(),
+    regionId ? getRegionChoices().then((regions) => regionNameIn(regions, regionId)) : null,
   ]);
 
   return (
@@ -57,6 +64,8 @@ async function Results({ searchParams }: Props) {
       currentPage={page}
       boundingBox={extractBoundingBox(params)}
       categories={categories}
+      region={region}
+      places={data.boats.length === 0 ? await getPlaces() : []}
     />
   );
 }

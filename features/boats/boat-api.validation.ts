@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { REGION_IDS } from "@/shared/domain/values";
 import { wrongType } from "@/shared/lib/validation/common";
 
 /** A query string value left empty (`?region=`) counts as not given. */
@@ -7,10 +6,8 @@ const blankToUndefined = (value: unknown) => (value === "" || value === null ? u
 
 /** GET /api/v1/boats: `?region=miami&guests=8&page=2&pageSize=20`. */
 export const liveBoatsQuerySchema = z.object({
-  region: z.preprocess(
-    blankToUndefined,
-    z.enum(REGION_IDS, { error: `Pick a region: ${REGION_IDS.join(", ")}.` }).optional()
-  ),
+  /** Checked against the regions the answer offers, where they're read (listLiveBoats). */
+  region: z.preprocess(blankToUndefined, z.string().optional()),
   guests: z.preprocess(
     blankToUndefined,
     z.coerce

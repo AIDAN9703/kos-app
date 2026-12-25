@@ -10,11 +10,12 @@ import { lastWords } from "./chat-words";
 /**
  * A conversation in the team's Messages (admin and broker), the guest's
  * row anatomy on glass: the boat's photo, the guest and when the last line
- * came, the last line ("Team: " when the team wrote it; ink while anything
- * is unread), the boat and day with how many of the guest's lines the team
- * hasn't read, then the trip's stage and "Awaiting reply" while the guest's
- * message is the newest (updates aside). It opens the conversation
- * (`href`); the open one is shaded.
+ * came (on the team's clock, wherever the boat is), the last line ("Team: "
+ * when the team wrote it; ink while anything is unread), the boat and day
+ * with how many of the guest's lines the team hasn't read, then the trip's
+ * stage and "Awaiting reply" while the guest's message is the newest
+ * (updates aside). It opens the conversation (`href`); the open one is
+ * shaded.
  */
 export function TeamInboxRow({
   row,
@@ -50,7 +51,7 @@ export function TeamInboxRow({
             {row.guest_name || "Unnamed guest"}
           </span>
           <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
-            {lastWords(row.last_message_at, now, row.timezone)}
+            {lastWords(row.last_message_at, now, "team", row.timezone)}
           </span>
         </span>
         <span

@@ -32,11 +32,13 @@ export interface CollectRow {
   overdue: boolean;
   /** Days past the due date when overdue, else days until it; null without a due date. */
   days: number | null;
+  /** A bank payment that covers the balance is on its way: nothing to chase. */
+  clearing: boolean;
   /** How Send the balance link can reach the guest; null when it can't (no email, no texts). */
   send: { email: boolean; sms: boolean } | null;
 }
 
-export type CollectGroupKey = "OVERDUE" | "THIS_WEEK" | "LATER";
+export type CollectGroupKey = "OVERDUE" | "THIS_WEEK" | "LATER" | "CLEARING";
 
 export interface CollectGroup {
   key: CollectGroupKey;
@@ -269,7 +271,7 @@ export type CompanyEntryVM = {
 export interface FinancialsVM {
   period: PeriodPick;
   regionId: RegionId | null;
-  /** Only when more than one region is active. */
+  /** Only with more than one to pick from: the active ones, an off one with trips in the period, and the one picked. */
   regions: { id: RegionId; name: string }[];
   /** Trips whose figures are being worked out again (figuresBehind): in no total yet, or as they were. */
   behind: number;

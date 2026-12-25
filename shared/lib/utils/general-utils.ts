@@ -1,6 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 import { unstable_cache } from "next/cache";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * tailwind-merge told about the theme's own scales (app/globals.css), so it
@@ -130,7 +131,8 @@ export function formatPhoneNumberForDisplay(phoneNumber: string | null | undefin
 }
 
 /**
- * Formats a date in a human-readable format
+ * "Dec 24, 2026": the day a post or a payout is dated, on the team's clock, so
+ * the server (UTC) and every browser write the same one.
  * @param date The date to format
  * @returns A formatted date string
  */
@@ -143,5 +145,6 @@ export function formatDate(date: Date | string | null | undefined): string {
     year: "numeric",
     month: "short",
     day: "numeric",
+    timeZone: TEAM_TIMEZONE,
   });
 }

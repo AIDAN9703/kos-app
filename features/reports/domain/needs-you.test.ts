@@ -24,6 +24,8 @@ import {
 } from "./needs-you";
 
 const TZ = "America/New_York";
+const CHICAGO = "America/Chicago";
+const ATHENS = "Europe/Athens";
 /** Thu Nov 5, 2026, 12:00 PM in Miami (EST). */
 const NOW = new Date("2026-11-05T17:00:00Z");
 const H = 3_600_000;
@@ -488,6 +490,50 @@ describe("buildNeedsYouRows: trip flags", () => {
     });
   });
 
+  it("says when a quote ends on the team's clock, named when the boat is on another one", () => {
+    const title = (holdExpiresAt: string, timezone: string) =>
+      buildNeedsYouRows(
+        facts({
+          trips: [
+            trip({
+              customerName: "Alex Park",
+              flags: ["HOLD_EXPIRING"],
+              holdExpiresAt: new Date(holdExpiresAt),
+              timezone,
+            }),
+          ],
+        }),
+        OPTS
+      )[0].title;
+    // 9:00 PM in Miami is already 4:00 AM on Friday in Athens.
+    expect(title("2026-11-06T02:00:00Z", ATHENS)).toBe(
+      "Alex Park's quote ends 9:00 PM EST, not paid"
+    );
+    expect(title("2026-11-06T06:00:00Z", CHICAGO)).toBe(
+      "Alex Park's quote ends Fri 1:00 AM EST, not paid"
+    );
+    expect(title("2026-11-06T06:00:00Z", TZ)).toBe("Alex Park's quote ends Fri 1:00 AM, not paid");
+  });
+
+  it("names the zone of a departure on another clock than the team's", () => {
+    const detail = (timezone: string) =>
+      buildNeedsYouRows(
+        facts({
+          trips: [
+            trip({
+              customerName: "Alex Park",
+              flags: ["NOT_CONFIRMED_SOON"],
+              firstStartAt: new Date("2026-11-06T16:00:00Z"),
+              timezone,
+            }),
+          ],
+        }),
+        OPTS
+      )[0].detail;
+    expect(detail(TZ)).toBe("KOS-1038 · Alex Park · Fri, Nov 6, 11:00 AM");
+    expect(detail(CHICAGO)).toBe("KOS-1038 · Alex Park · Fri, Nov 6, 10:00 AM CST");
+  });
+
   it("adds the suggested owner pay to an owner pay decision", () => {
     const [r] = buildNeedsYouRows(
       facts({
@@ -500,6 +546,32 @@ describe("buildNeedsYouRows: trip flags", () => {
 });
 
 describe("buildNeedsYouRows: money and system", () => {
+  it("reads a boat's last insured day on the boat's clock, covered until it's over", () => {
+    const title = (expiresAt: string, timezone: string, now = NOW) =>
+      buildNeedsYouRows(
+        facts({
+          insurance: [
+            { boatId: "b1", boatName: "Kismet", expiresAt: new Date(expiresAt), timezone },
+          ],
+        }),
+        { ...OPTS, now }
+      )[0].title;
+    // The last second of Nov 30 in Chicago is already Dec 1 in Miami.
+    const chicago = "2026-12-01T05:59:59Z";
+    expect(title(chicago, CHICAGO)).toBe("Kismet's insurance ends Nov 30");
+    expect(title("2026-12-01T04:59:59Z", TZ)).toBe("Kismet's insurance ends Nov 30");
+    // All of its last day, up to the end of it there.
+    expect(title(chicago, CHICAGO, new Date("2026-11-30T15:00:00Z"))).toBe(
+      "Kismet's insurance ends today"
+    );
+    expect(title(chicago, CHICAGO, new Date("2026-12-01T05:30:00Z"))).toBe(
+      "Kismet's insurance ends today"
+    );
+    expect(title(chicago, CHICAGO, new Date("2026-12-01T06:00:00Z"))).toBe(
+      "Kismet's insurance expired"
+    );
+  });
+
   const zelle = {
     tripId: "t3",
     tripRef: "KOS-1036",

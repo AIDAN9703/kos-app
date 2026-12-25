@@ -47,6 +47,8 @@ export interface LockedBoat extends BookingColumns {
   name: string;
   ownerAccountId: string;
   listingStatus: "DRAFT" | "IN_REVIEW" | "CHANGES_REQUESTED" | "APPROVED";
+  /** Where it leaves from: needed to turn it on. */
+  locationLabel: string | null;
 }
 
 /**
@@ -62,13 +64,14 @@ export async function lockBoat(tx: Tx, boatId: string): Promise<LockedBoat> {
       name: boats.name,
       ownerAccountId: boats.ownerAccountId,
       listingStatus: boats.listingStatus,
+      locationLabel: boats.locationLabel,
       ...BOOKING_COLUMNS,
     })
     .from(boats)
     .where(eq(boats.id, boatId))
     .for("no key update");
   if (!row) throw new AccessDenied("That boat doesn't exist.", 404);
-  return { ...row, regionId: row.regionId as RegionId | null };
+  return row;
 }
 
 /**

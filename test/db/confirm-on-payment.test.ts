@@ -1,10 +1,13 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { captainProfiles, users } from "@/database/schema";
+import { db } from "@/database/client";
+import { captainProfiles, tripBoats, users } from "@/database/schema";
 import { fulfillCheckoutFlow } from "@/features/payments/use-cases/fulfill-checkout.flow";
 import { handleStripeEventFlow } from "@/features/payments/use-cases/handle-stripe-event.flow";
 import { recordManualPayment } from "@/features/payments/use-cases/record-manual-payment";
 import { assignCaptain } from "@/features/trips/use-cases/assign-captain";
 import { answerForOwner } from "@/features/trips/use-cases/answer-owner";
+import { confirmReadyTripsFlow } from "@/features/trips/use-cases/confirm-ready-trips.flow";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { StaffActor } from "@/shared/lib/auth/actor";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
@@ -83,6 +86,20 @@ async function readyQuotedTrip(staff: StaffActor) {
   return trip;
 }
 
+const payDeposit = (staff: StaffActor, tripId: string) =>
+  runUseCase(
+    recordManualPayment,
+    {
+      tripId,
+      amountCents: DEPOSIT_CENTS,
+      method: "ZELLE" as const,
+      receivedAt: new Date(),
+      reference: "zelle-ref",
+      idempotencyKey: unique("zelle"),
+    },
+    staff
+  );
+
 /** The trip's moves to Reserved and Confirmed, oldest first. */
 async function bookedMoves(tripId: string) {
   return (await eventsOf(tripId, EVENT_TYPES.STAGE_CHANGED))
@@ -109,18 +126,7 @@ describe("the owner's OK and a captain first, then the payment", () => {
     const staff = await makeStaff();
     const trip = await readyQuotedTrip(staff.actor);
 
-    const paid = await runUseCase(
-      recordManualPayment,
-      {
-        tripId: trip.tripId,
-        amountCents: DEPOSIT_CENTS,
-        method: "ZELLE",
-        receivedAt: new Date(),
-        reference: "zelle-ref",
-        idempotencyKey: unique("zelle"),
-      },
-      staff.actor
-    );
+    const paid = await payDeposit(staff.actor, trip.tripId);
     expect(paid.reserve).toBe("confirmed");
 
     const row = await tripRow(trip.tripId);
@@ -174,5 +180,35 @@ describe("the owner's OK and a captain first, then the payment", () => {
     const { rows, emails } = await confirmationsOf(trip.tripId);
     expect(rows).toHaveLength(1);
     expect(emails).toHaveLength(1);
+  });
+});
+
+describe("a captain on two trips at the same time", () => {
+  it("is confirmed by the next run once the other trip has another captain", async () => {
+    const staff = await makeStaff();
+    const trip = await readyQuotedTrip(staff.actor);
+    const [tripBoat] = await tripBoatsOf(trip.tripId);
+    // The same captain, the same hours, on another boat.
+    const other = await makeQuotedTrip(staff.actor, (await makeBoat()).boatId, {
+      window: { startsAt: tripBoat.startsAt, endsAt: tripBoat.endsAt },
+    });
+    await db
+      .update(tripBoats)
+      .set({ captainUserId: tripBoat.captainUserId })
+      .where(eq(tripBoats.id, other.tripBoatId));
+    const paid = await payDeposit(staff.actor, trip.tripId);
+    expect(paid.reserve).toBe("reserved");
+
+    expect(await confirmReadyTripsFlow(new Date())).toMatchObject({ ok: true });
+    expect((await tripRow(trip.tripId))?.stage).toBe("RESERVED");
+
+    await runUseCase(
+      assignCaptain,
+      { tripBoatId: other.tripBoatId, captainUserId: await makeCaptain() },
+      staff.actor
+    );
+    expect(await confirmReadyTripsFlow(new Date())).toMatchObject({ ok: true });
+    expect((await tripRow(trip.tripId))?.stage).toBe("CONFIRMED");
+    expect((await confirmationsOf(trip.tripId)).rows).toHaveLength(1);
   });
 });

@@ -55,7 +55,8 @@ function Snapshot({
           <div className="min-w-0">
             <p className="text-meta text-muted-foreground">
               {/* The server's clock, so the words match on both sides of hydration. */}
-              {byline(latest)}, {lastWords(latest.created_at, thread.readAt, thread.timezone)}
+              {byline(latest)},{" "}
+              {lastWords(latest.created_at, thread.readAt, "guest", thread.timezone)}
             </p>
             <p className="mt-1 line-clamp-2 whitespace-pre-line text-body">{latest.body}</p>
           </div>

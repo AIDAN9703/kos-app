@@ -10,6 +10,7 @@ import {
   financialStatement,
   instantsOf,
   onHandCents,
+  periodRegions,
   slotKeys,
   slotTotals,
   sourceShares,
@@ -395,6 +396,23 @@ describe("instantsOf", () => {
       before: new Date("2026-12-01T05:00:00Z"),
     });
     expect(instantsOf({})).toEqual({ from: undefined, before: undefined });
+  });
+});
+
+describe("periodRegions", () => {
+  const regions = [
+    { id: "miami", isActive: true },
+    { id: "greece", isActive: false },
+    { id: "hamptons", isActive: false },
+  ];
+  const offered = (picked: string | null, sailing: string[] = []) =>
+    periodRegions(regions, picked, new Set(sailing)).map((r) => r.id);
+
+  it("are the active ones, and an off one only with trips in the period or when it's picked", () => {
+    expect(offered(null)).toEqual(["miami"]);
+    expect(offered(null, ["miami", "hamptons"])).toEqual(["miami", "hamptons"]);
+    expect(offered("greece")).toEqual(["miami", "greece"]);
+    expect(offered("atlantis")).toEqual(["miami"]);
   });
 });
 

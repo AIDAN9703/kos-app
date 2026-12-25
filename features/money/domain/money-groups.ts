@@ -6,9 +6,15 @@ import {
 } from "@/features/owner-payouts/domain/payout-date";
 import { bankPartCents, toReleaseCents } from "@/features/owner-payouts/domain/release";
 import { zelleToSendCents } from "@/features/owner-payouts/domain/zelle";
-import { diffDays, localDate, type LocalDate } from "@/shared/domain/local-time";
+import {
+  diffDays,
+  localDate,
+  TEAM_TIMEZONE,
+  teamToday,
+  type LocalDate,
+} from "@/shared/domain/local-time";
 import type { PayoutMethod } from "@/shared/domain/values";
-import type { PayoutHold } from "@/shared/money";
+import { balanceIsClearing, type PayoutHold } from "@/shared/money";
 import type {
   AutoRow,
   CollectGroup,
@@ -46,6 +52,8 @@ export interface BalanceFact {
   tripRef: string;
   customerName: string;
   balanceCents: number;
+  /** Bank payments on their way in. */
+  clearingCents: number;
   dueDate: LocalDate | null;
   /** Worked out in the trip's own zone, as `timezone` here. */
   overdue: boolean;
@@ -54,9 +62,10 @@ export interface BalanceFact {
   contact?: { email: boolean; sms: boolean } | null;
 }
 
-const COLLECT_ORDER: CollectGroupKey[] = ["OVERDUE", "THIS_WEEK", "LATER"];
+const COLLECT_ORDER: CollectGroupKey[] = ["OVERDUE", "THIS_WEEK", "LATER", "CLEARING"];
 
 function collectGroupOf(row: CollectRow): CollectGroupKey {
+  if (row.clearing) return "CLEARING";
   if (row.overdue) return "OVERDUE";
   if (row.days !== null && row.days < DUE_SOON_DAYS) return "THIS_WEEK";
   return "LATER";
@@ -74,8 +83,9 @@ function byCollectUrgency(a: CollectRow, b: CollectRow): number {
 }
 
 /**
- * Guest balances in three groups: Overdue, Due this week, Later (a later due
- * date, or none). Each row's days late or to go count from today where the
+ * Guest balances in four groups: Overdue, Due this week, Later (a later due
+ * date, or none), and last the ones a bank payment that covers them is
+ * clearing for: there's nothing to chase, so no link to send. Each row's days late or to go count from today where the
  * trip is, the same zone its overdue flag was worked out in, so the two
  * never disagree near midnight.
  */
@@ -90,6 +100,7 @@ export function groupToCollect(balances: readonly BalanceFact[], now: Date): ToC
           : b.overdue
             ? Math.max(0, diffDays(today, b.dueDate))
             : Math.max(0, diffDays(b.dueDate, today));
+      const clearing = balanceIsClearing(b);
       return {
         tripId: b.tripId,
         tripRef: b.tripRef,
@@ -98,7 +109,8 @@ export function groupToCollect(balances: readonly BalanceFact[], now: Date): ToC
         dueDate: b.dueDate,
         overdue: b.overdue,
         days,
-        send: b.contact && (b.contact.email || b.contact.sms) ? b.contact : null,
+        clearing,
+        send: !clearing && b.contact && (b.contact.email || b.contact.sms) ? b.contact : null,
       };
     })
     .sort(byCollectUrgency);
@@ -181,7 +193,6 @@ export interface PendingRefundFact {
   method: string;
   amountCents: number;
   createdAt: Date;
-  timezone: string;
 }
 
 const DECISION_WHY: Partial<Record<PayoutHold, DecisionRow["why"]>> = {
@@ -364,7 +375,7 @@ export function groupToPay(input: {
   );
   const refundRows: RefundRow[] = (input.refunds ?? [])
     .map((r) => {
-      const sinceOn = localDate(r.createdAt, r.timezone);
+      const sinceOn = localDate(r.createdAt, TEAM_TIMEZONE);
       return {
         key: `refund-${r.refundId}`,
         kind: "REFUND" as const,
@@ -375,7 +386,7 @@ export function groupToPay(input: {
         method: r.method,
         amountCents: r.amountCents,
         sinceOn,
-        daysWaiting: Math.max(0, diffDays(localDate(now, r.timezone), sinceOn)),
+        daysWaiting: Math.max(0, diffDays(teamToday(now), sinceOn)),
       };
     })
     .sort((a, b) => b.daysWaiting - a.daysWaiting || a.tripRef.localeCompare(b.tripRef));

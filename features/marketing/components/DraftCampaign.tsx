@@ -72,7 +72,7 @@ import {
   sendBlockers,
   type SendBlocker,
 } from "./send-blockers";
-import { SendTestButton } from "./SendTestButton";
+import { SendTestButton } from "@/shared/admin/components/SendTestButton";
 import { SmsPanel } from "./SmsPanel";
 import { draftInput, useCampaignAutosave } from "./use-campaign-autosave";
 import { WhenFields } from "./WhenFields";

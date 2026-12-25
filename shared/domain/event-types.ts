@@ -38,6 +38,8 @@ export const EVENT_TYPES = {
   /** A guest or an owner texted the KOS number (recordInboundText). */
   CONTACT_RECEIVED: "contact.received",
   CHECKOUT_STARTED: "payment.checkout_started",
+  /** The guest opened the payment page and never paid: it closed by itself. */
+  CHECKOUT_EXPIRED: "payment.checkout_expired",
   PAYMENT_RECEIVED: "payment.received",
   PAYMENT_CLEARING: "payment.clearing",
   PAYMENT_FAILED: "payment.failed",

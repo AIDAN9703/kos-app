@@ -15,6 +15,8 @@ import { Button } from "@/shared/components/ui/button";
 
 interface SearchFilterBarProps {
   categories: CategoryOption[];
+  /** The region searched (`?region=`), by name. */
+  region: string | null;
   showMap: boolean;
   onMapToggle: (on: boolean) => void;
 }
@@ -27,6 +29,7 @@ interface SearchFilterBarProps {
  */
 export default function SearchFilterBar({
   categories,
+  region,
   showMap,
   onMapToggle,
 }: SearchFilterBarProps) {
@@ -34,7 +37,7 @@ export default function SearchFilterBar({
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const filterCount = countActiveFilters(searchParams);
-  const tags = getActiveFilterTags(searchParams);
+  const tags = getActiveFilterTags(searchParams, region);
 
   return (
     <>

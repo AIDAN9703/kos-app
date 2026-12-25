@@ -2,6 +2,7 @@
 
 import { useQueryStates } from "nuqs";
 import { CircleDollarSign, MapPin, UserRound } from "lucide-react";
+import { regionNameIn } from "@/features/settings/domain/regions";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import {
   FilterChips,
@@ -25,17 +26,23 @@ const VIEWS: { value: BoatView; label: string }[] = [
   { value: "hidden", label: "Hidden" },
 ];
 
+/** "No region" among the region choices. In capitals, so no region's own id can be it. */
+const NO_REGION = "NONE";
+
 /**
  * The Boats toolbar (PORTALS 9.8): the title with a round gold + (New boat),
- * the search, Live or Hidden, and in Filters the region, the owner (KOS
- * fleet first), and boats with no rate.
+ * the search, Live or Hidden, and in Filters the region (or none), the owner
+ * (KOS fleet first), and boats with no rate. A region that's off is offered
+ * only while it still holds boats, so they can be found.
  */
 export function AdminBoatFilter({
   owners,
   regions,
+  regionsWithBoats,
 }: {
   owners: { id: string; name: string; isHouse: boolean }[];
   regions: RegionChoice[];
+  regionsWithBoats: readonly RegionId[];
 }) {
   const [filters, setFilters] = useQueryStates(boatSearchParams, {
     clearOnDefault: true,
@@ -45,15 +52,27 @@ export function AdminBoatFilter({
 
   const view: BoatView =
     filters.active === true ? "live" : filters.active === false ? "hidden" : "all";
-  const regionLabel = (id: RegionId) => regions.find((r) => r.id === id)?.name ?? id;
+  const region = filters.noRegion ? NO_REGION : filters.region;
+  const pickRegion = (id: string | null) =>
+    update({
+      region: id === NO_REGION ? null : id,
+      noRegion: id === NO_REGION ? true : null,
+    });
+  const regionLabel = (id: string) => (id === NO_REGION ? "No region" : regionNameIn(regions, id));
+  const regionOptions = [
+    ...regions
+      .filter((r) => r.isActive || r.id === region || regionsWithBoats.includes(r.id))
+      .map((r) => r.id),
+    NO_REGION,
+  ];
   const ownerLabel = (id: string) => owners.find((o) => o.id === id)?.name ?? "That owner";
 
   const chips: FilterChipItem[] = [];
-  if (filters.region)
+  if (region)
     chips.push({
       key: "region",
-      label: regionLabel(filters.region),
-      onRemove: () => update({ region: null }),
+      label: regionLabel(region),
+      onRemove: () => pickRegion(null),
     });
   if (filters.owner)
     chips.push({
@@ -64,7 +83,8 @@ export function AdminBoatFilter({
   if (filters.noRate)
     chips.push({ key: "noRate", label: "No rate", onRemove: () => update({ noRate: null }) });
 
-  const clearAll = () => update({ search: "", region: null, owner: null, noRate: null });
+  const clearAll = () =>
+    update({ search: "", region: null, noRegion: null, owner: null, noRate: null });
 
   return (
     <div className="flex flex-col gap-3 pb-5">
@@ -96,9 +116,9 @@ export function AdminBoatFilter({
         <FilterPopover activeCount={chips.length} onClearAll={clearAll}>
           <FilterField icon={MapPin} label="Region">
             <FilterSelect
-              value={filters.region ?? null}
-              onChange={(v) => update({ region: v })}
-              options={regions.map((r) => r.id)}
+              value={region}
+              onChange={pickRegion}
+              options={regionOptions}
               placeholder="Region"
               allLabel="Every region"
               renderLabel={regionLabel}

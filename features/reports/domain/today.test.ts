@@ -271,6 +271,24 @@ describe("departureDays", () => {
     expect(ids).toEqual(["today", "last"]);
   });
 
+  it("names the zone of a boat whose clock isn't the team's, so rows by the moment read in order", () => {
+    const miami = departure({
+      tripBoatId: "miami",
+      startsAt: new Date("2026-11-06T15:30:00Z"),
+    });
+    const chicago = departure({
+      tripBoatId: "chicago",
+      timezone: CHI,
+      startsAt: new Date("2026-11-06T16:00:00Z"),
+    });
+    const [day] = departureDays([chicago, miami], NOW, DAYS, AMOUNTS);
+    expect(day.rows.map((r) => [r.time, r.timeRange])).toEqual([
+      ["10:30 AM", "10:30 AM–2:30 PM"],
+      ["10:00 AM CST", "10:00 AM–2:00 PM CST"],
+    ]);
+    expect(nextDepartureLabel([chicago], NOW)).toBe("Fri 10:00 AM CST");
+  });
+
   it("names the next boat to leave", () => {
     expect(nextDepartureLabel([departure()], NOW)).toBe("Fri 6:00 PM");
     // The soonest of several, in its own zone.

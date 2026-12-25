@@ -10,8 +10,6 @@ type Line = MoneyCardFacts["lines"][number];
 type Payment = MoneyCardFacts["payments"][number];
 type Boat = MoneyCardFacts["boats"][number];
 
-const NY = "America/New_York";
-
 const line = (kind: Line["kind"], amountCents: number, l: Partial<Line> = {}): Line => ({
   kind,
   amountCents,
@@ -103,7 +101,7 @@ const card = (
   facts: MoneyCardFacts,
   today = "2026-11-01",
   broker: MoneyCardBroker | null = coastline
-) => moneyCard({ facts, today, timezone: NY, broker });
+) => moneyCard({ facts, today, broker });
 
 /** What a reader sees on each line. */
 const shown = (lines: readonly MoneyCardLine[]) =>
@@ -227,6 +225,41 @@ describe("moneyCard: days", () => {
     expect(find(nextYear.whereItGoes, "OWNER").detail).toBe(
       "4-hour net · direct deposit · releases Mon, Jan 4, 2027"
     );
+  });
+
+  it("dates money on the team's clock, as Financials counts it, wherever the trip is", () => {
+    // 8:00 PM in Miami on Nov 30 is Dec 1 in Athens, and in UTC.
+    const evening = new Date("2026-12-01T01:00:00Z");
+    // 12:30 AM in Miami on Dec 1 is still Nov 30 in Chicago.
+    const afterMidnight = new Date("2026-12-01T05:30:00Z");
+    const facts = kos1042({
+      payments: [
+        payment("p1", 166_904, { option: "DEPOSIT", receivedAt: evening }),
+        payment("p2", 166_904, { method: "ZELLE", receivedAt: afterMidnight }),
+      ],
+      refunds: [
+        {
+          id: "r1",
+          paymentId: "p1",
+          amountCents: 1_000,
+          kind: "REFUND",
+          status: "SUCCEEDED",
+          refundedAt: evening,
+          createdAt: evening,
+        },
+      ],
+      disputes: [
+        { id: "d1", paymentId: "p1", amountCents: 2_000, status: "LOST", closedAt: evening },
+      ],
+    });
+    const { guest } = card(facts, "2026-12-01");
+    const moved = guest.filter((l) => l.moves?.on && l.kind !== "LEFT");
+    expect(moved.map((l) => [l.kind, l.moves?.on, l.label])).toEqual([
+      ["PAYMENT", "2026-11-30", "Deposit · card · Nov 30"],
+      ["REFUND", "2026-11-30", "Refund · card · Nov 30"],
+      ["CHARGEBACK", "2026-11-30", "Chargeback · card · Nov 30"],
+      ["PAYMENT", "2026-12-01", "Balance · Zelle · Dec 1"],
+    ]);
   });
 });
 

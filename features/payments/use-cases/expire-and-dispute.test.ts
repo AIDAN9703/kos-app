@@ -68,7 +68,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.getPaymentBySession.mockResolvedValue({ id: "pay1", tripId: "trip1" });
   m.getPayment.mockResolvedValue({ id: "pay1", tripId: "trip1" });
-  m.lockPayment.mockResolvedValue({ id: "pay1", tripId: "trip1", state: "PENDING" });
+  m.lockPayment.mockResolvedValue({
+    id: "pay1",
+    tripId: "trip1",
+    state: "PENDING",
+    amountCents: 50_000,
+  });
   m.lockTrip.mockResolvedValue({ id: "trip1", stage: "QUOTED", hiddenUntilPaid: false });
   m.listOtherPendingCheckouts.mockResolvedValue([]);
   m.deleteAbandonedInstantBook.mockResolvedValue({ deleted: true });
@@ -86,6 +91,28 @@ describe("expireCheckout", () => {
     expect(await expireCheckout(ctx, { sessionId: "cs_1" })).toEqual({ tripDeleted: false });
     expect(m.closePayment).toHaveBeenCalledWith(ctx.tx, "pay1", "CANCELLED");
     expect(m.revertCheckoutHold).toHaveBeenCalledWith(ctx, { tripId: "trip1" });
+    expect(m.logEvent).toHaveBeenCalledExactlyOnceWith(
+      ctx,
+      expect.objectContaining({
+        tripId: "trip1",
+        type: "payment.checkout_expired",
+        summary: "Checkout closed without a payment: $500.00",
+      })
+    );
+  });
+
+  it("says nothing in the history when the payment page never opened", async () => {
+    m.lockPayment.mockResolvedValue({
+      id: "pay1",
+      tripId: "trip1",
+      state: "PENDING",
+      amountCents: 50_000,
+      stripeCheckoutSessionId: null,
+    });
+    const { ctx } = harness();
+    expect(await expireCheckout(ctx, { paymentId: "pay1" })).toEqual({ tripDeleted: false });
+    expect(m.logEvent).not.toHaveBeenCalled();
+    expect(m.revertCheckoutHold).toHaveBeenCalledOnce();
   });
 
   it("deletes an abandoned Instant Book trip", async () => {
@@ -93,6 +120,8 @@ describe("expireCheckout", () => {
     const { ctx } = harness();
     expect(await expireCheckout(ctx, { paymentId: "pay1" })).toEqual({ tripDeleted: true });
     expect(m.revertCheckoutHold).not.toHaveBeenCalled();
+    // The trip is gone, and its history with it.
+    expect(m.logEvent).not.toHaveBeenCalled();
   });
 
   it("leaves the trip alone while a newer checkout is open", async () => {

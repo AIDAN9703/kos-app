@@ -27,6 +27,7 @@ const facts: StudioFacts = {
   today: "2026-12-24",
   keyDates: [],
   voice: DEFAULT_VOICE,
+  regions: [],
   boats: [],
   offers: [],
   campaigns: [],
@@ -63,8 +64,7 @@ const answers = (answer: object) =>
     return answer;
   });
 
-const generate = () =>
-  generateIdeasFlow({ facts, regions: ["miami"], finish: m.finish, brief }, ROBIN);
+const generate = () => generateIdeasFlow({ facts, finish: m.finish, brief }, ROBIN);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -134,10 +134,7 @@ describe("reviseIdeaFlow", () => {
       post: null,
     };
     answers({ ok: true, value: { ideas: [post, post] } });
-    await reviseIdeaFlow(
-      { facts, regions: [], finish: m.finish, idea, changes: "For TikTok" },
-      ROBIN
-    );
+    await reviseIdeaFlow({ facts, finish: m.finish, idea, changes: "For TikTok" }, ROBIN);
     expect(m.runUseCase).toHaveBeenCalledExactlyOnceWith(
       "reviseKeptIdea",
       {
@@ -155,6 +152,7 @@ describe("writeCaptionFlow", () => {
     writeCaptionFlow({
       facts: {
         today: "2026-12-24",
+        regions: [],
         voice: { ...DEFAULT_VOICE, hashtags: ["kosyachts"] },
         boat: null,
         campaign: null,

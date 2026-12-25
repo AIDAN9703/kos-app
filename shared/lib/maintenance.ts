@@ -51,8 +51,6 @@ const STATIC_FILES = new Set([
   "/robots.txt",
   "/sitemap.xml",
 ]);
-/** next-sitemap's parts: /sitemap-0.xml, /sitemap-1.xml… */
-const SITEMAP_PART = /^\/sitemap-\d+\.xml$/;
 
 /** The two switches as the environment has them. Only `1` switches one on. */
 export function readMaintenanceFlags(
@@ -67,11 +65,7 @@ export function readMaintenanceFlags(
 /** A static file is only ever read: a POST to its path is not one. */
 function isStaticFile(pathname: string, method: string): boolean {
   if (method !== "GET" && method !== "HEAD") return false;
-  return (
-    STATIC_FILES.has(pathname) ||
-    SITEMAP_PART.test(pathname) ||
-    STATIC_FOLDERS.some((folder) => pathname.startsWith(folder))
-  );
+  return STATIC_FILES.has(pathname) || STATIC_FOLDERS.some((folder) => pathname.startsWith(folder));
 }
 
 /**

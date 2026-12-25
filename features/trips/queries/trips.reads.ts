@@ -291,6 +291,7 @@ export async function listTripIds(
 type WorkKind =
   | "complete"
   | "lose"
+  | "confirm"
   | "not_confirmed"
   | "trip_details"
   | "thank_you"
@@ -326,6 +327,8 @@ const localMinutes = (now: Date, timezone: string) => minutesAfterLocalMidnight(
  * - complete: Reserved or Confirmed, every boat still on it has ended (6.5). Key `complete:<tripId>`.
  * - lose: Requested or Quoted whose first start has passed (6.6). Key `lose:<tripId>`.
  *   The job decides lost or flagged from the money.
+ * - confirm: Reserved and not started, every boat with the owner's OK and a captain (6.3): what
+ *   held it back may be sorted out on another trip. Key `confirm:<tripId>`.
  * - not_confirmed: Reserved, starting within notConfirmedAlertHours (6.3).
  *   Key `team:not_confirmed:<tripId>:<first start ISO>`.
  * - trip_details: each boat of a Reserved or Confirmed trip starting within
@@ -357,6 +360,19 @@ export async function tripsNeedingWork(
       return rows
         .filter((r) => r.firstStart !== null && r.firstStart.getTime() <= at)
         .map((r) => ({ tripId: r.id, dueKey: `lose:${r.id}` }));
+    }
+    case "confirm": {
+      const rows = await candidates(
+        q,
+        ["RESERVED"],
+        sql`not exists (
+          select 1 from trip_boat waiting
+           where waiting.trip_id = "trip"."id" and waiting.removed_at is null
+             and (waiting.owner_confirmed_at is null or waiting.captain_user_id is null))`
+      );
+      return rows
+        .filter((r) => r.firstStart !== null && r.firstStart.getTime() > at)
+        .map((r) => ({ tripId: r.id, dueKey: `confirm:${r.id}` }));
     }
     case "not_confirmed": {
       const rows = await candidates(q, ["RESERVED"]);

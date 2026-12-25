@@ -193,7 +193,7 @@ export function payoutLineWords(
     autoPaid: line.autoPaid,
     released: line.releasedAt !== null,
     payoutOn: linePayoutOn(line, now),
-    paidOn: lastPaid?.paidAt ? localDate(lastPaid.paidAt, line.timezone) : null,
+    paidOn: lastPaid?.paidAt ? localDate(lastPaid.paidAt, TEAM_TIMEZONE) : null,
     lastStatus: lastPayoutStatus(rows),
     now,
   });

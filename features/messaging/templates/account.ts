@@ -1,4 +1,3 @@
-import { formatInTimeZone } from "date-fns-tz";
 import type { PayoutMethod } from "@/shared/domain/values";
 import type { Role } from "@/shared/lib/auth/permissions";
 import { strong, type DraftBlock, type EmailDraft } from "./draft";
@@ -8,6 +7,7 @@ import type { OwnerPayoutLine, TemplateData } from "./index";
 import type { OwnerCharterTemplate } from "./owner";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { monthName, monthWords } from "@/shared/domain/when-words";
+import { withZone } from "@/shared/domain/zone";
 import { figuresSentence, withoutAmounts } from "../alert-figures";
 
 /**
@@ -59,8 +59,7 @@ const PAID_HOW: Record<PayoutMethod, string> = {
 };
 
 /** An ISO time as "October 28 at 9:00 PM EDT", in the team's zone. */
-const teamTime = (iso: string) =>
-  formatInTimeZone(new Date(iso), TEAM_TIMEZONE, "MMMM d 'at' h:mm a zzz");
+const teamTime = (iso: string) => withZone(new Date(iso), TEAM_TIMEZONE, "MMMM d 'at' h:mm a");
 
 /** "10 minutes", "1 minute". */
 const minutes = (n: number) => (n === 1 ? "1 minute" : `${n} minutes`);

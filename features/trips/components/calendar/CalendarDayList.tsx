@@ -8,6 +8,7 @@ import { dateLabel } from "@/features/availability/domain/slot";
 import type { FleetCalendarVM } from "@/features/availability/fleet.types";
 import { ITEM_TONES } from "@/features/availability/components/CalendarKey";
 import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import { awayZone } from "@/shared/domain/zone";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { itemHref } from "./FleetGrid";
@@ -40,7 +41,10 @@ type Line =
   | { kind: "busy"; day: LocalDate; items: DayItem[] }
   | { kind: "free"; from: LocalDate; to: LocalDate };
 
-/** "9:00 AM–5:00 PM" on the boat's clock; "Fri 9:00 AM–Sun 5:00 PM" across days; "All day" for whole days. */
+/**
+ * "9:00 AM–5:00 PM" on the boat's clock, with its zone when that isn't the team's; "Fri 9:00 AM–Sun
+ * 5:00 PM" across days; "All day" for whole days.
+ */
 function whenWords(p: PlacedItem, timezone: string): string {
   const { startsAt, endsAt } = p.item;
   const clock = (at: Date) => formatInTimeZone(at, timezone, "h:mm a");
@@ -48,9 +52,11 @@ function whenWords(p: PlacedItem, timezone: string): string {
   if (midnight(startsAt) && midnight(endsAt)) return "All day";
   const sameDay =
     localDate(startsAt, timezone) === localDate(new Date(endsAt.getTime() - 1), timezone);
-  if (sameDay) return `${clock(startsAt)}–${clock(endsAt)}`;
+  const away = awayZone(startsAt, timezone) ?? awayZone(endsAt, timezone);
+  const zone = away ? ` ${away}` : "";
+  if (sameDay) return `${clock(startsAt)}–${clock(endsAt)}${zone}`;
   const at = (d: Date) => `${formatInTimeZone(d, timezone, "EEE")} ${clock(d)}`;
-  return `${at(startsAt)}–${at(endsAt)}`;
+  return `${at(startsAt)}–${at(endsAt)}${zone}`;
 }
 
 /**

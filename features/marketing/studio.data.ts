@@ -7,8 +7,8 @@ import { aiFailureWords } from "@/features/ai/domain/ai-words";
 import { getBoatsForMarketing } from "@/features/boats/boat.data";
 import { offerDayWords, offerGives } from "@/features/offers/domain/offer-rules";
 import { listOffers } from "@/features/offers/queries/offers.reads";
+import { getRegionChoices } from "@/features/settings/regions.data";
 import { addDays, teamToday } from "@/shared/domain/local-time";
-import { REGION_IDS } from "@/shared/domain/values";
 import { aiReady } from "@/shared/lib/ai/model";
 import { staffActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
@@ -202,8 +202,9 @@ const KEY_DATES_TOLD_DAYS = 56;
 async function gather(asks: Asks, revising?: KeptIdea) {
   const now = new Date();
   const today = teamToday(now);
-  const [fleet, offers, { voice }, campaigns, posts, taken] = await Promise.all([
+  const [fleet, choices, offers, { voice }, campaigns, posts, taken] = await Promise.all([
     getBoatsForMarketing(),
+    getRegionChoices(),
     offersToUse(now),
     getBrandVoice(db),
     lastSentCampaigns(db),
@@ -227,8 +228,10 @@ async function gather(asks: Asks, revising?: KeptIdea) {
   const soon = upcomingKeyDates(today, KEY_DATES_TOLD_DAYS);
   const { content } = revising ?? {};
   const about = content?.kind === "EMAIL" ? [content, ...content.posts] : content ? [content] : [];
+  const regions = choices.filter((r) => fleet.some((b) => b.regionId === r.id));
   const boats = boatsFor(fleet, asks, {
     today,
+    regions,
     keyDate,
     shown: [
       ...posts.map((p) => ({ ...p, words: `${p.title} ${p.caption}` })),
@@ -240,6 +243,7 @@ async function gather(asks: Asks, revising?: KeptIdea) {
     today,
     keyDates: keyDate && !soon.some((d) => d.key === keyDate.key) ? [...soon, keyDate] : soon,
     voice,
+    regions,
     boats,
     offers,
     campaigns: campaigns.map(({ imageUrl: _image, ...c }) => ({
@@ -253,7 +257,6 @@ async function gather(asks: Asks, revising?: KeptIdea) {
   };
   return {
     facts,
-    regions: REGION_IDS.filter((region) => fleet.some((b) => b.regionId === region)),
     toIdea: checkedAgainst({ today, boats: fleet, offers }),
   };
 }
@@ -262,9 +265,9 @@ async function gather(asks: Asks, revising?: KeptIdea) {
 export function runStudio(raw: unknown): Promise<RunResult> {
   return answer(async (me) => {
     const brief = parseOrThrow(briefSchema, raw);
-    const { facts, regions, toIdea } = await gather(brief);
+    const { facts, toIdea } = await gather(brief);
     const kept = await counted(me, (finish) =>
-      generateIdeasFlow({ facts, regions, finish, brief }, staffActor(me))
+      generateIdeasFlow({ facts, finish, brief }, staffActor(me))
     );
     const [run] = toRuns(kept, toIdea);
     return { run };
@@ -277,9 +280,9 @@ export function reviseIdea(raw: unknown): Promise<ReviseResult> {
     const { ideaId, changes } = parseOrThrow(reviseSchema, raw);
     const idea = await ideaOr404(ideaId, me.id);
     const asks: Asks = { about: changes, theme: null, boatId: null, offerId: null, keyDate: null };
-    const { facts, regions, toIdea } = await gather(asks, idea);
+    const { facts, toIdea } = await gather(asks, idea);
     const revised = await counted(me, (finish) =>
-      reviseIdeaFlow({ facts, regions, finish, idea, changes }, staffActor(me))
+      reviseIdeaFlow({ facts, finish, idea, changes }, staffActor(me))
     );
     return { idea: toIdea(await ideaOr404(revised.ideaId, me.id)) };
   });
@@ -297,8 +300,9 @@ export function writeCaption(raw: unknown): Promise<CaptionResult> {
     const post = parseOrThrow(captionSchema, raw);
     const now = new Date();
     const today = teamToday(now);
-    const [boats, offers, { voice }, campaign] = await Promise.all([
+    const [boats, regions, offers, { voice }, campaign] = await Promise.all([
       getBoatsForMarketing(),
+      getRegionChoices(),
       offersToUse(now),
       getBrandVoice(db),
       post.campaignId === null ? null : getCampaign(db, post.campaignId, now),
@@ -306,6 +310,7 @@ export function writeCaption(raw: unknown): Promise<CaptionResult> {
     const boat = boatOfPost(post, boats);
     const facts: CaptionFacts = {
       today,
+      regions,
       voice,
       boat,
       campaign: campaign && {

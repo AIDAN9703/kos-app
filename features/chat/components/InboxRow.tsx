@@ -40,7 +40,7 @@ export function InboxRow({
         <span className="flex items-baseline justify-between gap-3">
           <span className="truncate text-body font-semibold">{row.boat_name ?? "Your trip"}</span>
           <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
-            {lastWords(row.last_message_at, now, row.timezone)}
+            {lastWords(row.last_message_at, now, "guest", row.timezone)}
           </span>
         </span>
         <span

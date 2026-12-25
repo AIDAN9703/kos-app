@@ -1,5 +1,4 @@
-import { formatInTimeZone } from "date-fns-tz";
-import { localDate } from "@/shared/domain/local-time";
+import { TEAM_TIMEZONE, teamToday } from "@/shared/domain/local-time";
 import {
   OPEN_STAGES,
   type OwnerAnswerVia,
@@ -10,11 +9,11 @@ import {
   ANSWER_VIA_WORDS,
   DECLINE_REASON_STAFF,
   OWNER_NOT_SET_UP,
-  answerByWords,
   answerCap,
   ownerAskable,
 } from "./owner-ask";
 import { dayWords } from "@/shared/domain/when-words";
+import { teamTime } from "@/shared/domain/zone";
 
 /**
  * Where a boat's owner OK stands as staff's job (PORTALS 7.7–7.10): the one
@@ -135,11 +134,9 @@ export function agoWords(at: Date, now: Date): string {
   return `${days} days`;
 }
 
-/** "6:00 PM" today on the boat's clock, else "Fri 2:15 PM". */
-function byWords(at: Date, now: Date, timezone: string): string {
-  return localDate(at, timezone) === localDate(now, timezone)
-    ? formatInTimeZone(at, timezone, "h:mm a")
-    : answerByWords(at, timezone);
+/** A deadline staff watch, on the team's clock: "6:00 PM" today, else "Fri 2:15 PM" ("… EST" for a boat on another clock). */
+function byWords(at: Date, now: Date, boatTimezone: string): string {
+  return teamTime(at, teamToday(at) === teamToday(now) ? "h:mm a" : "EEE h:mm a", boatTimezone);
 }
 
 /** "booked elsewhere", "not at this price": a reason inside a sentence. */
@@ -175,7 +172,7 @@ export interface OwnerLineFacts {
 export function ownerLineWords(f: OwnerLineFacts): { text: string; tone: OwnerLineTone } {
   // A day as the trip page says it ("Tue, Oct 27", the year only when it isn't this one); who
   // recorded a phone or text yes is on the timeline.
-  const day = (d: Date) => dayWords(d, f.timezone, f.now);
+  const day = (d: Date) => dayWords(d, TEAM_TIMEZONE, f.now);
   if (f.ownerConfirmedAt) {
     const via = f.ownerAnsweredVia;
     if (via === "AUTO") return { text: `OK recorded automatically · ${day(f.ownerConfirmedAt)}`, tone: "ok" };

@@ -1,24 +1,6 @@
-import type { BlockKind, RateUnit, RegionId } from "@/shared/domain/values";
+import type { BlockKind, RateUnit } from "@/shared/domain/values";
 
-/**
- * Labels and fixed lists for the boat screens (client-safe). The regions are
- * the four 0086 seeds; the region table's CHECK allows no others.
- */
-
-const REGION_OPTIONS: readonly { id: RegionId; name: string; timezone: string }[] = [
-  { id: "miami", name: "Miami", timezone: "America/New_York" },
-  { id: "chicago", name: "Chicago", timezone: "America/Chicago" },
-  { id: "connecticut", name: "Connecticut", timezone: "America/New_York" },
-  { id: "greece", name: "Greece", timezone: "Europe/Athens" },
-];
-
-export function regionName(id: RegionId | null | undefined): string | null {
-  return REGION_OPTIONS.find((r) => r.id === id)?.name ?? null;
-}
-
-export function regionTimezone(id: RegionId | null | undefined): string | null {
-  return REGION_OPTIONS.find((r) => r.id === id)?.timezone ?? null;
-}
+/** Labels and fixed lists for the boat screens (client-safe). */
 
 export const RATE_UNIT_LABELS: Record<RateUnit, { one: string; many: string }> = {
   HOUR: { one: "hour", many: "hours" },

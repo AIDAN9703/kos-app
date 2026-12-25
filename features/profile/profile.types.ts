@@ -83,7 +83,8 @@ export interface CaptainAssignment {
   boatImage: string | null;
   startsAt: Date | null;
   endsAt: Date | null;
-  timezone: string | null;
+  /** The trip's clock. */
+  timezone: string;
   guests: number | null;
   pickupLocation: string | null;
 }

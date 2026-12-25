@@ -1,5 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
-import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import { localDate, TEAM_TIMEZONE, type LocalDate } from "@/shared/domain/local-time";
 import {
   BOOKED_STAGES,
   type CheckoutOption,
@@ -87,8 +87,6 @@ interface MoneyCardInput {
   facts: MoneyCardFacts;
   /** The region-local day the card is read on. */
   today: LocalDate;
-  /** The trip's time zone: payments are dated in it. */
-  timezone: string;
   /** The broker; null when the trip is KOS's. */
   broker: MoneyCardBroker | null;
 }
@@ -175,6 +173,8 @@ const dayLabel = (d: LocalDate, today: LocalDate) =>
 /** "Oct 19", or "Dec 19, 2025" in another year: when a payment came in. */
 const shortDay = (d: LocalDate, today: LocalDate) =>
   dateLabel(d, sameYear(d, today) ? "MMM d" : "MMM d, yyyy");
+/** The day money moved: the team's, as Financials and the bank count it, wherever the trip is. */
+const moneyDay = (at: Date): LocalDate => localDate(at, TEAM_TIMEZONE);
 /** Money going out, as the card signs it (never -0). */
 const outgoing = (cents: Cents): Cents => 0 - cents;
 /** "$250", "$12.50". */
@@ -257,7 +257,7 @@ function guestSection(
   };
   const dated: { at: number; line: MoneyCardLine }[] = [];
   for (const n of named) {
-    const on = n.payment.receivedAt ? localDate(n.payment.receivedAt, i.timezone) : null;
+    const on = n.payment.receivedAt ? moneyDay(n.payment.receivedAt) : null;
     dated.push({
       at: n.payment.receivedAt?.getTime() ?? Infinity,
       line: line({
@@ -284,7 +284,7 @@ function guestSection(
   for (const r of f.refunds) {
     if (r.kind !== "REFUND" || r.status !== "SUCCEEDED") continue;
     const at = r.refundedAt ?? r.createdAt;
-    const on = localDate(at, i.timezone);
+    const on = moneyDay(at);
     dated.push({
       at: at.getTime(),
       line: line({
@@ -298,7 +298,7 @@ function guestSection(
   }
   for (const d of f.disputes) {
     if (d.status !== "LOST") continue;
-    const on = d.closedAt ? localDate(d.closedAt, i.timezone) : null;
+    const on = d.closedAt ? moneyDay(d.closedAt) : null;
     dated.push({
       at: d.closedAt?.getTime() ?? Infinity,
       line: line({

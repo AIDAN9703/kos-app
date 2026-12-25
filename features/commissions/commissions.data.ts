@@ -35,8 +35,8 @@ export async function getCommissionsBoard(o: { month?: unknown } = {}): Promise<
   const { rows, lines } = await loadCommissionLines(db, {}, now);
   const brokers = brokerCommissions(rows, lines, today);
   const asked = Array.isArray(o.month) ? o.month[0] : o.month;
-  const payroll = brokers.some((b) => b.isTeam)
-    ? payrollMonth(brokers, today, isMonth(asked) ? asked : null)
+  const payroll = rows.some((r) => r.isTeam)
+    ? payrollMonth(rows, lines, today, isMonth(asked) ? asked : null)
     : null;
   return {
     today,

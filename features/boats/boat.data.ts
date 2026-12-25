@@ -5,6 +5,7 @@ import { cache } from "react";
 import { db } from "@/database/client";
 import { offeredSaveFor, withoutCosts } from "@/features/add-ons/add-on-costs";
 import { boatService } from "@/features/boats/boat.service";
+import type { MapPoint } from "@/features/boats/boat-place";
 import { rateFor } from "@/features/boats/domain/boat-money";
 import { assertRegionTakesNew } from "@/features/settings/use-cases";
 import {
@@ -20,6 +21,7 @@ import type {
   PaginatedBoatsResponse,
   PublicBoat,
 } from "@/features/boats/boat.types";
+import type { RegionId } from "@/shared/domain/values";
 import { EDIT_MARGIN, EDIT_RATES, SEE_ECONOMICS } from "@/shared/lib/auth/money-access";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
@@ -134,9 +136,19 @@ async function readBoatDetail(id: string): Promise<BoatDetail | null> {
 /** One read per request: the page and its tab title share it. */
 export const getBoatDetail = cache(readBoatDetail);
 
+/** Where the region's other live boats are kept, to check this boat's map point against (placeWarning). */
+export async function getRegionPoints(
+  boatId: string,
+  regionId: RegionId | null
+): Promise<MapPoint[]> {
+  await assertCan({ boat: ["edit"] });
+  return regionId ? boatService.getRegionPoints(regionId, boatId) : [];
+}
+
 /**
  * A new boat from the New boat sheet, hidden until staff finish it on its
- * boat page and turn it on. A switched-off region takes no new boats.
+ * boat page and turn it on. A region that is switched off, or isn't there,
+ * takes no new boats.
  */
 export async function createBoat(raw: unknown): Promise<{ id: string }> {
   await assertCan({ boat: ["edit"] });

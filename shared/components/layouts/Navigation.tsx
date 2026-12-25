@@ -10,9 +10,12 @@ import MobileNavigation from "./sub-components/MobileNavigation";
 import DesktopNavigation from "./sub-components/DesktopNavigation";
 import UserMenu from "./sub-components/UserMenu";
 import SearchBar from "./sub-components/SearchBar";
-import { navigationData } from "@/shared/lib/constants/navigation-data";
+import type { Place } from "@/features/search/lib/places";
+import { menuWithPlaces, navigationData } from "@/shared/lib/constants/navigation-data";
 
-const Navigation = () => {
+/** `places`: where there are live boats (getPlaces), for the menu's Locations. */
+const Navigation = ({ places }: { places: Place[] }) => {
+  const menu = { main: menuWithPlaces(places) };
   const { data: session } = useSession();
   const pathname = usePathname();
   const user = session?.user;
@@ -35,7 +38,7 @@ const Navigation = () => {
           aria-label="Main navigation"
         >
           <div className="flex min-w-0 flex-1 items-center gap-3 md:gap-4">
-            <MobileNavigation navigationData={navigationData} user={user} />
+            <MobileNavigation navigationData={menu} user={user} />
 
             <Link
               href="/"
@@ -62,7 +65,7 @@ const Navigation = () => {
           </div>
 
           <div className="hidden shrink-0 items-center gap-7 lg:flex">
-            <DesktopNavigation navigationData={navigationData} />
+            <DesktopNavigation navigationData={menu} />
             <UserMenu user={user} navigationData={navigationData} />
           </div>
 

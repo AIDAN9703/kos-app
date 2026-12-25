@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { REGION_IDS } from "@/shared/domain/values";
-import { optionalText, wrongType } from "@/shared/lib/validation/common";
+import { optionalText, regionIdSchema, wrongType } from "@/shared/lib/validation/common";
 import {
   CANCELLATION_POLICIES,
   CAPTAIN_ARRANGEMENTS,
@@ -43,12 +42,23 @@ export const basicsSchema = z.object({
     .max(150, "Check the guest count"),
 });
 
+const PICK_REGION = "Pick a region, or Another location";
+
 const locationSchema = z.object({
   locationLabel: z.string().trim().min(3, "Add the marina or dock, with the city").max(120),
+  /** The picked suggestion's point; null when the place was typed in. Saved with the label, always. */
+  locationCoordinates: z
+    .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
+    .nullable()
+    .default(null),
   dockInfo: optionalText(500),
   parkingInfo: optionalText(500),
-  /** Null: somewhere KOS doesn't run boats yet (the team follows up). */
-  regionId: z.enum(REGION_IDS).nullable(),
+  /** Null: another location, where KOS has no region (the team follows up). "" isn't an answer. */
+  regionId: z
+    .string({ error: wrongType(PICK_REGION, PICK_REGION) })
+    .min(1, PICK_REGION)
+    .pipe(regionIdSchema)
+    .nullable(),
 });
 
 const photosSchema = z.object({
@@ -95,11 +105,18 @@ const documentsSchema = z.object({
   hullId: optionalText(20),
   registrationNumber: optionalText(30),
   insuranceInfo: optionalText(200),
+  /** A calendar day; the door stores the end of it on the boat's clock. */
   insuranceExpiry: z
     .string()
     .trim()
-    .transform((v) => (v ? new Date(`${v}T12:00:00Z`) : null))
-    .refine((d) => d === null || !Number.isNaN(d.getTime()), "Check the date")
+    .transform((v) => v || null)
+    .pipe(
+      z.iso
+        .date({ error: "Check the date", abort: true })
+        // A year still being typed ("0027") is a real date too.
+        .refine((day) => day >= "2000-01-01", "Check the date")
+        .nullable()
+    )
     .nullable()
     .optional(),
 });

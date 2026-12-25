@@ -1,10 +1,13 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { dueDateLabel } from "@/features/profile/trip-presentation";
+import { localDate } from "@/shared/domain/local-time";
 import { timeRange } from "@/shared/domain/when-words";
+import { withZone, zoneLabel } from "@/shared/domain/zone";
 import { lengthWords } from "@/features/trips/domain/money-card-facts";
 import type { MyTripVM } from "@/features/trips/my-trips.types";
 import type { CheckoutOption } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
+import { balanceIsClearing } from "@/shared/money/schedule";
 import { payNowOf } from "@/shared/money/trip-money";
 
 /**
@@ -21,19 +24,16 @@ const HOUR_MS = 3_600_000;
 /** The trip's details (the dock, the captain) are emailed this long before it starts. */
 const DETAILS_BEFORE_MS = 48 * HOUR_MS;
 
-const ymd = (at: Date, timezone: string) => formatInTimeZone(at, timezone, "yyyy-MM-dd");
-
 /** "6:00 AM–10:00 AM EST · 4 hours": a boat's time with its zone and length. */
 export function boatTimeWords(boat: Pick<Boat, "startsAt" | "endsAt">, timezone: string): string {
-  const zone = formatInTimeZone(boat.endsAt, timezone, "zzz");
-  const time = `${timeRange(boat.startsAt, boat.endsAt, timezone)} ${zone}`;
+  const time = `${timeRange(boat.startsAt, boat.endsAt, timezone)} ${zoneLabel(boat.endsAt, timezone)}`;
   const length = lengthWords(boat.startsAt, boat.endsAt);
   return length ? `${time} · ${length}` : time;
 }
 
-/** "Thu, Nov 12 · 6:00 AM": when the trip starts. */
+/** "Thu, Nov 12 · 6:00 AM EST": when the trip starts. */
 function startWords(startsAt: Date, timezone: string): string {
-  return formatInTimeZone(startsAt, timezone, "EEE, MMM d · h:mm a");
+  return withZone(startsAt, timezone, "EEE, MMM d · h:mm a");
 }
 
 /** "Tue, Nov 10": the day the dock and captain details are emailed. */
@@ -48,7 +48,10 @@ export function detailsSent(startsAt: Date, now: Date): boolean {
 
 /** The trip starts today on the boat's clock. */
 function isTripDay(trip: Pick<Trip, "startsAt" | "timezone">, now: Date): boolean {
-  return trip.startsAt !== null && ymd(trip.startsAt, trip.timezone) === ymd(now, trip.timezone);
+  return (
+    trip.startsAt !== null &&
+    localDate(trip.startsAt, trip.timezone) === localDate(now, trip.timezone)
+  );
 }
 
 /** Where to meet: the trip's pickup, else the boat's dock; null until one is set. */
@@ -79,7 +82,7 @@ export function guestStatus(trip: Trip, now: Date): { headline: string; body: st
       };
     }
     const until = trip.holdExpiresAt
-      ? ` until ${formatInTimeZone(trip.holdExpiresAt, timezone, "h:mm a")}`
+      ? ` until ${withZone(trip.holdExpiresAt, timezone, "h:mm a")}`
       : "";
     return {
       headline: "Finish paying",
@@ -107,7 +110,7 @@ export function guestStatus(trip: Trip, now: Date): { headline: string; body: st
         };
       }
       const held = trip.holdExpiresAt
-        ? ` Your date is held until ${formatInTimeZone(trip.holdExpiresAt, timezone, "MMM d, h:mm a")}.`
+        ? ` Your date is held until ${withZone(trip.holdExpiresAt, timezone, "MMM d, h:mm a")}.`
         : "";
       const deposit = money.options.find((o) => o.option === "DEPOSIT");
       if (deposit) {
@@ -137,10 +140,16 @@ export function guestStatus(trip: Trip, now: Date): { headline: string; body: st
       }
       if (trip.startsAt && isTripDay(trip, now)) {
         const place = trip.boats[0] ? meetingPlace(trip.boats[0]) : null;
-        const at = formatInTimeZone(trip.startsAt, timezone, "h:mm a");
+        const at = withZone(trip.startsAt, timezone, "h:mm a");
         return {
           headline: "Today's the day",
           body: `Your trip starts at ${at}${place ? ` at ${place}` : ""}.`,
+        };
+      }
+      if (balanceIsClearing(money)) {
+        return {
+          headline: "Your bank payment is clearing",
+          body: `Your date is reserved. The balance of ${balance} is on its way, which can take a few days.`,
         };
       }
       if (money.balanceCents > 0) {
@@ -281,9 +290,11 @@ export function guestTimeline(trip: Trip, now: Date): TimelineStep[] {
               detail:
                 money.balanceCents === 0
                   ? "Paid in full"
-                  : trip.overdue && due
-                    ? `${balance} was due ${due}`
-                    : `${balance} due ${due ?? "before your trip"}`,
+                  : balanceIsClearing(money)
+                    ? "Your bank payment is clearing"
+                    : trip.overdue && due
+                      ? `${balance} was due ${due}`
+                      : `${balance} due ${due ?? "before your trip"}`,
               done: money.balanceCents === 0,
               late: trip.overdue,
             },

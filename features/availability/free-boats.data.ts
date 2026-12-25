@@ -5,9 +5,9 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { ownerNameFor } from "@/features/owner-accounts/domain/owner-name";
 import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
-import { REGION_IDS } from "@/shared/domain/values";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { regionIdSchema } from "@/shared/lib/validation/common";
 import {
   findFreeBoats as findFree,
   nextFreeStart,
@@ -54,7 +54,7 @@ const querySchema = z.object({
     return length;
   }),
   guests: z.coerce.number().int().min(1, "At least one guest.").max(1000),
-  regionId: z.enum(REGION_IDS).nullish(),
+  regionId: regionIdSchema.nullish(),
   ownerAccountId: z.string().guid().nullish(),
   size: z.enum(BOAT_SIZES).nullish(),
 });

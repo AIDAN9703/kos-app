@@ -2,7 +2,7 @@
  * Map constants used throughout the application
  */
 
-/** ISO 3166-1 alpha-2 codes passed to Google Places componentRestrictions. */
+/** Where guests' place searches look, as ISO 3166-1 alpha-2 codes (Google takes 15 at most). */
 export const SUPPORTED_LOCATION_COUNTRIES = [
   "us",
   "bs",

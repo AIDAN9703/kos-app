@@ -10,6 +10,8 @@ import {
   ilike,
   inArray,
   isNotNull,
+  isNull,
+  ne,
   or,
   sql,
   type SQL,
@@ -46,6 +48,7 @@ import {
   type BoatSave,
   type CreateBoatInput,
 } from "@/features/boats/boat.validation";
+import { placeLabel, type MapPoint } from "@/features/boats/boat-place";
 import { rateLength } from "@/features/boats/boat-presentation";
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
 import type { RegionId } from "@/shared/domain/values";
@@ -100,8 +103,7 @@ const cardColumns = {
   cleaningFeeCents: boats.cleaningFeeCents,
 };
 
-type CardRow = Omit<BoatCard, "fromCents" | "startingHourlyRate" | "regionId"> & {
-  regionId: string | null;
+type CardRow = Omit<BoatCard, "fromCents" | "startingHourlyRate"> & {
   cleaningFeeCents: number | null;
 };
 
@@ -150,9 +152,12 @@ class BoatService {
       .leftJoin(boatModels, eq(boatModels.id, boats.modelId))
       .where(and(eq(boats.id, id), eq(boats.active, true)))
       .limit(1);
-    return boat
-      ? { ...boat, regionId: boat.regionId as RegionId | null, timezone: timezoneOf(boat.timezone) }
-      : null;
+    if (!boat) return null;
+    return {
+      ...boat,
+      locationLabel: placeLabel(boat.locationLabel),
+      timezone: timezoneOf(boat.timezone),
+    };
   }
 
   /** The boats' active rates in the staff's order; every boat's when no ids are given. Nets included: callers drop them. */
@@ -353,7 +358,7 @@ class BoatService {
         return {
           ...boat,
           name: displayTitle || name,
-          regionId: boat.regionId as RegionId | null,
+          location: placeLabel(boat.location),
           from:
             cents === null ? null : { cents, lasts: rateLength(cheapest.unit, cheapest.quantity) },
           gallery: boat.gallery ?? [],
@@ -429,11 +434,12 @@ class BoatService {
     }
     if (filters?.active !== undefined) where.push(eq(boats.active, filters.active));
     if (filters?.regionId) where.push(eq(boats.regionId, filters.regionId));
+    if (filters?.noRegion) where.push(isNull(boats.regionId));
     if (filters?.ownerAccountId) where.push(eq(boats.ownerAccountId, filters.ownerAccountId));
     if (filters?.noRate) where.push(sql`${cheapestRateSql} IS NULL`);
 
     const whereClause = and(...where);
-    const [rows, [{ value: totalCount, owners, fleetOnly }]] = await Promise.all([
+    const [rows, [{ value: totalCount, owners, fleetOnly }], held] = await Promise.all([
       db
         .select({
           id: boats.id,
@@ -447,6 +453,7 @@ class BoatService {
           createdAt: boats.createdAt,
           ownerAccountId: boats.ownerAccountId,
           regionId: boats.regionId,
+          locationLabel: boats.locationLabel,
           ownerName: ownerAccounts.name,
           ownerIsHouse: ownerAccounts.isHouse,
           listingStatus: boats.listingStatus,
@@ -471,12 +478,13 @@ class BoatService {
         .from(boats)
         .leftJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
         .where(whereClause),
+      db.selectDistinct({ regionId: boats.regionId }).from(boats),
     ]);
 
     return {
       boats: rows.map(({ listingStatus, ...r }) => ({
         ...r,
-        regionId: r.regionId as RegionId | null,
+        locationLabel: placeLabel(r.locationLabel),
         ownerIsHouse: r.ownerIsHouse ?? false,
         awaitingSetup: !r.active && listingStatus !== "APPROVED",
       })),
@@ -486,7 +494,26 @@ class BoatService {
       totalPages: Math.ceil(totalCount / limit),
       // One owner's boats still name the owner, unless the filter already does.
       columns: { owner: owners > 1 || (!fleetOnly && !filters?.ownerAccountId) },
+      regionsWithBoats: held.map((r) => r.regionId).filter((id) => id !== null),
     };
+  }
+
+  /** Where the region's other live boats are kept: what a boat's map point is checked against (placeWarning). */
+  async getRegionPoints(regionId: RegionId, exceptBoatId: string): Promise<MapPoint[]> {
+    return db
+      .select({
+        lat: sql<number>`ST_Y(${boats.location}::geometry)`.mapWith(Number),
+        lng: sql<number>`ST_X(${boats.location}::geometry)`.mapWith(Number),
+      })
+      .from(boats)
+      .where(
+        and(
+          eq(boats.regionId, regionId),
+          eq(boats.active, true),
+          ne(boats.id, exceptBoatId),
+          isNotNull(boats.location)
+        )
+      );
   }
 
   /** Everything about a boat, active or not: owner, every rate with its net, add-ons, map point, clock. */
@@ -516,7 +543,7 @@ class BoatService {
     const { latitude, longitude, regionTimezone, ...row } = boat;
     return {
       ...row,
-      regionId: row.regionId as RegionId | null,
+      locationLabel: placeLabel(row.locationLabel),
       timezone: timezoneOf(regionTimezone),
       ownerIsHouse: boat.ownerIsHouse ?? false,
       rates: rates.map((r) => ({ ...r, hasOwnerNet: r.ownerNetCents !== null })),
@@ -620,8 +647,7 @@ class BoatService {
         .map((r) => r.guestPriceCents / r.quantity);
       return {
         ...card,
-        // region_id_valid (a CHECK on REGION_IDS) makes the column a RegionId.
-        regionId: card.regionId as RegionId | null,
+        locationLabel: placeLabel(card.locationLabel),
         fromCents: allInFromCents({ rates: boatRatesList, cleaningFeeCents, serviceFeeBps }),
         startingHourlyRate: hourly.length > 0 ? Math.round(Math.min(...hourly)) / 100 : 0,
       };
@@ -728,7 +754,11 @@ function toPickerRow(row: {
   locationLabel: string | null;
   timezone: string | null;
 }): BoatForAdminSelect {
-  return { ...row, timezone: timezoneOf(row.timezone) };
+  return {
+    ...row,
+    locationLabel: placeLabel(row.locationLabel),
+    timezone: timezoneOf(row.timezone),
+  };
 }
 
 /** A PostGIS point from the form's map pin; null clears it. */

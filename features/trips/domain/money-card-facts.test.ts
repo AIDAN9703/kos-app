@@ -185,7 +185,6 @@ describe("moneyCardFacts", () => {
     const card = moneyCard({
       facts: f,
       today: "2026-10-29",
-      timezone: NY,
       broker: { name: "Coastline Concierge", rateBps: 1000, basis: "TRIP_PRICE", payableOn: "2026-11-08" },
     });
     expect(card.guest.map((l) => l.label)).toEqual([
@@ -328,7 +327,7 @@ describe("ownerPayoutWords (admin's payout words on the card, PORTALS 8.7)", () 
   it("puts them on the Owner gets line without naming Zelle twice", () => {
     const card = moneyCardFacts(source({ now: AFTER, boats: [{ ...kismet(), payoutMethod: "ZELLE" }] }));
     expect(card.boats[0].payoutWords).toBe("Zelle due Sun, Nov 8");
-    const owner = moneyCard({ facts: card, today: "2026-11-08", timezone: NY, broker: null }).whereItGoes.find(
+    const owner = moneyCard({ facts: card, today: "2026-11-08", broker: null }).whereItGoes.find(
       (l) => l.kind === "OWNER"
     );
     expect(owner?.detail).toBe("4-hour net · Zelle due Sun, Nov 8");

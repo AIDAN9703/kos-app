@@ -1,8 +1,8 @@
 import { format, parseISO } from "date-fns";
-import { formatInTimeZone } from "date-fns-tz";
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import { greetingName } from "@/shared/domain/contact";
 import type { LocalDate } from "@/shared/domain/local-time";
+import { withZone } from "@/shared/domain/zone";
 import { formatCents } from "@/shared/money";
 import { strong, type DraftRow, type Inline } from "./draft";
 
@@ -18,7 +18,7 @@ export const shortDate = (d: LocalDate) => format(parseISO(d), "MMM d");
 
 /** An ISO time in the trip's zone: "Sat, Oct 24 at 6:00 PM EDT". */
 export const localTime = (iso: string, timezone: string) =>
-  formatInTimeZone(new Date(iso), timezone, "EEE, MMM d 'at' h:mm a zzz");
+  withZone(new Date(iso), timezone, "EEE, MMM d 'at' h:mm a");
 
 /** "Hi Maria," (a blank name greets "there"). */
 export const hi = (name: string | null | undefined) => `Hi ${greetingName(name ?? "")},`;

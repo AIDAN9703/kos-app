@@ -17,6 +17,7 @@ const WHERE: Record<GoLiveStep, { href: string; action: string }> = {
   photos: { href: "#listing", action: "Add photos" },
   rate: { href: "#rates", action: "Set rates" },
   region: { href: "#rules", action: "Pick a region" },
+  location: { href: "#listing", action: "Add location" },
   insurance: { href: "#insurance", action: "Add insurance" },
 };
 
@@ -24,7 +25,7 @@ const WHERE: Record<GoLiveStep, { href: string; action: string }> = {
  * To go live (PORTALS 9.8), only while the boat is hidden: what's left, each
  * with a button to the block where it's done, and Put it live, gold once
  * every step is done (until then the next step is what's left). Going live
- * needs a region (the booking settings check it) and approves a listing its
+ * needs a region and a location (the booking settings check them) and approves a listing its
  * owner made.
  */
 export function GoLivePanel({

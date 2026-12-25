@@ -1,5 +1,3 @@
-export const REGION_IDS = ["miami", "chicago", "connecticut", "greece"] as const;
-
 export const TRIP_STAGES = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED", "COMPLETED", "LOST", "CANCELLED"] as const;
 // Typed as ARCHITECTURE 11.1 declares them, so `BOOKED_STAGES.includes(stage)` takes any TripStage.
 export const OPEN_STAGES: readonly TripStage[] = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"];
@@ -80,7 +78,12 @@ export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                    
 export const OWNER_DECLINE_REASONS = ["BOOKED_ELSEWHERE", "OWNER_USE", "MAINTENANCE", "PRICE", "OTHER"] as const;
 
 // One type per list, named in the singular: TripStage, BookingSource, LineKind, BusyKind, PaymentState, …
-export type RegionId = (typeof REGION_IDS)[number];
+/**
+ * A row of the region table, by its id ("miami", "dominican-republic"). Staff add regions in
+ * Settings > Regions, so there is no fixed list: read them with getRegionChoices, and never key a
+ * record by region.
+ */
+export type RegionId = string;
 export type TripStage = (typeof TRIP_STAGES)[number];
 export type BookedVia = (typeof BOOKED_VIA)[number];
 export type BookingSource = (typeof BOOKING_SOURCES)[number];

@@ -15,6 +15,7 @@ import type {
   StaffAnswerVia,
   TripStage,
 } from "@/shared/domain/values";
+import { awayZone, teamTime } from "@/shared/domain/zone";
 import { SlotTakenError } from "@/shared/lib/errors";
 import { trySavepoint, type Ctx } from "@/shared/lib/use-case";
 import { NO_OWNER_ANSWER, staffOwnerYes } from "../domain/confirmation";
@@ -28,6 +29,7 @@ import {
   ownerAskable,
   ownerTextAllowed,
   planOwnerAsk,
+  quietHoursEnd,
   textWhen,
 } from "../domain/owner-ask";
 import { ownerAnswerUrl, ownerCharterUrl, ownerLinkSeed } from "../owner-link";
@@ -159,16 +161,20 @@ export async function askOwnerNow(
     recipients.emails.length > 0 ? "email" : null,
     recipients.textTo ? "text" : null,
   ].filter(Boolean);
+  // The owner reads their boat's clock; the trip's timeline and the alert are staff's, on the team's.
   const answerBy = answerByWords(plan.dueAt, f.timezone);
+  const staffAnswerBy = teamTime(plan.dueAt, "EEE h:mm a", f.timezone);
   await tripEvent(ctx, f.tripId, {
     tripBoatId: f.tripBoatId,
     type: EVENT_TYPES.OWNER_ASKED,
     summary:
       (channels.length > 0
-        ? `Asked ${owner} by ${channels.join(" and ")} · answer by ${answerBy}`
-        : `${owner} has no email or phone to ask: call them · answer by ${answerBy}`) +
+        ? `Asked ${owner} by ${channels.join(" and ")} · answer by ${staffAnswerBy}`
+        : `${owner} has no email or phone to ask: call them · answer by ${staffAnswerBy}`) +
       (plan.urgent ? " · short notice" : "") +
-      (recipients.textTo && !textNow ? " · the text goes at 8 AM" : ""),
+      (recipients.textTo && !textNow
+        ? ` · the text goes at ${teamTime(quietHoursEnd(ctx.now, f.timezone), "h:mm a", f.timezone)}`
+        : ""),
     data: {
       askedAt: ctx.now.toISOString(),
       dueAt: plan.dueAt.toISOString(),
@@ -200,7 +206,7 @@ export async function askOwnerNow(
         { label: "Trip", value: ref },
         { label: "Boat", value: f.boatName },
         { label: "When", value: when },
-        { label: "Answer by", value: answerBy },
+        { label: "Answer by", value: staffAnswerBy },
         { label: "Phone", value: f.ownerPhone },
       ],
       note:
@@ -215,9 +221,10 @@ export async function askOwnerNow(
   return "ASKED";
 }
 
-/** "10 AM" on the boat's clock. */
+/** "10 AM" on the boat's clock, "10 AM CST" when it isn't the team's. */
 function formatTimeOnly(f: OwnerAskFacts): string {
-  return textWhen(f.startsAt, f.endsAt, f.timezone).split(", ")[1]?.split("–")[0] ?? "";
+  const time = textWhen(f.startsAt, f.endsAt, f.timezone).split(", ")[1]?.split("–")[0] ?? "";
+  return [time, awayZone(f.startsAt, f.timezone)].filter(Boolean).join(" ");
 }
 
 /**

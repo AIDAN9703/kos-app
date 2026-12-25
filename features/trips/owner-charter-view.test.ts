@@ -12,6 +12,7 @@ function facts(over: Partial<OwnerAskFacts> = {}): OwnerAskFacts {
     stage: "REQUESTED",
     bookedVia: "REQUEST",
     hiddenUntilPaid: false,
+    bookedAt: null,
     staffUserId: null,
     timezone: "America/New_York",
     occasion: "Anniversary",
@@ -88,7 +89,11 @@ describe("an owner's charter, as each viewer sees it (PORTALS 4.3, 9.11)", () =>
 
   it("says when the answer is due, red in the last hour, and the captain's first name", () => {
     const v = view(facts(), true);
-    expect(v.answer).toMatchObject({ state: "WAITING", answerBy: "Mon 10:30 AM", dueSoon: true });
+    expect(v.answer).toMatchObject({
+      state: "WAITING",
+      answerBy: "Mon 10:30 AM EST",
+      dueSoon: true,
+    });
     expect(v.captainFirstName).toBe("Dan");
     expect(v.place).toBe("Miami Beach Marina");
     expect(v.closed).toBe(false);

@@ -11,6 +11,7 @@ const m = vi.hoisted(() => {
     sweepExpiredHolds: vi.fn(),
     completeEndedTrips: vi.fn(),
     loseExpiredTrips: vi.fn(),
+    confirmReadyTripsFlow: vi.fn(),
     expireStaleCheckoutsFlow: flow("expire"),
     alertRepliesDueFlow: flow("replies"),
     retryFailedMessagesFlow: flow("retry"),
@@ -19,6 +20,7 @@ const m = vi.hoisted(() => {
     syncCustomersToResendFlow: flow("resend"),
     refreshRecentResultsFlow: flow("campaignResults"),
     campaignTextsFlow: flow("campaignTexts"),
+    publishDuePostsFlow: flow("news"),
     runDailyPayoutsFlow: vi.fn(),
     notConfirmedAlerts: flow("notConfirmed"),
     ownerAskJobs: flow("ownerAsks"),
@@ -63,6 +65,9 @@ vi.mock("@/features/marketing/campaign-results.flow", () => ({
 vi.mock("@/features/marketing/campaign-texts.flow", () => ({
   campaignTextsFlow: m.campaignTextsFlow,
 }));
+vi.mock("@/features/blog/publish-due-posts.flow", () => ({
+  publishDuePostsFlow: m.publishDuePostsFlow,
+}));
 vi.mock("@/features/marketing/resend-sync.flow", () => ({
   syncCustomersToResendFlow: m.syncCustomersToResendFlow,
 }));
@@ -81,6 +86,9 @@ vi.mock("@/features/payments/use-cases/expire-stale-checkouts.flow", () => ({
 }));
 vi.mock("@/features/payments/use-cases/reconcile-stripe.flow", () => ({
   reconcileStripeFlow: m.reconcileStripeFlow,
+}));
+vi.mock("@/features/trips/use-cases/confirm-ready-trips.flow", () => ({
+  confirmReadyTripsFlow: m.confirmReadyTripsFlow,
 }));
 vi.mock("@/features/trips/use-cases/complete-ended-trips", () => ({
   completeEndedTrips: m.completeEndedTrips,
@@ -114,6 +122,7 @@ describe("JOBS", () => {
       "expire-checkouts",
       "complete-trips",
       "lose-expired",
+      "confirm-ready",
       "trip-figures",
       "reply-alerts",
       "not-confirmed-alerts",
@@ -126,6 +135,7 @@ describe("JOBS", () => {
       "chat-nudges",
       "retry-messages",
       "campaign-texts",
+      "publish-news",
     ]);
     expect(names("daily")).toEqual([
       "insurance-reminders",

@@ -87,7 +87,8 @@ function Words({
 }) {
   return (
     <div className="min-w-0">
-      <p className="truncate text-body font-semibold tabular-nums">{main}</p>
+      {/* Two lines when the buttons leave no room for one: the time and its zone are never cut. */}
+      <p className="line-clamp-2 text-body font-semibold tabular-nums">{main}</p>
       {error ? (
         <p role="alert" className="line-clamp-3 text-meta text-destructive">
           {error}

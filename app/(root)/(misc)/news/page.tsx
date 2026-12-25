@@ -4,6 +4,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Calendar, User, ArrowRight, Instagram } from "lucide-react";
 import { getPublishedBlogPosts } from "@/features/blog/blog.data";
 import { BLOG_CATEGORY_LABELS as categoryLabels } from "@/features/blog/blog.constants";
+import { splitNews } from "@/features/blog/split-news";
 import { NewsSignup } from "@/features/marketing/components/public/NewsSignup";
 import { formatDate } from "@/shared/lib/utils/general-utils";
 
@@ -17,8 +18,7 @@ export default async function NewsPage() {
   // Use fallback items if no blog posts exist
   const newsItems = blogPosts;
 
-  const featuredPost = newsItems.find((item) => item.isFeatured);
-  const regularPosts = newsItems.filter((item) => !item.isFeatured);
+  const { featuredPost, regularPosts } = splitNews(newsItems);
 
   return (
     <div className="w-full">

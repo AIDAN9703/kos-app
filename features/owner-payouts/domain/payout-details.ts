@@ -1,5 +1,5 @@
-import { formatInTimeZone } from "date-fns-tz";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { withZone } from "@/shared/domain/zone";
 import { PAYOUT_METHOD_LABELS, payoutMethodWords } from "@/shared/money";
 
 /**
@@ -60,7 +60,7 @@ export function changeWords(c: PayoutDetailChange): string {
 
 /** "Fri, Oct 30 at 6:05 PM EDT". */
 export function changedAtWords(at: Date): string {
-  return formatInTimeZone(at, TEAM_TIMEZONE, "EEE, MMM d 'at' h:mm a zzz");
+  return withZone(at, TEAM_TIMEZONE, "EEE, MMM d 'at' h:mm a");
 }
 
 /**

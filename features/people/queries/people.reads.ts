@@ -26,7 +26,12 @@ import {
 } from "@/shared/domain/values";
 import { listOnlySql } from "@/features/customers/queries/list-only.reads";
 import { mailableSql } from "@/features/marketing/queries/mailable-sql";
-import { firstStartSql, likePattern, ownerDateTakenAtSql } from "@/features/trips/queries/trip-sql";
+import {
+  firstStartSql,
+  likePattern,
+  ownerDateTakenAtSql,
+  tripTimezoneSql,
+} from "@/features/trips/queries/trip-sql";
 import type {
   PeopleFilter,
   PeoplePill,
@@ -34,7 +39,6 @@ import type {
   PersonIdLookup,
   PersonKind,
 } from "../domain/people";
-import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 import { PORTAL_ROLES } from "@/shared/lib/auth/permissions";
 import { holdsAnyRoleSql } from "@/shared/lib/auth/role-sql";
 
@@ -575,7 +579,7 @@ interface CrewWorkRow {
   as: "captain" | "crew";
 }
 
-/** The trips a captain or crew member is on between two moments, soonest first. */
+/** The trips a captain or crew member is on between two moments, soonest first, on each trip's clock. */
 export async function listCrewWork(
   q: Queryable,
   userId: string,
@@ -592,20 +596,18 @@ export async function listCrewWork(
     timezone: string;
     as_role: "captain" | "crew";
   }>(sql`
-    SELECT t.id AS trip_id, t.number, t.stage, coalesce(b.display_title, b.name) AS boat_name,
-      tb.starts_at, tb.ends_at,
-      coalesce((SELECT r.timezone FROM region r WHERE r.id = b.region_id),
-               (SELECT r.timezone FROM region r WHERE r.id = t.region_id), ${DEFAULT_TIMEZONE}::text) AS timezone,
+    SELECT trip.id AS trip_id, trip.number, trip.stage, coalesce(b.display_title, b.name) AS boat_name,
+      tb.starts_at, tb.ends_at, ${tripTimezoneSql} AS timezone,
       CASE WHEN tb.captain_user_id = ${userId} THEN 'captain' ELSE 'crew' END AS as_role
     FROM trip_boat tb
-    JOIN trip t ON t.id = tb.trip_id
+    JOIN trip ON trip.id = tb.trip_id
     JOIN boat b ON b.id = tb.boat_id
-    WHERE tb.removed_at IS NULL AND NOT t.hidden_until_paid
-      AND t.stage IN ('QUOTED', 'RESERVED', 'CONFIRMED', 'COMPLETED')
+    WHERE tb.removed_at IS NULL AND NOT trip.hidden_until_paid
+      AND trip.stage IN ('QUOTED', 'RESERVED', 'CONFIRMED', 'COMPLETED')
       AND tb.starts_at >= ${from} AND tb.starts_at < ${to}
       AND (tb.captain_user_id = ${userId}
         OR EXISTS (SELECT 1 FROM trip_boat_crew c WHERE c.trip_boat_id = tb.id AND c.user_id = ${userId}))
-    ORDER BY tb.starts_at, t.number
+    ORDER BY tb.starts_at, trip.number
     LIMIT 50`);
   return rows.map((r) => ({
     tripId: r.trip_id,
@@ -706,10 +708,7 @@ export async function listOwnerWaiting(
       boatName: sql<string>`coalesce(${boats.displayTitle}, ${boats.name})`,
       startsAt: tripBoats.startsAt,
       endsAt: tripBoats.endsAt,
-      timezone: sql<string>`coalesce(
-        (select r.timezone from region r where r.id = ${boats.regionId}),
-        (select r.timezone from region r where r.id = ${trips.regionId}),
-        ${DEFAULT_TIMEZONE})`,
+      timezone: tripTimezoneSql,
       guestCount: tripBoats.guestCount,
       occasion: trips.occasion,
       askedAt: tripBoats.ownerAskedAt,

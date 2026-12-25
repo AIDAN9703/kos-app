@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import { useNow } from "@/features/admin/hooks/useNow";
-import { timeWords } from "@/shared/domain/when-words";
 import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { personInitials } from "@/shared/lib/utils/people-display";
@@ -11,6 +10,7 @@ import { markChatReadAction, sendChatMessageAction } from "../chat.actions";
 import type { ChatMessageRow, ChatThread } from "../chat.types";
 import type { ChatSide } from "../domain/chat-access";
 import { isUnread, unreadSenders } from "../domain/unread";
+import { lineTime, readerClock } from "./chat-words";
 import { ChatComposer } from "./ChatComposer";
 import { DayDivider } from "./DayDivider";
 import { Live, POLL_OPEN_MS, type Synced } from "./Live";
@@ -86,7 +86,8 @@ export function ThreadBody({
   const lines = useMemo(() => [...shown].reverse(), [shown]);
   // "New" stays where it was when the thread opened, as lines arrive and the mark moves.
   const [newFrom] = useState(() => firstUnread(rows, thread.side, thread.readMark));
-  const items = threadItems(lines, { newFrom, now, timeZone: thread.timezone });
+  const clock = readerClock(thread.side, thread.timezone);
+  const items = threadItems(lines, { newFrom, now, timeZone: clock });
 
   // Read: the newest line from the other side, once it's past this side's mark.
   const readMark = useRef(thread.readMark);
@@ -184,7 +185,7 @@ export function ThreadBody({
                 <UpdateLine
                   key={item.key}
                   body={item.line.body}
-                  time={timeWords(item.line.created_at, thread.timezone)}
+                  time={lineTime(item.line.created_at, thread.side, thread.timezone)}
                 />
               );
             case "group":
@@ -237,7 +238,9 @@ function Group({
   const mine = group.sender === MINE[thread.side];
   const first = group.lines[0];
   const last = group.lines[group.lines.length - 1];
-  const time = sending(first) ? "Sending…" : timeWords(first.created_at, thread.timezone);
+  const time = sending(first)
+    ? "Sending…"
+    : lineTime(first.created_at, thread.side, thread.timezone);
 
   // Who wrote it, by first name: the other side, and on the team's side a teammate.
   let name: string | null = null;

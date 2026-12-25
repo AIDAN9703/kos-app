@@ -6,6 +6,7 @@ import { getChatRoot } from "@/features/chat/chat.data";
 import { ChatRoot } from "@/features/chat/components/ChatRoot";
 import { ProfileShell } from "@/features/profile/components/ProfileShell";
 import { getMyAccount } from "@/features/profile/profile.data";
+import { getPlaces } from "@/features/search/places.data";
 import { departmentLabel } from "@/features/users/user-roles.constants";
 
 /**
@@ -20,12 +21,16 @@ import { departmentLabel } from "@/features/users/user-roles.constants";
 export default async function ProfileLayout({ children }: { children: ReactNode }) {
   const session = await getSession();
   if (!session) return <>{children}</>;
-  const [account, chat] = await Promise.all([getMyAccount(), getChatRoot("guest")]);
+  const [account, chat, places] = await Promise.all([
+    getMyAccount(),
+    getChatRoot("guest"),
+    getPlaces(),
+  ]);
   if (!account) redirect("/sign-in");
 
   return (
     <ChatRoot {...chat}>
-      <Navigation />
+      <Navigation places={places} />
       <ProfileShell
         account={account}
         roles={{

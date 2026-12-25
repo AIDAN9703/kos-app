@@ -1,5 +1,4 @@
 import { tool } from "ai";
-import { formatInTimeZone } from "date-fns-tz";
 import { z } from "zod";
 
 import { relativeTo } from "@/features/admin/attention";
@@ -20,6 +19,9 @@ import {
   getTrailingMonths,
   getUpcomingTrips,
 } from "@/features/reports/dashboard.data";
+import { regionNameIn } from "@/features/settings/domain/regions";
+import { getRegionChoices } from "@/features/settings/regions.data";
+import type { RegionChoice } from "@/features/settings/settings.types";
 import { getTripPage } from "@/features/trips/trip.data";
 import {
   ATTENTION_FLAG_LABELS,
@@ -30,7 +32,8 @@ import {
   STAGE_LABELS,
 } from "@/features/trips/trip-presentation";
 import { parseTripRef } from "@/shared/domain/trip-ref";
-import { INQUIRY_STATUSES, REGION_IDS } from "@/shared/domain/values";
+import { INQUIRY_STATUSES } from "@/shared/domain/values";
+import { withZone } from "@/shared/domain/zone";
 import { formatCents } from "@/shared/money/cents";
 import { PAYMENT_METHOD_LABELS } from "@/shared/money/method-words";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
@@ -47,8 +50,30 @@ import { marketingTools } from "./marketing-tools";
 
 const money = (cents: number | null | undefined) => (cents == null ? null : formatCents(cents));
 
-const companyTime = (at: Date) =>
-  formatInTimeZone(at, TEAM_TIMEZONE, "EEE MMM d, yyyy · h:mm a zzz");
+const companyTime = (at: Date) => withZone(at, TEAM_TIMEZONE, "EEE MMM d, yyyy · h:mm a");
+
+const regionInput = z
+  .string()
+  .max(60)
+  .optional()
+  .describe("One region, by its name, e.g. Miami. Omit for every region.");
+
+/**
+ * The region the model asked for, by its name or id, on or off; null when it named none. Regions
+ * are rows staff add, so a name that isn't there is answered with the ones that are.
+ */
+async function askedRegion(
+  asked: string | undefined
+): Promise<{ region: RegionChoice | null } | { error: string }> {
+  const named = asked?.trim().toLowerCase();
+  if (!named) return { region: null };
+  const regions = await getRegionChoices();
+  const region = regions.find((r) => r.id === named || r.name.toLowerCase() === named);
+  if (region) return { region };
+  return {
+    error: `No region "${asked}". The regions are ${regions.map((r) => r.name).join(", ")}.`,
+  };
+}
 
 /** The Next cell in words: the move, and whose it is (Us, Owner or Guest). */
 function nextWords(cell: NextCell): { next: string | null; whoseMove: string | null } {
@@ -115,10 +140,13 @@ const deskTools = {
         .optional()
         .describe("Whose move it is: us (KOS), owner, or guest"),
       time: z.enum(["upcoming", "past"]).optional().describe("Trip dates relative to now"),
-      region: z.enum(REGION_IDS).optional(),
+      region: regionInput,
       limit: z.number().int().min(1).max(50).default(15),
     }),
-    execute: async ({ query, lane, waitingOn, time, region, limit }) => {
+    execute: async ({ query, lane, waitingOn, time, region: asked, limit }) => {
+      const found = await askedRegion(asked);
+      if ("error" in found) return found;
+      const region = found.region?.id;
       const result = await getPipeline(
         { search: query ?? "", lane, waiting: waitingOn, time, region, page: 1, limit },
         "admin"
@@ -168,12 +196,10 @@ const deskTools = {
           hasAccount: t.customer.hasAccount,
         },
         assignedTo: t.staff?.name ?? null,
-        region: t.regionId,
+        region: t.regionId && regionNameIn(await getRegionChoices(), t.regionId),
         occasion: t.occasion,
         guestNotes: t.guestNotes,
-        hold: t.hold
-          ? { expires: t.hold.expiresAt ? when(t.hold.expiresAt, t.hold.expiresAt) : null }
-          : null,
+        hold: t.hold ? { expires: t.hold.expiresAt ? companyTime(t.hold.expiresAt) : null } : null,
         closed: t.close ? { reason: t.close.reason, note: t.close.note } : null,
         boats: t.boats
           .filter((b) => b.removedAt === null)
@@ -210,7 +236,7 @@ const deskTools = {
           amount: money(p.amountCents),
           method: p.method ? PAYMENT_METHOD_LABELS[p.method] : null,
           state: p.state,
-          received: p.receivedAt ? when(p.receivedAt, p.receivedAt) : null,
+          received: p.receivedAt ? companyTime(p.receivedAt) : null,
           refunds: p.refunds.map((r) => ({
             amount: money(r.amountCents),
             status: r.status,
@@ -249,6 +275,7 @@ const deskTools = {
         page: 1,
         pageSize: limit,
       });
+      const regions = await getRegionChoices();
       return {
         totalMatching: result.total,
         inquiries: result.rows.map((i) => ({
@@ -260,7 +287,7 @@ const deskTools = {
           status: i.status,
           source: BOOKING_SOURCE_LABELS[i.source],
           boat: i.boatName,
-          region: i.regionId,
+          region: i.regionId && regionNameIn(regions, i.regionId),
           preferredDate: i.preferredDate,
           guests: i.guestCount,
           occasion: i.occasion,
@@ -281,10 +308,13 @@ const deskTools = {
       "GMV, expenses, revenue and booked trips per sail month for the trailing N months (current month last), all regions together or one region, as the dashboard's chart shows them. Use for any 'how did we do' or money-over-time question.",
     inputSchema: z.object({
       months: z.number().int().min(1).max(24).default(6),
-      region: z.enum(REGION_IDS).optional(),
+      region: regionInput,
     }),
-    execute: async ({ months, region }) => {
-      const list = await getTrailingMonths({ months, regionId: region ?? null });
+    execute: async ({ months, region: asked }) => {
+      const found = await askedRegion(asked);
+      if ("error" in found) return found;
+      const { region } = found;
+      const list = await getTrailingMonths({ months, regionId: region?.id });
       const totals = list.reduce(
         (a, m) => ({
           gmv: a.gmv + m.gmvCents,
@@ -295,7 +325,7 @@ const deskTools = {
         { gmv: 0, expenses: 0, revenue: 0, trips: 0 }
       );
       return {
-        region: region ?? "all",
+        region: region?.name ?? "all",
         months: list.map((m) => ({
           month: m.key,
           gmv: money(m.gmvCents),

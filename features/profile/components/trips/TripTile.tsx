@@ -127,9 +127,11 @@ function tileMoney(trip: MyTripCard): { main: string; sub: string | null } | nul
       sub: trip.stage === "CONFIRMED" ? "Paid in full" : null,
     };
   }
+  const main = `Balance ${formatCents(trip.balanceCents)}`;
+  if (trip.clearing) return { main, sub: "Bank payment clearing" };
   const due = trip.dueDate ? dueDateLabel(trip.dueDate) : null;
   return {
-    main: `Balance ${formatCents(trip.balanceCents)}`,
+    main,
     sub: due ? `${trip.overdue ? "Was due" : "Due"} ${due}` : "Due before your trip",
   };
 }

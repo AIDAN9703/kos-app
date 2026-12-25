@@ -77,13 +77,24 @@ export function checkoutOptions(i: {
 }
 
 /**
+ * What's left is on its way: a bank payment that covers the balance is
+ * clearing. It takes days, and the guest has done their part: nobody reminds
+ * them, calls it overdue or asks them to pay again.
+ */
+export function balanceIsClearing(i: { balanceCents: Cents; clearingCents: Cents }): boolean {
+  return i.balanceCents > 0 && i.clearingCents >= i.balanceCents;
+}
+
+/**
  * The balance is late: a booked trip (Reserved, Confirmed or Completed) still
- * owes money after its due date, and isn't on "pay later".
+ * owes money after its due date, isn't on "pay later", and no bank payment
+ * that covers it is clearing.
  */
 export function isOverdue(i: {
   dueDate: LocalDate | null;
   today: LocalDate;
   balanceCents: Cents;
+  clearingCents: Cents;
   payLater: boolean;
   stage: TripStage;
 }): boolean {
@@ -91,6 +102,7 @@ export function isOverdue(i: {
     i.dueDate !== null &&
     i.today > i.dueDate &&
     i.balanceCents > 0 &&
+    !balanceIsClearing(i) &&
     !i.payLater &&
     BOOKED_STAGES.includes(i.stage)
   );

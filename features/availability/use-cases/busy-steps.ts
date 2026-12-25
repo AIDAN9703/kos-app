@@ -1,6 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { requireActorCan, type Actor } from "@/shared/lib/auth/actor";
 import type { BlockKind } from "@/shared/domain/values";
+import { awayZone } from "@/shared/domain/zone";
 import { AccessDenied, SlotTakenError } from "@/shared/lib/errors";
 import { trySavepoint, type Ctx } from "@/shared/lib/use-case";
 import { findBusyConflicts } from "../queries/busy-time.reads";
@@ -87,8 +88,9 @@ export const BLOCK_LABELS: Record<BlockKind, string> = {
   BLOCK: "blocked",
 };
 
-/** "Jul 10, 2026 2:00 PM – Jul 10, 2026 6:00 PM" on the boat's clock, for event summaries. */
+/** "Jul 10, 2026 2:00 PM – Jul 10, 2026 6:00 PM" on the boat's clock, with its zone when it isn't the team's. */
 export function formatLocalRange(startsAt: Date, endsAt: Date, timezone: string): string {
   const fmt = (d: Date) => formatInTimeZone(d, timezone, "MMM d, yyyy h:mm a");
-  return `${fmt(startsAt)} – ${fmt(endsAt)}`;
+  const zone = awayZone(startsAt, timezone) ?? awayZone(endsAt, timezone);
+  return `${fmt(startsAt)} – ${fmt(endsAt)}${zone ? ` ${zone}` : ""}`;
 }

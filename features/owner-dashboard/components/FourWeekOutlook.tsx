@@ -13,20 +13,28 @@ import { OWNER_BLOCK_DOOR } from "./OwnerBoatCalendar";
 const HATCH =
   "[background-image:repeating-linear-gradient(135deg,color-mix(in_srgb,var(--muted-foreground)_28%,transparent)_0_4px,transparent_4px_9px)]";
 
+/** What a day shows: its state, open, or over (already past where the boat is). */
+type DayState = OutlookState | "open" | "over";
+
+const dayState = (boat: BoatOutlook, day: string): DayState =>
+  boat.states[day] ?? (day < boat.today ? "over" : "open");
+
 /** The boat calendar's tones (CalendarKey's ITEM_TONES), so a booked day looks the same in both. */
-const CELL: Record<OutlookState | "open", string> = {
+const CELL: Record<DayState, string> = {
   booked: "bg-primary/20 text-primary-strong ring-1 ring-inset ring-primary/50",
   held: "border-[1.5px] border-dashed border-primary/70 bg-primary/10 text-foreground",
   blocked: cn("bg-glass-inset text-muted-foreground ring-1 ring-inset ring-glass-border", HATCH),
   // A hairline, so an open day still reads as a day on white.
   open: "bg-glass-strong text-foreground ring-1 ring-inset ring-glass-border hover:bg-glass-hover",
+  over: "bg-glass-inset text-muted-foreground",
 };
 
-const WORDS: Record<OutlookState | "open", string> = {
+const WORDS: Record<DayState, string> = {
   booked: "booked",
   held: "held",
   blocked: "blocked",
   open: "open: tap to block it",
+  over: "over",
 };
 
 type Blocking = { boat: BoatOutlook; day: string };
@@ -95,7 +103,7 @@ type OutlookProps = {
 };
 
 /** What a day says to a screen reader: an open day offers the block only when there is one. */
-const dayWords = (state: OutlookState | "open", canBlock: boolean) =>
+const dayWords = (state: DayState, canBlock: boolean) =>
   state === "open" && !canBlock ? "open" : WORDS[state];
 
 /** Below lg: per boat, four weeks as a 7-column calendar, the day's number in each square. */
@@ -120,7 +128,7 @@ function PhoneOutlook({ days, boats, onBlock }: OutlookProps) {
               </span>
             ))}
             {days.map((d) => {
-              const state: OutlookState | "open" = boat.states[d.key] ?? "open";
+              const state = dayState(boat, d.key);
               return (
                 <button
                   key={d.key}
@@ -133,7 +141,7 @@ function PhoneOutlook({ days, boats, onBlock }: OutlookProps) {
                     CELL[state],
                     // Read-only, an open day doesn't light up under the pointer.
                     !onBlock && state === "open" && "hover:bg-glass-strong",
-                    d.today && "ring-2 ring-foreground ring-inset"
+                    d.key === boat.today && "ring-2 ring-foreground ring-inset"
                   )}
                 >
                   {d.month ? <span className="font-semibold">{d.month}</span> : null}
@@ -192,7 +200,7 @@ function WideOutlook({ days, boats, onBlock }: OutlookProps) {
             </tr>
             <tr>
               {days.map((d) => {
-                const state: OutlookState | "open" = boat.states[d.key] ?? "open";
+                const state = dayState(boat, d.key);
                 return (
                   <td key={d.key} className="p-0">
                     <button

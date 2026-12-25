@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   completePhoneSignUpFlow: vi.fn(),
   sendPhoneCodeFlow: vi.fn(),
-  checkRateLimit: vi.fn(),
+  verifyPhoneCodeFlow: vi.fn(),
   getClientIp: vi.fn(),
   // Better Auth's tables, in memory: the text-code counts live in rateLimit.
   store: {
@@ -18,12 +18,11 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/features/auth/use-cases", () => ({
   completePhoneSignUpFlow: m.completePhoneSignUpFlow,
   sendPhoneCodeFlow: m.sendPhoneCodeFlow,
-  verifyPhoneCodeFlow: vi.fn(),
+  verifyPhoneCodeFlow: m.verifyPhoneCodeFlow,
 }));
 vi.mock("@/shared/lib/utils/rate-limit", () => ({
-  checkRateLimit: m.checkRateLimit,
+  checkRateLimit: vi.fn(),
   getClientIp: m.getClientIp,
-  TEN_MINUTES: 10 * 60 * 1000,
 }));
 // The app's Better Auth, as far as the door uses it: its adapter, on the memory store.
 vi.mock("@/shared/lib/auth/auth", async () => {
@@ -39,11 +38,12 @@ vi.mock("@/shared/lib/auth/auth", async () => {
   };
 });
 
-const { completeSignUp, sendSignInCode } = await import("./phone-sign-in.data");
+const { completeSignUp, sendSignInCode, verifySignInCode } = await import("./phone-sign-in.data");
 const { createPhoneSignUpProof, verifyPhoneSignUpProof } = await import(
   "@/shared/lib/auth/phone-booking-proof"
 );
 const { codeSendKey } = await import("@/shared/lib/auth/code-limit");
+const { tryKey } = await import("@/shared/lib/auth/try-limit");
 
 const PROFILE = { firstName: "Ana", lastName: "Reyes", email: "ana@example.com" };
 
@@ -51,7 +51,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("BETTER_AUTH_SECRET", "");
   vi.stubEnv("AUTH_SECRET", "test-auth-secret");
-  m.checkRateLimit.mockReturnValue({ allowed: true, retryAfterSeconds: 0 });
   m.getClientIp.mockResolvedValue("203.0.113.7");
   m.store.rateLimit.length = 0;
 });
@@ -64,10 +63,9 @@ describe("completeSignUp", () => {
   it("throttles a good proof by its signed id and by caller, then signs up", async () => {
     const proof = createPhoneSignUpProof("+13055550100");
     await completeSignUp(proof, PROFILE);
-    const keys = m.checkRateLimit.mock.calls.map(([key]) => key);
-    expect(keys).toEqual([
-      `signup-complete:proof:${verifyPhoneSignUpProof(proof)!.id}`,
-      "signup-complete:ip:203.0.113.7",
+    expect(m.store.rateLimit.map((row) => row.key)).toEqual([
+      tryKey("signup-proof", verifyPhoneSignUpProof(proof)!.id),
+      tryKey("signup-caller", "203.0.113.7"),
     ]);
     expect(m.completePhoneSignUpFlow).toHaveBeenCalledOnce();
   });
@@ -77,16 +75,33 @@ describe("completeSignUp", () => {
     await expect(completeSignUp(madeUp, PROFILE)).rejects.toThrow(
       "That code has expired. Request a new one."
     );
-    expect(m.checkRateLimit).not.toHaveBeenCalled();
+    expect(m.store.rateLimit).toEqual([]);
     expect(m.completePhoneSignUpFlow).not.toHaveBeenCalled();
   });
 
   it("stops at the limit without signing anyone up", async () => {
-    m.checkRateLimit.mockReturnValueOnce({ allowed: false, retryAfterSeconds: 60 });
-    await expect(completeSignUp(createPhoneSignUpProof("+13055550100"), PROFILE)).rejects.toThrow(
+    const proof = createPhoneSignUpProof("+13055550100");
+    for (let i = 0; i < 5; i += 1) await completeSignUp(proof, PROFILE);
+    await expect(completeSignUp(proof, PROFILE)).rejects.toThrow("Too many attempts");
+    expect(m.completePhoneSignUpFlow).toHaveBeenCalledTimes(5);
+  });
+
+  it("stops a caller at 10, whatever proofs they hold", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      await completeSignUp(createPhoneSignUpProof(`+130555501${i}0`), PROFILE);
+    }
+    await expect(completeSignUp(createPhoneSignUpProof("+13055550199"), PROFILE)).rejects.toThrow(
       "Too many attempts"
     );
-    expect(m.completePhoneSignUpFlow).not.toHaveBeenCalled();
+    expect(m.completePhoneSignUpFlow).toHaveBeenCalledTimes(10);
+  });
+});
+
+describe("verifySignInCode", () => {
+  it("allows 8 guesses at a number's code in 10 minutes, counted in the shared store", async () => {
+    for (let i = 0; i < 8; i += 1) await verifySignInCode("(305) 555-0100", "000000");
+    await expect(verifySignInCode("+13055550100", "000000")).rejects.toThrow("Too many attempts");
+    expect(m.verifyPhoneCodeFlow).toHaveBeenCalledTimes(8);
   });
 });
 

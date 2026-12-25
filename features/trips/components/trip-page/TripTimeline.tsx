@@ -24,17 +24,19 @@ import { TimelineStory, type TimelineMarker } from "@/features/inquiries/compone
 import { guestMessageWords } from "@/features/inquiries/domain/timeline-story";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import type { TripPageVM } from "../../trip-page.types";
 import { pageRights } from "./trip-page-rules";
 
 /**
  * The story so far (rule 14.4): the trip's events and every email and text
- * it sent, newest first, by day in the trip's time zone, with what came
- * over from the old app folded into "Earlier history". Two tiers, so it
- * reads like a story: milestones (created, quoted, paid, confirmed, closed)
- * get full markers; notes, contacts, people and edits small ones. The
- * markers and rows are the lead timeline's (TimelineEntry); a message to
- * the guest names them ("Emailed Aidan: Payment received").
+ * it sent, newest first, by day on the team's clock (a log: an event reads
+ * the same time here and on the person's page), with what came over from
+ * the old app folded into "Earlier history". Two tiers, so it reads like a
+ * story: milestones (created, quoted, paid, confirmed, closed) get full
+ * markers; notes, contacts, people and edits small ones. The markers and
+ * rows are the lead timeline's (TimelineEntry); a message to the guest names
+ * them ("Emailed Aidan: Payment received").
  */
 
 const STYLES: Record<string, TimelineMarker> = {
@@ -48,6 +50,7 @@ const STYLES: Record<string, TimelineMarker> = {
   "payment.recorded": { Icon: DollarSign, tone: "money", major: true },
   "payment.clearing": { Icon: DollarSign, tone: "money" },
   "payment.checkout_started": { Icon: DollarSign, tone: "quiet" },
+  "payment.checkout_expired": { Icon: DollarSign, tone: "quiet" },
   "payment.failed": { Icon: DollarSign, tone: "problem", major: true },
   "payment.corrected": { Icon: DollarSign, tone: "problem" },
   "payment.on_closed_trip": { Icon: DollarSign, tone: "problem", major: true },
@@ -152,7 +155,7 @@ export function TripTimeline({ trip }: { trip: TripPageVM }) {
       ) : null}
       <TimelineStory
         items={trip.timeline}
-        timeZone={trip.timezone}
+        timeZone={TEAM_TIMEZONE}
         now={now}
         marker={styleFor}
         // "Emailed Aidan: Payment received", not the address and the trip's own reference.

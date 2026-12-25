@@ -433,7 +433,6 @@ function buildTripPage(
       }),
     }),
     today,
-    timezone: data.timezone,
     broker: cardBroker,
   });
   const linked = new Set(

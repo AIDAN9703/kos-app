@@ -44,6 +44,19 @@ export function rateEndsAt(
   );
 }
 
+/**
+ * Whether the trip is at least this many hours long. Hours are real hours, but every 24 of them
+ * also count as a day on the boat's calendar: 10 AM to 10 AM is a day, though it's only 23 hours
+ * on the night the clocks go forward.
+ */
+export function lastsHours(startsAt: Date, endsAt: Date, hours: number, timezone: string): boolean {
+  if (endsAt.getTime() - startsAt.getTime() >= hours * HOUR_MS) return true;
+  const days = Math.floor(hours / 24);
+  if (days === 0) return false;
+  const byCalendar = rateEndsAt(startsAt, { hours: null, days }, timezone);
+  return endsAt.getTime() >= byCalendar.getTime() + (hours - days * 24) * HOUR_MS;
+}
+
 /** The trip's end on the boat's clock, with midnight after the start day counted as 1440. */
 function endMinute(
   startsAt: Date,
@@ -82,7 +95,7 @@ export function fitsBoatRules(
   if (open === null || close === null) return true;
   const startMinute = minutesAfterLocalMidnight(startsAt, options.timezone);
   const end = endMinute(startsAt, endsAt, options.timezone);
-  const underADay = endsAt.getTime() - startsAt.getTime() < 24 * HOUR_MS;
+  const underADay = !lastsHours(startsAt, endsAt, 24, options.timezone);
   if (underADay && !end.sameDay) return open === 0 && close === 1440;
   return startMinute >= open && startMinute < close && end.minute > open && end.minute <= close;
 }

@@ -1,36 +1,79 @@
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { boats, regions } from "@/database/schema";
+import { boats, regions, trips } from "@/database/schema";
 import type { RegionChoice, RegionRow } from "@/features/settings/settings.types";
 import type { RegionId } from "@/shared/domain/values";
 
-/** Every region, in their order, with how many boats (and live boats) each holds. */
+const inOrder = [asc(regions.sortOrder), asc(regions.name)] as const;
+
+/** Every region, in their order, with how many boats, live boats and trips each holds. */
 export async function listRegions(q: Queryable): Promise<RegionRow[]> {
-  const rows = await q
+  return q
     .select({
       id: regions.id,
       name: regions.name,
       timezone: regions.timezone,
       isActive: regions.isActive,
+      seasonFrom: regions.seasonFrom,
+      seasonTo: regions.seasonTo,
       boatCount: count(boats.id),
       liveBoatCount: sql<number>`count(*) filter (where ${boats.active})`.mapWith(Number),
+      tripCount: sql<number>`(select count(*) from ${trips} t where t.region_id = ${regions.id})`.mapWith(Number),
     })
     .from(regions)
     .leftJoin(boats, eq(boats.regionId, regions.id))
-    .groupBy(regions.id, regions.name, regions.timezone, regions.isActive, regions.sortOrder)
-    .orderBy(asc(regions.sortOrder), asc(regions.id));
-  // region_id_valid (a CHECK on REGION_IDS) makes the column a RegionId.
-  return rows.map((r) => ({ ...r, id: r.id as RegionId }));
+    // The primary key: every other column of the region follows from it.
+    .groupBy(regions.id)
+    .orderBy(...inOrder);
+}
+
+/** Boats in no region (they can't be live): the ones staff still have to place. */
+export async function countBoatsWithoutRegion(q: Queryable): Promise<number> {
+  const [row] = await q.select({ n: count() }).from(boats).where(isNull(boats.regionId));
+  return row?.n ?? 0;
 }
 
 /** Every region, in their order, on or off: what the region pickers choose from. */
 export async function listRegionChoices(q: Queryable): Promise<RegionChoice[]> {
-  const rows = await q
-    .select({ id: regions.id, name: regions.name, timezone: regions.timezone, isActive: regions.isActive })
+  return q
+    .select({
+      id: regions.id,
+      name: regions.name,
+      timezone: regions.timezone,
+      isActive: regions.isActive,
+      seasonFrom: regions.seasonFrom,
+      seasonTo: regions.seasonTo,
+    })
     .from(regions)
-    .orderBy(asc(regions.sortOrder), asc(regions.id));
-  // region_id_valid (a CHECK on REGION_IDS) makes the column a RegionId.
-  return rows.map((r) => ({ ...r, id: r.id as RegionId }));
+    .orderBy(...inOrder);
+}
+
+/** The region's time zone; null when there's no such region. */
+export async function getRegionTimezone(q: Queryable, regionId: RegionId): Promise<string | null> {
+  const [row] = await q
+    .select({ timezone: regions.timezone })
+    .from(regions)
+    .where(eq(regions.id, regionId));
+  return row?.timezone ?? null;
+}
+
+/** Every region's id, and the order number the next one takes. */
+export async function getRegionIdsAndNextOrder(
+  q: Queryable
+): Promise<{ ids: RegionId[]; nextOrder: number }> {
+  const rows = await q.select({ id: regions.id }).from(regions);
+  const [last] = await q.select({ n: max(regions.sortOrder) }).from(regions);
+  return { ids: rows.map((r) => r.id), nextOrder: (last?.n ?? 0) + 1 };
+}
+
+/** How many boats and trips sit in the region, any state: with either, its time zone is fixed. */
+export async function countRegionUse(
+  q: Queryable,
+  regionId: RegionId
+): Promise<{ boatCount: number; tripCount: number }> {
+  const [b] = await q.select({ n: count() }).from(boats).where(eq(boats.regionId, regionId));
+  const [t] = await q.select({ n: count() }).from(trips).where(eq(trips.regionId, regionId));
+  return { boatCount: b?.n ?? 0, tripCount: t?.n ?? 0 };
 }
 
 /** How many live boats sit in the region. */
@@ -52,5 +95,5 @@ export async function getRegionStates(
     .select({ id: regions.id, name: regions.name, isActive: regions.isActive })
     .from(regions)
     .where(inArray(regions.id, [...new Set(ids)]));
-  return new Map(rows.map((r) => [r.id as RegionId, { name: r.name, isActive: r.isActive }]));
+  return new Map(rows.map((r) => [r.id, { name: r.name, isActive: r.isActive }]));
 }

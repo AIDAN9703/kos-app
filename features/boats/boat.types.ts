@@ -18,7 +18,11 @@ type BoatRow = typeof boats.$inferSelect;
 // PUBLIC (anyone, active boats only)
 // ========================================
 
-/** Boat columns anyone may see on a listing. Everything else stays internal. */
+/**
+ * Boat columns anyone may see on a listing. Everything else stays internal: the
+ * boarding details and parking (dockInfo, parkingInfo) can hold a gate code, so
+ * only the guest's own trip carries them.
+ */
 export const PUBLIC_BOAT_FIELDS = [
   "id",
   "name",
@@ -36,8 +40,6 @@ export const PUBLIC_BOAT_FIELDS = [
   "galleryImages",
   "cleaningFeeCents",
   "locationLabel",
-  "dockInfo",
-  "parkingInfo",
   "dayCharter",
   "termCharter",
   "instantBook",
@@ -173,6 +175,7 @@ export type BoatListItem = Pick<
   | "mainImage"
   | "createdAt"
   | "ownerAccountId"
+  | "locationLabel"
 > & {
   regionId: RegionId | null;
   ownerName: string | null;
@@ -196,6 +199,8 @@ export interface PaginatedBoatsResponse {
    * boats filtered by that owner, would say the same on every row.
    */
   columns: { owner: boolean };
+  /** Every region that holds a boat, whatever the filters: the region filter offers these even when they're off. */
+  regionsWithBoats: RegionId[];
 }
 
 /**

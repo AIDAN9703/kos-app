@@ -32,7 +32,8 @@ import {
  * The dashboard's doors and the pieces they share with Financials, on the
  * test branch. Only the staff session the doors check is a stand-in. Other
  * files' trips share the branch, so sums are compared before and after.
- * - A link's region counts only when it is one of several active regions.
+ * - A link's region counts only when it is one of several to pick from: the
+ *   active ones, and an off one with trips in the period or picked already.
  * - The guests' balance in a period across today splits into trips still to
  *   sail and trips that sailed, which add up to it, in the region picked.
  * - A booked trip with no sail day is in no period, all time included, so
@@ -163,8 +164,8 @@ async function depositTrip(staff: StaffActor, window: { startsAt: Date; endsAt: 
 }
 
 describe("the period a link picks", () => {
-  it("counts a region only when it is one of several active ones", async () => {
-    await signInAs(["admin", "superadmin"]);
+  it("counts a region only when it is one of several to pick from", async () => {
+    const staff = await signInAs(["admin", "superadmin"]);
     const now = new Date();
     const scopeFor = (region: string | null) => financialsScope(db, { period: null, region }, now);
 
@@ -182,15 +183,33 @@ describe("the period a link picks", () => {
       expect(s.instants.regionId).toBeUndefined();
     }
 
-    // With Miami the only active region, a link's region is ignored. The trial's other regions hold
-    // boats, so the use case won't switch them off: turn them off inside a transaction that is rolled
-    // back, and read the scope through it.
+    // With Miami the only region to pick from, a link's region is ignored: every other one is off,
+    // with no trip in 1999. The trial's other regions hold boats, so the use case won't switch them
+    // off: turn them off inside a transaction that is rolled back, and read the scope through it.
     await expect(
       inTransaction(async (tx) => {
         await tx.update(regions).set({ isActive: false }).where(ne(regions.id, "miami"));
-        const alone = await financialsScope(tx, { period: null, region: "miami" }, now);
+        const alone = await financialsScope(tx, { period: "1999", region: "miami" }, now);
         expect(alone).toMatchObject({ regionId: null, regionChoices: [] });
         expect(alone.scope.regionId).toBeUndefined();
+        tx.rollback();
+      })
+    ).rejects.toBeInstanceOf(TransactionRollbackError);
+
+    // An off region is offered in a period its trips sail in, and named for the CSV in any.
+    const window = tripWindow(30);
+    await depositTrip(staff, window);
+    const year = String(window.startsAt.getUTCFullYear());
+    await expect(
+      inTransaction(async (tx) => {
+        await tx.update(regions).set({ isActive: false }).where(eq(regions.id, "miami"));
+        const ids = async (period: string, region: string | null = null) =>
+          (await financialsScope(tx, { period, region }, now)).regionChoices.map((r) => r.id);
+        expect(await ids(year)).toContain("miami");
+        expect(await ids("1999")).not.toContain("miami");
+        expect(await ids("1999", "miami")).toContain("miami");
+        const { regions: named } = await financialsScope(tx, { period: "1999", region: null }, now);
+        expect(named).toContainEqual({ id: "miami", name: "Miami" });
         tx.rollback();
       })
     ).rejects.toBeInstanceOf(TransactionRollbackError);

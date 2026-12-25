@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
+import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { categoryLabel } from "@/features/boats/boat-presentation";
 import { missingForReview } from "../../listing-progress";
@@ -129,7 +130,9 @@ export function ReviewStep({ draft }: { draft: ListingDraft }) {
           {defaultListingName(draft)}, {draft.lengthFt} ft, up to {draft.capacity} guests
         </Row>
         <Row draft={draft} step="location" title="Location" missing={missingFor("location")}>
-          {draft.locationLabel || "Not added yet"}
+          {draft.locationLabel
+            ? `${draft.locationLabel} · ${draft.regionName ?? "Another location"}`
+            : "Not added yet"}
         </Row>
         <Row draft={draft} step="photos" title="Photos" missing={missingFor("photos")}>
           {draft.images.length} photo{draft.images.length === 1 ? "" : "s"}
@@ -185,15 +188,9 @@ export function ReviewStep({ draft }: { draft: ListingDraft }) {
         {error ? <p className="mb-3 text-sm text-destructive">{error}</p> : null}
         {draft.status === "IN_REVIEW" ? (
           <p className="text-[15px] leading-7 text-slate-600">
-            Submitted{" "}
-            {draft.submittedAt
-              ? new Date(draft.submittedAt).toLocaleDateString("en-US", {
-                  month: "long",
-                  day: "numeric",
-                })
-              : ""}
-            . The KOS team checks it, sets the price guests see and turns it on, and will contact
-            you if anything&apos;s missing.
+            Submitted {formatBoatLocal(draft.submittedAt, draft.timezone, "MMMM d")}. The KOS team
+            checks it, sets the price guests see and turns it on, and will contact you if
+            anything&apos;s missing.
           </p>
         ) : draft.status === "APPROVED" ? (
           <p className="text-[15px] leading-7 text-slate-600">

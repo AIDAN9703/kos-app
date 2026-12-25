@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 /** A news post as the admin form saves it (the server re-checks every field). */
-export const blogPostInputSchema = z.object({
+const blogPostFields = z.object({
   title: z.string().trim().min(1, "Title is required").max(200),
   slug: z
     .string()
@@ -30,6 +30,12 @@ export const blogPostInputSchema = z.object({
   publishedAt: z.coerce.date().optional(),
   scheduledFor: z.coerce.date().optional(),
 });
+
+/** A scheduled post needs its day: without one it would never go up. */
+export const blogPostInputSchema = blogPostFields.refine(
+  (v) => v.status !== "SCHEDULED" || v.scheduledFor !== undefined,
+  { path: ["scheduledFor"], error: "Pick a publish date." }
+);
 
 export type BlogPostInput = z.input<typeof blogPostInputSchema>;
 export type BlogPostValues = z.output<typeof blogPostInputSchema>;

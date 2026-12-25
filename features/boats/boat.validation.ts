@@ -1,7 +1,8 @@
 import * as z from "zod";
 import { boatCategoryEnum } from "@/database/schema";
-import { REGION_IDS } from "@/shared/domain/values";
-import { wrongType } from "@/shared/lib/validation/common";
+import type { RegionId } from "@/shared/domain/values";
+import { optionalText, regionIdSchema, wrongType } from "@/shared/lib/validation/common";
+import { placeLabel } from "./boat-place";
 
 /**
  * The boat form's listing details: what the boat is and how it's shown.
@@ -25,6 +26,7 @@ const boatAddOnAssignmentSchema = z.object({
 export type BoatAddOnAssignmentInput = z.infer<typeof boatAddOnAssignmentSchema>;
 
 const OWNER_REQUIRED = "Choose the boat's owner.";
+const REGION_REQUIRED = "Pick a region.";
 
 const imageUrl = z.string().refine((v) => !v || v.startsWith("http"), "Must be a valid URL");
 
@@ -70,10 +72,11 @@ const boatBaseSchema = z.object({
   boatAddOns: z.array(boatAddOnAssignmentSchema).optional(),
 
   // Location
-  locationLabel: z.string().optional().nullable(),
+  locationLabel: z.string().transform(placeLabel).nullable().optional(),
   locationCoordinates: z.object({ lat: z.number(), lng: z.number() }).optional().nullable(),
-  dockInfo: z.string().optional().nullable(),
-  parkingInfo: z.string().optional().nullable(),
+  // For booked guests and the captain, never the public page. As long as the owner's own form takes.
+  dockInfo: optionalText(500),
+  parkingInfo: optionalText(500),
 
   // Charter options
   dayCharter: z.boolean().default(true),
@@ -115,7 +118,8 @@ export const createBoatSchema = z.object({
     .int("The guest limit is a whole number")
     .min(1, "The guest limit is at least 1")
     .max(1000, "Check the guest limit"),
-  regionId: z.enum(REGION_IDS, { error: "Pick the region" }),
+  // Its shape; createBoat checks there is one by that id (assertRegionTakesNew).
+  regionId: z.string({ error: wrongType(REGION_REQUIRED, REGION_REQUIRED) }).pipe(regionIdSchema),
   ownerAccountId: boatBaseSchema.shape.ownerAccountId,
 });
 
@@ -142,7 +146,9 @@ export interface BoatFilterInput {
   limit?: number;
   search?: string;
   active?: boolean;
-  regionId?: (typeof REGION_IDS)[number];
+  regionId?: RegionId;
+  /** Only boats in no region: they can't be on the site until they have one. */
+  noRegion?: boolean;
   ownerAccountId?: string;
   /** Only boats with no active, priced rate: they can't be quoted. */
   noRate?: boolean;

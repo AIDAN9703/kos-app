@@ -37,43 +37,51 @@ import {
 import { useToast } from "@/shared/lib/hooks/use-toast";
 
 // Validation schema
-const blogFormSchema = z.object({
-  title: z.string().min(1, "Enter a title.").max(200, "Use 200 characters or fewer for the title."),
-  slug: z
-    .string()
-    .min(1, "Enter a URL slug.")
-    .max(100, "Use 100 characters or fewer for the URL slug.")
-    .regex(/^[a-z0-9-]+$/, "Use only lowercase letters, numbers and hyphens."),
-  excerpt: z
-    .string()
-    .min(1, "Enter an excerpt.")
-    .max(500, "Use 500 characters or fewer for the excerpt."),
-  content: z.string().min(1, "Enter the post's content."),
-  status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED", "SCHEDULED"]),
-  category: z.enum([
-    "FLEET_NEWS",
-    "CONSERVATION",
-    "TIPS_ADVICE",
-    "CASE_STUDY",
-    "COMPANY_NEWS",
-    "SAFETY",
-    "EVENTS",
-  ]),
-  author: z
-    .string()
-    .min(1, "Enter an author.")
-    .max(100, "Use 100 characters or fewer for the author."),
-  isFeatured: z.boolean(),
-  featuredImage: z.string().optional(),
-  imageAlt: z.string().optional(),
-  metaTitle: z.string().max(60, "Use 60 characters or fewer for the meta title.").optional(),
-  metaDescription: z
-    .string()
-    .max(160, "Use 160 characters or fewer for the meta description.")
-    .optional(),
-  publishedAt: z.string().optional(),
-  scheduledFor: z.string().optional(),
-});
+const blogFormSchema = z
+  .object({
+    title: z
+      .string()
+      .min(1, "Enter a title.")
+      .max(200, "Use 200 characters or fewer for the title."),
+    slug: z
+      .string()
+      .min(1, "Enter a URL slug.")
+      .max(100, "Use 100 characters or fewer for the URL slug.")
+      .regex(/^[a-z0-9-]+$/, "Use only lowercase letters, numbers and hyphens."),
+    excerpt: z
+      .string()
+      .min(1, "Enter an excerpt.")
+      .max(500, "Use 500 characters or fewer for the excerpt."),
+    content: z.string().min(1, "Enter the post's content."),
+    status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED", "SCHEDULED"]),
+    category: z.enum([
+      "FLEET_NEWS",
+      "CONSERVATION",
+      "TIPS_ADVICE",
+      "CASE_STUDY",
+      "COMPANY_NEWS",
+      "SAFETY",
+      "EVENTS",
+    ]),
+    author: z
+      .string()
+      .min(1, "Enter an author.")
+      .max(100, "Use 100 characters or fewer for the author."),
+    isFeatured: z.boolean(),
+    featuredImage: z.string().optional(),
+    imageAlt: z.string().optional(),
+    metaTitle: z.string().max(60, "Use 60 characters or fewer for the meta title.").optional(),
+    metaDescription: z
+      .string()
+      .max(160, "Use 160 characters or fewer for the meta description.")
+      .optional(),
+    publishedAt: z.string().optional(),
+    scheduledFor: z.string().optional(),
+  })
+  .refine((v) => v.status !== "SCHEDULED" || Boolean(v.scheduledFor), {
+    path: ["scheduledFor"],
+    error: "Pick a publish date.",
+  });
 
 type BlogFormData = z.infer<typeof blogFormSchema>;
 type TextName =
@@ -315,7 +323,7 @@ export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
                   <Field
                     label="Publish date"
                     htmlFor="blog-scheduled-for"
-                    hint="Publishes automatically at this time."
+                    hint="Publishes automatically within 15 minutes of this time."
                     error={errors.scheduledFor?.message}
                   >
                     <Controller

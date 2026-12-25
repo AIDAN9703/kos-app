@@ -4,7 +4,8 @@ import { uploadImageFlow } from "@/features/media/use-cases";
 import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
 import { assertCan, assertSignedIn, can } from "@/shared/lib/utils/auth-utils";
 import { mayAddPhotosTo } from "@/features/owner-listing/listing.data";
-import { insuranceFolder } from "./domain/insurance-file";
+import { isProductionDeployment } from "@/shared/lib/config";
+import { insuranceFolder, uploadFolder } from "./domain/insurance-file";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -81,7 +82,7 @@ export async function uploadImage(input: {
   return uploadImageFlow({
     file,
     fileName: `${type}_${Date.now()}.${file.name.split(".").pop()}`,
-    folder,
+    folder: uploadFolder(folder, isProductionDeployment()),
     tags,
     isPrivate: type === "insurance",
   });

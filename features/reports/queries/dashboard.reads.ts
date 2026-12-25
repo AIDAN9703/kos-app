@@ -9,6 +9,7 @@ import {
 } from "@/features/money/queries/finance.reads";
 import type { BoardRow } from "@/features/trips/board.types";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "@/features/trips/queries/trip-money.reads";
+import { boatTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { tripsInScope } from "@/features/trips/queries/trips.reads";
 import type { LocalDate } from "@/shared/domain/local-time";
@@ -110,13 +111,18 @@ export async function flaggedTrips(
   });
 }
 
-/** Live boats whose insurance runs out within 30 days, or has (3.7). */
+/** Live boats whose insurance runs out within 30 days, or has (3.7), each with its zone, where its last day is. */
 export async function insuranceExpiring(
   q: Queryable,
   now: Date
-): Promise<{ boatId: string; boatName: string; expiresAt: Date }[]> {
+): Promise<{ boatId: string; boatName: string; expiresAt: Date; timezone: string }[]> {
   const rows = await q
-    .select({ id: boats.id, name: boats.name, expiry: boats.insuranceExpiry })
+    .select({
+      id: boats.id,
+      name: boats.name,
+      expiry: boats.insuranceExpiry,
+      timezone: boatTimezoneSql,
+    })
     .from(boats)
     .where(
       and(
@@ -125,7 +131,12 @@ export async function insuranceExpiring(
         lt(boats.insuranceExpiry, daysFrom(now, RULES.insuranceReminderDays))
       )
     );
-  return rows.map((b) => ({ boatId: b.id, boatName: b.name, expiresAt: b.expiry as Date }));
+  return rows.map((b) => ({
+    boatId: b.id,
+    boatName: b.name,
+    expiresAt: b.expiry as Date,
+    timezone: b.timezone,
+  }));
 }
 
 /**

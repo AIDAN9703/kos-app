@@ -22,8 +22,16 @@ interface SearchBarProps {
 }
 
 const RESULTS_PATH = "/boats/search";
-/** The URL's place: its name and the box searched. */
-const PLACE_KEYS = ["near", "ne_lat", "ne_lng", "sw_lat", "sw_lng", "zoom_level"] as const;
+/** The URL's place: its name and the box searched, or its region. A new place replaces either. */
+const PLACE_KEYS = [
+  "near",
+  "ne_lat",
+  "ne_lng",
+  "sw_lat",
+  "sw_lng",
+  "zoom_level",
+  "region",
+] as const;
 /** The most guests the stepper goes to; past it, people filter on the results page. */
 const MAX_GUESTS = 30;
 
@@ -99,13 +107,10 @@ export default function SearchBar({ size = "hero" }: SearchBarProps) {
   function submit() {
     if (place) return current.search(place, guests);
     if (typed === null) return current.search("same", guests);
-    // Typed but not picked: take the suggestion on offer rather than drop the text.
-    if (field.current?.pickSuggested()) {
-      searchOnPick.current = true;
-      return;
-    }
-    // Emptied: everywhere. Text no place matches: the place stays as it was.
-    current.search(typed.trim() === "" ? "none" : "same", guests);
+    if (typed.trim() === "") return current.search("none", guests);
+    // Typed but not picked: search the first suggestion. With none, the field says so and nothing opens.
+    searchOnPick.current = true;
+    field.current?.pickTyped();
   }
 
   const partName = cn(

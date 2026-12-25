@@ -106,10 +106,9 @@ export default function BoatListingCard({
 
   const images = [boat.mainImage, ...(boat.galleryImages || [])].filter(Boolean);
   const imageUrl = images[imageIndex] ?? null;
-  const location = boat.locationLabel && boat.locationLabel !== "N/A" ? boat.locationLabel : null;
 
   const metaParts: string[] = [];
-  if (location) metaParts.push(location);
+  if (boat.locationLabel) metaParts.push(boat.locationLabel);
   if (boat.capacity != null && boat.capacity > 0) {
     metaParts.push(`${boat.capacity} guests`);
   }

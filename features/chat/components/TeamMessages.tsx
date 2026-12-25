@@ -5,7 +5,8 @@ import { useState } from "react";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { BoatPhoto } from "@/features/profile/components/BoatPhoto";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
-import { dayWords, timeWords } from "@/shared/domain/when-words";
+import { dayWords } from "@/shared/domain/when-words";
+import { withZoneIfAway } from "@/shared/domain/zone";
 import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { KeyValueList, KeyValueRow } from "@/shared/components/blocks/key-value";
@@ -230,7 +231,7 @@ function TeamTripDetails({
           value={row.starts_at ? dayWords(row.starts_at, row.timezone, now) : "To be confirmed"}
         />
         {row.starts_at ? (
-          <KeyValueRow label="Time" value={timeWords(row.starts_at, row.timezone)} />
+          <KeyValueRow label="Time" value={withZoneIfAway(row.starts_at, row.timezone, "h:mm a")} />
         ) : null}
         <KeyValueRow label="Trip" value={formatTripRef(row.number)} />
       </KeyValueList>

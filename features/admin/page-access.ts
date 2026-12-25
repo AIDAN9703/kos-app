@@ -56,7 +56,8 @@ export const ADMIN_PAGE_ACCESS: Record<AdminPage, readonly PermissionRequest[]> 
   person: [{ user: ["get"], customer: ["view"], trip: ["view-all"] }],
   // getOwnerAccount, and getOwnerFaceExtras, which the owner page needs as a whole.
   owner: [{ owner: ["view"], trip: ["view-all"] }],
-  // Business rules, Regions, Automations: getPolicyForAdmin, listRegionsForAdmin, listAutomations.
+  // Business rules, Regions, Automations, Automated emails: getPolicyForAdmin, getRegionsPage,
+  // listAutomations, listAutomatedEmails.
   settings: [{ settings: ["view"] }],
   // Settings > Workspace members: getTeamPage (changing anything is team:manage, on the doors).
   team: [{ user: ["list"] }],

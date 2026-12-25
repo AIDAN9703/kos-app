@@ -4,11 +4,11 @@ import { logEvent } from "@/features/history/log";
 import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
 import { lockTrip, markFiguresStaleForBoat } from "@/features/trips/queries/trips.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { REGION_IDS } from "@/shared/domain/values";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
-import { getTurnaroundMinutes, tripBusyToRepad } from "../queries/boat-busy.reads";
+import { getRegionAndTurnaround, openTripsOn, tripBusyToRepad } from "../queries/boat-busy.reads";
+import { placeLabel } from "../boat-place";
 import { touchesRateSettings } from "../domain/boat-money";
 import { getRates } from "../queries/boat-rates.reads";
 import {
@@ -20,6 +20,7 @@ import {
   type LockedBoat,
 } from "../queries/boat-rates.writes";
 import { centsInput, priceFromNet, wholeNumber } from "./rate-inputs";
+import { insuranceOnNewClock, moveTripsWithBoat, planRegionMove } from "./region-move";
 
 const MINUTE_MS = 60_000;
 
@@ -39,12 +40,12 @@ const FIELD_LABELS: Record<keyof BoatBookingPatch, string> = {
   feedTokenVersion: "calendar feed links",
 };
 
-/** The boat after the patch, checked field by field (InvalidFields, for the boat form). */
+/**
+ * The boat after the patch, checked field by field (InvalidFields, for the boat form). Whether the
+ * region is there and takes boats is assertRegionTakesNew's.
+ */
 function checkPatch(boat: LockedBoat, patch: BoatBookingPatch): void {
   const next = { ...boat, ...definedOnly(patch) };
-  if (patch.regionId != null && !(REGION_IDS as readonly string[]).includes(patch.regionId)) {
-    throw new InvalidFields({ regionId: ["Pick one of KOS's regions."] });
-  }
   if (patch.markupPercent !== undefined) {
     wholeNumber(patch.markupPercent, "markupPercent", { min: 0, max: 50 }, "The markup");
   }
@@ -98,6 +99,11 @@ function checkPatch(boat: LockedBoat, patch: BoatBookingPatch): void {
   if (next.active && next.regionId === null) {
     throw new InvalidFields({ regionId: ["Set the boat's region before it goes live."] });
   }
+  // Only as it's turned on: one already live with no location still saves its other settings.
+  if (patch.active === true && !boat.active && !placeLabel(boat.locationLabel)) {
+    const message = "Set where the boat leaves from before it goes live.";
+    throw new InvalidFields({ locationLabel: [message] }, message);
+  }
 }
 
 function definedOnly(patch: BoatBookingPatch): BoatBookingPatch {
@@ -109,11 +115,18 @@ function definedOnly(patch: BoatBookingPatch): BoatBookingPatch {
  * cleaning fee, hours, notice, turnaround, insurance, Instant Book, live.
  * The markup and the cleaning fee set what KOS keeps: they need
  * boat:edit-rates too.
- * - A live boat needs a region (the boat_live_requires_region CHECK).
+ * - A live boat needs a region (the boat_live_requires_region CHECK), and
+ *   somewhere it leaves from (location_label) to be turned on.
  * - A boat can't move into a switched-off region, or go live in one
  *   (assertRegionTakesNew). One already there keeps its other settings.
- * - A new region moves the time zone of the boat's trips that have no region
- *   of their own, so their stored figures are marked behind (markFiguresStaleForBoat).
+ * - A new region takes the boat's open trips with it, so a trip and its boat
+ *   keep one region and one clock. It's refused, naming what to sort out,
+ *   when a trip has another boat too, or when a trip's or a block's times
+ *   would read differently there (region-move.ts).
+ * - A new region moves the time zone of the boat's closed trips that have no
+ *   region of their own, so their stored figures are marked behind
+ *   (markFiguresStaleForBoat).
+ * - The insurance keeps its calendar day on the new region's clock.
  * - Turning on a listing an owner made approves it in the same step: there
  *   is no review queue (rule 3.4), and the CHECK needs it approved to be live.
  * - A new markup moves every guest price that follows the owner's net (3.2).
@@ -135,19 +148,25 @@ export const updateBoatBookingSettings: UseCase<
       "Only an admin can change a boat's rates, margin or cleaning fee."
     );
   }
-  await lockTripsToRepad(ctx, input.boatId, input.patch.turnaroundMinutes);
-  if (input.patch.regionId !== undefined) await markFiguresStaleForBoat(ctx.tx, input.boatId);
+  const lockedTripIds = await lockTripsFirst(ctx, input.boatId, input.patch);
   const boat = await lockBoat(ctx.tx, input.boatId);
   checkPatch(boat, input.patch);
-  const movingIn = input.patch.regionId != null && input.patch.regionId !== boat.regionId;
+  const { regionId } = input.patch;
+  const moving = regionId !== undefined && regionId !== boat.regionId;
+  const movingIn = moving && regionId !== null;
   const goingLive = input.patch.active === true && !boat.active;
   if (movingIn || goingLive) {
     await assertRegionTakesNew(
       ctx.tx,
-      input.patch.regionId ?? boat.regionId,
+      regionId ?? boat.regionId,
       "boats",
       ctx.actor.kind === "STAFF" ? "staff" : "public"
     );
+  }
+  const move = moving ? await planRegionMove(ctx, boat, regionId, lockedTripIds) : null;
+  const patch: BoatBookingPatch = { ...input.patch };
+  if (move && patch.insuranceExpiry === undefined && boat.insuranceExpiry !== null) {
+    patch.insuranceExpiry = insuranceOnNewClock(boat.insuranceExpiry, move.from, move.to.timezone);
   }
   const userId = actorFields(ctx.actor).actorUserId;
 
@@ -155,17 +174,21 @@ export const updateBoatBookingSettings: UseCase<
     input.patch.active === true && !boat.active && boat.listingStatus !== "APPROVED";
   if (approving) await approveListing(ctx.tx, boat.id, { userId, at: ctx.now });
 
-  const { before, after } = await updateBoatBookingColumns(ctx.tx, boat.id, input.patch);
+  const { before, after } = await updateBoatBookingColumns(ctx.tx, boat.id, patch);
+  if (move) await moveTripsWithBoat(ctx, boat, move);
   const repadded =
     after.turnaroundMinutes !== undefined
       ? await repadTripBusy(ctx, boat.id, after.turnaroundMinutes)
       : [];
   const changed = Object.keys(after) as (keyof BoatBookingPatch)[];
   if (changed.length > 0) {
-    const what = [...new Set(changed.map((k) => FIELD_LABELS[k]))].join(", ");
+    // The insurance's new moment is the same day: only what was asked for is named.
+    const asked = changed.filter((k) => input.patch[k] !== undefined);
+    const what = [...new Set(asked.map((k) => FIELD_LABELS[k]))].join(", ");
     const data = {
       ...(approving ? { listingApproved: true, listingStatusBefore: boat.listingStatus } : {}),
       ...(repadded.length > 0 ? { repaddedTripBoatIds: repadded } : {}),
+      ...(move && move.trips.length > 0 ? { movedTripIds: move.trips.map((t) => t.tripId) } : {}),
     };
     await logEvent(ctx, {
       boatId: boat.id,
@@ -183,35 +206,45 @@ export const updateBoatBookingSettings: UseCase<
 };
 
 /**
- * Locks, in id order, the trips whose busy rows a new turnaround will
- * re-pad. Trips come first in the lock order (ARCHITECTURE 2), so this runs
- * before the boat is locked. Nothing when the turnaround isn't changing (or
- * isn't valid: checkPatch refuses it next). A trip deleted meanwhile (an
- * abandoned Instant Book) is skipped; one booked meanwhile is locked by
- * moveTripBoatBusy itself.
+ * Locks, in id order, the trips the change will write: those whose busy rows
+ * a new turnaround re-pads, and the open ones a new region takes along. Trips
+ * come first in the lock order (ARCHITECTURE 2), so this runs before the boat
+ * is locked. Nothing when neither is changing (or the turnaround isn't valid:
+ * checkPatch refuses it next). A trip deleted meanwhile (an abandoned Instant
+ * Book) is skipped. One booked meanwhile is locked by moveTripBoatBusy itself
+ * when it's re-padded, and refuses a new region (planRegionMove). Returns the
+ * trips it locked.
  */
-async function lockTripsToRepad(
+async function lockTripsFirst(
   ctx: Ctx,
   boatId: string,
-  turnaroundMinutes: number | undefined
-): Promise<void> {
-  if (
-    turnaroundMinutes === undefined ||
-    !Number.isSafeInteger(turnaroundMinutes) ||
-    turnaroundMinutes < 0
-  ) {
-    return;
-  }
-  const current = await getTurnaroundMinutes(ctx.tx, boatId);
-  if (current === null || current === turnaroundMinutes) return;
-  const rows = await tripBusyToRepad(ctx.tx, boatId, ctx.now, turnaroundMinutes);
+  { turnaroundMinutes, regionId }: BoatBookingPatch
+): Promise<Set<string>> {
+  const locked = new Set<string>();
+  if (turnaroundMinutes === undefined && regionId === undefined) return locked;
+  const current = await getRegionAndTurnaround(ctx.tx, boatId);
+  if (current === null) return locked;
+  const repads =
+    turnaroundMinutes !== undefined &&
+    Number.isSafeInteger(turnaroundMinutes) &&
+    turnaroundMinutes >= 0 &&
+    turnaroundMinutes !== current.turnaroundMinutes;
+  const moves = regionId !== undefined && regionId !== current.regionId;
+
+  const rows = [
+    ...(repads ? await tripBusyToRepad(ctx.tx, boatId, ctx.now, turnaroundMinutes) : []),
+    ...(moves ? await openTripsOn(ctx.tx, boatId) : []),
+  ];
   for (const tripId of [...new Set(rows.map((r) => r.tripId))].sort()) {
     try {
       await lockTrip(ctx.tx, tripId);
+      locked.add(tripId);
     } catch (error) {
       if (!(error instanceof AccessDenied)) throw error;
     }
   }
+  if (moves) await markFiguresStaleForBoat(ctx.tx, boatId);
+  return locked;
 }
 
 /**

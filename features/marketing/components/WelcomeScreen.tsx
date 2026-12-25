@@ -45,7 +45,7 @@ import {
   sectionProblem,
   type SendBlocker,
 } from "./send-blockers";
-import { SendTestButton } from "./SendTestButton";
+import { SendTestButton } from "@/shared/admin/components/SendTestButton";
 import { draftInput } from "./use-campaign-autosave";
 
 const OFFER_ID = "offer";

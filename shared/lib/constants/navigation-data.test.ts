@@ -22,7 +22,9 @@ import {
   marketingHomeFor,
   marketingSectionsFor,
   mayAny,
+  menuWithPlaces,
   navHrefFor,
+  navigationData,
   portalsFor,
   profileAreasFor,
   quickActionsFor,
@@ -128,7 +130,14 @@ describe("the admin shell follows the viewer's permissions", () => {
   const ALL_PILLS = ["Dashboard", "Trips", "Calendar", "Boats", "Directory", "Money", "Marketing"];
   const DAILY_PILLS = ALL_PILLS.filter((pill) => pill !== "Marketing");
   // The rail's order, one list.
-  const ALL_TABS = ["Business rules", "Workspace members", "Add-ons", "Regions", "Automations"];
+  const ALL_TABS = [
+    "Business rules",
+    "Workspace members",
+    "Add-ons",
+    "Regions",
+    "Automations",
+    "Automated emails",
+  ];
   const ALL_MARKETING = ["Calendar", "Idea Studio", "Campaigns", "Offers", "Mailing list", "Blog"];
   const ALL_NEW = ["New trip or lead", "New boat", "New owner", "New person"];
 
@@ -178,6 +187,7 @@ describe("the admin shell follows the viewer's permissions", () => {
       "Workspace members",
       "Regions",
       "Automations",
+      "Automated emails",
     ]);
     expect(marketingSectionsFor(may)).toEqual([]);
     expect(settingsHomeFor(may)).toBe("/admin/settings");
@@ -242,6 +252,7 @@ describe("the admin shell follows the viewer's permissions", () => {
       Blog: ADMIN_PAGE_ACCESS.blog,
       Regions: ADMIN_PAGE_ACCESS.settings,
       Automations: ADMIN_PAGE_ACCESS.settings,
+      "Automated emails": ADMIN_PAGE_ACCESS.settings,
     };
     for (const item of [...ADMIN_NAV_ITEMS, ...ADMIN_SETTINGS_TABS]) {
       expect(item.access, item.label).toEqual(pageOf[item.label]);
@@ -389,6 +400,7 @@ describe("the section rails", () => {
         "Add-ons",
         "Regions",
         "Automations",
+        "Automated emails",
       ]);
       expect(railOf(ADMIN_MARKETING_AREA, ...VIEWERS[name]), name).toEqual([
         "Calendar",
@@ -408,12 +420,14 @@ describe("the section rails", () => {
       "Add-ons",
       "Regions",
       "Automations",
+      "Automated emails",
     ]);
     expect(railOf(ADMIN_SETTINGS_AREA, "finance")).toEqual([
       "Business rules",
       "Workspace members",
       "Regions",
       "Automations",
+      "Automated emails",
     ]);
     expect(railOf(ADMIN_MARKETING_AREA, "ops")).toEqual([]);
     expect(railOf(ADMIN_MARKETING_AREA, "finance")).toEqual([]);
@@ -443,6 +457,33 @@ describe("the section rails", () => {
         label
       ).toBe(true);
     }
+  });
+});
+
+describe("menuWithPlaces", () => {
+  const locations = (menu: ReturnType<typeof menuWithPlaces>) =>
+    menu
+      .find((item) => item.label === "Explore")
+      ?.sections?.find((section) => section.title === "Locations")
+      ?.items.map(({ label, href }) => ({ label, href }));
+  const places = [{ label: "Hamptons", href: "/boats/search?region=hamptons" }];
+
+  it("lists the places given under Locations, and leaves the rest of the menu alone", () => {
+    const menu = menuWithPlaces(places);
+    expect(locations(menu)).toEqual(places);
+    const others = (m: typeof menu) =>
+      m.flatMap((item) => item.sections ?? []).filter((section) => section.title !== "Locations");
+    expect(others(menu)).toEqual(others(navigationData.main));
+    expect(labels(menu)).toEqual(["Explore", "List your boat"]);
+  });
+
+  it("keeps the towns when there are no places to go by", () => {
+    expect(locations(menuWithPlaces([]))?.map((place) => place.label)).toEqual([
+      "Miami",
+      "Fort Lauderdale",
+      "Naples",
+      "West Palm Beach",
+    ]);
   });
 });
 

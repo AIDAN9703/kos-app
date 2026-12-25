@@ -41,14 +41,14 @@ interface PeriodScoped {
   regionId: RegionId | null;
 }
 
-/** The header row's: the picked period and region, and the regions (only when more than one is active). */
+/** The header row's: the picked period and region, and the regions (only with more than one to pick from). */
 export interface DashboardPeriodVM extends PeriodScoped {
   regions: { id: RegionId; name: string }[];
 }
 
 /** Totals, the chart and the guests' payments for the trips sailing in the period. */
 export interface PerformanceVM extends PeriodScoped {
-  /** Only when more than one region is active. */
+  /** Only with more than one to pick from. */
   regions: { id: RegionId; name: string }[];
   /** Trips whose figures are being worked out again (figuresBehind): in no total yet, or as they were. */
   behind: number;

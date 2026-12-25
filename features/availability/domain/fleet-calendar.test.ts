@@ -133,6 +133,10 @@ describe("itemText", () => {
     expect(itemText(item({ id: "b", ...at, tripId: null, tripRef: null, guestName: null }), MIAMI).sub).toBe("Checkout");
   });
 
+  it("names the clock of a boat that isn't on the team's", () => {
+    expect(itemText(item({ id: "a", ...at }), "America/Chicago").label).toBe("KOS-1042 · Maria Alvarez, 9a–1p CST");
+  });
+
   it("reads a hold as who it's held for and why", () => {
     const hold = item({ id: "h", ...at, kind: "hold", busyKind: "QUOTE_HOLD", guestName: "Omar Haddad", clash: true });
     expect(itemText(hold, MIAMI)).toEqual({

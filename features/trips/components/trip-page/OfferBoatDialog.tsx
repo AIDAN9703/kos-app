@@ -13,7 +13,8 @@ import {
 } from "@/shared/components/ui/dialog";
 import { swapTripBoatAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
-import { dayWords, timeWords } from "@/shared/domain/when-words";
+import { dayWords } from "@/shared/domain/when-words";
+import { withZoneIfAway } from "@/shared/domain/zone";
 import { useTripRunner } from "./TripRunner";
 
 type Boat = TripPageVM["boats"][number];
@@ -74,7 +75,7 @@ export function OfferBoatDialog({
           <DialogTitle>Offer another boat</DialogTitle>
           <DialogDescription>
             {trip.tripRef} · {dayWords(boat.startsAt, trip.timezone, new Date())},{" "}
-            {timeWords(boat.startsAt, trip.timezone)} · {boat.guestCount}{" "}
+            {withZoneIfAway(boat.startsAt, trip.timezone, "h:mm a")} · {boat.guestCount}{" "}
             {boat.guestCount === 1 ? "guest" : "guests"}. The boat you pick takes {boat.boatName}
             &apos;s place, and its owner is asked.
           </DialogDescription>

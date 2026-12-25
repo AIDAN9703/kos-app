@@ -21,7 +21,7 @@ import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import type { BoatRuleFacts } from "../domain/boat-rules";
 import type { WorkerFacts } from "../domain/crew-rules";
 import type { TripBoatRow } from "../trip.types";
-import { boatTimezoneSql, uniqueIds } from "./trip-sql";
+import { boatTimezoneSql, tripTimezoneSql, uniqueIds } from "./trip-sql";
 
 /** The stages in which a captain is taken for the trip's time (rule 12.2). */
 const CAPTAIN_BUSY_STAGES: TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED"];
@@ -150,7 +150,7 @@ export async function listUpcomingJobBoats(
       tripBoatId: tripBoats.id,
       boatName: boats.name,
       startsAt: tripBoats.startsAt,
-      timezone: boatTimezoneSql,
+      timezone: tripTimezoneSql,
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))

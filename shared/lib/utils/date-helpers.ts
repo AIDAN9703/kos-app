@@ -36,7 +36,7 @@ export function convertBoatDateTimeToUTC(
  * Format an instant in the BOAT's local time — the only correct clock for a
  * charter, since the boat leaves a physical dock. Never renders in the
  * viewer's timezone, so a customer in Chicago and the captain in Miami read
- * the same departure hour. Include "zzz" in the pattern for the zone label.
+ * the same departure hour. To name the zone, use withZone (shared/domain/zone.ts).
  */
 export function formatBoatLocal(
   dateTime: Date | string | null | undefined,

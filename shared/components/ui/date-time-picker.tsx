@@ -4,6 +4,8 @@ import * as React from "react";
 import { format } from "date-fns";
 import { convertBoatDateTimeToUTC, formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
+import { zoneLabel } from "@/shared/domain/zone";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { Calendar } from "@/shared/components/ui/calendar";
 import { Field } from "@/shared/components/ui/field";
@@ -66,7 +68,7 @@ export function DateTimePicker({
   // The boat's day at the browser's midnight (the calendar's days). From the string, not the
   // instant, so the grid opens on the boat's month even where the browser is on another day.
   const boatDay = boatDateStr ? new Date(`${boatDateStr}T00:00:00`) : undefined;
-  const zoneLabel = formatBoatLocal(date ?? new Date(), timeZone, "zzz");
+  const zone = zoneLabel(isValid ? date! : new Date(), timeZone || DEFAULT_TIMEZONE);
   // The stored minute exactly, from the first render: picking only a new day
   // keeps it, and the list offers a minute off the quarter hour (14:59) as-is.
   const time = boatTimeStr || pickedTime;
@@ -90,7 +92,7 @@ export function DateTimePicker({
   };
 
   const display = isValid
-    ? `${formatBoatLocal(date!, timeZone, "MMM d, yyyy")} at ${to12Hour(time)} ${zoneLabel}`
+    ? `${formatBoatLocal(date!, timeZone, "MMM d, yyyy")} at ${to12Hour(time)} ${zone}`
     : placeholder;
 
   return (

@@ -216,7 +216,7 @@ describe("monthlyStatements", () => {
       ok: true,
       counts: { errors: 0, owners: 0, awaitingDecision: 0, noRecipient: 0 },
       notes: [
-        "Statements go out on days 1 to 3 of the month, once every region is on the same day.",
+        "Statements go out on days 1 to 3 of the month, once last month is over in every region.",
       ],
     });
   });
@@ -357,6 +357,39 @@ describe("monthlyStatements", () => {
       ["owner_statement:o1:2026-10:to:jane@x.com", "2026-10"],
     ]);
     expect(again.counts).toMatchObject({ duplicate: 1 });
+  });
+
+  it("isn't held back by a region far to the east, and lists each trip in one month only", async () => {
+    // 13:00Z on Nov 1 is already Nov 2 in Auckland.
+    m.activeRegionTimezones.mockResolvedValue([...ZONES, "Pacific/Auckland"]);
+    // 12:00Z on Oct 31 is Nov 1 in Auckland, and still October in New York.
+    const edge = new Date("2026-10-31T12:00:00Z");
+    m.statementTripBoats.mockResolvedValue([
+      tripBoat({ startsAt: edge }),
+      tripBoat({ tripBoatId: "tb9", startsAt: edge, timezone: "Pacific/Auckland" }),
+    ]);
+    m.statementPayouts.mockResolvedValue([]);
+    withLines([
+      line({ tripBoatId: "tb1", startsAt: edge }),
+      line({
+        tripBoatId: "tb9",
+        tripRef: "KOS-1050",
+        startsAt: edge,
+        timezone: "Pacific/Auckland",
+      }),
+    ]);
+
+    await monthlyStatements(firstOfNovember);
+    await monthlyStatements(new Date("2026-12-01T13:00:00Z"));
+
+    const sent = m.sendMessage.mock.calls.map((c) => [
+      c[0].dedupeKey,
+      c[0].data.trips.map((t: { tripRef: string }) => t.tripRef),
+    ]);
+    expect(sent).toEqual([
+      ["owner_statement:o1:2026-10:to:jane@x.com", ["KOS-1042"]],
+      ["owner_statement:o1:2026-11:to:jane@x.com", ["KOS-1050"]],
+    ]);
   });
 
   it("sends nothing when no owner had a trip or a payout", async () => {

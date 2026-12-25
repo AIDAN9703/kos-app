@@ -141,23 +141,43 @@ describe("insuranceWindow", () => {
 describe("statement months", () => {
   const zones = ["America/Chicago", "America/New_York", "Europe/Athens"];
 
-  it("covers last month on the 1st, once every region is on the 1st", () => {
+  it("covers last month on the 1st, once it's over in every region", () => {
     expect(statementMonth(at("2026-11-01T13:00:00Z"), zones)).toBe("2026-10");
     expect(statementMonth(at("2027-01-01T13:00:00Z"), zones)).toBe("2026-12");
     // 03:00Z: still Oct 31 in Chicago and New York.
     expect(statementMonth(at("2026-11-01T03:00:00Z"), zones)).toBeNull();
+    // The minute Chicago, the last of them, reaches Nov 1 (midnight CDT is 05:00Z).
+    expect(statementMonth(at("2026-11-01T04:59:59Z"), zones)).toBeNull();
+    expect(statementMonth(at("2026-11-01T05:00:00Z"), zones)).toBe("2026-10");
     // 23:00Z: already Nov 2 in Athens.
-    expect(statementMonth(at("2026-11-01T23:00:00Z"), zones)).toBeNull();
+    expect(statementMonth(at("2026-11-01T23:00:00Z"), zones)).toBe("2026-10");
   });
 
   it("still covers last month on the 2nd and 3rd, to make up a missed run", () => {
     expect(statementMonth(at("2026-11-02T13:00:00Z"), zones)).toBe("2026-10");
     expect(statementMonth(at("2026-11-03T13:00:00Z"), zones)).toBe("2026-10");
     expect(statementMonth(at("2027-01-03T13:00:00Z"), zones)).toBe("2026-12");
-    // 23:00Z on the 3rd: already the 4th in Athens.
-    expect(statementMonth(at("2026-11-03T23:00:00Z"), zones)).toBeNull();
+    // 23:00Z on the 3rd: already the 4th in Athens, still the 3rd in New York.
+    expect(statementMonth(at("2026-11-03T23:00:00Z"), zones)).toBe("2026-10");
     expect(statementMonth(at("2026-11-04T13:00:00Z"), zones)).toBeNull();
     expect(statementMonth(at("2026-10-31T13:00:00Z"), zones)).toBeNull();
+  });
+
+  it("goes out on the 1st at 13:00Z wherever the regions are, and names one month on days 1 to 3", () => {
+    const world = [
+      [...zones, "Pacific/Auckland"],
+      [...zones, "Australia/Sydney"],
+      ["Pacific/Honolulu", "Pacific/Kiritimati"],
+    ];
+    for (const list of world) {
+      for (const day of ["01", "02", "03"]) {
+        expect(statementMonth(at(`2027-02-${day}T13:00:00Z`), list)).toBe("2027-01");
+        expect(statementMonth(at(`2027-01-${day}T13:00:00Z`), list)).toBe("2026-12");
+      }
+      expect(statementMonth(at("2027-02-04T13:00:00Z"), list)).toBeNull();
+      // The last day: Auckland, Sydney and Kiritimati are already in the new month, the rest aren't.
+      expect(statementMonth(at("2027-01-31T13:00:00Z"), list)).toBeNull();
+    }
   });
 
   it("falls back to UTC with no regions", () => {

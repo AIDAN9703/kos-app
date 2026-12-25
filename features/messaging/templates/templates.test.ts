@@ -641,7 +641,9 @@ describe("the owner templates", () => {
   it("an ask says whether the guest has paid, never that the guest pays after a yes (B36)", () => {
     const before = SAMPLES["owner.confirm_request"];
     const email = renderEmail("owner.confirm_request", before);
-    expect(email.previewText).toBe("Answer by Fri 2:15 PM. Not booked yet: the guest hasn't paid.");
+    expect(email.previewText).toBe(
+      "Answer by Fri 2:15 PM EST. Not booked yet: the guest hasn't paid."
+    );
     expect(email.text).toContain("Not booked yet: the guest hasn't paid.");
     expect(renderSms("owner.confirm_request", before)).toContain(
       "You'd earn $2,400.00. Not booked yet. Answer by"
@@ -668,9 +670,9 @@ describe("the owner templates", () => {
       (v) => v.name === "owner.new_booking" && v.label.startsWith("paid while")
     )!;
     const paidAsk = run(waiting);
-    expect(paidAsk.email.subject).toBe("The guest paid: can Kismet do Sat Nov 28, 11 AM-3 PM?");
+    expect(paidAsk.email.subject).toBe("The guest paid: can Kismet do Sat Nov 28, 11 AM-3 PM EST?");
     expect(paidAsk.email.text).toContain("KOS Yachts confirms the booking once you say yes.");
-    expect(paidAsk.email.text).toContain("Please answer by Fri 2:15 PM.");
+    expect(paidAsk.email.text).toContain("Please answer by Fri 2:15 PM EST.");
     expect(paidAsk.email.text).not.toContain("Not booked yet");
     expect(paidAsk.sms).toContain("the guest has paid for Kismet Sat Nov 28");
   });

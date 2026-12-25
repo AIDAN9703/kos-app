@@ -5,6 +5,7 @@ import { Check, ChevronDown } from "lucide-react";
 import BoatListingCard from "@/features/boats/components/BoatListingCard";
 import type { BoatCard } from "@/features/boats/boat.types";
 import { useSearchURL } from "@/features/search/hooks/useSearchURL";
+import type { Place } from "@/features/search/lib/places";
 import { Button } from "@/shared/components/ui/button";
 import {
   DropdownMenu,
@@ -32,6 +33,10 @@ interface SearchResultsProps {
   totalPages: number;
   /** The map is beside the list, so the list has half the room. */
   showMap: boolean;
+  /** The region searched (`?region=`), by name. */
+  region: string | null;
+  /** Places to offer when nothing was found. */
+  places: Place[];
 }
 
 /** The orders the search offers (`?sort=`, read by the query builder). The first is the default. */
@@ -68,10 +73,12 @@ export default function SearchResults({
   currentPage,
   totalPages,
   showMap,
+  region,
+  places,
 }: SearchResultsProps) {
   const { searchParams, isPending, updateSearchParams } = useSearchURL();
 
-  // No place searched: the whole fleet, so the heading names no place.
+  // No place or region searched: the whole fleet, so the heading names none.
   const near = parseStringParam(searchParams.get("near"));
   const sort =
     SORT_OPTIONS.find((option) => option.value === searchParams.get("sort")) ?? SORT_OPTIONS[0];
@@ -94,7 +101,8 @@ export default function SearchResults({
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight text-primary sm:text-2xl">
-            Boat rentals &amp; charters{near ? ` in ${near}` : ""}
+            {region ? `${region} boat rentals` : "Boat rentals"} &amp; charters
+            {near ? ` in ${near}` : ""}
           </h1>
           {totalCount > 0 ? (
             <p className="mt-1 text-sm text-muted-foreground">
@@ -147,7 +155,7 @@ export default function SearchResults({
           ))}
         </div>
       ) : (
-        <SearchResultsFallback />
+        <SearchResultsFallback places={places} />
       )}
 
       {totalPages > 1 ? (

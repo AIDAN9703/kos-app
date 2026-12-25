@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { addDays } from "@/shared/domain/local-time";
+import { zoneLabel } from "@/shared/domain/zone";
 import {
   BOOKING_SOURCES,
   isMarketplace,
@@ -142,7 +143,7 @@ export const BUSY_KIND_LABELS: Record<BusyKind, string> = {
  * - "Sat, Oct 24 · 8:00 PM – midnight" when it ends at the next midnight
  * - "Sat, Oct 24, 10:00 AM – Mon, Oct 26, 6:00 PM" across days
  *
- * `year` adds the year to each date; `zone` adds the zone's short name ("EDT").
+ * `year` adds the year to each date; `zone` adds the zone's name ("EDT", "Athens time").
  * When the start and end fall either side of a DST change, each time gets its
  * own ("10:00 AM EDT – Mon, Nov 2, 6:00 PM EST"). `tight` drops the spaces
  * around the dash ("10:00 AM–2:00 PM"), as the portals' screens write ranges;
@@ -157,8 +158,8 @@ export function formatBoatWhen(
   const at = (d: Date, pattern: string) => formatInTimeZone(d, timezone, pattern);
   const day = (d: Date) => at(d, opts.year ? "EEE, MMM d, yyyy" : "EEE, MMM d");
   const time = (d: Date) => at(d, "h:mm a");
-  const endZone = opts.zone ? ` ${at(endsAt, "zzz")}` : "";
-  const startZone = opts.zone ? ` ${at(startsAt, "zzz")}` : "";
+  const endZone = opts.zone ? ` ${zoneLabel(endsAt, timezone)}` : "";
+  const startZone = opts.zone ? ` ${zoneLabel(startsAt, timezone)}` : "";
   // One zone name at the end, unless the clock changed between start and end.
   const from = `${time(startsAt)}${startZone === endZone ? "" : startZone}`;
   const dash = opts.tight ? "–" : " – ";

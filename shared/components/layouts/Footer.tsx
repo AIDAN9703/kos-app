@@ -2,15 +2,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { Instagram } from "lucide-react";
 import { FaYoutube, FaTiktok } from "react-icons/fa";
-import { navigationData } from "@/shared/lib/constants/navigation-data";
+import { TOWN_LINKS, type Place } from "@/features/search/lib/places";
 import { CookieSettingsButton } from "@/shared/components/CookieSettingsButton";
-
-/* "Top locations" is derived from the same navigationData the header uses,
-   so a new destination added there shows up in the footer for free. */
-const topLocations =
-  navigationData.main
-    .find((i) => i.label === "Explore")
-    ?.sections?.find((s) => s.title === "Locations")?.items ?? [];
 
 /** How many destinations the footer lists. */
 const LOCATIONS_SHOWN = 8;
@@ -49,10 +42,6 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
       { label: "Sales & purchase", href: "/services/sales" },
     ],
   },
-  {
-    title: "Top locations",
-    links: topLocations.slice(0, LOCATIONS_SHOWN).map((l) => ({ label: l.label, href: l.href })),
-  },
 ];
 
 const LEGAL_LINKS = [
@@ -76,14 +65,16 @@ const smallPrint = "text-xs text-slate-500 transition-colors hover:text-primary"
 /**
  * The site's footer: four columns of links and a "Connect with us" column,
  * all in the page's navy on white with room between the lines, then one
- * quiet row of small print.
+ * quiet row of small print. "Top locations" are the header menu's own places (getPlaces).
  */
-export default function Footer() {
+export default function Footer({ places }: { places: Place[] }) {
+  const locations = (places.length > 0 ? places : TOWN_LINKS).slice(0, LOCATIONS_SHOWN);
+  const columns = [...COLUMNS, { title: "Top locations", links: locations }];
   return (
     <footer className="border-t border-gray-200 bg-white">
       <div className="mx-auto max-w-[1200px] px-4 pt-14 pb-8 sm:px-8 lg:pt-20 lg:pb-10">
         <div className="grid grid-cols-2 gap-x-6 gap-y-12 sm:grid-cols-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.3fr)] lg:gap-x-8">
-          {COLUMNS.map((column) => (
+          {columns.map((column) => (
             <nav key={column.title} aria-label={column.title}>
               <h3 className={heading}>{column.title}</h3>
               <ul className="mt-5 space-y-3.5">

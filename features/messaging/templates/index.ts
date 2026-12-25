@@ -84,7 +84,7 @@ export interface TemplateData {
   };
   "guest.request_received": {
     trip: TripEmailData;
-    /** ISO: the owner's deadline on an Ask boat ("You'll hear by 6:00 PM", PORTALS 7.9). */
+    /** ISO: the owner's deadline on an Ask boat ("You'll hear by Fri 6:00 PM EDT", PORTALS 7.9). */
     hearBy?: string | null;
   };
   /** The owner can't do a website request (PORTALS 7.7). `day`: "Nov 28". */
@@ -206,14 +206,14 @@ export interface TemplateData {
   "captain.trip_cancelled": { sheet: CaptainTripSheet; why: "CANCELLED" | "TAKEN_OFF" };
   /**
    * An owner's ask (PORTALS 7.3) and its reminder (7.8). `answerBy` is worded on
-   * the boat's clock ("Fri 2:15 PM"); `changed` says what moved when it's asked
+   * the boat's clock ("Fri 2:15 PM EST"); `changed` says what moved when it's asked
    * again ("was Sat 10 AM–2 PM, now Sat 1–5 PM").
    */
   "owner.confirm_request": { charter: OwnerCharterNote; answerBy: string; changed: string | null };
   "owner.confirm_reminder": { charter: OwnerCharterNote; answerBy: string; changed: string | null };
   /**
    * A guest paid for a charter (7.11). `answerBy` is set when the owner's ask is
-   * still running: they still have to answer, by then ("Fri 2:15 PM"); null
+   * still running: they still have to answer, by then ("Fri 2:15 PM EST"); null
    * when they already said yes.
    */
   "owner.new_booking": { charter: OwnerCharterNote; answerBy: string | null };

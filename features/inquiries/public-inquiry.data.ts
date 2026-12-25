@@ -6,9 +6,10 @@ import { db } from "@/database/client";
 import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
 import type { WebsiteForm } from "@/shared/domain/values";
 import { systemActor } from "@/shared/lib/auth/actor";
+import { takeTry } from "@/shared/lib/auth/try-limit";
 import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { checkRateLimit, getClientIp, TEN_MINUTES } from "@/shared/lib/utils/rate-limit";
+import { getClientIp } from "@/shared/lib/utils/rate-limit";
 import { emailSchema, phoneRequiredSchema } from "@/shared/lib/validation/common";
 import {
   requestToBookSchema,
@@ -25,15 +26,15 @@ import { submitInquiry, type SubmitInquiryInput } from "./use-cases";
  * used to flood the inbox or someone's mailbox.
  */
 
-/** Five sends per form per address and three per email, every ten minutes. */
+const TEN_MINUTES = 10 * 60;
+
+/** Five sends per form per address and three per email, every ten minutes, across every server. */
 async function throttle(form: WebsiteForm, email: string): Promise<void> {
   const ip = await getClientIp();
-  const perIp = checkRateLimit(`inquiry:${form}:ip:${ip}`, { limit: 5, windowMs: TEN_MINUTES });
-  const perEmail = checkRateLimit(`inquiry:email:${email.trim().toLowerCase()}`, {
-    limit: 3,
-    windowMs: TEN_MINUTES,
-  });
-  if (!perIp.allowed || !perEmail.allowed) {
+  const allowed =
+    (await takeTry(`inquiry-${form.toLowerCase()}`, ip, { window: TEN_MINUTES, max: 5 })) &&
+    (await takeTry("inquiry-email", email, { window: TEN_MINUTES, max: 3 }));
+  if (!allowed) {
     throw new UserFacingError("You've sent a few already. Please try again in a few minutes.", 409);
   }
 }

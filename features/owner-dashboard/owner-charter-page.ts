@@ -1,5 +1,8 @@
 import { formatInTimeZone } from "date-fns-tz";
 import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
+import { formatBoatWhen } from "@/features/trips/trip-presentation";
+import { addDays, localDate } from "@/shared/domain/local-time";
+import { withZone } from "@/shared/domain/zone";
 import type { ChipTone } from "./owner-presentation";
 import type { LastPayout } from "./payout-words";
 
@@ -10,22 +13,16 @@ import type { LastPayout } from "./payout-words";
  */
 
 /**
- * "Sat, Nov 28 · 11:00 AM–3:00 PM" on the boat's clock (a multi-day charter
+ * "Sat, Nov 28 · 11:00 AM–3:00 PM EST" on the boat's clock (a multi-day charter
  * shows both days). With `now`, a day in another year carries its year.
  */
 export function charterWhen(
   v: { startsAt: Date; endsAt: Date; timezone: string },
   now?: Date
 ): string {
-  const at = (d: Date, p: string) => formatInTimeZone(d, v.timezone, p);
-  const year =
-    now && at(v.startsAt, "yyyy") !== formatInTimeZone(now, v.timezone, "yyyy") ? ", yyyy" : "";
-  const sameDay =
-    at(v.startsAt, "yyyy-MM-dd") === at(new Date(v.endsAt.getTime() - 1), "yyyy-MM-dd");
-  if (!sameDay) {
-    return `${at(v.startsAt, `EEE, MMM d${year}, h:mm a`)} – ${at(v.endsAt, `EEE, MMM d${year}, h:mm a`)}`;
-  }
-  return `${at(v.startsAt, `EEE, MMM d${year}`)} · ${at(v.startsAt, "h:mm a")}–${at(v.endsAt, "h:mm a")}`;
+  const yearOf = (d: Date) => formatInTimeZone(d, v.timezone, "yyyy");
+  const year = now !== undefined && yearOf(v.startsAt) !== yearOf(now);
+  return formatBoatWhen(v.startsAt, v.endsAt, v.timezone, { year, zone: true, tight: true });
 }
 
 /** "8 guests · Anniversary". */
@@ -57,13 +54,13 @@ export function waitingOnYou<T extends Pick<OwnerCharterView, "answer" | "closed
   return views.filter(canAnswer);
 }
 
-/** "Answer by tomorrow 2:15 PM", "Answer by today 6:00 PM", "Answer by Fri 2:15 PM". */
+/** "Answer by tomorrow 2:15 PM EST", "Answer by today 6:00 PM EST", "Answer by Fri 2:15 PM EST". */
 export function answerByLine(dueAt: Date, timezone: string, now: Date): string {
-  const day = (d: Date) => formatInTimeZone(d, timezone, "yyyy-MM-dd");
-  const time = formatInTimeZone(dueAt, timezone, "h:mm a");
-  const tomorrow = new Date(now.getTime() + 86_400_000);
-  if (day(dueAt) === day(now)) return `Answer by today ${time}`;
-  if (day(dueAt) === day(tomorrow)) return `Answer by tomorrow ${time}`;
+  const day = localDate(dueAt, timezone);
+  const today = localDate(now, timezone);
+  const time = withZone(dueAt, timezone, "h:mm a");
+  if (day === today) return `Answer by today ${time}`;
+  if (day === addDays(today, 1)) return `Answer by tomorrow ${time}`;
   return `Answer by ${formatInTimeZone(dueAt, timezone, "EEE")} ${time}`;
 }
 
@@ -133,13 +130,13 @@ export function charterStatusLine(
 
 /**
  * Who recorded the answer, for a link opened again (9.11): "Ana at KOS
- * recorded your yes at 3:10 PM." or "You said no at 9:02 AM." Null while
+ * recorded your yes at 3:10 PM EST." or "You said no at 9:02 AM EST." Null while
  * there's no answer.
  */
 export function answeredLine(v: OwnerCharterView): string | null {
   const a = v.answer;
   if ((a.state !== "YES" && a.state !== "NO") || !a.answeredAt) return null;
-  const at = formatInTimeZone(a.answeredAt, v.timezone, "h:mm a");
+  const at = withZone(a.answeredAt, v.timezone, "h:mm a");
   const word = a.state === "YES" ? "yes" : "no";
   if ((a.via === "PHONE" || a.via === "TEXT") && a.answeredBy) {
     return `${a.answeredBy} at KOS recorded your ${word} at ${at}.`;
@@ -161,8 +158,8 @@ export interface HappenedLine {
 }
 
 /**
- * What happened, owner-safe only (9.11): the ask, the answer, the booking,
- * the end, and the payout. No guest names, no prices, no staff notes. A
+ * What happened, owner-safe only (9.11), in the order it did: the ask, the
+ * answer, a change of time, the booking, the end, and the payout. No guest names, no prices, no staff notes. A
  * booked charter whose time has passed (given `now`) says it sailed, even
  * before the team marks it completed, so the story doesn't stop at Booked.
  * Not one the owner said they can't do: their boat didn't sail it.
@@ -173,6 +170,14 @@ export function whatHappened(
 ): HappenedLine[] {
   const lines: HappenedLine[] = [];
   const a = v.answer;
+  // First, so a change that asked the owner again reads before the ask.
+  for (const [i, move] of v.moves.entries()) {
+    lines.push({
+      key: `moved-${i}`,
+      text: `Time changed to ${charterWhen({ ...move, timezone: v.timezone })}`,
+      at: move.at,
+    });
+  }
   if (a.askedAt && a.via !== "AUTO")
     lines.push({ key: "asked", text: "KOS asked you", at: a.askedAt });
   if (a.state === "YES" && a.answeredAt) {
@@ -196,7 +201,7 @@ export function whatHappened(
     });
   }
   if (v.stage === "RESERVED" || v.stage === "CONFIRMED" || v.stage === "COMPLETED") {
-    lines.push({ key: "booked", text: "Booked", at: null });
+    lines.push({ key: "booked", text: "Booked", at: v.bookedAt });
   }
   if (v.stage === "CONFIRMED" || v.stage === "COMPLETED") {
     lines.push({
@@ -217,7 +222,16 @@ export function whatHappened(
   if (v.stage === "CANCELLED") lines.push({ key: "cancelled", text: "Cancelled", at: null });
   if (o.lastPayout?.status === "PAID")
     lines.push({ key: "paid", text: "Paid", at: o.lastPayout.at });
-  return lines;
+  return inOrder(lines);
+}
+
+/** By time. A line with no time of its own comes after every line written before it. */
+function inOrder(lines: HappenedLine[]): HappenedLine[] {
+  let last = 0;
+  return lines
+    .map((line) => ({ line, at: (last = line.at?.getTime() ?? last) }))
+    .sort((a, b) => a.at - b.at)
+    .map(({ line }) => line);
 }
 
 /** "Problem with this charter? Tell KOS": the longest note the owner can send. */

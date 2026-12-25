@@ -19,12 +19,14 @@ import {
   localDate,
   startOfLocalDay,
   addDays,
+  TEAM_TIMEZONE,
   type LocalDate,
 } from "@/shared/domain/local-time";
 import type { OwnerDeclineReason, TripStage } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money";
 import { plural } from "@/shared/lib/utils/plural";
 import { dayWords } from "@/shared/domain/when-words";
+import { teamTime, withZoneIfAway } from "@/shared/domain/zone";
 
 /**
  * Needs you (PORTALS 9.1): every job that needs a person, as one row each,
@@ -322,7 +324,10 @@ interface PayoutFailedFacts {
 interface InsuranceFacts {
   boatId: string;
   boatName: string;
+  /** The end of the last covered day on the boat's clock. */
   expiresAt: Date;
+  /** The boat's zone: its last covered day is a day there. */
+  timezone: string;
 }
 
 export interface FailedMessageFacts {
@@ -423,9 +428,9 @@ export function dayLabel(at: Date, timezone: string, now?: Date): string {
   return now ? dayWords(at, timezone, now) : formatInTimeZone(at, timezone, "EEE, MMM d");
 }
 
-/** "Sun, Nov 8, 1:00 PM", in the zone. */
+/** "Sun, Nov 8, 1:00 PM", in the zone, naming it when its clock isn't the team's ("1:00 PM CST"). */
 function dayTime(at: Date, timezone: string, now: Date): string {
-  return `${dayLabel(at, timezone, now)}, ${formatInTimeZone(at, timezone, "h:mm a")}`;
+  return `${dayLabel(at, timezone, now)}, ${withZoneIfAway(at, timezone, "h:mm a")}`;
 }
 
 /**
@@ -639,8 +644,9 @@ function tripFlagRows(t: TripFlagFacts, o: NeedsYouOptions): NeedsYouRow[] {
       );
     } else if (flag === "HOLD_EXPIRING") {
       const ends = t.holdExpiresAt ?? moment;
-      const sameDay = localDate(ends, t.timezone) === localDate(o.now, t.timezone);
-      const when = formatInTimeZone(ends, t.timezone, sameDay ? "h:mm a" : "EEE h:mm a");
+      // Staff chase it before then, so it's on their clock, not the boat's.
+      const sameDay = localDate(ends, TEAM_TIMEZONE) === localDate(o.now, TEAM_TIMEZONE);
+      const when = teamTime(ends, sameDay ? "h:mm a" : "EEE h:mm a", t.timezone);
       const first = firstName(t.customerName);
       const c = t.contact;
       const canNudge = Boolean(c && (c.email || (c.phone && c.canText)));
@@ -990,13 +996,15 @@ function payoutFailedRow(p: PayoutFailedFacts): NeedsYouRow {
   });
 }
 
+/** The last covered day is a day on the boat's clock: "ends Mar 31", "ends today" on it, expired only once it's over. */
 function insuranceRow(b: InsuranceFacts, o: NeedsYouOptions): NeedsYouRow {
   const href = `/admin/boats/${b.boatId}`;
   const expired = b.expiresAt.getTime() <= o.now.getTime();
+  const today = localDate(b.expiresAt, b.timezone) === localDate(o.now, b.timezone);
   return row("INSURANCE_EXPIRING", b.boatId, {
     title: expired
       ? `${b.boatName}'s insurance expired`
-      : `${b.boatName}'s insurance ends ${formatInTimeZone(b.expiresAt, o.timezone, "MMM d")}`,
+      : `${b.boatName}'s insurance ends ${today ? "today" : formatInTimeZone(b.expiresAt, b.timezone, "MMM d")}`,
     detail: null,
     href,
     at: b.expiresAt,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { teamToday } from "@/shared/domain/local-time";
 import {
   brokerCommissions,
   commissionLines,
@@ -8,6 +9,7 @@ import {
   payrollMonth,
   type CommissionRowFacts,
 } from "./commission-lines";
+import { payProblems } from "./pay";
 
 const NY = "America/New_York";
 const now = new Date("2026-11-10T15:00:00Z"); // Tue Nov 10
@@ -82,6 +84,38 @@ describe("commissionLines", () => {
     );
     expect(lines).toEqual([expect.objectContaining({ id: "c3", state: "PAID", paidOn: "2026-11-09", paidVia: "ZELLE", payable: false })]);
   });
+
+  it("is payable from the team's day, wherever the trip is, as Mark paid takes it", () => {
+    // An Athens trip that ended on Saturday, payable Sunday: 6 PM Saturday in Miami is already Sunday there.
+    const athens = row({ timezone: "Europe/Athens" });
+    const chicago = row({ timezone: "America/Chicago" });
+    const at = (r: CommissionRowFacts, iso: string) => {
+      const when = new Date(iso);
+      const [line] = commissionLines([r], when);
+      const accepted =
+        payProblems(
+          [{ tripRef: line.tripRef, due: { state: "OWED", amountCents: 9_762 }, payableOn: line.payableOn }],
+          teamToday(when)
+        ).length === 0;
+      expect(line.payable).toBe(accepted);
+      return line.payable;
+    };
+    for (const r of [athens, chicago, row()]) {
+      expect(at(r, "2026-11-07T23:00:00Z")).toBe(false); // 6:00 PM Saturday in Miami
+      expect(at(r, "2026-11-08T04:59:59Z")).toBe(false); // 11:59 PM
+      expect(at(r, "2026-11-08T05:00:00Z")).toBe(true); // midnight, Sunday
+    }
+  });
+
+  it("dates a payment on the team's calendar", () => {
+    // Recorded as midday UTC of the day staff picked: 1 AM the next day in Auckland.
+    const [line] = commissionLines(
+      [row({ timezone: "Pacific/Auckland", status: "PAID", paidAt: new Date("2026-11-09T12:00:00Z"), paidVia: "ZELLE" })],
+      now
+    );
+    expect(line.paidOn).toBe("2026-11-09");
+  });
+
   it("reads an estimate as stored until its trip's figures are worked out", () => {
     const lines = commissionLines(
       [row({ stage: "CONFIRMED", lockedAt: null, payableOn: null, amountCents: 4_200 })],
@@ -135,7 +169,7 @@ describe("brokerCommissions and payrollMonth", () => {
   });
 
   it("lists the oldest month with payroll to pay, by team broker", () => {
-    const october = payrollMonth(brokers, today, null);
+    const october = payrollMonth(rows, lines, today, null);
     expect(october).toMatchObject({ month: "2026-10", totalCents: 21_430 });
     expect(october.rows).toEqual([
       expect.objectContaining({ name: "Ana Ruiz", payableIds: ["a1"], payableCents: 21_430, laterCents: 0, paidOn: null }),
@@ -143,15 +177,26 @@ describe("brokerCommissions and payrollMonth", () => {
   });
 
   it("splits a month into what's payable now and what isn't yet", () => {
-    const november = payrollMonth(brokers, today, "2026-11");
+    const november = payrollMonth(rows, lines, today, "2026-11");
     expect(november.rows[0]).toMatchObject({ payableIds: ["a2"], payableCents: 5_000, laterCents: 6_000, totalCents: 11_000 });
   });
 
   it("shows a paid month as paid", () => {
     const paidRows = [ana({ id: "a1", status: "PAID", payableOn: "2026-10-30", paidAt: new Date("2026-11-01T12:00:00Z"), paidVia: "PAYROLL" })];
-    const paid = brokerCommissions(paidRows, commissionLines(paidRows, now), today);
-    expect(payrollMonth(paid, today, null)).toMatchObject({ month: "2026-11", rows: [] });
-    expect(payrollMonth(paid, today, "2026-10").rows[0]).toMatchObject({ paidOn: "2026-11-01", payableIds: [] });
+    const paid = commissionLines(paidRows, now);
+    expect(payrollMonth(paidRows, paid, today, null)).toMatchObject({ month: "2026-11", rows: [] });
+    expect(payrollMonth(paidRows, paid, today, "2026-10").rows[0]).toMatchObject({ paidOn: "2026-11-01", payableIds: [] });
+  });
+
+  it("keeps last year's paid months once the year turns, and leaves paid this year alone", () => {
+    const january = new Date("2027-01-02T15:00:00Z");
+    const paidRows = [ana({ id: "a1", status: "PAID", amountCents: 21_430, payableOn: "2026-12-15", paidAt: new Date("2026-12-31T15:00:00Z"), paidVia: "PAYROLL" })];
+    const paid = commissionLines(paidRows, january);
+    expect(payrollMonth(paidRows, paid, "2027-01-02", "2026-12")).toMatchObject({
+      totalCents: 21_430,
+      rows: [{ name: "Ana Ruiz", paidOn: "2026-12-31", payableIds: [] }],
+    });
+    expect(brokerCommissions(paidRows, paid, "2027-01-02")).toEqual([]);
   });
 
   it("adds up what's still owed, estimates included", () => {

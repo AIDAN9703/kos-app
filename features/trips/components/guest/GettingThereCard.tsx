@@ -21,6 +21,9 @@ export function GettingThereCard({ trip, now }: { trip: MyTripVM; now: Date }) {
           const detailsBy = detailsSent(boat.startsAt, now)
             ? null
             : detailsByWords(boat.startsAt, trip.timezone);
+          const parkingLine = parking ? (
+            <p className="mt-1 text-body text-muted-foreground">Parking: {parking}</p>
+          ) : null;
           return (
             <div key={boat.tripBoatId}>
               {several ? (
@@ -34,9 +37,7 @@ export function GettingThereCard({ trip, now }: { trip: MyTripVM; now: Date }) {
                       {dock}
                     </p>
                   ) : null}
-                  {parking ? (
-                    <p className="mt-1 text-body text-muted-foreground">Parking: {parking}</p>
-                  ) : null}
+                  {parkingLine}
                   {directions ? (
                     <Button asChild variant="secondary" className="mt-4">
                       <a href={directions} target="_blank" rel="noopener noreferrer">
@@ -55,6 +56,7 @@ export function GettingThereCard({ trip, now }: { trip: MyTripVM; now: Date }) {
                       ? `We'll share the exact dock by ${detailsBy}.`
                       : "We'll share the exact dock before your trip."}
                   </p>
+                  {parkingLine}
                 </>
               )}
             </div>

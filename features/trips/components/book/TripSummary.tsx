@@ -3,12 +3,14 @@ import { formatInTimeZone } from "date-fns-tz";
 import { BoatPhoto } from "@/features/profile/components/BoatPhoto";
 import { formatBoatWhen } from "@/features/trips/trip-presentation";
 import { localDate } from "@/shared/domain/local-time";
+import { withZone } from "@/shared/domain/zone";
 import { Section } from "@/shared/components/ui/section";
 
 /**
  * What's being booked, at the top of the booking page: the boat, then the
  * day, time and guests picked on its page (the page's back arrow goes there
- * to change them). The time is the boat's own (its region's clock).
+ * to change them). The time is the boat's own (its region's clock) and says
+ * so: the guest pays here, and may be in another zone.
  */
 export function TripSummary({
   boat,
@@ -26,7 +28,6 @@ export function TripSummary({
   length: string | undefined;
   guests: number;
 }) {
-  const time = (at: Date) => formatInTimeZone(at, timezone, "h:mm a");
   // A trip within one day reads as a day and a time; a longer one as its start and end.
   const oneDay = localDate(startsAt, timezone) === localDate(endsAt, timezone);
   const rows = [
@@ -34,9 +35,14 @@ export function TripSummary({
       name: "Date",
       value: oneDay
         ? formatInTimeZone(startsAt, timezone, "EEEE, MMMM d, yyyy")
-        : formatBoatWhen(startsAt, endsAt, timezone, { year: true }),
+        : formatBoatWhen(startsAt, endsAt, timezone, { year: true, zone: true }),
     },
-    oneDay ? { name: "Time", value: `${time(startsAt)} – ${time(endsAt)}` } : null,
+    oneDay
+      ? {
+          name: "Time",
+          value: `${formatInTimeZone(startsAt, timezone, "h:mm a")} – ${withZone(endsAt, timezone, "h:mm a")}`,
+        }
+      : null,
     length ? { name: "Length", value: length } : null,
     { name: "Guests", value: `${guests} ${guests === 1 ? "guest" : "guests"}` },
   ].filter((row) => row !== null);

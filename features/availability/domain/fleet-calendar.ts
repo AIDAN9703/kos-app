@@ -9,6 +9,7 @@ import {
   type LocalDate,
 } from "@/shared/domain/local-time";
 import type { BusyKind } from "@/shared/domain/values";
+import { awayZone } from "@/shared/domain/zone";
 import { BLOCK_WORDS } from "./free-boats";
 import { compactTimeLabel } from "./slot";
 
@@ -138,6 +139,9 @@ function wholeDays(item: GridItem, timezone: string): boolean {
 /** The two lines an item shows, and its words. */
 export function itemText(item: GridItem, timezone: string): Pick<PlacedItem, "title" | "sub" | "label"> {
   const span = compactSpan(item, timezone);
+  // The full words name the boat's zone when it isn't the team's; the bar itself has no room.
+  const away = awayZone(item.startsAt, timezone) ?? awayZone(item.endsAt, timezone);
+  const when = away ? `${span} ${away}` : span;
   const guest = firstName(item.guestName);
   const clash = item.clash ? " · clashes with an imported calendar" : "";
   switch (item.kind) {
@@ -146,25 +150,25 @@ export function itemText(item: GridItem, timezone: string): Pick<PlacedItem, "ti
       return {
         title: span,
         sub: who,
-        label: `${[item.tripRef, item.guestName].filter(Boolean).join(" · ") || "Checkout in progress"}, ${span}${clash}`,
+        label: `${[item.tripRef, item.guestName].filter(Boolean).join(" · ") || "Checkout in progress"}, ${when}${clash}`,
       };
     }
     case "hold": {
       const why = item.ownerAsked ? "Owner asked" : (item.busyKind && HOLD_WORDS[item.busyKind]) || "Held";
       const title = guest ? `Held for ${guest}` : "Held";
-      return { title, sub: why, label: `${title} · ${why}, ${span}${clash}` };
+      return { title, sub: why, label: `${title} · ${why}, ${when}${clash}` };
     }
     case "block": {
       const title = item.note?.trim() || (item.busyKind && BLOCK_WORDS[item.busyKind]) || "Blocked";
       const sub = wholeDays(item, timezone) ? null : span;
-      return { title, sub, label: `${title}, ${span}` };
+      return { title, sub, label: `${title}, ${when}` };
     }
     case "import": {
       const title = item.note?.trim() || "Imported";
-      return { title, sub: span, label: `${title} (imported calendar), ${span}${clash}` };
+      return { title, sub: span, label: `${title} (imported calendar), ${when}${clash}` };
     }
     case "busy":
-      return { title: "Busy", sub: wholeDays(item, timezone) ? null : span, label: `Busy, ${span}` };
+      return { title: "Busy", sub: wholeDays(item, timezone) ? null : span, label: `Busy, ${when}` };
   }
 }
 

@@ -138,6 +138,9 @@ describe("time words", () => {
         "America/New_York"
       )
     ).toBe("10:00 AM–Sat 10:00 AM EST · 1 day");
+    expect(boatTimeWords({ startsAt: STARTS, endsAt: ENDS }, "Europe/Athens")).toBe(
+      "5:00 PM–9:00 PM Athens time · 4 hours"
+    );
   });
 
   it("points directions at the pickup, else the boat's area", () => {
@@ -154,8 +157,13 @@ describe("guestStatus", () => {
     const status = guestStatus(trip({ holdExpiresAt: new Date("2026-11-03T22:00:00Z") }), NOW);
     expect(status.headline).toBe("Ready to book");
     expect(status.body).toBe(
-      "Pay the deposit of $1,000.00 to reserve your date. Your date is held until Nov 3, 5:00 PM."
+      "Pay the deposit of $1,000.00 to reserve your date. Your date is held until Nov 3, 5:00 PM EST."
     );
+  });
+
+  it("puts the hold on the trip's own clock, and says whose it is", () => {
+    const hold = { holdExpiresAt: new Date("2026-11-03T22:00:00Z"), timezone: "America/Chicago" };
+    expect(guestStatus(trip(hold), NOW).body).toContain("held until Nov 3, 4:00 PM CST.");
   });
 
   it("asks for the full price inside the balance window", () => {
@@ -170,6 +178,22 @@ describe("guestStatus", () => {
     expect(guestStatus(trip({ money: money({ clearingCents: 100_000 }) }), NOW).headline).toBe(
       "Your bank payment is clearing"
     );
+  });
+
+  it("doesn't ask for a balance a bank payment is about to cover", () => {
+    const clearing = booked({
+      stage: "CONFIRMED",
+      money: money({ balanceCents: 100_000, clearingCents: 100_000 }),
+    });
+    expect(guestStatus(clearing, NOW)).toEqual({
+      headline: "Your bank payment is clearing",
+      body: "Your date is reserved. The balance of $1,000.00 is on its way, which can take a few days.",
+    });
+    const part = booked({
+      stage: "CONFIRMED",
+      money: money({ balanceCents: 100_000, clearingCents: 40_000 }),
+    });
+    expect(guestStatus(part, NOW).headline).toBe("You're booked");
   });
 
   it("holds Pay when a boat's owner said no", () => {
@@ -210,7 +234,7 @@ describe("guestStatus", () => {
     );
     expect(status).toEqual({
       headline: "Today's the day",
-      body: "Your trip starts at 10:00 AM at Pier 5.",
+      body: "Your trip starts at 10:00 AM EST at Pier 5.",
     });
   });
 
@@ -241,7 +265,7 @@ describe("guestStatus", () => {
     );
     expect(back).toEqual({
       headline: "Finish paying",
-      body: "This booking isn't paid yet. Your time is held until 5:00 PM while you finish paying.",
+      body: "This booking isn't paid yet. Your time is held until 5:00 PM EST while you finish paying.",
     });
     expect(guestStatus(trip({ inCheckout: true, canPay: false }), NOW).body).toContain(
       "nothing was charged"
@@ -280,7 +304,7 @@ describe("guestTimeline", () => {
       ["Price and date confirmed", "done", null],
       ["Reserve your date", "current", "Pay the deposit of $1,000.00"],
       ["Boat and captain confirmed", "next", null],
-      ["Trip day", "next", "Fri, Nov 27 · 10:00 AM"],
+      ["Trip day", "next", "Fri, Nov 27 · 10:00 AM EST"],
     ]);
     expect(states(trip({ stage: "REQUESTED", money: money({ options: [] }) }))[1]).toEqual([
       "Price and date confirmed",
@@ -295,7 +319,7 @@ describe("guestTimeline", () => {
       ["Balance paid", "current", "$1,000.00 due Nov 20"],
       ["Boat and captain confirmed", "next", "Before your trip"],
       ["Dock details", "next", "By Wed, Nov 25"],
-      ["Trip day", "next", "Fri, Nov 27 · 10:00 AM"],
+      ["Trip day", "next", "Fri, Nov 27 · 10:00 AM EST"],
     ]);
     expect(states(booked({ overdue: true }))[1]).toEqual([
       "Balance paid",
@@ -326,7 +350,7 @@ describe("guestTimeline", () => {
       ["Date reserved", "done", "Paid Nov 2"],
       ["Boat and captain confirmed", "done", "Captain Aaron"],
       ["Dock details", "done", null],
-      ["Trip day", "current", "Fri, Nov 27 · 10:00 AM"],
+      ["Trip day", "current", "Fri, Nov 27 · 10:00 AM EST"],
     ]);
   });
 
@@ -364,7 +388,7 @@ describe("tripBar", () => {
   it("gives the start and Messages once paid, Directions when the place is known", () => {
     expect(tripBar(paidInFull(), seen)).toEqual({
       kind: "upcoming",
-      when: "Fri, Nov 27 · 10:00 AM",
+      when: "Fri, Nov 27 · 10:00 AM EST",
       countdown: "In 2 weeks",
       messagesHref: "/profile/messages/t1",
       directionsHref: null,

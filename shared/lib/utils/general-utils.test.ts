@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cn, isLoginId, isUuid } from "./general-utils";
+import { cn, formatDate, isLoginId, isUuid } from "./general-utils";
 
 describe("cn", () => {
   it("keeps a type token beside a text color", () => {
@@ -26,6 +26,15 @@ describe("cn", () => {
 
   it("still merges ordinary colors", () => {
     expect(cn("bg-muted", "bg-glass-inset")).toBe("bg-glass-inset");
+  });
+});
+
+describe("formatDate", () => {
+  it("dates an evening post on the team's day, though it's tomorrow in UTC", () => {
+    // 9 PM on Dec 24 in Miami.
+    expect(formatDate(new Date("2026-12-25T02:00:00Z"))).toBe("Dec 24, 2026");
+    expect(formatDate("2026-12-25T17:00:00Z")).toBe("Dec 25, 2026");
+    expect(formatDate(null)).toBe("Not available");
   });
 });
 

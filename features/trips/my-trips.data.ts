@@ -10,12 +10,19 @@ import { getTripOfferTerms } from "@/features/offers/queries/offers.reads";
 import { verifyCheckoutFlow, type CheckoutVerification } from "@/features/payments/use-cases";
 import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
-import { PAYABLE_STAGES, type TripStage } from "@/shared/domain/values";
+import { BOOKED_STAGES, PAYABLE_STAGES, type TripStage } from "@/shared/domain/values";
 import { guestActor } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertSignedIn } from "@/shared/lib/utils/auth-utils";
-import { payNowOf, sumCents, tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
+import {
+  balanceIsClearing,
+  payNowOf,
+  sumCents,
+  tripMoney,
+  type TripMoney,
+  type TripMoneyFacts,
+} from "@/shared/money";
 import type { MyTripCard, MyTripVM } from "./my-trips.types";
 import { getTripBoats } from "./queries/trip-boats.reads";
 import { loadTripMoneyFacts } from "./queries/trip-money.reads";
@@ -149,6 +156,7 @@ export async function listMyTrips(): Promise<MyTripCard[]> {
       canPay,
       payNow: money && canPay ? payNowOf(money.options) : null,
       overdue: money?.overdue ?? false,
+      clearing: money ? balanceIsClearing(money) : false,
     });
   }
   return cards;
@@ -162,6 +170,8 @@ export async function getMyTrip(id: string): Promise<MyTripVM> {
   const { trip, timezone } = data;
   const money = tripMoney(data.moneyFacts, localDate(new Date(), timezone));
   const first = data.boats[0] ?? null;
+  // Boarding details and parking can hold a gate code: only for a guest who has booked.
+  const isBooked = BOOKED_STAGES.includes(trip.stage);
   const payLock = await ownerLockOf(tripId, money.receivedCents);
   const closeReason = trip.stage === "LOST" ? trip.lostReason : trip.cancelReason;
   const code =
@@ -186,13 +196,13 @@ export async function getMyTrip(id: string): Promise<MyTripVM> {
       startsAt: b.startsAt,
       endsAt: b.endsAt,
       guestCount: b.guestCount,
-      dockInfo: b.dockInfo,
+      dockInfo: isBooked ? b.dockInfo : null,
       pickupLocation: b.pickupLocation,
       lengthFt: b.lengthFt,
       capacity: b.capacity,
       yearBuilt: b.yearBuilt,
       locationLabel: b.locationLabel,
-      parkingInfo: b.parkingInfo,
+      parkingInfo: isBooked ? b.parkingInfo : null,
       fuelIncluded: b.fuelIncluded,
       rules: b.rules,
       captain: b.captainUserId

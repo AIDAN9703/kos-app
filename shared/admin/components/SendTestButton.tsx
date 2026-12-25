@@ -20,7 +20,7 @@ export function SendTestButton({
   send,
 }: {
   myEmail: string;
-  savedFirst: () => boolean | Promise<boolean>;
+  savedFirst?: () => boolean | Promise<boolean>;
   send: (to: string) => Promise<ActionResponse<null>>;
 }) {
   const { toast } = useToast();
@@ -33,7 +33,7 @@ export function SendTestButton({
     if (!to.trim()) return setError("Enter an email address.");
     setSending(true);
     setError(null);
-    if (!(await savedFirst())) {
+    if (savedFirst && !(await savedFirst())) {
       setSending(false);
       setOpen(false);
       return;

@@ -16,7 +16,6 @@ import {
   BOOKING_SOURCES,
   INQUIRY_CLOSE_REASONS,
   INQUIRY_STATUSES,
-  REGION_IDS,
   TIMES_OF_DAY,
   type BookingSource,
 } from "@/shared/domain/values";
@@ -25,6 +24,7 @@ import { moneyLens } from "@/shared/lib/auth/money-access";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
+import { regionIdSchema } from "@/shared/lib/validation/common";
 import { assertInquiryAccess, inquiryScope } from "./inquiry-access";
 import type { InquiryPageVM, InquiryRow } from "./inquiry.types";
 import * as inquiryReads from "./queries/inquiries.reads";
@@ -80,7 +80,7 @@ const saveLeadSchema = z
     durationHours: z.number().int().min(1).max(23).nullish(),
     durationDays: z.number().int().min(1).max(60).nullish(),
     guestCount: z.number().int().min(1, "At least one guest.").max(1000).nullish(),
-    regionId: z.enum(REGION_IDS).nullish(),
+    regionId: regionIdSchema.nullish(),
     boatId: z.string().guid().nullish(),
     occasion: optional(200),
     message: optional(5000),

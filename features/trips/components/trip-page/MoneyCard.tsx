@@ -31,7 +31,9 @@ import { BUSY_KIND_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
 import { codeWaitsWords } from "../shared/code-words";
 import { TogglePill } from "../shared/TogglePill";
-import { dayWords, localDayWords, timeWords } from "@/shared/domain/when-words";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { dayWords, localDayWords } from "@/shared/domain/when-words";
+import { teamTime } from "@/shared/domain/zone";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { useTripDialogs } from "./TripDialogs";
 import { useTripEditing } from "./TripEditing";
@@ -329,6 +331,14 @@ function PaymentMenu({ trip, paymentId }: { trip: TripPageVM; paymentId: string 
   );
 }
 
+/**
+ * A deadline staff act on, on the team's clock: "Fri, Nov 6, 2:00 PM", and "2:00 PM EST" when the
+ * boat is on another one, where the hour could be taken for the boat's.
+ */
+function deadlineWords(at: Date, trip: TripPageVM, now: Date): string {
+  return `${dayWords(at, TEAM_TIMEZONE, now)}, ${teamTime(at, "h:mm a", trip.timezone)}`;
+}
+
 /** What the guest section can't say in a line: refunds made in Stripe to decide, and open disputes. */
 function ToReview({ trip, reserve }: { trip: TripPageVM; reserve: boolean }) {
   const open = useTripDialogs();
@@ -372,7 +382,7 @@ function ToReview({ trip, reserve }: { trip: TripPageVM; reserve: boolean }) {
               [
                 d.reason ? d.reason.replaceAll("_", " ") : null,
                 d.evidenceDueAt
-                  ? `answer by ${dayWords(d.evidenceDueAt, trip.timezone, new Date())}`
+                  ? `answer by ${deadlineWords(d.evidenceDueAt, trip, new Date())}`
                   : null,
               ]
                 .filter(Boolean)
@@ -478,7 +488,7 @@ function HoldLine({ trip }: { trip: TripPageVM }) {
       <span>
         <span className="font-medium text-foreground">{BUSY_KIND_LABELS[hold.kind]}</span>
         {hold.expiresAt
-          ? `${expired ? " ran out " : " until "}${dayWords(hold.expiresAt, trip.timezone, now)}, ${timeWords(hold.expiresAt, trip.timezone)}`
+          ? `${expired ? " ran out " : " until "}${deadlineWords(hold.expiresAt, trip, now)}`
           : " · the dates are held"}
       </span>
       {canExtend ? (

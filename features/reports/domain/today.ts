@@ -1,16 +1,18 @@
-import { formatInTimeZone } from "date-fns-tz";
 import { addDays, localDate, type LocalDate } from "@/shared/domain/local-time";
 import type { TripStage } from "@/shared/domain/values";
 import { shortDayWords, timeRange } from "@/shared/domain/when-words";
+import { awayZone, withZoneIfAway } from "@/shared/domain/zone";
 import { formatCents } from "@/shared/money";
 import { ownerOkDue } from "./needs-you";
 
 /**
  * Upcoming trips (PORTALS 9.1), pure and client-safe: each departure with
  * its readiness in words (owner, captain, money), grouped by the day it
- * sails where it sails. The money words carry amounts only when the door
- * says so (`amounts`: the viewer sees the economics and has money shown);
- * otherwise they are words alone, and no amount leaves the server.
+ * sails where it sails. Rows sort by the moment they leave, so a time on a
+ * clock that isn't the team's names its zone. The money words carry amounts
+ * only when the door says so (`amounts`: the viewer sees the economics and
+ * has money shown); otherwise they are words alone, and no amount leaves the
+ * server.
  */
 
 /** One boat leaving on a booked trip. */
@@ -51,9 +53,9 @@ export interface DepartureRow {
   tripBoatId: string;
   tripId: string;
   tripRef: string;
-  /** "6:00 PM", where it sails. */
+  /** "6:00 PM", where it sails; "6:00 PM CST" where the clock isn't the team's. */
   time: string;
-  /** "10:00 AM–2:00 PM", where it sails. */
+  /** "10:00 AM–2:00 PM", where it sails; "10:00 AM–2:00 PM CST" where the clock isn't the team's. */
   timeRange: string;
   boatName: string;
   /** The boat's main photo; null without one. */
@@ -147,12 +149,13 @@ export function departureDays(
       label: shortDayWords(day),
       rows: [],
     };
+    const away = awayZone(d.startsAt, d.timezone) ?? awayZone(d.endsAt, d.timezone);
     entry.rows.push({
       tripBoatId: d.tripBoatId,
       tripId: d.tripId,
       tripRef: d.tripRef,
-      time: formatInTimeZone(d.startsAt, d.timezone, "h:mm a"),
-      timeRange: timeRange(d.startsAt, d.endsAt, d.timezone),
+      time: withZoneIfAway(d.startsAt, d.timezone, "h:mm a"),
+      timeRange: `${timeRange(d.startsAt, d.endsAt, d.timezone)}${away ? ` ${away}` : ""}`,
       boatName: d.boatName,
       image: d.boatImage,
       customerName: d.customerName,
@@ -173,10 +176,10 @@ export function departureDays(
     }));
 }
 
-/** "Fri 6:00 PM": the next boat to leave. */
+/** "Fri 6:00 PM": the next boat to leave, naming the zone when its clock isn't the team's. */
 export function nextDepartureLabel(rows: readonly DepartureFacts[], now: Date): string | null {
   const next = [...rows]
     .filter((d) => d.startsAt.getTime() > now.getTime())
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0];
-  return next ? formatInTimeZone(next.startsAt, next.timezone, "EEE h:mm a") : null;
+  return next ? withZoneIfAway(next.startsAt, next.timezone, "EEE h:mm a") : null;
 }

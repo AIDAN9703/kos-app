@@ -1,4 +1,4 @@
-import { localMonth, shiftMonth } from "@/shared/domain/local-time";
+import { localMonth, shiftMonth, TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { monthWords } from "@/shared/domain/when-words";
 
 /**
@@ -19,19 +19,24 @@ export function monthIsOver(month: string, now: Date, timezones: readonly string
 }
 
 /**
- * The months to offer, newest first: each month that's over on the owner's
- * clock, back to the month of their first charter or payout (`earliest`),
- * at most STATEMENT_MONTHS_BACK. None before anything happened.
+ * The months to offer, newest first: each month that's over in every region
+ * KOS runs trips in (`timezones`, monthIsOver's rule, so none is offered that
+ * the download refuses), back to the month of the owner's first charter or
+ * payout (`earliest`), at most STATEMENT_MONTHS_BACK. None before anything
+ * happened.
  */
 export function statementMonthOptions(i: {
   now: Date;
-  timezone: string;
+  timezones: readonly string[];
   earliest: Date | null;
 }): { value: string; label: string }[] {
   if (!i.earliest) return [];
-  const first = localMonth(i.earliest, i.timezone);
+  const zones = i.timezones.length > 0 ? i.timezones : [TEAM_TIMEZONE];
+  /** The month at a moment where the calendar is furthest behind. */
+  const monthAt = (at: Date) => zones.map((tz) => localMonth(at, tz)).sort()[0];
+  const first = monthAt(i.earliest);
   const options: { value: string; label: string }[] = [];
-  let month = shiftMonth(localMonth(i.now, i.timezone), -1);
+  let month = shiftMonth(monthAt(i.now), -1);
   while (month >= first && options.length < STATEMENT_MONTHS_BACK) {
     options.push({ value: month, label: monthWords(month) });
     month = shiftMonth(month, -1);

@@ -6,6 +6,7 @@ import {
   bookingHref,
   clashes,
   fitsBoatRules,
+  lastsHours,
   parseBusyWindows,
   parseDayStatuses,
   rateEndsAt,
@@ -92,6 +93,37 @@ describe("rateEndsAt", () => {
   });
 });
 
+describe("lastsHours", () => {
+  // 10 AM on Saturday, the night before the clocks go forward and back in New York.
+  const spring = new Date("2027-03-13T15:00:00Z");
+  const fall = new Date("2027-11-06T14:00:00Z");
+  const at = (iso: string) => new Date(iso);
+
+  it("counts to the same clock time the next day as a day, though it's 23 hours", () => {
+    expect(lastsHours(spring, at("2027-03-14T14:00:00Z"), 24, TZ)).toBe(true);
+    expect(lastsHours(spring, at("2027-03-14T13:30:00Z"), 24, TZ)).toBe(false);
+    // Two days and half: 48 on the calendar is 47 real hours, the rest is real.
+    expect(lastsHours(spring, at("2027-03-15T14:00:00Z"), 48, TZ)).toBe(true);
+    expect(lastsHours(spring, at("2027-03-15T16:00:00Z"), 50, TZ)).toBe(true);
+    expect(lastsHours(spring, at("2027-03-15T15:00:00Z"), 50, TZ)).toBe(false);
+  });
+
+  it("takes 24 real hours as a day when the clocks go back", () => {
+    expect(lastsHours(fall, at("2027-11-07T14:00:00Z"), 24, TZ)).toBe(true);
+    expect(lastsHours(fall, at("2027-11-07T13:30:00Z"), 24, TZ)).toBe(false);
+  });
+
+  it("counts under a day in real hours, across the change too", () => {
+    // 11 PM to 4 AM reads as five hours on the clock and is four.
+    const late = at("2027-03-14T04:00:00Z");
+    expect(lastsHours(late, at("2027-03-14T08:00:00Z"), 4, TZ)).toBe(true);
+    expect(lastsHours(late, at("2027-03-14T08:00:00Z"), 5, TZ)).toBe(false);
+    // The same day in July: 23 hours is no day.
+    const july = at("2027-07-10T14:00:00Z");
+    expect(lastsHours(july, at("2027-07-11T13:00:00Z"), 24, TZ)).toBe(false);
+  });
+});
+
 describe("fitsBoatRules", () => {
   it("agrees with the server's operating hours and notice", () => {
     const o = options({ advanceNoticeHours: 24 });
@@ -174,6 +206,39 @@ describe("startTimesFor", () => {
       { startsAt: new Date("2026-11-05T18:00:00Z"), busyUntil: new Date("2026-11-05T20:00:00Z") },
     ];
     expect(clock(busy)).toEqual(["09:00"]);
+  });
+
+  it("offers a day the same start times on the nights the clocks change", () => {
+    const count = (date: string, timezone: string) =>
+      startTimesFor(date, options({ timezone }), oneDay, [], NOW).length;
+    const usual = count("2027-03-06", TZ);
+    expect(usual).toBe(17); // 9:30 AM to 5:30 PM, back after opening the next day
+    expect(count("2027-03-13", TZ)).toBe(usual); // 23 hours
+    expect(count("2027-11-06", TZ)).toBe(usual); // 25 hours
+    expect(count("2027-03-27", "Europe/Athens")).toBe(usual);
+    expect(count("2027-10-30", "Europe/Athens")).toBe(usual);
+  });
+
+  it("offers the server's rules a day it takes on those nights", () => {
+    for (const date of ["2027-03-13", "2027-11-06"]) {
+      const o = options();
+      const times = startTimesFor(date, o, oneDay, [], NOW);
+      expect(times.length).toBeGreaterThan(0);
+      for (const t of times) {
+        expect(
+          checkBoatWindow({
+            boat: { ...facts(o), minRentalHours: 24 },
+            tripRegionId: "miami",
+            startsAt: t.startsAt,
+            endsAt: t.endsAt,
+            guestCount: 2,
+            now: NOW,
+            mode: "guest",
+            instantBook: false,
+          })
+        ).toEqual([]);
+      }
+    }
   });
 
   it("offers nothing on a day already past", () => {

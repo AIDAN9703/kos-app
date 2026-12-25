@@ -1,13 +1,11 @@
 import Link from "next/link";
-import { formatInTimeZone } from "date-fns-tz";
 import type { BoardRow } from "@/features/trips/board.types";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { PAYMENT_STATUS_LABELS } from "@/features/trips/trip-presentation";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { dayWords } from "@/shared/domain/when-words";
-
-/** "Wed, Oct 28", with the year only when it isn't this year's (on the trip's clock). */
+import { withZoneIfAway } from "@/shared/domain/zone";
 
 /**
  * Trips (PORTALS 9.8): the boat's next open trips, each opening its trip
@@ -58,7 +56,7 @@ export function BoatTripsPanel({
                           {dayWords(place.startsAt, t.timezone, now)}
                         </span>
                         <span className="text-muted-foreground">
-                          {formatInTimeZone(place.startsAt, t.timezone, "h:mm a")}
+                          {withZoneIfAway(place.startsAt, t.timezone, "h:mm a")}
                         </span>
                       </>
                     ) : (

@@ -282,6 +282,7 @@ const eslintConfig = [
       "features/messaging/{send,alerts,recipients}.ts",
       "features/inquiries/marketplace-email.ts",
       "features/marketing/*.flow.ts",
+      "features/blog/*.flow.ts",
     ],
     ignores: ["features/jobs/jobs.data.ts"],
     rules: ban([G.schema, G.doors, G.actions, G.ui, G.legacy], msg.flows, noDbWrites),

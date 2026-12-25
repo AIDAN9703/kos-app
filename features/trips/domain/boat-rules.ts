@@ -1,9 +1,10 @@
 import { addDays, localDate, minutesAfterLocalMidnight } from "@/shared/domain/local-time";
 import type { RegionId } from "@/shared/domain/values";
 import type { RuleViolation } from "@/shared/lib/errors";
-import { charterFromRates, tripLength } from "@/shared/money/rates";
+import { charterFromRates } from "@/shared/money/rates";
 import type { RateFact } from "@/shared/money/types";
 import { plural } from "@/shared/lib/utils/plural";
+import { lastsHours } from "./booking-time";
 
 /** What the booking rules read about one boat (getBoatRuleFacts). */
 export interface BoatRuleFacts {
@@ -83,7 +84,7 @@ function insideOperatingHours(
     endMinute = 1440;
     endDay = addDays(endDay, -1);
   }
-  const underADay = endsAt.getTime() - startsAt.getTime() < 24 * HOUR_MS;
+  const underADay = !lastsHours(startsAt, endsAt, 24, tz);
   if (underADay && endDay !== startDay) return open === 0 && close === 1440;
   return startMinute >= open && startMinute < close && endMinute > open && endMinute <= close;
 }
@@ -131,8 +132,10 @@ export function checkBoatWindow(i: {
   }
 
   if (validRange) {
-    const { hours } = tripLength(startsAt, endsAt);
-    if (boat.minRentalHours !== null && hours < boat.minRentalHours) {
+    if (
+      boat.minRentalHours !== null &&
+      !lastsHours(startsAt, endsAt, boat.minRentalHours, boat.timezone)
+    ) {
       add(
         "BELOW_MIN_HOURS",
         `${boat.name} books for at least ${plural(boat.minRentalHours, "hour")}.`,

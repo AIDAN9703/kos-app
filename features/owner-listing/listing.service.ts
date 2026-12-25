@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/database/client";
 import {
   boatMakes,
@@ -10,7 +10,6 @@ import {
   ownerAccountMembers,
   regions,
 } from "@/database/schema";
-import type { RegionId } from "@/shared/domain/values";
 import { UserFacingError } from "@/shared/lib/errors";
 import { boatOfMember } from "@/features/owner-accounts/owner-accounts.service";
 import { MAX_OPEN_DRAFTS } from "./listing.constants";
@@ -43,9 +42,12 @@ const listingColumns = {
   lengthFt: boats.lengthFt,
   capacity: boats.capacity,
   locationLabel: boats.locationLabel,
+  latitude: sql<number | null>`ST_Y(${boats.location}::geometry)`.mapWith(Number),
+  longitude: sql<number | null>`ST_X(${boats.location}::geometry)`.mapWith(Number),
   dockInfo: boats.dockInfo,
   parkingInfo: boats.parkingInfo,
   regionId: boats.regionId,
+  regionName: regions.name,
   timezone: regions.timezone,
   mainImage: boats.mainImage,
   galleryImages: boats.galleryImages,
@@ -66,7 +68,7 @@ const listingColumns = {
   insuranceExpiry: boats.insuranceExpiry,
 };
 
-/** Listings with their make and model names and their region's zone. */
+/** Listings with their make and model names and their region's name and zone. */
 const selectListing = () =>
   db
     .select(listingColumns)
@@ -113,11 +115,12 @@ async function tripsFor(boatIds: string[]) {
 }
 
 function toDraft(row: ListingRow, trips: ListingTrip[]): ListingRecord {
-  const { mainImage, galleryImages, timezone, regionId, ...rest } = row;
+  const { mainImage, galleryImages, timezone, latitude, longitude, ...rest } = row;
   return {
     ...rest,
     status: row.status as ListingStatus,
-    regionId: regionId as RegionId | null,
+    locationCoordinates:
+      latitude !== null && longitude !== null ? { lat: latitude, lng: longitude } : null,
     timezone: timezone ?? DEFAULT_TIMEZONE,
     features: row.features ?? [],
     images: [mainImage, ...(galleryImages ?? [])].filter((u): u is string => Boolean(u)),
@@ -174,11 +177,23 @@ export async function getDraft(userId: string, boatId: string): Promise<ListingR
 export async function updateDraft(
   userId: string,
   boatId: string,
-  patch: Partial<NewBoat>
+  {
+    locationCoordinates: point,
+    ...patch
+  }: Partial<Omit<NewBoat, "location">> & {
+    locationCoordinates?: ListingRecord["locationCoordinates"];
+  }
 ): Promise<void> {
   const updated = await db
     .update(boats)
-    .set({ ...patch, updatedAt: new Date() })
+    .set({
+      ...patch,
+      // The map pin, as the staff form saves it (boat.service.ts); null clears it.
+      ...(point !== undefined
+        ? { location: point && sql`ST_SetSRID(ST_MakePoint(${point.lng}, ${point.lat}), 4326)` }
+        : {}),
+      updatedAt: new Date(),
+    })
     .where(ownListing(userId, boatId))
     .returning({ id: boats.id });
   if (updated.length === 0)
@@ -199,7 +214,7 @@ export async function deleteDraft(userId: string, boatId: string): Promise<void>
 
 /**
  * Owner pauses or resumes a listing KOS has turned on. A live boat needs a
- * region (boat_live_requires_region), which staff set when they turn it on.
+ * region (boat_live_requires_region); setMyListingLive checks the rest before.
  */
 export async function setListingLive(userId: string, boatId: string, live: boolean): Promise<void> {
   const updated = await db
@@ -209,7 +224,7 @@ export async function setListingLive(userId: string, boatId: string, live: boole
       and(
         ownListing(userId, boatId),
         eq(boats.listingStatus, "APPROVED"),
-        live ? sql`${boats.regionId} is not null` : undefined
+        live ? isNotNull(boats.regionId) : undefined
       )
     )
     .returning({ id: boats.id });

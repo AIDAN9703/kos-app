@@ -28,7 +28,7 @@ function ownerCharterNote(
     tripRef: formatTripRef(f.tripNumber),
     boatName: f.boatName,
     localWhen: formatBoatWhen(f.startsAt, f.endsAt, f.timezone, { zone: true }),
-    shortWhen: textWhen(f.startsAt, f.endsAt, f.timezone),
+    shortWhen: textWhen(f.startsAt, f.endsAt, f.timezone, { zone: true }),
     guestCount: f.guestCount,
     occasion: f.occasion?.trim() || null,
     place: f.pickupLocation?.trim() || f.dockInfo?.trim() || null,

@@ -29,12 +29,6 @@ describe("liveBoatsQuerySchema", () => {
     });
   });
 
-  it("refuses an unknown region, naming the ones there are", () => {
-    expect(errors({ region: "narnia" })).toEqual({
-      region: ["Pick a region: miami, chicago, connecticut, greece."],
-    });
-  });
-
   it("refuses guests that aren't a whole number from 1", () => {
     expect(errors({ guests: "abc" })?.guests).toEqual(["Guests has to be a number."]);
     expect(errors({ guests: "0" })?.guests).toEqual(["Guests has to be at least 1."]);

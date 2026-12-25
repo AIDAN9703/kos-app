@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  freeRegionId,
+  inSeason,
   pickableRegions,
   regionClosedMessage,
+  regionIdFrom,
   regionNameIn,
   regionOffBlocker,
+  seasonWords,
+  timezoneLock,
   timezoneWords,
 } from "./regions";
 
@@ -94,7 +99,46 @@ describe("timezoneWords", () => {
     expect(timezoneWords("Europe/Athens")).toBe("Eastern European time");
   });
 
-  it("keeps the id when the zone has no name", () => {
+  it("keeps the id when it isn't a zone", () => {
     expect(timezoneWords("Not/AZone")).toBe("Not/AZone");
+  });
+});
+
+describe("a region's id", () => {
+  it("comes from its name, without accents or signs", () => {
+    expect(regionIdFrom("Dominican Republic")).toBe("dominican-republic");
+    expect(regionIdFrom("  Côte d'Azur & Monaco ")).toBe("cote-d-azur-monaco");
+    expect(regionIdFrom("Μύκονος")).toBe("");
+  });
+
+  it("takes the next number when another region has it", () => {
+    expect(freeRegionId("bahamas", ["miami"])).toBe("bahamas");
+    expect(freeRegionId("bahamas", ["bahamas", "bahamas-2"])).toBe("bahamas-3");
+  });
+});
+
+describe("the season", () => {
+  const months = (seasonFrom: number | null, seasonTo: number | null) => ({ seasonFrom, seasonTo });
+
+  it("reads as months, or all year", () => {
+    expect(seasonWords(months(5, 10))).toBe("May to October");
+    expect(seasonWords(months(7, 7))).toBe("July");
+    expect(seasonWords(months(null, null))).toBe("All year");
+  });
+
+  it("holds the months between, over New Year too", () => {
+    const holds = (s: ReturnType<typeof months>) =>
+      Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => inSeason(s, m));
+    expect(holds(months(5, 9))).toEqual([5, 6, 7, 8, 9]);
+    expect(holds(months(11, 4))).toEqual([1, 2, 3, 4, 11, 12]);
+    expect(holds(months(null, null))).toHaveLength(12);
+  });
+});
+
+describe("timezoneLock", () => {
+  it("fixes the zone once the region has a boat or a trip", () => {
+    expect(timezoneLock({ boatCount: 0, tripCount: 0 })).toBeNull();
+    expect(timezoneLock({ boatCount: 1, tripCount: 0 })).toContain("Fixed once");
+    expect(timezoneLock({ boatCount: 0, tripCount: 1 })).toContain("Fixed once");
   });
 });

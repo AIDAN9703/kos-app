@@ -259,6 +259,8 @@ export interface BalanceRow {
   customerName: string;
   stage: TripStage;
   balanceCents: Cents;
+  /** Bank payments on their way in. */
+  clearingCents: Cents;
   dueDate: LocalDate | null;
   /** The zone dueDate was cut in: overdue is judged by today there. */
   timezone: string;
@@ -277,6 +279,7 @@ export async function balancesOwed(
       customerName: customers.name,
       stage: trips.stage,
       balanceCents: tripFigures.balanceCents,
+      clearingCents: tripFigures.clearingCents,
       dueDate: tripFigures.dueDate,
       timezone: tripFigures.timezone,
       payLater: payLaterSql,

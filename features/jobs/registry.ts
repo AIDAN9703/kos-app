@@ -7,6 +7,7 @@ import { refreshRecentResultsFlow } from "@/features/marketing/campaign-results.
 import { campaignTextsFlow } from "@/features/marketing/campaign-texts.flow";
 import { syncCustomersToResendFlow } from "@/features/marketing/resend-sync.flow";
 import { followBufferPostsFlow } from "@/features/marketing/social-publish.flow";
+import { publishDuePostsFlow } from "@/features/blog/publish-due-posts.flow";
 import { retryFailedMessagesFlow } from "@/features/messaging/send";
 import {
   auditTripFiguresFlow,
@@ -16,6 +17,7 @@ import { runDailyPayoutsFlow } from "@/features/owner-payouts/use-cases/run-dail
 import { expireStaleCheckoutsFlow } from "@/features/payments/use-cases/expire-stale-checkouts.flow";
 import { reconcileStripeFlow } from "@/features/payments/use-cases/reconcile-stripe.flow";
 import { completeEndedTrips } from "@/features/trips/use-cases/complete-ended-trips";
+import { confirmReadyTripsFlow } from "@/features/trips/use-cases/confirm-ready-trips.flow";
 import { loseExpiredTrips } from "@/features/trips/use-cases/lose-expired-trips";
 import { cronActor } from "@/shared/lib/auth/actor";
 import { runUseCase, type UseCase } from "@/shared/lib/use-case";
@@ -69,6 +71,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("expire-checkouts", expireStaleCheckoutsFlow),
     transactionStep("complete-trips", completeEndedTrips),
     transactionStep("lose-expired", loseExpiredTrips),
+    flowStep("confirm-ready", confirmReadyTripsFlow),
     flowStep("trip-figures", catchUpTripFiguresFlow),
     flowStep("reply-alerts", alertRepliesDueFlow),
     flowStep("not-confirmed-alerts", notConfirmedAlerts),
@@ -81,8 +84,9 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("chat-nudges", chatNudges),
     flowStep("retry-messages", retryFailedMessagesFlow),
     flowStep("campaign-texts", campaignTextsFlow),
+    flowStep("publish-news", publishDuePostsFlow),
   ],
-  /** 13:00 UTC: the same date in every region. */
+  /** 13:00 UTC, the morning in Miami. */
   daily: [
     flowStep("insurance-reminders", insuranceReminders),
     flowStep("stripe-reconcile", reconcileStripeFlow),

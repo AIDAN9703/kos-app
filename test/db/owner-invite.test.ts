@@ -111,7 +111,12 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
-  const mine = callers.map((ip) => like(rateLimits.key, `${ip}|%`));
+  const { tryKey } = await import("@/shared/lib/auth/try-limit");
+  const tries = ["invite-code", "invite-code-check", "invite-sign-up"];
+  const mine = callers.flatMap((ip) => [
+    like(rateLimits.key, `${ip}|%`),
+    ...tries.map((what) => eq(rateLimits.key, tryKey(what, ip))),
+  ]);
   if (mine.length) await db.delete(rateLimits).where(or(...mine));
 });
 

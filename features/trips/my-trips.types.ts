@@ -48,6 +48,8 @@ export interface MyTripCard extends MyTripSummary {
   payNow: { option: CheckoutOption; amountCents: number } | null;
   /** The balance is past its due date (money.overdue): a booked trip, with nothing to pay later. */
   overdue: boolean;
+  /** A bank payment still clearing covers the balance (balanceIsClearing). */
+  clearing: boolean;
 }
 
 /** The guest's trip page (/profile/trips/[id]). */

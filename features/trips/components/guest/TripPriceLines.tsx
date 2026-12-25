@@ -7,6 +7,7 @@ import { KeyValueList, KeyValueRow } from "@/shared/components/blocks/key-value"
 import { Separator } from "@/shared/components/ui/separator";
 import { formatCents } from "@/shared/money/cents";
 import { PAYMENT_METHOD_LABELS } from "@/shared/money/method-words";
+import { balanceIsClearing } from "@/shared/money/schedule";
 
 /**
  * A trip's price as a receipt: every line, the service fee among them (rule
@@ -32,11 +33,14 @@ export function TripPriceLines({ trip, compact = false }: { trip: MyTripVM; comp
   const closed = trip.stage === "CANCELLED" || trip.stage === "LOST";
   const paid = trip.payments.length > 0 || trip.refunds.length > 0;
   const due = money.balanceCents > 0 && money.dueDate ? dueDateLabel(money.dueDate) : null;
+  const balanceSub = balanceIsClearing(money)
+    ? "Bank payment clearing"
+    : due && `${trip.overdue ? "Was due" : "Due"} ${due}`;
   const balance =
     closed || !paid ? null : (
       <KeyValueRow
         label="Balance"
-        sub={due ? (trip.overdue ? `Was due ${due}` : `Due ${due}`) : null}
+        sub={balanceSub}
         value={
           money.balanceCents > 0 ? (
             formatCents(money.balanceCents)

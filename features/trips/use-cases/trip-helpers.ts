@@ -22,12 +22,14 @@ import type { Ctx } from "@/shared/lib/use-case";
 import { tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
 import { confirmationGaps, readyToConfirm } from "../domain/confirmation";
 import { assertMove, isDraftStage } from "../domain/stages";
+import { adminTripUrl } from "../domain/trip-links";
 import { loadOneTripMoneyFacts } from "../queries/trip-money.reads";
 import { getTripBoat, getTripBoats } from "../queries/trip-boats.reads";
 import { lockTripBoats } from "../queries/trip-boats.writes";
 import { getTripEmailData } from "../queries/trip-views.reads";
 import { getTripTimezone } from "../queries/trips.reads";
 import { lockTrip, updateTrip } from "../queries/trips.writes";
+import { captainClashesOnTrip, type CaptainClash } from "./captain-checks";
 import type { TripEmailData } from "../trip-email.types";
 import { STAGE_LABELS } from "../trip-presentation";
 import type { TripBoatRow, TripRow } from "../trip.types";
@@ -301,10 +303,37 @@ export function queueTeamAlert(ctx: Ctx, a: TeamAlert): void {
   ctx.after(() => alertTeam(a));
 }
 
+/** Tells the team a reserved trip's captain is on another trip at its time: once per boat and captain. */
+export function queueCaptainClashAlert(
+  ctx: Ctx,
+  trip: { id: string; number: number },
+  c: CaptainClash
+): void {
+  const ref = formatTripRef(trip.number);
+  queueTeamAlert(ctx, {
+    kind: "captain_clash",
+    subject: `${ref}: ${c.captainName} is on two trips at once`,
+    heading: "A reserved trip's captain is on another trip at the same time",
+    lines: [
+      { label: "Trip", value: ref },
+      { label: "Boat", value: c.boatName },
+      { label: "Captain", value: c.captainName },
+      { label: "Also on", value: c.clashes.map((x) => formatTripRef(x.number)).join(", ") },
+    ],
+    note: "The trip is reserved, not confirmed. Assign another captain to one of them, and it's confirmed within 15 minutes.",
+    link: adminTripUrl(trip.id),
+    tripId: trip.id,
+    dedupeKey: `team:captain_clash:${c.tripBoatId}:${c.captainUserId}`,
+  });
+}
+
 /**
  * A Reserved trip whose every boat has the owner's OK and a captain becomes
  * Confirmed (rule 6.3), and the guest is told after commit
- * (guest.trip_confirmed, once per confirmation). True when it moved.
+ * (guest.trip_confirmed, once per confirmation). True when it moved. A captain
+ * who is on another trip at the time can't be there, so it stays Reserved and
+ * the team is told: whichever step came last, the clash is caught here. Once it's sorted out on
+ * the other trip, the tick confirms this one (confirmReadyTripsFlow).
  */
 export async function confirmIfReady(ctx: Ctx, tripId: string): Promise<boolean> {
   const trip = await lockTrip(ctx.tx, tripId);
@@ -320,6 +349,11 @@ export async function confirmIfReady(ctx: Ctx, tripId: string): Promise<boolean>
     }))
   );
   if (!readyToConfirm(gaps)) return false;
+  const clashes = await captainClashesOnTrip(ctx, tripId);
+  if (clashes.length > 0) {
+    for (const c of clashes) queueCaptainClashAlert(ctx, trip, c);
+    return false;
+  }
   const { money } = await moneyNow(ctx, tripId);
   await moveStage(ctx, trip, "CONFIRMED", {
     receivedCents: money.receivedCents,

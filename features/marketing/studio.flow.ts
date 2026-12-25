@@ -1,7 +1,6 @@
 import type { z } from "zod";
 import type { startAiUse } from "@/features/ai/ai-use.data";
 import { askClaude, type AiFailure } from "@/features/ai/ask-claude";
-import type { RegionId } from "@/shared/domain/values";
 import type { StaffActor } from "@/shared/lib/auth/actor";
 import { runUseCase } from "@/shared/lib/use-case";
 import { cleanCaption, cleanIdeas } from "./domain/studio-clean";
@@ -75,17 +74,15 @@ const IDEAS_OUTPUT: Record<IdeaKind, z.ZodType<{ ideas: (ModelPost | ModelEmail)
 
 interface Request {
   facts: StudioFacts;
-  /** Where KOS has listed boats. */
-  regions: readonly RegionId[];
   finish: Finish;
 }
 
 /** "Generate ideas": a run, kept. */
 export function generateIdeasFlow(
-  { facts, regions, finish, brief }: Request & { brief: Brief },
+  { facts, finish, brief }: Request & { brief: Brief },
   actor: StaffActor
 ): Promise<Asked<KeptIdea[]>> {
-  const prompt = runPrompt(facts, regions, brief);
+  const prompt = runPrompt(facts, brief);
   return ask({ prompt, schema: IDEAS_OUTPUT[brief.kind], finish }, async ({ ideas }) => {
     const contents = cleanIdeas(ideas, facts, brief);
     if (contents.length === 0) return null;
@@ -95,11 +92,11 @@ export function generateIdeasFlow(
 
 /** "Revise": gives the id of the idea that has the new words. */
 export function reviseIdeaFlow(
-  { facts, regions, finish, idea, changes }: Request & { idea: KeptIdea; changes: string },
+  { facts, finish, idea, changes }: Request & { idea: KeptIdea; changes: string },
   actor: StaffActor
 ): Promise<Asked<{ ideaId: string }>> {
   const { kind } = idea.content;
-  const prompt = revisePrompt(facts, regions, idea.content, changes);
+  const prompt = revisePrompt(facts, idea.content, changes);
   return ask({ prompt, schema: IDEAS_OUTPUT[kind], finish }, async ({ ideas }) => {
     // The changes may ask for another boat, offer or channel, or for none.
     const asked = { kind, channels: [], boatId: null, offerId: null };

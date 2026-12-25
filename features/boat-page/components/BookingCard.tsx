@@ -8,6 +8,7 @@ import { clockLabel, dateLabel } from "@/features/availability/domain/slot";
 import { bookingHref, rateEndsAt } from "@/features/trips/domain/booking-time";
 import type { BoatBookingOptions } from "@/features/trips/my-trips.types";
 import { atLocalMinutes, type LocalDate } from "@/shared/domain/local-time";
+import { zoneLabel } from "@/shared/domain/zone";
 import { Button } from "@/shared/components/ui/button";
 import { ChoiceChips } from "@/shared/components/ui/choice-chips";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/components/ui/popover";
@@ -34,7 +35,8 @@ export function useBooking(options: BoatBookingOptions) {
 /**
  * The boat page's booking card: a length, a day, a start time and the
  * guests, priced all in (rule 4.1). Day and time are the boat's own (its
- * region's clock), whatever zone the viewer is in. The button opens the
+ * region's clock), whatever zone the viewer is in, and the picked time names
+ * it ("10:00 AM EST"). The button opens the
  * booking page (/bookings/[boatId]/details) with the picked time; that page
  * signs the guest in, offers the add-ons and either books instantly or sends
  * the request. Nothing is held or charged here.
@@ -132,7 +134,11 @@ export function BookingCard({
               />
               <PickerCell
                 name="Start time"
-                value={minute !== null ? clockLabel(minute) : undefined}
+                value={
+                  minute !== null && startsAt
+                    ? `${clockLabel(minute)} ${zoneLabel(startsAt, options.timezone)}`
+                    : undefined
+                }
                 placeholder="Add time"
                 open={open && which === "time"}
                 // Before a day is picked, this opens the calendar.

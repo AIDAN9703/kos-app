@@ -5,6 +5,26 @@ const TZ = "America/New_York";
 const at = (iso: string) => new Date(iso);
 
 describe("compactWhen (Boat and when)", () => {
+  it("names the zone only where the clock isn't the team's", () => {
+    // 10 AM in Chicago leaves after 10:30 AM in Miami, and sorts after it.
+    expect(
+      compactWhen(at("2026-11-07T16:00:00Z"), at("2026-11-07T20:00:00Z"), "America/Chicago")
+    ).toBe("Sat, Nov 7 · 10 AM–2 PM CST");
+    expect(
+      compactWhen(at("2026-11-07T07:00:00Z"), at("2026-11-07T11:00:00Z"), "Europe/Athens")
+    ).toBe("Sat, Nov 7 · 9 AM–1 PM Athens time");
+    expect(
+      compactWhen(at("2026-11-07T15:00:00Z"), at("2026-11-07T19:00:00Z"), "America/Nassau")
+    ).toBe("Sat, Nov 7 · 10 AM–2 PM");
+  });
+
+  it("names it when only the end is on another clock (Santo Domingo as Miami falls back)", () => {
+    const ends = at("2026-11-02T22:00:00Z");
+    expect(compactWhen(at("2026-10-31T14:00:00Z"), ends, "America/Santo_Domingo")).toBe(
+      "Sat, Oct 31 · 10 AM–Mon, Nov 2 · 6 PM AST"
+    );
+  });
+
   it("drops the first AM or PM when both share it", () => {
     expect(compactWhen(at("2026-11-07T15:00:00Z"), at("2026-11-07T19:00:00Z"), TZ)).toBe(
       "Sat, Nov 7 · 10 AM–2 PM"

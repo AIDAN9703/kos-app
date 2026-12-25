@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
@@ -19,11 +20,12 @@ import { makeGuest, makeStaff, unique } from "./setup";
  * unsubscribe, and signing up later finds the same person.
  */
 
-const request = vi.hoisted(() => ({ n: 0 }));
-
-// A connection of its own per request, so the form's limit never answers.
+// A connection of its own per request, so the form's limit (counted in the database) never answers.
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ "x-forwarded-for": `198.51.100.${++request.n}` }),
+  headers: async () =>
+    new Headers({
+      "x-forwarded-for": `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`,
+    }),
 }));
 
 const byEmail = (email: string) => db.select().from(customers).where(eq(customers.email, email));

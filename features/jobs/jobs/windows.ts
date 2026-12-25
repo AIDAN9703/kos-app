@@ -114,18 +114,16 @@ export function insuranceWindow(now: Date): { after: Date; until: Date } {
 export const STATEMENT_DAYS = 3;
 
 /**
- * Rule 11.6: the month a statement covers, the month before. Only on days 1
- * to STATEMENT_DAYS, and only while every region is on the same date: then
- * last month is over everywhere. The daily job runs at 13:00 UTC, when all
- * four regions share a date. Null on any other day.
+ * Rule 11.6: the month a statement covers, the month before. Judged where the
+ * calendar is furthest behind: once that region is in the new month, last
+ * month is over everywhere, however far ahead the others are. Only on its days
+ * 1 to STATEMENT_DAYS, else null.
  */
 export function statementMonth(now: Date, timezones: readonly string[]): string | null {
   const zones = timezones.length > 0 ? timezones : ["UTC"];
-  const dates = zones.map((tz) => localDate(now, tz));
-  if (!dates.every((d) => d === dates[0])) return null;
-  const day = Number(dates[0].slice(8, 10));
-  if (day < 1 || day > STATEMENT_DAYS) return null;
-  return shiftMonth(monthOf(dates[0]), -1);
+  const earliest = zones.map((tz) => localDate(now, tz)).sort()[0];
+  if (Number(earliest.slice(8, 10)) > STATEMENT_DAYS) return null;
+  return shiftMonth(monthOf(earliest), -1);
 }
 
 /**

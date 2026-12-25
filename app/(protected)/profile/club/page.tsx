@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { formatInTimeZone } from "date-fns-tz";
 import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { PageHeader } from "@/features/profile/components/PageHeader";
 import { Section } from "@/features/profile/components/Section";
@@ -15,6 +16,7 @@ import {
 import { getMyAccount } from "@/features/profile/profile.data";
 import { listMyTrips } from "@/features/trips/my-trips.data";
 import { Button } from "@/shared/components/ui/button";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { BOOKED_STAGES } from "@/shared/domain/values";
 
 export const metadata: Metadata = { title: "KOS Club" };
@@ -57,7 +59,8 @@ export default async function ClubPage() {
   const earning = trips
     .filter((t) => BOOKED_STAGES.includes(t.stage))
     .sort((a, b) => (b.startsAt?.getTime() ?? 0) - (a.startsAt?.getTime() ?? 0));
-  const since = account.createdAt.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  // The team's month: on the last evening of one, the server is already in the next.
+  const since = formatInTimeZone(account.createdAt, TEAM_TIMEZONE, "MMMM yyyy");
 
   return (
     <div className="space-y-12">

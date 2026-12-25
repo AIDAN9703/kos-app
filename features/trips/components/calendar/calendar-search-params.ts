@@ -6,8 +6,8 @@ import {
 } from "nuqs/server";
 import { GRID_RANGES } from "@/features/availability/domain/fleet-calendar";
 import { BOAT_SIZES } from "@/features/availability/fleet.types";
+import { parseAsRegionId } from "@/features/settings/region-param";
 import { isMonth } from "@/shared/domain/local-time";
-import { REGION_IDS } from "@/shared/domain/values";
 
 /**
  * The Calendar pill's URL state (/admin/calendar, PORTALS 9.5):
@@ -20,7 +20,7 @@ import { REGION_IDS } from "@/shared/domain/values";
 export const calendarSearchParams = {
   from: parseAsString,
   range: parseAsStringLiteral(GRID_RANGES),
-  region: parseAsStringLiteral(REGION_IDS),
+  region: parseAsRegionId,
   size: parseAsStringLiteral(BOAT_SIZES),
   owner: parseAsString,
   date: parseAsString,

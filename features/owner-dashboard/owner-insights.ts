@@ -1,17 +1,22 @@
-import { addDays, differenceInCalendarDays, format } from "date-fns";
+import { formatInTimeZone } from "date-fns-tz";
 import { rateLength } from "@/features/boats/boat-presentation";
+import { insuranceState } from "@/features/boats/domain/boat-page";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import type { RateUnit } from "@/shared/domain/values";
 import { charterDayKeys } from "./owner-analytics";
 import type { OwnerBoat } from "./owner.types";
-import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
+import {
+  addDays,
+  localDate,
+  middayUtc,
+  teamToday,
+  type LocalDate,
+} from "@/shared/domain/local-time";
 
 /**
  * What the owner overview says beyond the numbers: what needs the owner,
  * and how the next few weeks look. Pure, like owner-analytics.
  */
-
-const INSURANCE_WARNING_DAYS = 45;
 
 export interface AttentionItem {
   id: string;
@@ -87,18 +92,17 @@ export function attentionItems(
       });
     }
 
-    if (boat.insuranceExpiry) {
-      const days = differenceInCalendarDays(boat.insuranceExpiry, now);
-      if (days <= INSURANCE_WARNING_DAYS) {
-        const on = formatBoatLocal(boat.insuranceExpiry, boat.timezone, "MMM d");
-        items.push({
-          id: `${boat.id}:insurance`,
-          tone: "warning",
-          title: days < 0 ? `${boat.name}'s insurance ended ${on}` : `${boat.name}'s insurance ends ${on}`,
-          href: `/owner/boats/${boat.id}?tab=listing#insurance`,
-          cta: "Upload the new policy",
-        });
-      }
+    // The boat page's own rule: the last day it covers is covered to its end, on the boat's clock.
+    const insurance = insuranceState(boat.insuranceExpiry, now);
+    if (boat.insuranceExpiry && (insurance === "soon" || insurance === "ended")) {
+      const on = formatBoatLocal(boat.insuranceExpiry, boat.timezone, "MMM d");
+      items.push({
+        id: `${boat.id}:insurance`,
+        tone: "warning",
+        title: `${boat.name}'s insurance ${insurance === "ended" ? "ended" : "ends"} ${on}`,
+        href: `/owner/boats/${boat.id}?tab=listing#insurance`,
+        cta: "Upload the new policy",
+      });
     }
 
     const found = problems.find((p) => p.boatId === boat.id);
@@ -130,7 +134,7 @@ export function attentionItems(
 export type OutlookState = "booked" | "held" | "blocked";
 
 export interface OutlookDay {
-  key: string;
+  key: LocalDate;
   /** "M" "T"… */
   weekday: string;
   dayOfMonth: string;
@@ -145,7 +149,9 @@ export interface BoatOutlook {
   boatName: string;
   image: string | null;
   timezone: string;
-  /** Day key → its state; a day missing here is open. */
+  /** Today on the boat's clock: a day before it is over there, never open. */
+  today: LocalDate;
+  /** Day key → its state; a day missing here is open, or over. */
   states: Partial<Record<string, OutlookState>>;
   openWeekendDays: number;
 }
@@ -170,31 +176,33 @@ const STATE_OF: Record<OutlookBusy["kind"], OutlookState> = {
 /**
  * The next four weeks, day by day, per live boat (PORTALS 9.10): booked,
  * held and blocked days, and how many weekend days are still open (the
- * days owners most want filled). Days are the boat's local dates.
+ * days owners most want filled). Days are the boat's local dates. The weeks
+ * start on the earliest today among the boats; for a boat already in the
+ * next day, that first day is over.
  */
 export function buildOutlook(
   boats: OwnerBoat[],
   busy: OutlookBusy[],
   now: Date = new Date()
 ): { days: OutlookDay[]; boats: BoatOutlook[]; openWeekendDays: number } {
-  const zone = boats.find((b) => b.timezone)?.timezone ?? DEFAULT_TIMEZONE;
-  const todayKey = formatBoatLocal(now, zone, "yyyy-MM-dd");
-  const start = new Date(`${todayKey}T12:00:00Z`);
+  const live = boats.filter((b) => b.active);
+  const start = live.map((b) => localDate(now, b.timezone)).sort()[0] ?? teamToday(now);
   const days: OutlookDay[] = Array.from({ length: OUTLOOK_DAYS }, (_, i) => {
-    const d = addDays(start, i);
-    const dow = d.getUTCDay();
+    const key = addDays(start, i);
+    const noon = middayUtc(key);
+    const dow = noon.getUTCDay();
     return {
-      key: d.toISOString().slice(0, 10),
-      weekday: format(d, "EEEEE"),
-      dayOfMonth: String(d.getUTCDate()),
-      month: i === 0 || d.getUTCDate() === 1 ? format(d, "MMM") : null,
+      key,
+      weekday: formatInTimeZone(noon, "UTC", "EEEEE"),
+      dayOfMonth: String(noon.getUTCDate()),
+      month: i === 0 || noon.getUTCDate() === 1 ? formatInTimeZone(noon, "UTC", "MMM") : null,
       weekend: dow === 0 || dow === 5 || dow === 6,
       today: i === 0,
     };
   });
 
-  const live = boats.filter((b) => b.active);
   const rows = live.map((boat) => {
+    const today = localDate(now, boat.timezone);
     const states: Partial<Record<string, OutlookState>> = {};
     for (const b of busy) {
       if (b.boatId !== boat.id) continue;
@@ -204,12 +212,15 @@ export function buildOutlook(
         if (!was || RANK[state] > RANK[was]) states[key] = state;
       }
     }
-    const openWeekendDays = days.filter((d) => d.weekend && !states[d.key]).length;
+    const openWeekendDays = days.filter(
+      (d) => d.weekend && d.key >= today && !states[d.key]
+    ).length;
     return {
       boatId: boat.id,
       boatName: boat.name,
       image: boat.mainImage,
       timezone: boat.timezone,
+      today,
       states,
       openWeekendDays,
     };

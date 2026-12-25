@@ -52,7 +52,7 @@ export function PickerCell({
       <span className={cellName}>{name}</span>
       <span
         className={cn(
-          "block truncate text-[15px] leading-6",
+          "block text-[15px] leading-6",
           value ? "text-foreground" : "text-muted-foreground"
         )}
       >

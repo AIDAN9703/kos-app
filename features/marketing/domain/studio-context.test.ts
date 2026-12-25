@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MarketingBoat } from "@/features/boats/boat.types";
+import type { RegionChoice } from "@/features/settings/settings.types";
 import type { StudioFacts, StudioOffer } from "../studio.types";
 import type { Brief, EmailIdea, PostIdea } from "../studio.validation";
 import { DEFAULT_VOICE } from "./brand";
@@ -36,6 +37,23 @@ const boat = (n: number, over: Partial<MarketingBoat> = {}): MarketingBoat => ({
   listedAt: new Date("2026-01-01T17:00:00Z"),
   ...over,
 });
+const region = (
+  id: string,
+  name: string,
+  [seasonFrom, seasonTo]: [number, number] | [null, null] = [null, null]
+): RegionChoice => ({
+  id,
+  name,
+  timezone: "America/New_York",
+  isActive: true,
+  seasonFrom,
+  seasonTo,
+});
+const REGIONS = [
+  region("miami", "Miami"),
+  region("chicago", "Chicago", [5, 9]),
+  region("bahamas", "Bahamas", [11, 4]),
+];
 const HOLIDAY: StudioOffer = {
   id: uuid(100),
   code: "HOLIDAY",
@@ -54,6 +72,7 @@ const facts = (over: Partial<StudioFacts> = {}): StudioFacts => ({
     { key: "show", name: "Boat Show", from: "2027-02-10", to: "2027-02-14" },
   ],
   voice: DEFAULT_VOICE,
+  regions: REGIONS,
   boats: [boat(1), boat(2, { from: null, features: [], make: null, model: null })],
   offers: [HOLIDAY],
   campaigns: [
@@ -114,7 +133,7 @@ describe("withoutContacts", () => {
 });
 
 describe("boatsFor", () => {
-  const today = { today: TODAY, keyDate: null, shown: [] };
+  const today = { today: TODAY, regions: REGIONS, keyDate: null, shown: [] };
   const names = (list: MarketingBoat[]) => list.map((b) => b.name);
 
   it("is only the boat the brief names", () => {
@@ -134,6 +153,20 @@ describe("boatsFor", () => {
     expect(
       names(boatsFor([boat(1), chicago], brief(), { ...today, today: "2027-04-10" }))
     ).toHaveLength(2);
+  });
+
+  it("goes by the region's own months, over New Year too", () => {
+    const bahamas = boat(3, { regionId: "bahamas" });
+    const on = (day: string) =>
+      names(boatsFor([boat(1), bahamas], brief(), { ...today, today: day }));
+    expect(on("2026-12-24")).toEqual(["Boat 1", "Boat 3"]);
+    expect(on("2027-06-10")).toEqual(["Boat 1"]);
+  });
+
+  it("leaves out a boat with no region, or in one that isn't in the list", () => {
+    const lost = [boat(2, { regionId: "atlantis" }), boat(3, { regionId: null })];
+    expect(names(boatsFor([boat(1), ...lost], brief(), today))).toEqual(["Boat 1"]);
+    expect(names(boatsFor(lost, brief(), today))).toHaveLength(2);
   });
 
   it("puts what suits the brief first, then the one shown longest ago, then the newest", () => {
@@ -215,14 +248,14 @@ describe("runPrompt", () => {
   it("gives the facts, then the brief", () => {
     const prompt = runPrompt(
       facts(),
-      ["miami", "chicago"],
       brief({ about: "Bachelorette weekend", offerId: HOLIDAY.id, keyDate: "show" })
     );
     for (const line of [
       "Today: 2026-12-24 Thu",
       "- Boat Show, 2027-02-10 Wed to 2027-02-14 Sun",
       "- Chicago: May to September",
-      "- Miami: all year",
+      "- Miami: All year",
+      "- Bahamas: November to April",
       "B1 | Boat 1 | Yacht | Azimut 55 | 55 ft | up to 12 guests | Miami Beach | Miami | from $1,250 for 4 hours, service fee included | sound system, water toys",
       "B2 | Boat 2 | Yacht | 55 ft | up to 12 guests | Miami Beach | Miami",
       "HOLIDAY | 10% off the charter | last day Mon, Jan 4 | 1 booking",
@@ -242,11 +275,16 @@ describe("runPrompt", () => {
 
   it("tells all about the one boat a brief names", () => {
     const one = facts({ boats: [boat(1)] });
-    const lines = runPrompt(one, [], brief({ kind: "EMAIL", boatId: uuid(1), channels: [] }));
+    const lines = runPrompt(one, brief({ kind: "EMAIL", boatId: uuid(1), channels: [] }));
     expect(lines).toContain("Features: Bluetooth sound, Paddle boards\n");
     expect(lines).toContain("Description: She turns heads.\n");
     expect(lines).toContain("Boat: B1");
     expect(lines).toContain("Write: 3 email campaign ideas");
+  });
+
+  it("names no region for a boat in one that isn't in the list", () => {
+    const lost = facts({ boats: [boat(1, { regionId: "atlantis" })] });
+    expect(runPrompt(lost, brief())).toContain("| Miami Beach | from $1,250 for 4 hours");
   });
 
   it("lets nothing typed anywhere open or close our tags, or make a line of its own", () => {
@@ -254,12 +292,12 @@ describe("runPrompt", () => {
     const prompt = runPrompt(
       facts({
         boats: [boat(1, { name: evil, description: evil, features: [evil], location: evil })],
+        regions: [region("miami", evil)],
         offers: [{ ...HOLIDAY, gives: evil }],
         voice: { voice: evil, avoid: evil, samples: [evil], hashtags: [evil] },
         campaigns: [{ ...facts().campaigns[0], subject: evil, heading: evil, body: evil }],
         posts: [{ ...facts().posts[0], title: evil, caption: evil }],
       }),
-      ["miami"],
       brief({ about: evil })
     );
     expect(prompt.match(/<[^>]*>/g)).toEqual(["<context>", "</context>", "<brief>", "</brief>"]);
@@ -268,7 +306,7 @@ describe("runPrompt", () => {
 
   it("sends no email address or phone number from the brief, nor its topic", () => {
     const asked = brief({ about: "For Dana, dana@example.com or 305-555-0142, and friends" });
-    const said = runPrompt(facts(), [], asked) + runTopic(asked, facts());
+    const said = runPrompt(facts(), asked) + runTopic(asked, facts());
     expect(said).not.toMatch(/dana@|555/);
   });
 });
@@ -281,7 +319,6 @@ describe("contacts in what KOS has", () => {
         boats: [boat(1, { description: `She turns heads. ${own}`, features: ["Snorkels", own] })],
         posts: [{ ...facts().posts[1], title: `Film the party. ${own}` }],
       }),
-      [],
       brief()
     );
     expect(said).toContain("Description: She turns heads. Call or");
@@ -339,7 +376,7 @@ describe("revisePrompt", () => {
       posts: [supporting],
     };
     for (const idea of [post, email]) {
-      const prompt = revisePrompt(facts(), [], idea, "Shorter. Write to dana@example.com");
+      const prompt = revisePrompt(facts(), idea, "Shorter. Write to dana@example.com");
       expect(prompt).toContain('"caption":"Golden hour.","hashtags":["miami"],"boat":"B2"');
       expect(prompt).toContain("Changes: Shorter. Write to");
       expect(prompt).not.toMatch(/dana@|example\.com|00000000-/);
@@ -363,6 +400,7 @@ describe("captionPrompt", () => {
     const prompt = captionPrompt(
       {
         today: TODAY,
+        regions: REGIONS,
         voice: DEFAULT_VOICE,
         boat: boat(1),
         campaign: { subject: "January", heading: "", body: "Hi\n\nCome out.", offer: HOLIDAY },
@@ -387,7 +425,7 @@ describe("captionPrompt", () => {
 
   it("says there's no boat or offer when there is none", () => {
     const prompt = captionPrompt(
-      { today: TODAY, voice: DEFAULT_VOICE, boat: null, campaign: null },
+      { today: TODAY, regions: REGIONS, voice: DEFAULT_VOICE, boat: null, campaign: null },
       asked
     );
     expect(prompt).toContain("Boats: none\nOffers: none");

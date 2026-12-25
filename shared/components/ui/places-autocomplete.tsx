@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import { loadPlaces } from "@/shared/lib/google-maps/places";
 import { SUPPORTED_LOCATION_COUNTRIES } from "@/shared/lib/constants/map-constants";
@@ -9,7 +9,7 @@ import { fieldClass } from "./input";
 
 /** A place picked from the suggestions. */
 export interface PickedPlace {
-  /** The place as Google writes it out: "Miami Beach, FL, USA". */
+  /** An area as Google writes it out ("Miami Beach, FL, USA"); a marina by its name and town. */
   label: string;
   location: { lat: number; lng: number };
   /** The area to search: the place's own outline, or a box around its point. */
@@ -18,20 +18,49 @@ export interface PickedPlace {
 
 /** What a parent can ask of the field (through `handle`). */
 export interface PlacesAutocompleteHandle {
-  /** Picks the highlighted suggestion, or the first; false when there is none. */
-  pickSuggested: () => boolean;
+  /**
+   * Picks a place for the text as typed: the highlighted suggestion, or the
+   * first one when they're still on their way. With none, the field says the
+   * place wasn't found and nothing is picked.
+   */
+  pickTyped: () => void;
   focus: () => void;
 }
 
 type Prediction = google.maps.places.PlacePrediction;
 
-const REGIONS = [...SUPPORTED_LOCATION_COUNTRIES];
 /** Suggestions start at this many letters, and wait this long after the last keystroke. */
 const MIN_LETTERS = 2;
 const TYPING_PAUSE_MS = 180;
 const MAX_SUGGESTIONS = 5;
+/** How long a search waits for Google: its script may never load (an ad blocker). */
+const ANSWER_WAIT_MS = 5000;
 /** A place with no outline of its own (a marina, an address) is searched this far around its point, in degrees. */
 const POINT_REACH = 0.12;
+
+/**
+ * A marina, a business or a street by its name and town ("Miami Beach Marina,
+ * Miami Beach"): Google writes a marina out as its street address, which is
+ * no name a guest knows it by. Null for a town, which is its own name.
+ */
+export function nameAndTown(
+  name: string | undefined,
+  address: readonly { longText: string | null; types: readonly string[] }[]
+): string | null {
+  const town = ["locality", "postal_town", "administrative_area_level_1"]
+    .map((type) => address.find((part) => part.types.includes(type))?.longText)
+    .find(Boolean);
+  if (!name || name === town) return null;
+  return town ? `${name}, ${town}` : name;
+}
+
+/** The answer, or an error when it takes too long. */
+function inTime<T>(answer: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => reject(new Error("Google took too long to answer")), ANSWER_WAIT_MS);
+    answer.then(resolve, reject);
+  });
+}
 
 /**
  * A location field with Google's place suggestions under it: a real
@@ -46,6 +75,7 @@ export function PlacesAutocomplete({
   value = "",
   onPick,
   onEdit,
+  onChosen,
   handle,
   areasOnly = false,
   placeholder = "Search location...",
@@ -59,8 +89,14 @@ export function PlacesAutocomplete({
   onPick: (place: PickedPlace) => void;
   /** The text was typed in, to this: a pick made before it no longer stands. */
   onEdit?: (text: string) => void;
+  /** A suggestion was chosen: its name, at once. onPick follows with its point, once Google gives it. */
+  onChosen?: (text: string) => void;
   handle?: React.Ref<PlacesAutocompleteHandle>;
-  /** Suggest only cities, regions and countries, not addresses or businesses. */
+  /**
+   * A guest's search: only cities, regions and countries, in the countries
+   * KOS sails in. Without it, any marina, business or address, anywhere: a
+   * boat can be somewhere KOS doesn't run trips yet.
+   */
   areasOnly?: boolean;
   placeholder?: string;
   ariaLabel?: string;
@@ -80,16 +116,42 @@ export function PlacesAutocomplete({
 
   const [query, setQuery] = useState(value);
   const [suggestions, setSuggestions] = useState<Prediction[]>([]);
+  /** The text the suggestions answer; null when there are none to go by. */
+  const [suggestedFor, setSuggestedFor] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState(0);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** A search was asked for the text, and Google knows no such place. */
+  const [notFound, setNotFound] = useState(false);
 
   // A new starting value (the search moved to another place) replaces the text.
   const [seenValue, setSeenValue] = useState(value);
   if (value !== seenValue) {
     setSeenValue(value);
     setQuery(value);
+    setNotFound(false);
   }
+
+  const suggest = useCallback(
+    async (text: string): Promise<Prediction[]> => {
+      const places = await loadPlaces();
+      session.current ??= new places.AutocompleteSessionToken();
+      const found = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+        input: text,
+        sessionToken: session.current,
+        ...(areasOnly
+          ? {
+              includedPrimaryTypes: ["(regions)"],
+              includedRegionCodes: [...SUPPORTED_LOCATION_COUNTRIES],
+            }
+          : null),
+      });
+      return found.suggestions
+        .flatMap((s) => (s.placePrediction ? [s.placePrediction] : []))
+        .slice(0, MAX_SUGGESTIONS);
+    },
+    [areasOnly]
+  );
 
   // Look places up a moment after the typing stops.
   const [typed, setTyped] = useState<string | null>(null);
@@ -98,39 +160,32 @@ export function PlacesAutocomplete({
     const id = ++lookup.current;
     const timer = setTimeout(async () => {
       try {
-        const places = await loadPlaces();
-        session.current ??= new places.AutocompleteSessionToken();
-        const found = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
-          input: typed,
-          sessionToken: session.current,
-          includedRegionCodes: REGIONS,
-          ...(areasOnly ? { includedPrimaryTypes: ["(regions)"] } : null),
-        });
+        const found = await suggest(typed);
         if (id !== lookup.current) return;
-        setSuggestions(
-          found.suggestions
-            .flatMap((s) => (s.placePrediction ? [s.placePrediction] : []))
-            .slice(0, MAX_SUGGESTIONS)
-        );
+        setSuggestions(found);
+        setSuggestedFor(typed);
         setHighlighted(0);
         setFailed(false);
       } catch (error) {
         if (id !== lookup.current) return;
         console.error("Place suggestions failed:", error);
         setSuggestions([]);
+        setSuggestedFor(null);
         setFailed(true);
       }
     }, TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [typed, areasOnly]);
+  }, [typed, suggest]);
 
   function edit(text: string) {
     setQuery(text);
     setTyped(text);
     setOpen(true);
+    setNotFound(false);
     if (text.trim().length < MIN_LETTERS) {
       lookup.current++;
       setSuggestions([]);
+      setSuggestedFor(null);
     }
     onEdit?.(text);
   }
@@ -138,16 +193,26 @@ export function PlacesAutocomplete({
   async function pick(prediction: Prediction) {
     lookup.current++;
     setOpen(false);
+    setFailed(false);
     setSuggestions([]);
+    setSuggestedFor(null);
     setQuery(prediction.text.text);
+    onChosen?.(prediction.text.text);
     try {
       const place = prediction.toPlace();
-      await place.fetchFields({ fields: ["formattedAddress", "location", "viewport"] });
+      await place.fetchFields({
+        fields: ["formattedAddress", "addressComponents", "location", "viewport"],
+      });
       session.current = null;
       if (!place.location) throw new Error("The place has no location");
       const location = place.location.toJSON();
       const outline = place.viewport?.toJSON();
-      const label = place.formattedAddress ?? prediction.text.text;
+      const label =
+        (areasOnly
+          ? null
+          : nameAndTown(prediction.mainText?.text, place.addressComponents ?? [])) ??
+        place.formattedAddress ??
+        prediction.text.text;
       setQuery(label);
       onPick({
         label,
@@ -173,15 +238,37 @@ export function PlacesAutocomplete({
     }
   }
 
-  function pickSuggested() {
-    const prediction = suggestions[highlighted] ?? suggestions[0];
-    if (!prediction) return false;
-    void pick(prediction);
-    return true;
+  async function pickTyped() {
+    let chosen = suggestions[highlighted];
+    // The suggestions for this text aren't in yet: ask for them now.
+    if (suggestedFor !== query) {
+      const id = ++lookup.current;
+      try {
+        [chosen] = await inTime(suggest(query));
+      } catch (error) {
+        if (id !== lookup.current) return;
+        console.error("Place suggestions failed:", error);
+        setFailed(true);
+        return showMessage();
+      }
+      // Something else was typed or picked while it looked.
+      if (id !== lookup.current) return;
+    }
+    if (chosen) return pick(chosen);
+    setFailed(false);
+    setNotFound(true);
+    showMessage();
+  }
+
+  /** Back in the field, with the message under it instead of suggestions. */
+  function showMessage() {
+    setSuggestions([]);
+    input.current?.focus();
+    setOpen(true);
   }
 
   useImperativeHandle(handle, () => ({
-    pickSuggested,
+    pickTyped: () => void pickTyped(),
     focus: () => input.current?.focus(),
   }));
 
@@ -195,11 +282,11 @@ export function PlacesAutocomplete({
       setHighlighted((i) => (i + step + suggestions.length) % suggestions.length);
     } else if (event.key === "Enter" && open) {
       event.preventDefault();
-      pickSuggested();
+      void pick(suggestions[highlighted] ?? suggestions[0]);
     }
   }
 
-  const showList = open && (suggestions.length > 0 || failed);
+  const showList = open && (suggestions.length > 0 || failed || notFound);
 
   return (
     <div className={className}>
@@ -232,9 +319,11 @@ export function PlacesAutocomplete({
             listClassName
           )}
         >
-          {failed ? (
-            <p className="px-2.5 py-2 text-sm text-muted-foreground">
-              Place search isn&apos;t answering. Try again in a moment.
+          {failed || notFound ? (
+            <p role="status" className="px-2.5 py-2 text-sm text-muted-foreground">
+              {failed
+                ? "Place search isn't answering. Try again in a moment."
+                : "We couldn't find that place. Try a city or town nearby."}
             </p>
           ) : (
             <ul id={listId} role="listbox" aria-label="Places">

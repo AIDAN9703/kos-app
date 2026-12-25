@@ -1,7 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { ParameterValue, VEvent } from "node-ical";
-import { fromZonedTime } from "date-fns-tz";
+import { addDays, startOfLocalDay } from "@/shared/domain/local-time";
 
 /**
  * The iCal import's fetch and parse. No database: the sync flow calls this
@@ -11,6 +11,8 @@ import { fromZonedTime } from "date-fns-tz";
  *   (RRULE, EXDATE and RECURRENCE-ID overrides, handled by node-ical).
  * - Cancelled events are left out.
  * - A missing or backwards end becomes a one-hour event.
+ * - A time with no zone is on the calendar's own clock when it names one,
+ *   else the boat's (see placeZonelessTimes).
  * - All-day events are rebuilt around the boat's local midnight (see
  *   allDayBounds).
  * - A feed is fetched only from the public internet: a host that is, or
@@ -57,7 +59,8 @@ export function normalizeIcalUrl(raw: string): string | null {
 
 /**
  * Fetches a feed and returns its busy events in the window. `timezone` is the
- * boat's: all-day events are placed in it. Throws when the feed can't be
+ * boat's: all-day events are placed in it, and times with no zone when the
+ * calendar names none. Throws when the feed can't be
  * fetched or isn't iCal, so the caller keeps the events it already has.
  */
 export async function fetchCalendarEvents(
@@ -95,15 +98,59 @@ function allDayBounds(
   end: Date | undefined,
   timezone: string
 ): { start: Date; end: Date } {
-  const dayStr = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const startUtc = fromZonedTime(`${dayStr(start)} 00:00:00`, timezone);
-  const endBase = end ?? new Date(start.getTime() + DAY_MS);
-  const endUtc = fromZonedTime(`${dayStr(endBase)} 00:00:00`, timezone);
+  const first = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
+  // Rounded: the server's own clock change can make two of its midnights an hour off whole days.
+  const days = end ? Math.max(1, Math.round((end.getTime() - start.getTime()) / DAY_MS)) : 1;
   return {
-    start: startUtc,
-    end: endUtc.getTime() <= startUtc.getTime() ? new Date(startUtc.getTime() + DAY_MS) : endUtc,
+    start: startOfLocalDay(first, timezone),
+    end: startOfLocalDay(addDays(first, days), timezone),
   };
+}
+
+/** The dates of an event that carry a time. */
+const EVENT_TIME = /^(DTSTART|DTEND|EXDATE|RECURRENCE-ID)((?:;[^:]*)?):(.*\dT\d{6}(?!Z).*)$/;
+const TZID = /;TZID=("[^"]*"|[^;:]*)/;
+/** "-05:00", "GMT-5", "(UTC-05:00) Eastern Time": node-ical reads the offset out of the name. */
+const FIXED_OFFSET = /^(\(.*|UTC|GMT)?[+-]\d/i;
+
+const isZone = (name: string): boolean => {
+  try {
+    return Boolean(name && new Intl.DateTimeFormat("en-US", { timeZone: name }));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * A time may come with no zone at all ("10:00"), and node-ical reads it on
+ * the SERVER's clock, UTC: a 10 AM charter in Miami would land at 5 AM and
+ * leave the boat free at 10. So before parsing, such a time is given the zone
+ * the calendar names (X-WR-TIMEZONE), else the boat's. Done on the text, a
+ * repeating event keeps its clock time across a clock change, and the dates
+ * it leaves out (EXDATE) and moves (RECURRENCE-ID) still match. `unknown`:
+ * zone names node-ical couldn't read, whose times count as having none.
+ */
+function placeZonelessTimes(
+  icsText: string,
+  timezone: string,
+  unknown: ReadonlySet<string> = new Set()
+): string {
+  const lines = icsText.replace(/\r?\n[ \t]/g, "").split(/\r?\n/); // long lines come folded
+  const named = /^X-WR-TIMEZONE(?:;[^:]*)?:(.*)$/;
+  const calendarZone = lines.map((l) => named.exec(l)?.[1].trim()).find((z) => z !== undefined);
+  const zone = calendarZone && isZone(calendarZone) ? calendarZone : timezone;
+  let inZoneRules = false; // a VTIMEZONE's own DTSTARTs have no zone by design
+  return lines
+    .map((line) => {
+      if (/^(BEGIN|END):VTIMEZONE/.test(line)) inZoneRules = line.startsWith("BEGIN");
+      const time = inZoneRules ? null : EVENT_TIME.exec(line);
+      if (!time) return line;
+      const [, name, params, value] = time;
+      const given = TZID.exec(params)?.[1].replaceAll('"', "");
+      if (given && !unknown.has(given)) return line;
+      return `${name}${params.replace(TZID, "")};TZID=${zone}:${value}`;
+    })
+    .join("\r\n");
 }
 
 /** Raw iCal text → the busy events inside the window (at most 5,000). */
@@ -119,7 +166,15 @@ export async function parseCalendarEvents(
     typeof loaded.parseICS === "function"
       ? loaded
       : (loaded as unknown as { default: typeof loaded }).default;
-  const data = ical.parseICS(icsText);
+  let data = ical.parseICS(placeZonelessTimes(icsText, timezone));
+  // node-ical leaves a zone name it can't read on the date, and the time on the server's clock.
+  const unknown = new Set(
+    Object.values(data).flatMap((c) => {
+      const tz = c?.type === "VEVENT" ? (c as VEvent).start?.tz : undefined;
+      return tz && !isZone(tz) && !FIXED_OFFSET.test(tz) ? [tz] : [];
+    })
+  );
+  if (unknown.size > 0) data = ical.parseICS(placeZonelessTimes(icsText, timezone, unknown));
   const out: CalendarEvent[] = [];
 
   for (const key of Object.keys(data)) {

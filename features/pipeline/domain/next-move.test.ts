@@ -392,18 +392,24 @@ describe("compareByNext (the Open lanes' order)", () => {
 
 describe("the words", () => {
   it("time left, compact", () => {
-    expect(timeLeftWords(new Date(now.getTime() - 1), now, TZ)).toBe("overdue");
-    expect(timeLeftWords(new Date(now.getTime() + 45 * 60_000), now, TZ)).toBe("45m left");
-    expect(timeLeftWords(new Date(now.getTime() + 20_000), now, TZ)).toBe("1m left");
-    expect(timeLeftWords(new Date(now.getTime() + 18 * HOUR), now, TZ)).toBe("18h left");
-    expect(timeLeftWords(new Date(now.getTime() + 5 * DAY), now, TZ)).toBe("5d left");
-    expect(timeLeftWords(new Date("2026-11-28T15:00:00Z"), now, TZ)).toBe("by Nov 28");
+    expect(timeLeftWords(new Date(now.getTime() - 1), now)).toBe("overdue");
+    expect(timeLeftWords(new Date(now.getTime() + 45 * 60_000), now)).toBe("45m left");
+    expect(timeLeftWords(new Date(now.getTime() + 20_000), now)).toBe("1m left");
+    expect(timeLeftWords(new Date(now.getTime() + 18 * HOUR), now)).toBe("18h left");
+    expect(timeLeftWords(new Date(now.getTime() + 5 * DAY), now)).toBe("5d left");
+    expect(timeLeftWords(new Date("2026-11-28T15:00:00Z"), now)).toBe("by Nov 28");
   });
 
-  it("when the guest should pay by (the hold's end), in the trip's zone", () => {
+  it("when the guest should pay by (the hold's end), on the team's clock", () => {
     expect(payByWords(new Date("2026-11-05T21:00:00Z"), now, TZ)).toBe("pay by 4 PM");
-    // Chicago is an hour behind: the same moment reads 8 PM there.
-    expect(payByWords(new Date("2026-11-06T02:00:00Z"), now, "America/Chicago")).toBe("pay by 8 PM");
+    // The boat is on another clock: still Miami's hour, and it says so.
+    expect(payByWords(new Date("2026-11-06T02:00:00Z"), now, "America/Chicago")).toBe("pay by 9 PM EST");
+    expect(payByWords(new Date("2026-11-05T19:00:00Z"), now, "Europe/Athens")).toBe("pay by 2 PM EST");
+    // Already Friday in Athens, still today in Miami.
+    expect(payByWords(new Date("2026-11-06T02:00:00Z"), now, "Europe/Athens")).toBe("pay by 9 PM EST");
+    expect(payByWords(new Date("2026-11-07T02:30:00Z"), now, "Europe/Athens")).toBe("pay by Fri 9:30 PM EST");
+    expect(payByWords(new Date("2026-11-20T23:00:00Z"), now, "Europe/Athens")).toBe("pay by Nov 20");
+    expect(payByWords(new Date("2026-11-06T02:00:00Z"), now, "America/Nassau")).toBe("pay by 9 PM");
     expect(payByWords(new Date("2026-11-07T02:30:00Z"), now, TZ)).toBe("pay by Fri 9:30 PM");
     expect(payByWords(new Date("2026-11-20T17:00:00Z"), now, TZ)).toBe("pay by Nov 20");
   });

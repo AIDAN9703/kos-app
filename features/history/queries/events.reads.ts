@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { events, messages, users } from "@/database/schema";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
@@ -273,4 +273,36 @@ export async function hasTripEventWith(
     )
     .limit(1);
   return row !== undefined;
+}
+
+/** A boat's time on a trip changed: when, and to what. */
+export interface TripBoatMove {
+  at: Date;
+  startsAt: Date;
+  endsAt: Date;
+}
+
+/**
+ * Each time this boat's hours on its trip changed, oldest first. Only since the last swap: before it
+ * the row was another boat's, and maybe another owner's.
+ */
+export async function listTripBoatMoves(q: Queryable, tripBoatId: string): Promise<TripBoatMove[]> {
+  const rows = await q
+    .select({ type: events.type, at: events.createdAt, after: events.after })
+    .from(events)
+    .where(
+      and(
+        eq(events.tripBoatId, tripBoatId),
+        inArray(events.type, [EVENT_TYPES.RESCHEDULED, EVENT_TYPES.BOAT_SWAPPED])
+      )
+    )
+    .orderBy(asc(events.createdAt), asc(events.id));
+  const swapped = rows.findLastIndex((r) => r.type === EVENT_TYPES.BOAT_SWAPPED);
+  return rows.slice(swapped + 1).flatMap(({ at, after }) => {
+    const { startsAt, endsAt } = (after ?? {}) as { startsAt?: string; endsAt?: string };
+    const move = { at, startsAt: new Date(startsAt ?? ""), endsAt: new Date(endsAt ?? "") };
+    return Number.isNaN(move.startsAt.getTime()) || Number.isNaN(move.endsAt.getTime())
+      ? []
+      : [move];
+  });
 }

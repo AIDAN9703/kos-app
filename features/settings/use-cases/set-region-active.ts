@@ -1,7 +1,7 @@
 import { logEvent } from "@/features/history/log";
 import { regionOffBlocker } from "@/features/settings/domain/regions";
 import { countLiveBoats } from "@/features/settings/queries/regions.reads";
-import { lockRegion, setRegionActiveRow } from "@/features/settings/queries/regions.writes";
+import { lockRegion, updateRegion } from "@/features/settings/queries/regions.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { RegionId } from "@/shared/domain/values";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
@@ -33,7 +33,7 @@ export const setRegionActive: UseCase<SetRegionActiveInput, { changed: boolean }
     if (blocker) throw new UserFacingError(blocker, 409);
   }
 
-  await setRegionActiveRow(ctx.tx, region.id, input.active);
+  await updateRegion(ctx.tx, region.id, { isActive: input.active });
   await logEvent(ctx, {
     subjectUserId: actorUserId,
     type: EVENT_TYPES.SETTINGS_CHANGED,

@@ -37,6 +37,7 @@ const AZIMUT: TripEmailData["boats"][number] = {
   name: "Azimut 60",
   localWhen: "Sat, Nov 7 · 10:00 AM – 2:00 PM EST",
   dockInfo: "Miami Beach Marina, slip 12",
+  parkingInfo: "Garage on Alton Road, about $20 a day",
   pickupLocation: null,
   guestCount: 8,
 };
@@ -91,6 +92,7 @@ export const PARTY_TRIP = sampleTrip({
       name: "Pershing 70",
       localWhen: "Sat, Nov 7 · 11:00 AM – 3:00 PM EST",
       dockInfo: "Pier 5",
+      parkingInfo: null,
       pickupLocation: "Bayside Marketplace, gate B",
       guestCount: 12,
     },
@@ -133,7 +135,7 @@ export function sampleCharter(over: Partial<OwnerCharterNote> = {}): OwnerCharte
     tripRef: "KOS-1055",
     boatName: "Kismet",
     localWhen: "Sat, Nov 28 · 11:00 AM – 3:00 PM EST",
-    shortWhen: "Sat Nov 28, 11 AM-3 PM",
+    shortWhen: "Sat Nov 28, 11 AM-3 PM EST",
     guestCount: 8,
     occasion: "Anniversary",
     place: "Miami Beach Marina",
@@ -280,8 +282,12 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
   "captain.trip_assigned": { sheet: sampleSheet(), issuedAt: "2026-10-22T15:04:00.000Z" },
   "captain.trip_tomorrow": { sheet: sampleSheet() },
   "captain.trip_cancelled": { sheet: sampleSheet(), why: "CANCELLED" },
-  "owner.confirm_request": { charter: sampleCharter(), answerBy: "Fri 2:15 PM", changed: null },
-  "owner.confirm_reminder": { charter: sampleCharter(), answerBy: "Fri 2:15 PM", changed: null },
+  "owner.confirm_request": { charter: sampleCharter(), answerBy: "Fri 2:15 PM EST", changed: null },
+  "owner.confirm_reminder": {
+    charter: sampleCharter(),
+    answerBy: "Fri 2:15 PM EST",
+    changed: null,
+  },
   "owner.new_booking": { charter: sampleCharter({ booked: true }), answerBy: null },
   "owner.trip_cancelled": { charter: sampleCharter(), dropped: false, booked: true },
   "owner.answer_recorded": {
@@ -365,7 +371,7 @@ export const VARIANTS: TemplateSample[] = [
         place: null,
         booked: true,
       }),
-      answerBy: "Fri 2:15 PM",
+      answerBy: "Fri 2:15 PM EST",
       changed: "was Sat 10 AM-2 PM, now Sat 1-5 PM",
     }
   ),
@@ -375,7 +381,7 @@ export const VARIANTS: TemplateSample[] = [
   }),
   sample("owner.new_booking", "paid while the ask is running", {
     charter: sampleCharter({ booked: true }),
-    answerBy: "Fri 2:15 PM",
+    answerBy: "Fri 2:15 PM EST",
   }),
   sample("owner.trip_cancelled", "a boat dropped before it was booked", {
     charter: sampleCharter(),
@@ -505,7 +511,9 @@ export const VARIANTS: TemplateSample[] = [
     tripBoatId: "tb-2",
   }),
   sample("guest.trip_details", "no meeting point yet", {
-    trip: sampleTrip({ boats: [{ ...AZIMUT, dockInfo: null, pickupLocation: null }] }),
+    trip: sampleTrip({
+      boats: [{ ...AZIMUT, dockInfo: null, parkingInfo: null, pickupLocation: null }],
+    }),
     tripBoatId: "tb-1",
   }),
   sample("guest.thank_you", "no review link", { trip: sampleTrip(), reviewUrl: null }),

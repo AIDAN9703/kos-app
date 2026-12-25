@@ -14,7 +14,10 @@ export interface TripEmailData {
     name: string;
     /** The boat's times in the region's time zone, already worded (formatBoatWhen). */
     localWhen: string;
+    /** The boat's boarding details; null until the trip is booked. */
     dockInfo: string | null;
+    /** Null until the trip is booked. */
+    parkingInfo: string | null;
     pickupLocation: string | null;
     guestCount: number;
   }[];

@@ -185,9 +185,15 @@ describe("isOverdue", () => {
     dueDate: "2026-07-13",
     today: "2026-07-14",
     balanceCents: 50_000,
+    clearingCents: 0,
     payLater: false,
     stage: "RESERVED" as TripStage,
   };
+
+  it("isn't overdue while a bank payment that covers it is clearing", () => {
+    expect(isOverdue({ ...late, clearingCents: 50_000 })).toBe(false);
+    expect(isOverdue({ ...late, clearingCents: 49_999 })).toBe(true);
+  });
 
   it("is a booked trip owing money after its due date", () => {
     expect(isOverdue(late)).toBe(true);

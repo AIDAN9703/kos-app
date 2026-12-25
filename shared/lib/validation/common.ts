@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { isMonth, middayUtc } from "@/shared/domain/local-time";
+import { isMonth, middayUtc, teamToday } from "@/shared/domain/local-time";
 
 /**
  * The message for a value of the wrong type (text where a number goes). A
@@ -98,7 +98,7 @@ export const optionalText = (max: number) =>
 /** A month from a form or a link, "YYYY-MM". */
 export const monthSchema = z.string().refine(isMonth, "Pick a month");
 
-/** A calendar day staff typed, "YYYY-MM-DD", not one still to come. */
+/** A calendar day staff typed, "YYYY-MM-DD", not one still to come on the team's clock. */
 export const pastDaySchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date")
@@ -107,4 +107,14 @@ export const pastDaySchema = z
     const at = middayUtc(v);
     return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === v;
   }, "Pick the date")
-  .refine((v) => middayUtc(v).getTime() < Date.now() + 864e5, "That day hasn't happened yet");
+  .refine((v) => v <= teamToday(new Date()), "That day hasn't happened yet");
+
+/**
+ * A region's id as it comes in from a form, a link or the API: its shape only ("miami",
+ * "dominican-republic"). Regions are rows staff add, so whether there is one by that id is the
+ * server's to check (assertRegionTakesNew, or the picker's own list).
+ */
+export const regionIdSchema = z
+  .string()
+  .max(60, "Pick a region.")
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Pick a region.");

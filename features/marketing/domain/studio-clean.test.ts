@@ -58,6 +58,7 @@ const facts: StudioFacts = {
   today: TODAY,
   keyDates: [],
   voice: { voice: "", avoid: "", samples: [], hashtags: [] },
+  regions: [],
   boats: [boat(1, "Marlin"), boat(2, "Pelican")],
   offers: [HOLIDAY, SPRING],
   campaigns: [],

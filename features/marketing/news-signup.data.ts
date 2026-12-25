@@ -5,9 +5,10 @@ import { z } from "zod";
 import { NEWS_SOURCE } from "@/features/customers/domain/list-only";
 import { findOrCreateCustomer } from "@/features/customers/use-cases";
 import { systemActor } from "@/shared/lib/auth/actor";
+import { takeTry } from "@/shared/lib/auth/try-limit";
 import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { checkRateLimit, getClientIp, TEN_MINUTES } from "@/shared/lib/utils/rate-limit";
+import { getClientIp } from "@/shared/lib/utils/rate-limit";
 import { emailSchema } from "@/shared/lib/validation/common";
 import { NEWS_HIDDEN_FIELD } from "./domain/email-words";
 import { isRealEmail, NEWS_FORM_CONSENT_SOURCE } from "./domain/mailable";
@@ -50,8 +51,7 @@ function isBot(raw: unknown): boolean {
 export async function joinNews(raw: unknown): Promise<void> {
   if (isBot(raw)) return;
   const { email } = parseOrThrow(newsSignupSchema, raw);
-  const ip = await getClientIp();
-  if (!checkRateLimit(`news-signup:ip:${ip}`, { limit: 5, windowMs: TEN_MINUTES }).allowed) {
+  if (!(await takeTry("news-signup", await getClientIp(), { window: 10 * 60, max: 5 }))) {
     throw new UserFacingError("You've sent a few already. Please try again in a few minutes.", 409);
   }
   if (!isRealEmail(email)) return;

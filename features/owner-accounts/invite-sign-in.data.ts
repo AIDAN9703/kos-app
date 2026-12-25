@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -8,8 +7,9 @@ import { z } from "zod";
 import { signUpSchema } from "@/features/auth/auth.validation";
 import { authErrorMessage, codeErrorMessage, type AuthError } from "@/features/auth/auth-errors";
 import { auth } from "@/shared/lib/auth/auth";
+import { takeTry } from "@/shared/lib/auth/try-limit";
 import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
-import { checkRateLimit, getClientIp, TEN_MINUTES } from "@/shared/lib/utils/rate-limit";
+import { getClientIp } from "@/shared/lib/utils/rate-limit";
 import * as accountsService from "./owner-accounts.service";
 
 /**
@@ -30,18 +30,17 @@ const codeSchema = z
   .regex(/^\d{6}$/, "Enter the 6-digit code");
 const inviteSignUpSchema = signUpSchema.omit({ email: true, rememberMe: true });
 
-/** Refuses once this caller, or this invite, has tried too often. */
-function throttle(keys: { key: string; limit: number }[]): void {
-  const blocked = keys.some(
-    ({ key, limit }) => !checkRateLimit(key, { limit, windowMs: TEN_MINUTES }).allowed
-  );
-  if (blocked) {
-    throw new UserFacingError("Too many attempts. Please wait a few minutes and try again.", 409);
+/**
+ * Refuses once this caller, or this invite, has tried too often in ten
+ * minutes. The count keeps neither the address nor the token (try-limit.ts).
+ */
+async function throttle(tries: { what: string; value: string; max: number }[]): Promise<void> {
+  for (const { what, value, max } of tries) {
+    if (!(await takeTry(what, value, { window: 10 * 60, max }))) {
+      throw new UserFacingError("Too many attempts. Please wait a few minutes and try again.", 409);
+    }
   }
 }
-
-/** A limiter key for the invite, without keeping the token itself. */
-const tokenKey = (token: string) => createHash("sha256").update(token).digest("base64url");
 
 /** Better Auth's refusal, in the words the browser's forms use; anything else is rethrown. */
 function refused(
@@ -63,7 +62,7 @@ function refused(
 /** Emails a sign-in code to the invited email (it makes the account if there's none). */
 export async function sendInviteCode(rawToken: unknown): Promise<void> {
   const token = parseOrThrow(tokenSchema, rawToken);
-  throttle([{ key: `invite-code:ip:${await getClientIp()}`, limit: 20 }]);
+  await throttle([{ what: "invite-code", value: await getClientIp(), max: 20 }]);
   const email = await accountsService.openInviteEmail(token);
   try {
     await auth.api.sendVerificationOTP({
@@ -79,9 +78,9 @@ export async function sendInviteCode(rawToken: unknown): Promise<void> {
 export async function signInWithInviteCode(rawToken: unknown, rawCode: unknown): Promise<void> {
   const token = parseOrThrow(tokenSchema, rawToken);
   const otp = parseOrThrow(codeSchema, rawCode);
-  throttle([
-    { key: `invite-code-check:ip:${await getClientIp()}`, limit: 20 },
-    { key: `invite-code-check:invite:${tokenKey(token)}`, limit: 8 },
+  await throttle([
+    { what: "invite-code-check", value: await getClientIp(), max: 20 },
+    { what: "invite-code-check-link", value: token, max: 8 },
   ]);
   const email = await accountsService.openInviteEmail(token);
   try {
@@ -98,9 +97,9 @@ export async function signInWithInviteCode(rawToken: unknown, rawCode: unknown):
 export async function signUpFromInvite(rawToken: unknown, input: unknown): Promise<void> {
   const token = parseOrThrow(tokenSchema, rawToken);
   const v = parseOrThrow(inviteSignUpSchema, input);
-  throttle([
-    { key: `invite-sign-up:ip:${await getClientIp()}`, limit: 10 },
-    { key: `invite-sign-up:invite:${tokenKey(token)}`, limit: 5 },
+  await throttle([
+    { what: "invite-sign-up", value: await getClientIp(), max: 10 },
+    { what: "invite-sign-up-link", value: token, max: 5 },
   ]);
   const email = await accountsService.openInviteEmail(token);
   const firstName = v.firstName.trim();

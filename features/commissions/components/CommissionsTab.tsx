@@ -87,7 +87,7 @@ export async function CommissionsTab({
     >
       {!board ? (
         <MoneyNote retryHref={TAB_HREF}>Couldn&apos;t load commissions</MoneyNote>
-      ) : board.brokers.length === 0 && !board.payroll?.rows.length ? (
+      ) : board.brokers.length === 0 && !board.payroll ? (
         <EmptyState title="No commissions yet">
           When a trip assigned to a broker is booked, their commission shows here.
         </EmptyState>

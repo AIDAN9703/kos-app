@@ -49,13 +49,16 @@ vi.mock("../queries/boat-rates.writes", () => ({
 }));
 vi.mock("../queries/boat-rates.reads", () => ({ getRates: vi.fn() }));
 vi.mock("../queries/boat-busy.reads", () => ({
-  getTurnaroundMinutes: vi.fn(),
+  getRegionAndTurnaround: vi.fn(),
   tripBusyToRepad: vi.fn(),
+  openTripsOn: vi.fn(),
+  blocksAhead: vi.fn(),
 }));
 vi.mock("@/features/app-settings/queries/policy.reads", () => ({ getPolicy: vi.fn() }));
 vi.mock("@/features/history/log", () => ({ logEvent: mocks.logEvent }));
 vi.mock("@/features/trips/queries/trips.writes", () => ({
   lockTrip: vi.fn(),
+  updateTrip: vi.fn(),
   markFiguresStaleForBoat: vi.fn(),
 }));
 vi.mock("@/features/availability/use-cases/move-trip-boat-busy", () => ({

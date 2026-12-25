@@ -10,9 +10,9 @@ import { categoryLabel } from "@/features/boats/boat-presentation";
 import { NewOwnerDialog } from "@/features/owner-accounts/components/admin/NewOwnerButton";
 import { OwnerAccountPicker } from "@/features/owner-accounts/components/OwnerAccountPicker";
 import type { OwnerAccountOption } from "@/features/owner-accounts/owner-accounts.types";
+import { pickableRegions } from "@/features/settings/domain/regions";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import { boatCategoryEnum } from "@/database/schema/enums";
-import { SegmentedPills } from "@/shared/admin/filters";
 import { FormSheet } from "@/shared/components/FormSheet";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
@@ -79,7 +79,6 @@ export function NewBoatSheet({
   }
 
   const owner = owners.find((o) => o.id === values.ownerAccountId);
-  const activeRegions = regions.filter((r) => r.isActive);
   const set = <K extends keyof typeof EMPTY>(key: K, value: (typeof EMPTY)[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
   const close = () => void setParams({ new: null });
@@ -205,13 +204,23 @@ export function NewBoatSheet({
           </Field>
         </div>
 
-        <Field label="Region" error={fieldError("regionId")}>
-          <SegmentedPills
-            label="Region"
-            options={activeRegions.map((r) => ({ value: r.id, label: r.name }))}
-            value={values.regionId}
-            onChange={(next) => set("regionId", next)}
-          />
+        <Field label="Region" htmlFor="boat-region" error={fieldError("regionId")}>
+          <Select value={values.regionId ?? ""} onValueChange={(v) => set("regionId", v)}>
+            <SelectTrigger
+              id="boat-region"
+              aria-invalid={Boolean(fieldError("regionId"))}
+              aria-describedby="boat-region-message"
+            >
+              <SelectValue placeholder="Pick a region" />
+            </SelectTrigger>
+            <SelectContent>
+              {pickableRegions(regions, values.regionId).map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
 
         <Field

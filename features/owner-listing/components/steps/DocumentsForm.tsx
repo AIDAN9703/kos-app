@@ -3,13 +3,12 @@
 import { useState, type FormEvent } from "react";
 import { Lock } from "lucide-react";
 import { Input } from "@/shared/components/ui/input";
+import { localDate } from "@/shared/domain/local-time";
 import { listingStepHref } from "../../listing.constants";
 import type { ListingDraft } from "../../listing.types";
 import { Field, fieldError } from "../fields";
 import { StepFooter } from "../StepFooter";
 import { useStepSave } from "../useStepSave";
-
-const dateInput = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
 export function DocumentsForm({ draft, advance }: { draft: ListingDraft; advance: boolean }) {
   const { save, pending, fieldErrors, formError } = useStepSave(draft.id, "documents", advance);
@@ -17,7 +16,8 @@ export function DocumentsForm({ draft, advance }: { draft: ListingDraft; advance
     hullId: draft.hullId ?? "",
     registrationNumber: draft.registrationNumber ?? "",
     insuranceInfo: draft.insuranceInfo ?? "",
-    insuranceExpiry: dateInput(draft.insuranceExpiry),
+    // The day it ends on the boat's clock, as staff and the owner portal read it.
+    insuranceExpiry: draft.insuranceExpiry ? localDate(draft.insuranceExpiry, draft.timezone) : "",
   });
   const set = (key: keyof typeof values) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((v) => ({ ...v, [key]: e.target.value }));

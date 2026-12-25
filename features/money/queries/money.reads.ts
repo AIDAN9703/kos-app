@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import {
   boats,
@@ -6,20 +6,18 @@ import {
   ownerAccounts,
   payments,
   refunds,
-  regions,
   tripBoats,
   trips,
 } from "@/database/schema";
 import { failedOwnerPayouts } from "@/features/owner-payouts/queries/payouts.reads";
-import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { formatTripRef } from "@/shared/domain/trip-ref";
-import { MANUAL_PAYMENT_METHODS, type PaymentMethod, type RegionId } from "@/shared/domain/values";
+import { MANUAL_PAYMENT_METHODS, type PaymentMethod } from "@/shared/domain/values";
 import type { FailedPayoutFact, OwnerPayFact, PendingRefundFact } from "../domain/money-groups";
 
 /**
  * What Money needs beyond the reads other features own: how each owner is
  * paid, the payouts that failed, guests' hand refunds not sent yet, how to
- * reach a guest, boats' names and the active regions. Not access-checked:
+ * reach a guest, and boats' names. Not access-checked:
  * the door decides who may see it.
  */
 
@@ -88,7 +86,6 @@ export async function pendingHandRefunds(q: Queryable): Promise<PendingRefundFac
       tripId: trips.id,
       number: trips.number,
       guestName: customers.name,
-      timezone: tripTimezoneSql,
     })
     .from(refunds)
     .innerJoin(payments, eq(payments.id, refunds.paymentId))
@@ -111,7 +108,6 @@ export async function pendingHandRefunds(q: Queryable): Promise<PendingRefundFac
     method: (r.method && METHOD_WORDS[r.method]) || "hand",
     amountCents: r.amountCents,
     createdAt: r.createdAt,
-    timezone: r.timezone,
   }));
 }
 
@@ -161,14 +157,4 @@ export async function boatNamesByTrip(q: Queryable, tripIds: string[]): Promise<
     into.set(r.tripId, [...(into.get(r.tripId) ?? []), r.title?.trim() || r.name]);
   }
   return new Map(ids.map((id) => [id, [...new Set([...(on.get(id) ?? []), ...(off.get(id) ?? [])])]]));
-}
-
-/** The active regions, in their order. */
-export async function activeRegions(q: Queryable): Promise<{ id: RegionId; name: string }[]> {
-  const rows = await q
-    .select({ id: regions.id, name: regions.name })
-    .from(regions)
-    .where(and(eq(regions.isActive, true), isNotNull(regions.name)))
-    .orderBy(asc(regions.sortOrder), asc(regions.id));
-  return rows.map((r) => ({ id: r.id as RegionId, name: r.name }));
 }

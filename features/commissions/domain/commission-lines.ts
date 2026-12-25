@@ -1,5 +1,5 @@
 import { payoutDay } from "@/features/owner-payouts/domain/payout-date";
-import { localDate, monthOf, type LocalDate } from "@/shared/domain/local-time";
+import { localDate, monthOf, teamToday, TEAM_TIMEZONE, type LocalDate } from "@/shared/domain/local-time";
 import type {
   CommissionBasis,
   CommissionPaidVia,
@@ -68,7 +68,7 @@ export interface CommissionLine {
   amountCents: Cents;
   /** Locked: the day it's payable. An estimate: the day after the trip, as things stand. */
   payableOn: LocalDate | null;
-  /** Owed, locked, and payable by today. */
+  /** Owed, locked, and payable by the team's today, the day Mark paid goes by (payCommissions). */
   payable: boolean;
   paidOn: LocalDate | null;
   paidVia: CommissionPaidVia | null;
@@ -78,6 +78,7 @@ export interface CommissionLine {
 /** The lines that still count (a Lost trip's drop out), each worked out as of `now`. */
 export function commissionLines(rows: readonly CommissionRowFacts[], now: Date): CommissionLine[] {
   const out: CommissionLine[] = [];
+  const today = teamToday(now);
   for (const r of rows) {
     const trip = r.figures;
     const bases = trip ? commissionBases(trip) : { kosKeepsCents: 0, tripPriceCents: 0 };
@@ -85,7 +86,6 @@ export function commissionLines(rows: readonly CommissionRowFacts[], now: Date):
     if (due.state === "CANCELLED") continue;
     // An estimate can't be worked out before its trip's figures are: it reads as stored.
     const amountCents = due.state === "ESTIMATE" && !trip ? r.amountCents : due.amountCents;
-    const today = localDate(now, r.timezone);
     const payableOn =
       r.payableOn ?? (due.state === "ESTIMATE" && trip?.lastEndAt ? payoutDay(trip.lastEndAt, r.timezone) : null);
     out.push({
@@ -101,7 +101,7 @@ export function commissionLines(rows: readonly CommissionRowFacts[], now: Date):
       amountCents,
       payableOn,
       payable: commissionPayable({ state: due.state, payableOn: r.payableOn }, today),
-      paidOn: r.paidAt ? localDate(r.paidAt, r.timezone) : null,
+      paidOn: r.paidAt ? localDate(r.paidAt, TEAM_TIMEZONE) : null,
       paidVia: r.paidVia,
       reference: r.reference,
     });
@@ -139,8 +139,8 @@ export interface BrokerCommissions {
   payableIds: string[];
 }
 
-/** A broker's lines, grouped: those with something payable first, then by what's owed, then by name. */
-export function brokerCommissions(rows: readonly CommissionRowFacts[], lines: readonly CommissionLine[], today: LocalDate): BrokerCommissions[] {
+/** Each broker with every line read, last year's paid ones too. */
+function linesByBroker(rows: readonly CommissionRowFacts[], lines: readonly CommissionLine[]): BrokerCommissions[] {
   const groups = new Map<string, BrokerCommissions>();
   for (const r of rows) {
     if (groups.has(r.brokerId)) continue;
@@ -156,7 +156,12 @@ export function brokerCommissions(rows: readonly CommissionRowFacts[], lines: re
     });
   }
   for (const line of lines) groups.get(line.brokerId)?.lines.push(line);
-  const out = [...groups.values()]
+  return [...groups.values()];
+}
+
+/** A broker's lines, grouped: those with something payable first, then by what's owed, then by name. */
+export function brokerCommissions(rows: readonly CommissionRowFacts[], lines: readonly CommissionLine[], today: LocalDate): BrokerCommissions[] {
+  const out = linesByBroker(rows, lines)
     .map((g) => {
       const shown = earningsLines(g.lines, today);
       return {
@@ -201,14 +206,18 @@ export interface PayrollMonth {
 /**
  * The payroll list for a month (10.1 row 35): team brokers' commissions
  * payable that month, paid or not. With no month asked for, the oldest month
- * with one still to pay, or else this month.
+ * with one still to pay, or else this month. It reads every line, not only
+ * this year's paid ones: December's list still shows what was paid in January.
  */
 export function payrollMonth(
-  brokers: readonly BrokerCommissions[],
+  rows: readonly CommissionRowFacts[],
+  all: readonly CommissionLine[],
   today: LocalDate,
   asked: string | null
 ): PayrollMonth {
-  const team = brokers.filter((b) => b.isTeam);
+  const team = linesByBroker(rows, all)
+    .filter((b) => b.isTeam)
+    .sort((a, b) => a.name.localeCompare(b.name));
   const unpaidMonths = team
     .flatMap((b) => b.lines)
     .filter((l) => l.state !== "PAID" && l.payableOn !== null)
@@ -216,13 +225,13 @@ export function payrollMonth(
     .sort();
   const thisMonth = monthOf(today);
   const month = asked ?? (unpaidMonths.find((m) => m <= thisMonth) ?? thisMonth);
-  const rows: PayrollRow[] = [];
+  const list: PayrollRow[] = [];
   for (const b of team) {
-    const lines = b.lines.filter((l) => l.payableOn !== null && monthOf(l.payableOn) === month);
+    const lines = b.lines.filter((l) => l.payableOn !== null && monthOf(l.payableOn) === month).sort(byWhen);
     if (lines.length === 0) continue;
     const unpaid = lines.filter((l) => l.state !== "PAID");
     const payable = unpaid.filter((l) => l.payable);
-    rows.push({
+    list.push({
       brokerId: b.brokerId,
       name: b.name,
       rateBps: b.rateBps,
@@ -237,7 +246,7 @@ export function payrollMonth(
           : null,
     });
   }
-  return { month, rows, totalCents: sumCents(rows.map((r) => r.totalCents)) };
+  return { month, rows: list, totalCents: sumCents(list.map((r) => r.totalCents)) };
 }
 
 /** What each broker earned on these lines (Financials): their total, and whether any of it is an estimate. */

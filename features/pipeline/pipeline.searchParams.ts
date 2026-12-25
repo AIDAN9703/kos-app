@@ -4,8 +4,9 @@ import {
   parseAsString,
   parseAsStringLiteral,
 } from "nuqs/server";
+import { parseAsRegionId } from "@/features/settings/region-param";
 import { ADMIN_LIST_DEFAULT_PAGE_SIZE } from "@/shared/admin/list-pagination";
-import { BOOKING_SOURCES, REGION_IDS } from "@/shared/domain/values";
+import { BOOKING_SOURCES } from "@/shared/domain/values";
 import { LANES } from "./domain/lanes";
 import { WAITING_ON } from "./domain/next-move";
 
@@ -23,7 +24,7 @@ export const pipelineSearchParams = {
   waiting: parseAsStringLiteral(WAITING_ON),
   /** One staff member's (admins; a person page links here). */
   staff: parseAsString,
-  region: parseAsStringLiteral(REGION_IDS),
+  region: parseAsRegionId,
   source: parseAsStringLiteral(BOOKING_SOURCES),
   boat: parseAsString,
   owner: parseAsString,

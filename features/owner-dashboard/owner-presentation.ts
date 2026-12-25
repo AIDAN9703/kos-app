@@ -4,6 +4,7 @@ import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import type { PayoutHold, PayoutPosition } from "@/shared/money";
 import type { OwnerBoat, OwnerCharter, OwnerCharterStatus, OwnerPayState } from "./owner.types";
 import { dayWords } from "@/shared/domain/when-words";
+import { withZone } from "@/shared/domain/zone";
 
 /** Owner-facing words and small formats for the portal. Pure, client-safe. */
 
@@ -124,14 +125,14 @@ export function ownerBoatHref(boat: ListingState): string {
   return isListingInProgress(boat) ? `/list-your-boat/${boat.id}` : `/owner/boats/${boat.id}`;
 }
 
-/** "2:00 PM–6:00 PM" on the boat's clock (a multi-day trip shows both dates: "Jul 4–Jul 6"). */
+/** "2:00 PM–6:00 PM EST" on the boat's clock (a multi-day trip shows both dates: "Jul 4–Jul 6"). */
 export function tripTimeRange(t: { startsAt: Date; endsAt: Date; timezone: string }): string {
   const sameDay =
     formatInTimeZone(t.startsAt, t.timezone, "yyyy-MM-dd") ===
     formatInTimeZone(new Date(t.endsAt.getTime() - 1), t.timezone, "yyyy-MM-dd");
   const start = formatInTimeZone(t.startsAt, t.timezone, "h:mm a");
   return sameDay
-    ? `${start}–${formatInTimeZone(t.endsAt, t.timezone, "h:mm a")}`
+    ? `${start}–${withZone(t.endsAt, t.timezone, "h:mm a")}`
     : `${formatInTimeZone(t.startsAt, t.timezone, "MMM d")}–${formatInTimeZone(t.endsAt, t.timezone, "MMM d")}`;
 }
 

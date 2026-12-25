@@ -111,9 +111,10 @@ function MapWithPins({ locations, boundingBox }: SearchMapProps) {
     placedView.current = bounds.toUrlValue(4);
     setMoved(false);
     setOpenPin(null);
-    // The area no longer has a place's name: it's what the map shows.
+    // The area no longer has a place's name, or a region's boats: it's what the map shows.
     updateSearchParams({
       near: null,
+      region: null,
       zoom_level: null,
       ne_lat: box.ne.lat,
       ne_lng: box.ne.lng,
