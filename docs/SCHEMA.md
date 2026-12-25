@@ -5,7 +5,7 @@ applied to the Neon `dev` branch and, since the switch-over night (2026-12-22, s
 13), to prod. 0108 (the offers), 0109 (campaigns) and 0110 (social posts) are on
 both since 2026-12-23. 0111 (the welcome email's words) is on `dev`
 since 2026-12-24, not on prod yet, and so are 0112 (offers by text) and 0113 (Idea Studio).
-0114 (regions as rows) comes after them, and isn't on prod yet either.
+0114 (regions as rows) is on `dev` since 2026-12-25, and isn't on prod yet either.
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
 records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
 constraints, the migration files, and the old-to-new mapping. When it and the code
