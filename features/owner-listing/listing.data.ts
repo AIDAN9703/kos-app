@@ -4,7 +4,6 @@ import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { resolveMakeAndModel } from "@/features/boat-catalog/boat-catalog.service";
-import { placeLabel } from "@/features/boats/boat-place";
 import { blocksAhead } from "@/features/boats/queries/boat-busy.reads";
 import {
   insuranceOnNewClock,
@@ -235,20 +234,15 @@ export async function deleteMyListing(boatId: string): Promise<void> {
   await listingService.deleteDraft(me.id, boatId);
 }
 
-/** The owner pauses or resumes a listing KOS has turned on. */
+/** The owner takes a listing KOS turned on off the site, or puts it back. */
 export async function setMyListingLive(boatId: string, live: boolean): Promise<void> {
   const me = await assertSignedIn();
-  if (!isUuid(boatId)) throw new UserFacingError("Listing not found", 404);
-  if (live) {
-    const draft = await listingService.getDraft(me.id, boatId);
-    if (!draft) throw notYours();
-    // The same two checks as when staff turn a boat on.
-    if (draft.status === "APPROVED" && !placeLabel(draft.locationLabel)) {
-      throw new UserFacingError("Set where the boat leaves from before it goes live.", 409);
-    }
-    await assertRegionTakesNew(db, draft.regionId, "boats", "public");
-  }
-  await listingService.setListingLive(me.id, boatId, live);
+  const owner = await myListingOwner(me.id, boatId);
+  await runUseCase(
+    listingUseCases.setListingLive,
+    { boatId, live },
+    ownerActor(me, owner.ownerAccountId, owner.role)
+  );
 }
 
 /** Upload route: boat photos and the policy are allowed for staff and for the boat's owner account. */

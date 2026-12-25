@@ -32,10 +32,12 @@ export function GoLivePanel({
   boatId,
   steps,
   awaitingSetup,
+  hiddenByOwner,
 }: {
   boatId: string;
   steps: GoLiveItem[];
   awaitingSetup: boolean;
+  hiddenByOwner: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -75,6 +77,11 @@ export function GoLivePanel({
       {awaitingSetup ? (
         <p className="text-sm text-muted-foreground">
           Its owner listed it. Look it over, then put it live.
+        </p>
+      ) : null}
+      {hiddenByOwner ? (
+        <p className="text-sm font-medium text-foreground">
+          Its owner took it off the site. Check with them before you put it back.
         </p>
       ) : null}
       <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">

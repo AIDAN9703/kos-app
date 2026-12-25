@@ -139,9 +139,9 @@ export async function setBoatsRegion(raw: unknown): Promise<BoatsChangeResult> {
 
 /**
  * Puts boats on the site from the Boats list, each with its page's own checks
- * (a region that takes boats, somewhere it leaves from). Two more stay for
+ * (a region that takes boats, somewhere it leaves from). Three more stay for
  * the boat's page, which shows what's missing: an owner's new listing, looked
- * over there first, and a boat with no rate.
+ * over there first, one its owner took off the site, and a boat with no rate.
  */
 export async function putBoatsLive(raw: unknown): Promise<BoatsChangeResult> {
   const { boatIds } = parseOrThrow(putBoatsLiveSchema, raw);
@@ -153,6 +153,9 @@ export async function putBoatsLive(raw: unknown): Promise<BoatsChangeResult> {
     (boat) => boat.active,
     (boat) => {
       if (boat.awaitingSetup) return "Its owner listed it. Look it over on its page first.";
+      if (boat.hiddenByOwner) {
+        return "Its owner took it off the site. Check with them, then put it live from its page.";
+      }
       return boat.hasRate ? null : "It has no rate. Add one, or put it live from its page.";
     }
   );

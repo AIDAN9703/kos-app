@@ -67,7 +67,7 @@ export async function getOwnerBoat(
   q: Queryable,
   ownerAccountId: string,
   boatId: string
-): Promise<Omit<OwnerBoatDetail, "rates"> | null> {
+): Promise<Omit<OwnerBoatDetail, "rates" | "hiddenByTeam"> | null> {
   const [row] = await q
     .select({
       ...boatColumns,

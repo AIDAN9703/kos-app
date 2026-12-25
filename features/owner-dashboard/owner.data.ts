@@ -19,6 +19,7 @@ import { endOfLocalDay, type LocalDate } from "@/shared/domain/local-time";
 import { getBoatCalendarFacts, listBusy } from "@/features/availability/queries/busy-time.reads";
 import * as availabilityUseCases from "@/features/availability/use-cases";
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
+import { getHiddenBy } from "@/features/boats/queries/boat-visibility.reads";
 import * as boatUseCases from "@/features/boats/use-cases";
 import {
   assertMyOwnerRole,
@@ -149,8 +150,10 @@ async function readMyBoat(boatId: string): Promise<OwnerBoatDetail | null> {
   if (!boat) return null;
   // Turned-off lengths too: the panel shows them as off, and doesn't offer them as new.
   const rates = await getRates(db, boatId, { includeInactive: true });
+  const hiddenBy = boat.active ? null : (await getHiddenBy(db, [boatId])).get(boatId);
   return {
     ...boat,
+    hiddenByTeam: hiddenBy === "TEAM",
     rates: rates.map((r) => ({
       id: r.id,
       unit: r.unit,

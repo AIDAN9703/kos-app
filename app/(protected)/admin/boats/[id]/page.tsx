@@ -123,6 +123,7 @@ export default async function BoatPage({
           <GoLivePanel
             boatId={boat.id}
             awaitingSetup={awaitingSetup}
+            hiddenByOwner={extras.hiddenByOwner}
             steps={goLiveSteps(
               {
                 photoCount: photos.length,

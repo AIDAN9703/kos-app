@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@/database/client";
 import {
   boatMakes,
@@ -210,32 +210,6 @@ export async function deleteDraft(userId: string, boatId: string): Promise<void>
     .returning({ id: boats.id });
   if (deleted.length === 0)
     throw new UserFacingError("Only listings that aren't submitted can be deleted.", 409);
-}
-
-/**
- * Owner pauses or resumes a listing KOS has turned on. A live boat needs a
- * region (boat_live_requires_region); setMyListingLive checks the rest before.
- */
-export async function setListingLive(userId: string, boatId: string, live: boolean): Promise<void> {
-  const updated = await db
-    .update(boats)
-    .set({ active: live, updatedAt: new Date() })
-    .where(
-      and(
-        ownListing(userId, boatId),
-        eq(boats.listingStatus, "APPROVED"),
-        live ? isNotNull(boats.regionId) : undefined
-      )
-    )
-    .returning({ id: boats.id });
-  if (updated.length === 0) {
-    throw new UserFacingError(
-      live
-        ? "Only a listing the KOS team has turned on can be shown again. Ask the team if it's been a while."
-        : "Only a listing the KOS team has turned on can be hidden.",
-      409
-    );
-  }
 }
 
 /**

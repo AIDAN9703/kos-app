@@ -105,7 +105,8 @@ export default async function OwnerBoatPage({
   const readOnly = view.viewOnly;
   // Finishing or hiding a listing is a write; read-only, only the public page is left.
   const canContinue = selfListed && isListingInProgress(boat) && !readOnly;
-  const canHide = selfListed && boat.listingStatus === "APPROVED" && !readOnly;
+  const teamHid = selfListed && boat.listingStatus === "APPROVED" && boat.hiddenByTeam;
+  const canHide = selfListed && boat.listingStatus === "APPROVED" && !teamHid && !readOnly;
   const hasActions = canContinue || boat.active || canHide;
 
   return (
@@ -169,6 +170,11 @@ export default async function OwnerBoatPage({
                   href={next ? `/owner/charters/${next.id}` : undefined}
                 />
               </dl>
+              {teamHid ? (
+                <p className="text-sm text-muted-foreground">
+                  The KOS team took this boat off the site. Contact us to put it back.
+                </p>
+              ) : null}
               {hasActions ? (
                 <div className="flex flex-wrap items-center gap-2">
                   {canContinue ? (

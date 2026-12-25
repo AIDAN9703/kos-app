@@ -6,7 +6,8 @@ const m = vi.hoisted(() => ({
   getDraft: vi.fn(),
   updateDraft: vi.fn(),
   assertRegionTakesNew: vi.fn(),
-  setListingLive: vi.fn(),
+  listingOwner: vi.fn(),
+  runUseCase: vi.fn(),
   blocksAhead: vi.fn(),
 }));
 
@@ -26,7 +27,7 @@ vi.mock("@/features/boats/queries/boat-busy.reads", () => ({
 }));
 vi.mock("@/features/trips/queries/trips.writes", () => ({ updateTrip: vi.fn() }));
 vi.mock("@/features/history/log", () => ({ logEvent: vi.fn() }));
-vi.mock("@/shared/lib/use-case", () => ({ runUseCase: vi.fn() }));
+vi.mock("@/shared/lib/use-case", () => ({ runUseCase: m.runUseCase }));
 vi.mock("@/shared/lib/utils/auth-utils", () => ({
   assertSignedIn: async () => ({ id: "user-1", roles: [] }),
   can: () => false,
@@ -34,9 +35,9 @@ vi.mock("@/shared/lib/utils/auth-utils", () => ({
 vi.mock("./listing.service", () => ({
   getDraft: m.getDraft,
   updateDraft: m.updateDraft,
-  setListingLive: m.setListingLive,
+  listingOwner: m.listingOwner,
 }));
-vi.mock("./use-cases", () => ({}));
+vi.mock("./use-cases", () => ({ setListingLive: "setListingLive" }));
 
 const { saveListingStep, setMyListingLive } = await import("./listing.data");
 
@@ -149,26 +150,18 @@ describe("saving the documents step", () => {
   });
 });
 
-describe("showing a listing again", () => {
-  const approved = { ...draft, status: "APPROVED", regionId: "miami" };
-
-  it("checks its region and its place first, as when staff turn it on", async () => {
-    m.getDraft.mockResolvedValue(approved);
-    await setMyListingLive(BOAT, true);
-    expect(m.assertRegionTakesNew).toHaveBeenCalledWith({ name: "db" }, "miami", "boats", "public");
-    expect(m.setListingLive).toHaveBeenCalledWith("user-1", BOAT, true);
-
-    m.setListingLive.mockClear();
-    m.assertRegionTakesNew.mockRejectedValueOnce(new Error("KOS isn't taking new boats there"));
-    await expect(setMyListingLive(BOAT, true)).rejects.toThrow("isn't taking new boats");
-    m.getDraft.mockResolvedValue({ ...approved, locationLabel: "N/A" });
-    await expect(setMyListingLive(BOAT, true)).rejects.toThrow("Set where the boat leaves from");
-    expect(m.setListingLive).not.toHaveBeenCalled();
-  });
-
-  it("hides one with no questions asked", async () => {
+describe("Hide and Show listing", () => {
+  it("is for the listing's own members, and says it's the owner's doing", async () => {
+    m.listingOwner.mockResolvedValue({ ownerAccountId: "owner-1", role: "MANAGER" });
     await setMyListingLive(BOAT, false);
-    expect(m.assertRegionTakesNew).not.toHaveBeenCalled();
-    expect(m.setListingLive).toHaveBeenCalledWith("user-1", BOAT, false);
+    const [useCase, input, actor] = m.runUseCase.mock.calls[0];
+    expect(useCase).toBe("setListingLive");
+    expect(input).toEqual({ boatId: BOAT, live: false });
+    expect(actor).toMatchObject({ kind: "OWNER", ownerAccountId: "owner-1", role: "MANAGER" });
+
+    m.runUseCase.mockClear();
+    m.listingOwner.mockResolvedValue(null);
+    await expect(setMyListingLive(BOAT, true)).rejects.toThrow("isn't yours");
+    expect(m.runUseCase).not.toHaveBeenCalled();
   });
 });

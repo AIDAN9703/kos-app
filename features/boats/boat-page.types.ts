@@ -11,4 +11,6 @@ export interface BoatPageExtras {
   nextTrips: BoardRow[];
   /** How many open trips it has from now on, in all. */
   nextTripsTotal: number;
+  /** It's hidden, and its owner took it off the site (getHiddenBy). */
+  hiddenByOwner: boolean;
 }

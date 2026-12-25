@@ -70,6 +70,8 @@ export interface OwnerRate {
 }
 
 export interface OwnerBoatDetail extends OwnerBoat {
+  /** The KOS team took it off the site, so only the team puts it back (setListingLive). */
+  hiddenByTeam: boolean;
   /**
    * The record's own name and its listing title, as staff edit them (`name`
    * above is the one owners see: the listing title when there is one). The

@@ -14,6 +14,7 @@ import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { BoatPageExtras } from "./boat-page.types";
 import { listBoatTripBoatsIn } from "./queries/boat-page.reads";
+import { getHiddenBy } from "./queries/boat-visibility.reads";
 
 /** The boat page's Trips block: this many of the next ones. */
 const NEXT_TRIPS = 5;
@@ -50,5 +51,6 @@ export async function getBoatPageExtras(boatId: string, timezone: string): Promi
     year: { ...figures, kosKeepsCents: can(user, SEE_ECONOMICS) ? figures.kosKeepsCents : null },
     nextTrips,
     nextTripsTotal: next.total,
+    hiddenByOwner: (await getHiddenBy(db, [boatId])).get(boatId) === "OWNER",
   };
 }
