@@ -19,11 +19,13 @@ function dayWords(day: Date): string {
  * in a Field and pass the Field's `htmlFor` as `id`. In a form's
  * FormControl, the control's `aria-describedby` and `aria-invalid` reach the
  * trigger too, so its error is linked and shown without passing `invalid`.
+ * `max` is the last day that can be picked (today, for money that already moved).
  */
 export function DatePicker({
   id,
   value,
   onChange,
+  max,
   placeholder = "Pick a day",
   invalid,
   className,
@@ -33,6 +35,7 @@ export function DatePicker({
   id?: string;
   value: string | null;
   onChange: (day: string) => void;
+  max?: string;
   placeholder?: string;
   invalid?: boolean;
   className?: string;
@@ -68,6 +71,7 @@ export function DatePicker({
           navLayout="around"
           selected={day}
           defaultMonth={day}
+          disabled={max ? { after: new Date(`${max}T00:00:00`) } : undefined}
           onSelect={(picked) => {
             if (!picked) return;
             // The calendar hands back the browser's midnight: its calendar fields are the day.

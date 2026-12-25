@@ -726,8 +726,6 @@ wording; the terms and cancellation pages go to the lawyer with the fee (section
     the app. The Report and CSV count no commission for a trip with no row.
   - A policy uploaded before wave 5 is still a public ImageKit file.
 - **Small leftovers:**
-  - Mark paid's date picker has no maximum. The server refuses a future day with a
-    message.
   - In Open as owner, a policy upload reaches ImageKit before the save is refused,
     leaving a private file nothing points to.
   - 0093's header comment says it's safe to run again, but its `ADD COLUMN`s have no
@@ -1023,10 +1021,6 @@ variables.
 - **A real captcha** (Cloudflare Turnstile) on sign-up and the inquiry forms. (The
   sign-in page's untrue "protected by reCAPTCHA" line is gone.)
 - **Content Security Policy** header.
-- **Update the packages `npm audit` names** (seen 2026-12-24): better-auth 1.7.7 to the newest
-  1.7 (the fault is in its phone-number sign-in, which this app doesn't use), and axios and
-  es-toolkit, which come with ImageKit and the charts. A change of its own: run the sign-in
-  tests and sign in once with a code after it.
 
 ## 5. Accounts and staff (Better Auth)
 - **Two-factor for brokers (AUTH-8): closed.** Two-factor sign-in was removed for

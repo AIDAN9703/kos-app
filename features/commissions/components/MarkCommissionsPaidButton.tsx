@@ -118,6 +118,7 @@ export function MarkCommissionsPaidButton({ target }: { target: MarkPaidTarget }
                   id={`${id}-on`}
                   value={form.paidOn || null}
                   onChange={(paidOn) => setForm({ ...form, paidOn })}
+                  max={teamToday(new Date())}
                   invalid={Boolean(errors.paidOn)}
                 />
               </Field>

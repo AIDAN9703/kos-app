@@ -135,7 +135,13 @@ export function RecordPaymentDialog({
               htmlFor="record-payment-day"
               error={notYet ? "That day hasn't happened yet" : undefined}
             >
-              <DatePicker id="record-payment-day" value={day} onChange={setDay} invalid={notYet} />
+              <DatePicker
+                id="record-payment-day"
+                value={day}
+                onChange={setDay}
+                max={teamToday(new Date())}
+                invalid={notYet}
+              />
             </Field>
           </div>
           {/* The amounts it's likely to be, under the field so a typo's error doesn't hide them. */}
