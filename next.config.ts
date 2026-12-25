@@ -17,6 +17,14 @@ const nextConfig: NextConfig = {
     ],
     qualities: [75, 80, 85, 90],
   },
+  async redirects() {
+    // The page lists from before app/sitemap.ts held every page: Google may still ask for them.
+    return ["/sitemap-0.xml", "/server-sitemap-boats.xml"].map((source) => ({
+      source,
+      destination: "/sitemap.xml",
+      permanent: true,
+    }));
+  },
   async headers() {
     return [
       {
@@ -43,6 +51,7 @@ const nextConfig: NextConfig = {
         "/bookings/draft/:path*",
         "/bookings/payment-success",
         "/owner-invite/:path*",
+        "/o/:path*",
         "/reset-password",
       ].map((source) => ({
         source,

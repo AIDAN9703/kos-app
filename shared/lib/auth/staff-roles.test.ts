@@ -24,6 +24,7 @@ const ALL_USER = [
   "delete",
   "set-password",
   "set-email",
+  "set-phone",
   "get",
   "update",
 ] as const;
@@ -169,6 +170,7 @@ describe("the department roles", () => {
     { trip: ["owner-pay"] },
     { user: ["set-role"] },
     { user: ["set-email"] },
+    { user: ["set-phone"] },
     { user: ["delete"] },
     { user: ["ban"] },
     { user: ["impersonate"] },
