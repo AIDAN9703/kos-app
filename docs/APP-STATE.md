@@ -1594,8 +1594,8 @@ redirects)
   why; the rest still move.
 - **Put live**, in the same bar while a hidden boat is ticked, puts them on the site
   together with the boat page's own checks. An owner's new listing, a boat its owner took
-  off the site and one with no rate are left to their pages. To go live says when the owner
-  took it off.
+  off the site (or may have: a self-listed boat with nothing on record) and one with no rate
+  are left to their pages, where To go live says to check with the owner first.
 - **New boat** (+, or `?new=1`) is a sheet: name, owner, region, type, make and model,
   length and guests. It opens the new boat's
   page, where its rates, photos and rules are added.

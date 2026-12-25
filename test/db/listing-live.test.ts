@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
 import { boats, ownerAccountMembers } from "@/database/schema";
@@ -100,5 +100,22 @@ describe("who took a boat off the site", () => {
     await teamSets(boatId, true);
     await db.update(boats).set({ active: false }).where(eq(boats.id, boatId));
     expect(await hiddenBy(boatId)).toBe("OWNER");
+  });
+
+  it("nothing on record: a self-listed boat is left to its page, and one KOS runs goes live", async () => {
+    const listed = await liveListing();
+    const kos = (await makeBoat()).boatId;
+    await db
+      .update(boats)
+      .set({ active: false, locationLabel: "Test Marina" })
+      .where(inArray(boats.id, [listed, kos]));
+    expect(await hiddenBy(listed)).toBe("UNKNOWN");
+    expect(await hiddenBy(kos)).toBeUndefined();
+
+    request.user = team;
+    const result = await putBoatsLive({ boatIds: [listed, kos] });
+    expect(result.changed).toBe(1);
+    expect(result.failed).toMatchObject([{ boatId: listed }]);
+    expect(result.failed[0].error).toContain("Its owner may have taken it off the site");
   });
 });

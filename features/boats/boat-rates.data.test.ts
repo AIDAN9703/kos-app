@@ -114,15 +114,17 @@ describe("putBoatsLive", () => {
         [uuid(3), { ...boat, name: "Azimut", hasRate: false }],
         [uuid(4), { ...boat, name: "Regal", awaitingSetup: true }],
         [uuid(5), { ...boat, name: "Wellcraft" }],
-        [uuid(6), { ...boat, name: "Chaparral", hiddenByOwner: true }],
+        [uuid(6), { ...boat, name: "Chaparral", hiddenBy: "OWNER" }],
+        [uuid(7), { ...boat, name: "Formula", hiddenBy: "UNKNOWN" }],
+        [uuid(8), { ...boat, name: "Cobalt", hiddenBy: "TEAM" }],
       ])
     );
     const noPlace = "Set where the boat leaves from before it goes live.";
     m.save
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new InvalidFields({ locationLabel: [noPlace] }, noPlace));
-    expect(await putBoatsLive({ boatIds: [1, 2, 3, 4, 5, 6].map(uuid) })).toEqual({
-      changed: 1,
+    expect(await putBoatsLive({ boatIds: [1, 2, 3, 4, 5, 6, 7, 8].map(uuid) })).toEqual({
+      changed: 2,
       failed: [
         {
           boatId: uuid(3),
@@ -140,11 +142,18 @@ describe("putBoatsLive", () => {
           name: "Chaparral",
           error: "Its owner took it off the site. Check with them, then put it live from its page.",
         },
+        {
+          boatId: uuid(7),
+          name: "Formula",
+          error:
+            "Its owner may have taken it off the site. Check with them, then put it live from its page.",
+        },
       ],
     });
     expect(m.save.mock.calls.map(([, input]) => input)).toEqual([
       { boatId: uuid(1), patch: { active: true } },
       { boatId: uuid(5), patch: { active: true } },
+      { boatId: uuid(8), patch: { active: true } },
     ]);
   });
 });

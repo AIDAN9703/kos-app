@@ -326,7 +326,7 @@ export function queueCaptainClashAlert(
     ],
     note: onlyThis
       ? "The trip is reserved, not confirmed. Assign another captain to one of them, and it's confirmed within 15 minutes."
-      : "The trip is reserved, not confirmed. Assign another captain to one of them. Every boat also still needs its owner's OK and a captain.",
+      : "The trip is reserved, not confirmed. Assign another captain to one of them. It's confirmed once every boat also has its owner's OK and a captain.",
     link: adminTripUrl(trip.id),
     tripId: trip.id,
     dedupeKey: `team:captain_clash:${onlyThis ? "ready:" : ""}${c.tripBoatId}:${c.captainUserId}`,

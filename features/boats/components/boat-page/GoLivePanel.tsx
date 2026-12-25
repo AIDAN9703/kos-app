@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
 import type { GoLiveItem, GoLiveStep } from "@/features/boats/domain/boat-page";
+import type { HiddenBy } from "@/features/boats/queries/boat-visibility.reads";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
@@ -32,12 +33,12 @@ export function GoLivePanel({
   boatId,
   steps,
   awaitingSetup,
-  hiddenByOwner,
+  hiddenBy,
 }: {
   boatId: string;
   steps: GoLiveItem[];
   awaitingSetup: boolean;
-  hiddenByOwner: boolean;
+  hiddenBy: HiddenBy | null;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -79,9 +80,12 @@ export function GoLivePanel({
           Its owner listed it. Look it over, then put it live.
         </p>
       ) : null}
-      {hiddenByOwner ? (
+      {hiddenBy === "OWNER" || hiddenBy === "UNKNOWN" ? (
         <p className="text-sm font-medium text-foreground">
-          Its owner took it off the site. Check with them before you put it back.
+          {hiddenBy === "OWNER"
+            ? "Its owner took it off the site."
+            : "Its owner may have taken it off the site."}{" "}
+          Check with them before you put it back.
         </p>
       ) : null}
       <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">

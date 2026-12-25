@@ -51,6 +51,6 @@ export async function getBoatPageExtras(boatId: string, timezone: string): Promi
     year: { ...figures, kosKeepsCents: can(user, SEE_ECONOMICS) ? figures.kosKeepsCents : null },
     nextTrips,
     nextTripsTotal: next.total,
-    hiddenByOwner: (await getHiddenBy(db, [boatId])).get(boatId) === "OWNER",
+    hiddenBy: (await getHiddenBy(db, [boatId])).get(boatId) ?? null,
   };
 }

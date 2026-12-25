@@ -3,7 +3,7 @@ import type { Queryable } from "@/database/client";
 import { boatRates, boats } from "@/database/schema";
 import type { RegionId } from "@/shared/domain/values";
 import type { RateFact } from "@/shared/money";
-import { getHiddenBy } from "./boat-visibility.reads";
+import { getHiddenBy, type HiddenBy } from "./boat-visibility.reads";
 
 /** A boat's rate as the rates editor and the pricing rules read it. */
 export type BoatRate = RateFact & {
@@ -53,8 +53,8 @@ export interface BoatState {
   active: boolean;
   /** An owner's listing staff haven't turned on yet. */
   awaitingSetup: boolean;
-  /** Its owner took it off the site (getHiddenBy). */
-  hiddenByOwner: boolean;
+  /** Who took it off the site, when that matters (getHiddenBy). */
+  hiddenBy: HiddenBy | null;
   hasRate: boolean;
 }
 
@@ -85,7 +85,7 @@ export async function getBoatStates(
       {
         ...boat,
         awaitingSetup: !boat.active && listingStatus !== "APPROVED",
-        hiddenByOwner: hiddenBy.get(id) === "OWNER",
+        hiddenBy: hiddenBy.get(id) ?? null,
       },
     ])
   );

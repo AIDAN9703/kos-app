@@ -1,4 +1,5 @@
 import type { BoardRow } from "@/features/trips/board.types";
+import type { HiddenBy } from "./queries/boat-visibility.reads";
 
 /** What only the boat page (PORTALS 9.8) shows, beside the boat, rates, calendar and owner doors. */
 export interface BoatPageExtras {
@@ -11,6 +12,6 @@ export interface BoatPageExtras {
   nextTrips: BoardRow[];
   /** How many open trips it has from now on, in all. */
   nextTripsTotal: number;
-  /** It's hidden, and its owner took it off the site (getHiddenBy). */
-  hiddenByOwner: boolean;
+  /** Who took it off the site, while it's hidden (getHiddenBy). */
+  hiddenBy: HiddenBy | null;
 }
