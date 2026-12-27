@@ -1,7 +1,8 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-12-26 (bank debit
+work; this file is what we've decided to do later. Last updated 2026-12-27 (the team's
+screens while a bank payment clears, section 3; 2026-12-26: bank debit
 switched off and KOS-1054, section 3; 2026-12-25: what the
 switch-over settled, regions, the overnight fixes; 2026-12-23: discount codes, marketing
 email and the mailing list, section 7; 2026-12-22: the marketing pass;
@@ -1030,6 +1031,18 @@ one in flight needs it, and it covers the method being switched back on in Strip
 live code doesn't have that yet, so KOS-1054 reads "overdue" on the live screens until
 the payment lands or the update waiting on `dev` is live.
 
+**The team's screens while one clears (2026-12-27, on `dev`).** What let KOS-1054 be
+collected twice is closed for the day bank debit is ever back on:
+- The trip page's money card shows the bank payment as its own greyed line ("Balance ·
+  bank debit · clearing · Not received yet"). The box under it reads "Balance clearing ·
+  A bank payment covers it · nothing to collect", not gold, in place of "Balance due".
+  There's no pay link to send.
+- Record a payment says a bank payment is clearing, offers no "the balance" shortcut,
+  counts the bank payment in what's left, and asks once more before it records ("Continue
+  anyway"). It's never refused: it may be other money.
+- A receipt sent meanwhile, and the "Your payments" box in the guest's other emails, say
+  "Bank payment clearing" in place of a due date and "you can pay it anytime".
+
 **Still to do on KOS-1054:**
 - Stripe expects the bank payment to land on 2026-12-29, about 7 PM Eastern. Until then:
   no refund, no change to the trip, and collect nothing more. The live screens call
@@ -1057,8 +1070,12 @@ the payment lands or the update waiting on `dev` is live.
   service fee on the balance, which is Luke's call.
 
 **If bank debit ever comes back,** build first: a cut-off so it isn't offered close to a
-trip, and a warning in Record a payment while one clears. The team's "Bank payment
-clearing" email already says not to take the money another way (2026-12-26).
+trip. The warning in Record a payment is built (2026-12-27), and the team's "Bank payment
+clearing" email already says not to take the money another way (2026-12-26). Smaller,
+and also for then: a bank payment that lands is dated the day it was submitted, not the
+day it landed (`chargeFacts` reads the balance transaction's `created`), so the money
+card and Financials show it a few days early. (Worked out from the code and the KOS-1054
+charge in Stripe, not seen land yet.)
 
 ### Upgrade the Stripe library (v18 → v23)
 We're on version 18 of Stripe's code library. Stripe releases a new major version roughly

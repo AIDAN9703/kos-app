@@ -3,7 +3,7 @@ import type { TripEmailData } from "@/features/trips/trip-email.types";
 import { greetingName } from "@/shared/domain/contact";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { withZone } from "@/shared/domain/zone";
-import { formatCents } from "@/shared/money";
+import { balanceIsClearing, formatCents } from "@/shared/money";
 import { strong, type DraftRow, type Inline } from "./draft";
 
 /** The wording helpers the templates share. Pure. */
@@ -75,6 +75,17 @@ export function priceRows(lines: TripEmailData["lines"], totalCents: number): Dr
   ];
 }
 
+/**
+ * The row that stands in for "Due by" while a bank payment that covers what's
+ * left is clearing (balanceIsClearing): the guest has paid, so no email names
+ * a due date or asks for it again. Null otherwise.
+ */
+export function clearingRow(leftCents: number, clearingCents: number): DraftRow | null {
+  return balanceIsClearing({ balanceCents: leftCents, clearingCents })
+    ? { label: "Bank payment clearing", value: money(clearingCents) }
+    : null;
+}
+
 /** What's been paid and what's left, with the due date when something is (rule 8.6). */
 export function balanceRows(trip: TripEmailData): DraftRow[] {
   const m = trip.money;
@@ -83,7 +94,11 @@ export function balanceRows(trip: TripEmailData): DraftRow[] {
     { label: "Paid", value: money(m.paidCents) },
     { label: "Left to pay", value: money(m.balanceCents), strong: m.balanceCents > 0 },
   ];
-  if (m.balanceCents > 0 && m.dueDate) rows.push({ label: "Due by", value: longDate(m.dueDate) });
+  const clearing = clearingRow(m.balanceCents, m.clearingCents);
+  if (clearing) rows.push(clearing);
+  else if (m.balanceCents > 0 && m.dueDate) {
+    rows.push({ label: "Due by", value: longDate(m.dueDate) });
+  }
   return rows;
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
 import {
   DollarField,
@@ -59,6 +59,10 @@ const REFERENCE_EXAMPLES: Partial<Record<ManualPaymentMethod, string>> = {
  * Money that came in off the app (rule 4.5): Zelle, cash, a check, a wire or
  * a marketplace payout. The guest gets a receipt; enough of it reserves the
  * trip. The form's one-time key stops a double click recording it twice.
+ *
+ * While a bank payment is clearing the guest has already paid (KOS-1054): the
+ * form says so, offers no "the balance" shortcut, counts the bank payment in
+ * what's left, and the use case asks once more before it records.
  */
 export function RecordPaymentDialog({
   trip,
@@ -82,13 +86,14 @@ export function RecordPaymentDialog({
   const notYet = day > teamToday(new Date());
   // What's still needed to reserve: the deposit before the due date, the whole price from it (8.1).
   const depositLeft = Math.max(0, m.requiredToReserveCents - m.paidCents);
-  const left = m.balanceCents - (cents ?? 0);
+  const clearing = m.clearingCents;
+  const left = m.balanceCents - clearing - (cents ?? 0);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (cents === null || cents <= 0 || !day || notYet) return;
     setBusy(true);
-    const r = await run(() =>
+    const r = await run((ack) =>
       recordManualPaymentAction(trip.tripId, {
         tripId: trip.tripId,
         amountCents: cents,
@@ -98,6 +103,7 @@ export function RecordPaymentDialog({
         reference,
         note,
         idempotencyKey: key,
+        acknowledgeWarnings: ack,
       })
     );
     setBusy(false);
@@ -115,6 +121,15 @@ export function RecordPaymentDialog({
               page on their own.
             </DialogDescription>
           </DialogHeader>
+          {clearing > 0 ? (
+            <p className="flex items-start gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
+              <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
+              <span>
+                A bank payment of {formatCents(clearing)} is still clearing on this trip. Don&apos;t
+                record the same money again.
+              </span>
+            </p>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Method" htmlFor="record-payment-method">
               <Select value={method} onValueChange={(v) => setMethod(v as ManualPaymentMethod)}>
@@ -152,7 +167,7 @@ export function RecordPaymentDialog({
               value={amount}
               onChange={setAmount}
             />
-            {m.balanceCents > 0 ? (
+            {m.balanceCents > 0 && clearing === 0 ? (
               <div className="flex flex-wrap gap-x-3 text-xs">
                 <button
                   type="button"
@@ -197,7 +212,13 @@ export function RecordPaymentDialog({
           </Field>
           <div className="flex items-baseline justify-between rounded-xl bg-glass-inset px-3 py-2 text-sm">
             <span className="text-muted-foreground">
-              {left < 0 ? "More than the balance by" : "Left to pay after this"}
+              {left < 0
+                ? clearing > 0
+                  ? "More than the balance, with the bank payment, by"
+                  : "More than the balance by"
+                : clearing > 0
+                  ? "Left to pay after this and the bank payment"
+                  : "Left to pay after this"}
             </span>
             <span className="font-semibold tabular-nums">{formatCents(Math.abs(left))}</span>
           </div>

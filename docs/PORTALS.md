@@ -1421,6 +1421,12 @@ row, as in the September round 3 layout)
 **Right: the money card** (8.1), with a green **Record payment** in its header.
 - For this mock: Deposit · card · Oct 19 −$1,669.04, and **Balance due $1,669.04 · Sat
   Oct 31**.
+- A bank payment still clearing (rule 8.3: off since 2026-12-26, kept as a safety net)
+  is its own greyed line under the payments, "Balance · bank debit · clearing · Not
+  received yet". When it covers what's left, the box isn't gold and reads **Balance
+  clearing · A bank payment covers it · nothing to collect**, with no pay link to send
+  below. **Record payment** then says a bank payment is clearing, offers no "the
+  balance" shortcut, and asks once more before it records (Continue anyway).
 - Then "Where it goes" (admins), as in 8.1.
 - A code is its own line ("HOLIDAY: 10% off the charter"). Its warnings are in amber, even
   while the card is folded: the charter is under its smallest, it's past its limit, or the

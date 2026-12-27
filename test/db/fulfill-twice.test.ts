@@ -272,3 +272,54 @@ describe("fulfilling one paid checkout twice", () => {
     expect((await tripRow(twin.tripId))?.stage).toBe("QUOTED");
   });
 });
+
+/**
+ * KOS-1054: while a bank debit clears the guest has paid, and the same money
+ * taken again by Zelle is a refund later. Recording it is asked once, never
+ * refused: it may be other money.
+ */
+describe("money recorded by hand while a bank debit clears", () => {
+  it("asks first, records nothing until told to, then records it", async () => {
+    const staff = await makeStaff();
+    const guest = await makeGuest();
+    const boat = await makeBoat();
+    const trip = await makeQuotedTrip(staff.actor, boat.boatId);
+    const { sessionId } = await openCheckout(trip.tripId, guest.actor, "FULL");
+    payCheckoutSession(sessionId, { bankDebit: "clearing" });
+    await fulfillCheckoutFlow(sessionId, "webhook");
+
+    const key = unique("zelle");
+    const zelle = (acknowledgeWarnings: boolean) =>
+      runUseCase(
+        recordManualPayment,
+        {
+          tripId: trip.tripId,
+          amountCents: TOTAL_CENTS,
+          method: "ZELLE",
+          receivedAt: new Date(),
+          idempotencyKey: key,
+          acknowledgeWarnings,
+        },
+        staff.actor
+      );
+
+    await expect(zelle(false)).rejects.toMatchObject({
+      violations: [
+        {
+          code: "PAYMENT_CLEARING",
+          hard: false,
+          message: expect.stringContaining("is still clearing on this trip"),
+        },
+      ],
+    });
+    expect((await paymentsOf(trip.tripId)).map((p) => p.state)).toEqual(["PROCESSING"]);
+    expect(await eventsOf(trip.tripId, EVENT_TYPES.PAYMENT_RECORDED)).toEqual([]);
+
+    const recorded = await zelle(true);
+    expect(recorded.reserve).toBe("reserved");
+    expect((await paymentsOf(trip.tripId)).map((p) => [p.method, p.state])).toEqual([
+      ["BANK_DEBIT", "PROCESSING"],
+      ["ZELLE", "SUCCEEDED"],
+    ]);
+  });
+});

@@ -26,6 +26,7 @@ import { cn } from "@/shared/lib/utils/general-utils";
 import { signedCents } from "@/shared/money/cents";
 import { LOW_MARGIN_WORDS } from "@/shared/money/margin";
 import type { MoneyCardLine } from "@/shared/money/money-card";
+import { balanceIsClearing } from "@/shared/money/schedule";
 import { extendQuoteHoldAction, sendBalanceLinkAction, sendQuoteAction } from "../../trip.actions";
 import { BUSY_KIND_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
@@ -164,7 +165,11 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
     : "Not priced yet";
   const canRecord = v.canRecordPayments && trip.stage !== "LOST";
   const quoting = trip.stage === "REQUESTED" || trip.stage === "QUOTED";
-  const balanceDue = BOOKED_STAGES.includes(trip.stage) && trip.money.balanceCents > 0;
+  // A balance a bank payment is clearing for has no link to send: the guest has paid.
+  const balanceDue =
+    BOOKED_STAGES.includes(trip.stage) &&
+    trip.money.balanceCents > 0 &&
+    !balanceIsClearing(trip.money);
   // The rows' action column (a payment's ⋯, the pencils) only for viewers who get any:
   // a broker's card has none, so its amounts reach the panel's edge.
   const reserve = v.canRefund || v.canSeeEconomics;
@@ -241,6 +246,8 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
                 line={l}
                 reserve={reserve}
                 action={l.paymentId ? <PaymentMenu trip={trip} paymentId={l.paymentId} /> : null}
+                // Not money yet: greyed, so it doesn't read as received.
+                className={l.kind === "CLEARING" ? "text-muted-foreground" : undefined}
               />
             ))}
             <ToReview trip={trip} reserve={reserve} />
@@ -264,9 +271,13 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
   );
 }
 
-/** The guest section's last line, in the tinted box (9.3: "Balance due · Sat Oct 31  $1,669.04"). */
+/**
+ * The guest section's last line, in the tinted box (9.3: "Balance due · Sat Oct 31  $1,669.04").
+ * Gold while there's money to collect or give back; plain for what was kept
+ * and for a balance a bank payment is clearing for.
+ */
 function DueBox({ line }: { line: MoneyCardLine }) {
-  const owing = line.amountCents > 0 && line.label !== "Kept";
+  const owing = line.amountCents > 0 && line.label !== "Kept" && line.moves?.what !== "CLEARING";
   return (
     <div
       className={cn(
@@ -592,15 +603,14 @@ function payLinkButton(email: boolean, sms: boolean): string {
 /**
  * Why the pay link is optional on a booked trip: the reminders go on their
  * own (balance-reminders: by email, before the due date and on the day,
- * not on pay later, not while money clearing covers the balance). Once it's
- * overdue no more go, so it says that instead.
+ * not on pay later). Once it's overdue no more go, so it says that instead.
+ * A balance a bank payment is clearing for never gets here: there's no link
+ * to send.
  */
 function payLinkNote(trip: TripPageVM, first: string, now: Date): string | null {
   const due = trip.money.dueDate;
   if (trip.payLaterReason !== null)
     return "Optional: this trip pays later, so no reminders go out.";
-  if (trip.money.clearingCents > 0 && trip.money.clearingCents >= trip.money.balanceCents)
-    return "A payment is clearing, so no reminders go out.";
   if (!due) return null;
   const day = localDayWords(due, now);
   if (trip.money.overdue) return `It was due ${day}. No more reminders go out on their own.`;

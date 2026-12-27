@@ -12,6 +12,7 @@ import { lowMargin } from "./margin";
 import { paymentMethodWords, payoutMethodWords } from "./method-words";
 import { GUEST_LINE_LABELS } from "./receipt";
 import { tripEconomics, type TripEconomics } from "./revenue";
+import { balanceIsClearing } from "./schedule";
 import { tripMoney, type TripMoney } from "./trip-money";
 import type {
   BoatMoneyFact,
@@ -25,7 +26,8 @@ import type {
 
 /**
  * The money card (PORTALS 8.1–8.3): a trip's money top to bottom in one
- * card. Guest pays, with its lines, the total, each payment and what's left;
+ * card. Guest pays, with its lines, the total, each payment (one still
+ * clearing too, greyed: it isn't money yet) and what's left;
  * then, for admins, where it goes: guest pays, owner gets (per boat),
  * captain and costs, KOS keeps, the broker commission, Stripe fees and KOS
  * net. Every line says when its money moves. The figures come from tripMoney
@@ -97,6 +99,7 @@ interface MoneyMove {
     | "RECEIVED"
     | "REFUNDED"
     | "CHARGED_BACK"
+    | "CLEARING"
     | "DUE"
     | "OVERDUE"
     | "RELEASES"
@@ -110,6 +113,7 @@ type MoneyCardLineKind =
   | "LINE"
   | "TOTAL"
   | "PAYMENT"
+  | "CLEARING"
   | "REFUND"
   | "CHARGEBACK"
   | "LEFT"
@@ -134,7 +138,7 @@ export interface MoneyCardLine {
   moves: MoneyMove | null;
   /** A total or a bottom line. */
   strong: boolean;
-  /** The payment a PAYMENT line is (its ⋯ Refund and Correct). */
+  /** The payment a PAYMENT or CLEARING line is (its ⋯ Refund, Correct, Open in Stripe). */
   paymentId: string | null;
   /** The trip boat an OWNER line pays for (its Owner gets dialog). */
   tripBoatId: string | null;
@@ -151,6 +155,12 @@ export interface MoneyCard {
 }
 
 type PaymentName = "Deposit" | "Balance" | "Payment";
+/** What a checkout paid for, as the card names the payment. */
+const NAME_BY_OPTION: Record<CheckoutOption, PaymentName> = {
+  DEPOSIT: "Deposit",
+  BALANCE: "Balance",
+  FULL: "Payment",
+};
 type Named = { payment: MoneyCardFacts["payments"][number]; name: PaymentName; shownCents: Cents };
 type Boat = MoneyCardFacts["boats"][number];
 
@@ -206,11 +216,6 @@ function namedPayments(f: MoneyCardFacts, money: TripMoney): Named[] {
     .map((p) => ({ payment: p, shownCents: p.amountCents - corrected(p.id) }))
     .filter((p) => p.shownCents > 0)
     .sort((a, b) => time(a.payment) - time(b.payment) || a.payment.id.localeCompare(b.payment.id));
-  const byOption: Record<CheckoutOption, PaymentName> = {
-    DEPOSIT: "Deposit",
-    BALANCE: "Balance",
-    FULL: "Payment",
-  };
   let before = 0;
   return received.map(({ payment, shownCents }) => {
     const byOrder: PaymentName =
@@ -220,7 +225,7 @@ function namedPayments(f: MoneyCardFacts, money: TripMoney): Named[] {
           ? "Balance"
           : "Payment";
     before += shownCents;
-    return { payment, name: payment.option ? byOption[payment.option] : byOrder, shownCents };
+    return { payment, name: payment.option ? NAME_BY_OPTION[payment.option] : byOrder, shownCents };
   });
 }
 
@@ -312,8 +317,34 @@ function guestSection(
     });
   }
   out.push(...dated.sort((a, b) => a.at - b.at).map((d) => d.line));
+  out.push(...clearingLines(f));
   out.push(leftLine(f, money, i.today));
   return out;
+}
+
+/**
+ * A bank payment still clearing, under the payments received: staff see that
+ * the guest has paid and that the money isn't in yet. It's no part of what's
+ * left (the total less the payments received).
+ */
+function clearingLines(f: MoneyCardFacts): MoneyCardLine[] {
+  return f.payments
+    .filter((p) => p.state === "PROCESSING")
+    .map((p) =>
+      line({
+        key: `clearing-${p.id}`,
+        kind: "CLEARING",
+        label: words([
+          p.option ? NAME_BY_OPTION[p.option] : "Payment",
+          p.method && paymentMethodWords(p.method),
+          "clearing",
+        ]),
+        amountCents: outgoing(p.amountCents),
+        detail: "Not received yet",
+        moves: { what: "CLEARING", on: null },
+        paymentId: p.id,
+      })
+    );
 }
 
 /** The guest section's last line: what's left to pay, a refund due, or what was kept. */
@@ -348,6 +379,19 @@ function leftLine(f: MoneyCardFacts, money: TripMoney, today: LocalDate): MoneyC
       label: "Left to pay",
       amountCents: 0,
       detail: detailOf([money.totalCents > 0 && "Paid in full", ...aside]),
+    });
+  }
+  if (balanceIsClearing(money)) {
+    // The guest has paid and the bank hasn't delivered: nothing to collect, no due date, never overdue.
+    return left({
+      label: "Balance clearing",
+      amountCents: money.balanceCents,
+      detail: detailOf([
+        "A bank payment covers it",
+        "nothing to collect",
+        pendingRefunds > 0 && `${formatCents(pendingRefunds)} refund pending`,
+      ]),
+      moves: { what: "CLEARING", on: null },
     });
   }
   const due = money.dueDate;

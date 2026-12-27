@@ -363,10 +363,63 @@ describe("moneyCard: the guest's side", () => {
     expect(find(c.guest, "LEFT")).toMatchObject({ label: "Refund due", amountCents: 5_000 });
   });
 
-  it("notes money still clearing and refunds still pending on the last line", () => {
+  /** The balance by bank debit, submitted and still clearing (rule 8.3: off since 2026-12-26). */
+  const clearingBalance = payment("p2", 166_904, {
+    method: "BANK_DEBIT",
+    state: "PROCESSING",
+    receivedAt: null,
+    option: "BALANCE",
+  });
+
+  it("shows a bank payment that covers the balance as clearing: its own line, nothing to collect, never overdue", () => {
+    // The day after the balance was due.
+    const c = card(kos1042({ payments: [deposit, clearingBalance] }), "2026-11-01");
+    expect(shown(c.guest).slice(-3)).toEqual([
+      { label: "Deposit · card · Oct 19", amountCents: -166_904, detail: "50%" },
+      {
+        label: "Balance · bank debit · clearing",
+        amountCents: -166_904,
+        detail: "Not received yet",
+      },
+      {
+        label: "Balance clearing",
+        amountCents: 166_904,
+        detail: "A bank payment covers it · nothing to collect",
+      },
+    ]);
+    expect(find(c.guest, "CLEARING")).toMatchObject({
+      paymentId: "p2",
+      moves: { what: "CLEARING", on: null },
+    });
+    expect(find(c.guest, "LEFT").moves).toEqual({ what: "CLEARING", on: null });
+    // What's left is still the total less the money received: the clearing line is no part of it.
+    const moved = c.guest.filter((l) => ["TOTAL", "PAYMENT"].includes(l.kind));
+    expect(sum(moved)).toBe(find(c.guest, "LEFT").amountCents);
+  });
+
+  it("keeps the balance clearing when money recorded by hand leaves less than the bank payment covers", () => {
+    // KOS-1054's shape: most of the balance taken by Zelle while the bank payment cleared.
     const c = card(
       kos1042({
-        payments: [deposit, payment("p2", 166_904, { method: "BANK_DEBIT", state: "PROCESSING" })],
+        payments: [
+          deposit,
+          payment("p3", 160_000, { method: "ZELLE", receivedAt: new Date("2026-10-30T16:00:00Z") }),
+          clearingBalance,
+        ],
+      }),
+      "2026-11-01"
+    );
+    expect(find(c.guest, "LEFT")).toMatchObject({
+      label: "Balance clearing",
+      amountCents: 6_904,
+      detail: "A bank payment covers it · nothing to collect",
+    });
+  });
+
+  it("notes a refund still pending beside a balance that's clearing", () => {
+    const c = card(
+      kos1042({
+        payments: [deposit, clearingBalance],
         refunds: [
           {
             id: "r1",
@@ -382,8 +435,33 @@ describe("moneyCard: the guest's side", () => {
       "2026-10-29"
     );
     expect(find(c.guest, "LEFT").detail).toBe(
-      "Sat, Oct 31 · $1,669.04 clearing · $10.00 refund pending"
+      "A bank payment covers it · nothing to collect · $10.00 refund pending"
     );
+  });
+
+  it("still asks for the rest when the money clearing doesn't cover it", () => {
+    const c = card(
+      kos1042({
+        stage: "QUOTED",
+        payments: [
+          payment("p1", 166_904, {
+            method: "BANK_DEBIT",
+            state: "PROCESSING",
+            receivedAt: null,
+            option: "DEPOSIT",
+          }),
+        ],
+      }),
+      "2026-10-20"
+    );
+    expect(shown(c.guest).slice(-2)).toEqual([
+      {
+        label: "Deposit · bank debit · clearing",
+        amountCents: -166_904,
+        detail: "Not received yet",
+      },
+      { label: "Left to pay", amountCents: 333_808, detail: "$1,669.04 clearing" },
+    ]);
   });
 
   it("shows a cancelled trip's refund and what was kept", () => {

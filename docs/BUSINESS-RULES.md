@@ -343,7 +343,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - **Reminders** by email, 3 days before the due date and on the day ❓.
   - **Overdue:** staff are alerted and decide whether to remind, extend or cancel. A
     balance that a bank payment still clearing covers isn't overdue, and nobody chases it.
-    If that payment fails, it's owed again.
+    The team's trip page calls it "Balance clearing", with nothing to collect, and
+    recording money by hand on that trip asks first: the same money taken twice is a
+    refund later (KOS-1054). If that payment fails, it's owed again.
   - **One trip's deposit or due date** can be changed by admins, super admins and
     Operations (2026-12-22). Operations can't set the deposit below the usual one (the
     Settings deposit), or make the balance due after the trip's first day: that would be

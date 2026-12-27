@@ -667,6 +667,10 @@ no list, report or calendar except as a busy time. Every list query filters
 - The guest gets the receipt.
 - If the customer has no account, they get `guest.account_invite`: "see your trip:
   sign in with your email" (rule 2.2).
+- While a bank payment is clearing on the trip (a `PROCESSING` payment), it throws the
+  warning `PAYMENT_CLEARING` until `acknowledgeWarnings`: the guest has already paid, and
+  the same money recorded again is a refund once it lands (KOS-1054). The trip page asks
+  "Continue anyway" and sends it again. It's never refused: it may be other money.
 
 A mistake is fixed with `correctPayment` (admin):
 - It writes a refund row of kind `CORRECTION`, `SUCCEEDED`, for the full amount.
@@ -2971,6 +2975,7 @@ export interface MoneyCardFacts extends TripMoneyFacts { /* lines, costs, paymen
 export function moneyCard(i: { facts: MoneyCardFacts; today: LocalDate; broker: MoneyCardBroker | null }): MoneyCard;   // what moved is dated on the team's clock
   // broker: the outside broker the trip is assigned to (name, rate, payable day); null when it's KOS's
   // { guest: MoneyCardLine[]; whereItGoes: MoneyCardLine[] (admins; empty when LOST); forBroker: MoneyCardLine | null; lowMargin: boolean }
+  // a PROCESSING payment is a CLEARING line (no part of what's left); a balance it covers (balanceIsClearing) ends the guest section as "Balance clearing", not "Balance due"
 
 // method-words.ts — the one table of each; no screen or event keeps its own
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string>;          // "Card", "Bank debit", "Marketplace payout"
@@ -3544,7 +3549,8 @@ export const checkoutPaymentFailed: UseCase<{ sessionId: string }, void>;
 export const expireCheckout: UseCase<{ sessionId: string } | { paymentId: string }, { tripDeleted: boolean }>;
 export function expireStaleCheckoutsFlow(now: Date): Promise<JobResult>;                                 // job expire-checkouts
 export const recordManualPayment: UseCase<{ tripId: string; amountCents: number; method: ManualPaymentMethod; receivedAt: Date;
-  reference?: string | null; note?: string | null; idempotencyKey: string }, { paymentId: string; reserve: ReserveOutcome }>;
+  reference?: string | null; note?: string | null; idempotencyKey: string; acknowledgeWarnings?: boolean }, { paymentId: string; reserve: ReserveOutcome }>;
+  // warns (PAYMENT_CLEARING) while a bank payment is clearing on the trip
 export const correctPayment: UseCase<{ paymentId: string; reason: string; idempotencyKey: string }, { refundId: string }>;   // payment:correct; manual methods only
 export const prepareRefund: UseCase<{ paymentId: string; amountCents: number; reason: RefundReason; note?: string | null; creditCents: number;
   notifyGuest: boolean; idempotencyKey: string }, { refundId: string; stripe: { paymentIntentId: string } | null }>;

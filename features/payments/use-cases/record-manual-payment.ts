@@ -1,6 +1,9 @@
 import { logEvent } from "@/features/history/log";
 import { alertTeam } from "@/features/messaging/alerts";
-import { getPaymentTripContext } from "@/features/payments/queries/payments.reads";
+import {
+  getPaymentTripContext,
+  listPaymentsForTrip,
+} from "@/features/payments/queries/payments.reads";
 import {
   cancelOpenCheckouts,
   insertManualPayment,
@@ -11,9 +14,9 @@ import type { ReserveOutcome } from "@/features/trips/trip.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { ManualPaymentMethod } from "@/shared/domain/values";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
-import { InvalidFields, StageError } from "@/shared/lib/errors";
+import { assertNoHardViolations, InvalidFields, StageError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { assertCents, formatCents } from "@/shared/money";
+import { assertCents, clearingCents, formatCents } from "@/shared/money";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { maybeInviteGuestFlow } from "./maybe-invite-guest.flow";
 import { adminTripUrl } from "@/features/trips/domain/trip-links";
@@ -28,6 +31,10 @@ import { sendReceiptFlow } from "./send-receipt.flow";
  * staff type in, so a backdated entry can't reserve on the deposit after the
  * due date (rule 8.1). Money on a closed trip is recorded and raised, never
  * refused.
+ *
+ * While a bank payment is clearing on the trip, the guest has already paid:
+ * the same money entered again is a refund later (KOS-1054). It's asked once
+ * (a warning until `acknowledgeWarnings`), never refused: it may be other money.
  */
 export const recordManualPayment: UseCase<
   {
@@ -38,6 +45,7 @@ export const recordManualPayment: UseCase<
     reference?: string | null;
     note?: string | null;
     idempotencyKey: string;
+    acknowledgeWarnings?: boolean;
   },
   { paymentId: string; reserve: ReserveOutcome }
 > = async (ctx, input) => {
@@ -52,6 +60,19 @@ export const recordManualPayment: UseCase<
   const trip = await lockTrip(ctx.tx, input.tripId); // 1. the trip first, always
   if (trip.hiddenUntilPaid) {
     throw new StageError(trip.stage, trip.stage, "This trip is still in checkout.");
+  }
+  const clearing = clearingCents(await listPaymentsForTrip(ctx.tx, trip.id));
+  if (clearing > 0) {
+    assertNoHardViolations(
+      [
+        {
+          code: "PAYMENT_CLEARING",
+          message: `A bank payment of ${formatCents(clearing)} is still clearing on this trip. Record this only if it's other money: the same money taken twice is a refund once it lands.`,
+          hard: false,
+        },
+      ],
+      input.acknowledgeWarnings ?? false
+    );
   }
   const payment = await insertManualPayment(ctx.tx, {
     tripId: trip.id,

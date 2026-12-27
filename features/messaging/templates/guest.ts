@@ -14,6 +14,7 @@ import {
   balanceRows,
   balanceSentence,
   boatLabel,
+  clearingRow,
   hi,
   leftToPaySentence,
   localTime,
@@ -256,7 +257,11 @@ export const guestTemplates = {
   },
 
   /** The owner can't do a website request (PORTALS 7.7): KOS looks for another boat. */
-  "guest.request_declined": ({ trip, boatName, day }: TemplateData["guest.request_declined"]): Built => ({
+  "guest.request_declined": ({
+    trip,
+    boatName,
+    day,
+  }: TemplateData["guest.request_declined"]): Built => ({
     email: guestEmail(
       trip.customerName,
       `${boatName} can't make it on ${day}`,
@@ -284,7 +289,11 @@ export const guestTemplates = {
         paragraph(["Your trip on ", strong(boatLabel(trip)), ` has a new time. It was ${was}.`]),
         tripBox(trip),
         openTrip(trip),
-        { kind: "list", title: null, items: ["Not what you agreed? Reply to this email.", NEED_US_SOONER] },
+        {
+          kind: "list",
+          title: null,
+          items: ["Not what you agreed? Reply to this email.", NEED_US_SOONER],
+        },
       ]
     ),
     sms: `KOS Yachts: your trip ${trip.tripRef} has a new time: ${trip.boats[0]?.localWhen ?? "see your trip"}. It was ${was}.`,
@@ -326,13 +335,17 @@ export const guestTemplates = {
     confirmed = false,
   }: TemplateData["guest.payment_receipt"]): Built => {
     const left = receipt.leftCents;
+    // Money recorded by hand while a bank payment clears: what's left is on its way, not due.
+    const clearing = clearingRow(left, trip.money.clearingCents);
     const rows = [
       { label: "Paid today", value: money(receipt.paidTodayCents), strong: true },
       { label: "Paid in total", value: money(receipt.paidTotalCents) },
       { label: "Left to pay", value: money(left) },
-      ...(left > 0 && receipt.dueDate
-        ? [{ label: "Due by", value: longDate(receipt.dueDate) }]
-        : []),
+      ...(clearing
+        ? [clearing]
+        : left > 0 && receipt.dueDate
+          ? [{ label: "Due by", value: longDate(receipt.dueDate) }]
+          : []),
     ];
     const total = tripTotalCents(receipt.lines);
     // A payment below what reserving needs (a manual one under the deposit) leaves the
@@ -362,7 +375,13 @@ export const guestTemplates = {
                   strong(money(toReserve)),
                   " more to reserve it.",
                 ]
-              : (leftToPaySentence(left, receipt.dueDate) ?? "Your trip is paid in full.")
+              : clearing
+                ? [
+                    "Your bank payment of ",
+                    strong(clearing.value),
+                    " is still clearing, so there's nothing more to pay now.",
+                  ]
+                : (leftToPaySentence(left, receipt.dueDate) ?? "Your trip is paid in full.")
           ),
           { kind: "rows", title: "Your payment", rows, amounts: true },
           { kind: "rows", title: "Price", rows: priceRows(receipt.lines, total), amounts: true },
@@ -385,9 +404,11 @@ export const guestTemplates = {
         `KOS Yachts: we received ${money(receipt.paidTodayCents)} for ${trip.tripRef}. Paid in total: ${money(receipt.paidTotalCents)}.` +
         (reserveLine
           ? ` ${reserveLine} ${trip.tripUrl}`
-          : left > 0
-            ? ` Left to pay: ${money(left)}${receipt.dueDate ? `, due ${shortDate(receipt.dueDate)}` : ""}.`
-            : " You're paid in full."),
+          : clearing
+            ? " Your bank payment is still clearing: nothing more to pay now."
+            : left > 0
+              ? ` Left to pay: ${money(left)}${receipt.dueDate ? `, due ${shortDate(receipt.dueDate)}` : ""}.`
+              : " You're paid in full."),
     };
   },
 

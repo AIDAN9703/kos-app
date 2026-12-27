@@ -275,6 +275,32 @@ describe("what the guest templates must say", () => {
     expect(quoted.text).toContain("The remaining $1,040.00 is due by Friday, October 30.");
   });
 
+  it("a receipt while a bank payment that covers the rest is clearing names no due date and asks for nothing", () => {
+    // KOS-1054: money recorded by hand while the guest's bank payment cleared.
+    const sample = SAMPLES["guest.payment_receipt"];
+    const data = {
+      ...sample,
+      trip: sampleTrip({ money: { ...sample.trip.money, clearingCents: 104_000, options: [] } }),
+    };
+    const { text } = renderEmail("guest.payment_receipt", data);
+    expect(text).toContain("Left to pay: $1,040.00");
+    expect(text).toContain("Bank payment clearing: $1,040.00");
+    expect(text).toContain(
+      "Your bank payment of $1,040.00 is still clearing, so there's nothing more to pay now."
+    );
+    expect(text).not.toContain("Due by");
+    expect(text).not.toContain("You can pay it anytime");
+    expect(renderSms("guest.payment_receipt", data)).toBe(
+      "KOS Yachts: we received $1,040.00 for KOS-1042. Paid in total: $1,040.00. Your bank payment is still clearing: nothing more to pay now."
+    );
+    // A bank payment that doesn't cover what's left changes nothing: the rest is still due.
+    const part = renderEmail("guest.payment_receipt", {
+      ...sample,
+      trip: sampleTrip({ money: { ...sample.trip.money, clearingCents: 50_000 } }),
+    });
+    expect(part.text).toContain("Due by: Friday, October 30");
+  });
+
   it("a receipt paid in full has no due date and no 'we check your date'", () => {
     const paid = VARIANTS.find(
       (v) => v.name === "guest.payment_receipt" && v.label === "paid in full"

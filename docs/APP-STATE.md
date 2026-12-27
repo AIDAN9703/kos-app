@@ -677,9 +677,12 @@ trips (PORTALS 9.2).
 - **Bank debits** are off since 2026-12-26 (rule 8.3). What follows is the safety net: for
   the one still clearing (KOS-1054, BACKLOG section 3) and in case the method is switched
   back on. One holds the date while it clears. A balance one covers isn't overdue, and
-  nobody is reminded or chased for it (on `dev`; the live site gets that with the waiting
-  update). If one fails, the money is owed again and the guest is asked to pay again from
-  the trip page.
+  nobody is reminded or chased for it. The trip page's money card shows the payment as
+  its own greyed line and reads "Balance clearing · nothing to collect" in place of
+  "Balance due"; Record a payment warns and asks before it takes more money on that trip;
+  and a receipt sent meanwhile says the bank payment is clearing in place of a due date.
+  (All of it on `dev`; the live site gets it with the waiting update.) If one fails, the
+  money is owed again and the guest is asked to pay again from the trip page.
 - **Receipts** say what was paid today, what's been paid in total, what's left and when
   it's due (8.6). A guest with no account also gets an invite to see the trip.
 - **Mistakes.** A payment entered by mistake is corrected by an admin with a correction
