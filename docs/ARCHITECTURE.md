@@ -556,9 +556,9 @@ Signatures are in 11.3. These are the rules:
     `cancel_url` = `/profile/trips/{tripId}`
   - `idempotencyKey` = `checkout-<paymentId>`
   - The payment methods come from `STRIPE_PAYMENT_METHOD_CONFIGURATION`, if set. That's a
-    Stripe payment method configuration: card, Apple Pay, Google Pay and US bank debit,
-    with Affirm and Klarna off (Luke #13). If it isn't set, the Dashboard default
-    applies. Quotes and Instant Book use the same configuration.
+    Stripe payment method configuration: card, Apple Pay and Google Pay. Affirm and
+    Klarna are off in it (Luke #13), and US bank debit since 2026-12-26 (rule 8.3). If it
+    isn't set, the Dashboard default applies. Quotes and Instant Book use the same configuration.
 - **`attachCheckoutSession`** (second transaction) stores the session id, its URL and
   `checkout_expires_at`.
 
@@ -4663,7 +4663,7 @@ Each row ends with the default the build uses.
 | 27 | Admin two-factor locks someone out | Gone: two-factor sign-in was removed on 2026-11-02 (section 9). |
 | 28 | Stripe's test-mode webhook endpoint pointed at prod (`www.kosyachts.com`) | **Closed 2026-12-18.** That endpoint is deleted. Stripe's test mode now has one endpoint, for the dev site (`dev.kosyachts.com`): APP-STATE 16.1. |
 | 29 | Marketplace trips: fee and payment (Luke #11) | `service_fee_bps = 0`. The platform payout is a `MARKETPLACE` payment. No account needed. |
-| 30 | Affirm and Klarna (Luke #13) | Off, through the payment method configuration. Bank debit stays on for Instant Book: rule 8.3 lists it, and a clearing trip holds the date and shows as clearing. |
+| 30 | Affirm and Klarna (Luke #13) | Off, through the payment method configuration. Bank debit was on until 2026-12-26 and is off there too (rule 8.3): it takes days to clear. The clearing path stays as a safety net: a clearing trip holds the date and shows as clearing. |
 | 31 | The owner-listing review queue (rule 3.4) | Deleted now (W3-6). A new listing stays off until staff set the margin and turn it on in the boat form. |
 | 32 | Not built in this rebuild | Commission calculation and payment, the QuickBooks export (15.5), charging a saved card (8.1), trip credits (9.4), the captain view (12.4), owner confirmation in the portal (11.4). |
 | 33 | Re-pricing a migrated trip | Its fee is recomputed at its own `service_fee_bps`, so the old $0.99 and per-payment fee splits disappear on the first edit. The change is logged with `before` and `after`. |

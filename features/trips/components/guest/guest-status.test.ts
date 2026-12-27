@@ -196,6 +196,19 @@ describe("guestStatus", () => {
     expect(guestStatus(part, NOW).headline).toBe("You're booked");
   });
 
+  it("doesn't call a finished trip's balance open while a bank payment covers it", () => {
+    const done = (clearingCents: number) =>
+      guestStatus(
+        booked({ stage: "COMPLETED", money: money({ balanceCents: 9_975, clearingCents }) }),
+        NOW
+      );
+    expect(done(259_975)).toEqual({
+      headline: "Thanks for sailing with KOS Yachts",
+      body: "Your bank payment is clearing, which can take a few days.",
+    });
+    expect(done(0).body).toBe("A balance of $99.75 is still open.");
+  });
+
   it("holds Pay when a boat's owner said no", () => {
     const lock = "The boat can't make this date. We're finding you options.";
     expect(guestStatus(trip({ payLock: lock, canPay: false }), NOW)).toEqual({

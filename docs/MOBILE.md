@@ -248,8 +248,10 @@ Still to do in this phase:
 
 - **Quote and book in the app:** pick a length and date (the calendar API), see the
   all-in price (the boat quote door, `BoatQuote`), then book: Instant Book or a request.
-- **Paying:** Stripe's iOS payment sheet (`@stripe/stripe-react-native`), with cards,
-  Apple Pay and bank accounts.
+- **Paying:** Stripe's iOS payment sheet (`@stripe/stripe-react-native`), with cards
+  and Apple Pay. No bank accounts: bank debit is off since 2026-12-26 (BUSINESS-RULES
+  8.3), so the phase 4 PaymentIntent takes the site's
+  `STRIPE_PAYMENT_METHOD_CONFIGURATION`.
 - **No in-app purchase.** Apple's in-app purchase is for digital goods. A charter is a
   real-world service, which apps must charge for outside it (Guideline 3.1.3(e)), so
   Stripe is right and Apple takes no cut.

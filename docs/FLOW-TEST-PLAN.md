@@ -190,7 +190,8 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
 - Leads that arrive by email from Boatsetter and GetMyBoat (they need the live mail
   hook).
 - A bank debit clearing or failing, a refund made in Stripe's own dashboard, a
-  chargeback (they need Stripe's events).
+  chargeback (they need Stripe's events). Bank debit is off in Stripe since 2026-12-26,
+  test mode too (rule 8.3), so that one can't be tried on the dev site either.
 
 ---
 

@@ -111,8 +111,8 @@ export function RecordPaymentDialog({
           <DialogHeader>
             <DialogTitle>Record a payment</DialogTitle>
             <DialogDescription>
-              Money that came in outside the app. Card and bank payments arrive through the
-              guest&apos;s trip page on their own.
+              Money that came in outside the app. Card payments arrive through the guest&apos;s trip
+              page on their own.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">

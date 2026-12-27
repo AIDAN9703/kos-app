@@ -1,7 +1,8 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-12-25 (what the
+work; this file is what we've decided to do later. Last updated 2026-12-26 (bank debit
+switched off and KOS-1054, section 3; 2026-12-25: what the
 switch-over settled, regions, the overnight fixes; 2026-12-23: discount codes, marketing
 email and the mailing list, section 7; 2026-12-22: the marketing pass;
 2026-12-20: brokers and other trips' numbers, done; 2026-12-19: the road from here, the
@@ -104,6 +105,9 @@ Added 2026-12-22, in the order Aidan wants to take them:
 Decisions only you (with Luke, where it says) can make. Each has a default or an interim
 build, so nothing is blocked.
 
+- **KOS-1054, from 2026-12-29 (with Luke):** the refund once the bank payment lands, and
+  Luke's call on the fee before it. The steps are in section 3, "Bank debit: switched
+  off".
 - **Left open by the switch-over (2026-12-22), with Luke:**
   - **Owner statements, before January 1.** They send by themselves on the 1st to the 3rd
     of each month, for the month before (`features/jobs/jobs/monthly-statements.ts`). The
@@ -1004,6 +1008,58 @@ isn't a surcharge.
 **Still open:** the lawyer should confirm the name, the wording, and showing the full
 price up front. Some states and the EU require mandatory fees in the advertised price.
 
+### Bank debit: switched off (2026-12-26), and KOS-1054
+**What happened.** On 2026-12-23 the guest on KOS-1054 paid the $2,599.75 balance by bank
+debit 2.5 hours before the trip. A bank debit takes about four business days to clear.
+The app recorded it correctly as clearing, but the live screens still called the balance
+overdue and told the team to send the pay link, Record a payment took a $2,500 Zelle on
+top with no warning, and the guest's page said to pay. The guest paid twice.
+
+**Done.** US bank debit is off in the site's payment method configuration, live and
+test (Aidan, 2026-12-26). Guests pay by card, Apple Pay or Google Pay; staff still record
+Zelle, cash, check and wire. Nothing else in the app takes money through Stripe. The
+KOS-1054 payment is the only bank debit the site ever took.
+
+**Words still to catch up on the live site.** Until the update waiting on `dev` is live,
+the pay panel still reads "Card, Apple Pay, Google Pay or bank debit" and each boat page
+"Pay by card or bank account". Checkout offers neither.
+
+**Kept as a safety net.** The code that handles a bank payment still clearing stays: the
+one in flight needs it, and it covers the method being switched back on in Stripe. On
+`dev` a balance that a clearing payment covers isn't overdue (`balanceIsClearing`); the
+live code doesn't have that yet, so KOS-1054 reads "overdue" on the live screens until
+the payment lands or the update waiting on `dev` is live.
+
+**Still to do on KOS-1054:**
+- Stripe expects the bank payment to land on 2026-12-29, about 7 PM Eastern. Until then:
+  no refund, no change to the trip, and collect nothing more. The live screens call
+  $99.75 overdue and offer Send the pay link (the send is refused) and Record a payment
+  (it isn't refused): don't record one. A refund of the Zelle made before it lands, with
+  the dialog's default reason (Goodwill), lowers the price by $2,500.00. Once the bank
+  payment lands, the same $2,500.00 shows as a refund due again.
+- **Luke's call, before the refund:** the guest expected a bank payment to skip the 3.99%
+  service fee. The site charges it however a guest pays (rule 8.4). Refund $2,500.00 (the
+  guest paid the fee) or $2,599.75 (the guest gets the fee back). For $2,599.75: in the
+  refund dialog set the amount to $2,599.75 and Why to Goodwill, so the price comes down
+  by the $99.75. Left on "Paid twice", the trip would then show $99.75 owed. (Worked out
+  from the code, not tried.)
+- Once it has landed: sign in as a super admin (an admin can't refund) and open the trip.
+  Press the gold **Refund $2,500.00** button. The dialog opens on the bank payment with
+  "Paid twice" picked: change nothing and press **Refund $2,500.00** in it, once. The
+  money goes back to the guest's bank through Stripe. "Refund due", the gold button and
+  the bell row stay until Stripe finishes, which can take days, and a second press isn't
+  blocked. The money card shows "$2,500.00 refund pending": don't refund again.
+- The guest gets an automatic "paid in full" email when it lands. That receipt counts
+  both payments in "Paid in total" and doesn't mention the refund, so tell the guest
+  before the 29th that $2,500.00 is going back. If the bank payment fails instead, the
+  guest gets an automatic "payment didn't go through" email that says to pay again from
+  the trip page. Then nothing is refunded, and the trip shows $99.75 left to pay: the
+  service fee on the balance, which is Luke's call.
+
+**If bank debit ever comes back,** build first: a cut-off so it isn't offered close to a
+trip, and a warning in Record a payment while one clears. The team's "Bank payment
+clearing" email already says not to take the money another way (2026-12-26).
+
 ### Upgrade the Stripe library (v18 → v23)
 We're on version 18 of Stripe's code library. Stripe releases a new major version roughly
 every six months, and the current one is 23. A **breaking change** means some of our code
@@ -1322,8 +1378,7 @@ It needs a schema change, so it waits for a go-ahead.
     trial database.
   - **Stripe's test-mode webhook** goes to the dev site, so test payments made there
     are recorded. The old test endpoint that sent to the live site is deleted.
-  - **Bank debit at launch: on.** The live payment method configuration has it on;
-    switching it off is one change in Stripe (APP-STATE 16.3 step 12).
+  - **Bank debit at launch: on, then switched off on 2026-12-26** (section 3).
   - **The repo stays public** (decided 2026-12-17).
   - **The database passwords were changed** on 2026-12-18: production's and the trial
     database's (APP-STATE 16.1).

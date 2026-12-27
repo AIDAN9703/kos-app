@@ -51,12 +51,12 @@ export function automatedEmails({ balanceReminderDays }: EmailTimes): AutomatedE
         {
           template: "guest.payment_clearing",
           title: "Bank payment started",
-          sent: "When a bank payment starts to clear",
+          sent: "When a bank payment starts to clear (bank payments are off)",
         },
         {
           template: "guest.payment_failed",
           title: "Payment failed",
-          sent: "When a bank payment doesn't clear",
+          sent: "When a bank payment doesn't clear (bank payments are off)",
         },
         {
           template: "guest.trip_confirmed",

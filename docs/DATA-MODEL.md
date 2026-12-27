@@ -84,7 +84,7 @@ place").
 
 ```mermaid
 flowchart LR
-  G([Guest]) -->|"card or bank debit, through Stripe"| K[KOS]
+  G([Guest]) -->|"card, through Stripe"| K[KOS]
   G -.->|"Zelle, cash, check or wire, recorded by staff"| K
   G -.->|"optional tip, straight to the crew by Zelle or Venmo"| C([Captains and crew])
   K -->|"owner pay, the day after the trip: direct deposit or Zelle"| O([Owner])

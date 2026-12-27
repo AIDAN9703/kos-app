@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-12-25** for regions and for whose clock a time is on (sections 1, 3
+_Last checked: **2026-12-26** for bank debit switched off (sections 4, 5 and 16),
+**2026-12-25** for regions and for whose clock a time is on (sections 1, 3
 to 12, 14 and 15), **2026-12-23** for discount codes (sections 1, 3, 4, 5, 10, 11 and 13) and
 for marketing email and the Mailing list (sections 1, 4, 8, 9, 10, 11, 12, 14 and 16),
 both live since that evening, **2026-12-22** for the cutover, which ran that night
@@ -570,9 +571,9 @@ trips (PORTALS 9.2).
   and parking, which can hold a gate code.
   - **Pay** offers the deposit or the full price before the due date, the full price from
     then on, and the balance once the trip is booked.
-  - Coming back from Stripe shows the payment as received, or as clearing for a bank
-    debit. While one clears the trip says "Your bank payment is clearing" and doesn't ask
-    for that money again.
+  - Coming back from Stripe shows the payment as received. Bank debit is off since
+    2026-12-26; if one is ever taken, it shows as clearing, the trip says "Your bank
+    payment is clearing" and doesn't ask for that money again.
 - **Messages** (since 2026-11-07). `/profile/messages` lists their trips with messages
   beside the open conversation: the guest writes to the KOS Yachts team there and reads
   the trip's updates (the quote, payments, the booking confirmed, a new time, boat or
@@ -652,10 +653,12 @@ trips (PORTALS 9.2).
 - Migrated trips keep the old 24-hour terms, so no reminder fires early for them.
 
 **Paying**
-- **Through Stripe Checkout:** card, Apple Pay, Google Pay and US bank debit. Affirm and
-  Klarna are off wherever `STRIPE_PAYMENT_METHOD_CONFIGURATION` is set: Production and
-  the dev site have it since 2026-12-18 (16.3 step 12). A run without it offers the
-  Stripe account's defaults. A trip has one open checkout at a time.
+- **Through Stripe Checkout:** card, Apple Pay and Google Pay, wherever
+  `STRIPE_PAYMENT_METHOD_CONFIGURATION` is set: Production and the dev site have it
+  since 2026-12-18 (16.3 step 12). Affirm and Klarna were off in it from the start. US
+  bank debit was on until 2026-12-26 and is off in both now (KOS-1054, BACKLOG section
+  3). A run without it offers the Stripe account's defaults. A trip has one open
+  checkout at a time.
 - **Recorded by staff:** Zelle, cash, check, wire, a marketplace payout, or other, with a
   reference and the date it arrived. That's a day on the team's calendar, never one still
   to come, as for refunds, owner pay and commissions marked by hand. A double click records
@@ -671,9 +674,12 @@ trips (PORTALS 9.2).
   within 15 minutes.
 - **Real money is never refused.** A payment on a closed trip, or on dates someone else
   took, is recorded and the team is alerted.
-- **Bank debits** hold the date while they clear. A balance one covers isn't overdue, and
-  nobody is reminded or chased for it. If one fails, the money is owed again and the guest
-  is asked to pay again from the trip page.
+- **Bank debits** are off since 2026-12-26 (rule 8.3). What follows is the safety net: for
+  the one still clearing (KOS-1054, BACKLOG section 3) and in case the method is switched
+  back on. One holds the date while it clears. A balance one covers isn't overdue, and
+  nobody is reminded or chased for it (on `dev`; the live site gets that with the waiting
+  update). If one fails, the money is owed again and the guest is asked to pay again from
+  the trip page.
 - **Receipts** say what was paid today, what's been paid in total, what's left and when
   it's due (8.6). A guest with no account also gets an invite to see the trip.
 - **Mistakes.** A payment entered by mistake is corrected by an admin with a correction
@@ -2433,7 +2439,8 @@ to `4c18893d`._
     Klarna, Afterpay, Cash App Pay, Amazon Pay and Zip off. Stripe listed
     `card, klarna, link` for a checkout without it and `card, us_bank_account` with it
     (Apple Pay and Google Pay ride on card). Link is off in it, so the dev site's
-    checkout no longer offers to save the card with Link.
+    checkout no longer offers to save the card with Link. US bank debit was switched
+    off in it on 2026-12-26, with the live one.
   - Test mode also had an endpoint from September 2025 for
     `https://www.kosyachts.com/api/webhook/stripe`, removed the same evening on Aidan's
     yes. The live site accepts a test event (it tries both modes' secrets), logs it in
@@ -2456,7 +2463,8 @@ to `4c18893d`._
   order: the restored branch, the at-0087 child, the point, the `-failed` branch.
 - **The GitHub repo:** decided 2026-12-17. It stays public and `dev` is pushed, so
   the internal docs are public. Every commit is scanned for secrets before a push.
-- **Bank debit at launch:** decided 2026-12-18: on (16.3 step 12).
+- **Bank debit at launch:** decided 2026-12-18: on (16.3 step 12). **Switched off on
+  2026-12-26** (Aidan), live and test: BACKLOG section 3.
 
 **The rehearsal on a copy of production (2026-12-18)**
 
@@ -2802,7 +2810,11 @@ In order. C is the coding agent, A is Aidan, L is Luke.
       Aidan: no Affirm, no Klarna. Stripe's live mode has "KOS site: card, Apple Pay,
       Google Pay, bank debit": those four on, and Stripe reports all four available;
       Affirm, Klarna, Afterpay, Cash App Pay, Amazon Pay, Zip, Link, Bancontact and EPS
-      off. Its id is Production's `STRIPE_PAYMENT_METHOD_CONFIGURATION`, the only
+      off. On 2026-12-26 US bank debit was switched off in it and in the test-mode one,
+      and both were renamed "KOS site: card, Apple Pay, Google Pay". Read back from
+      Stripe the same day: bank debit off in both, and a test-mode checkout made with the
+      configuration offered card only.
+      Its id is Production's `STRIPE_PAYMENT_METHOD_CONFIGURATION`, the only
       setting added. The account's default configuration is unchanged and the old app
       doesn't read the setting, so the live site and Payment Links are as they were
       until the new build.

@@ -2244,7 +2244,7 @@ become cards.
 | 19 | Quote hold runs out after the owner said yes | `owner.date_released` (email) | Owner | **New** |
 | 20 | Every 15 minutes | Expired holds and past busy rows swept | — | Built |
 | 21 | Stale checkout | Asked of Stripe; fulfilled or expired (the trip's timeline then says "Checkout closed without a payment: $519.95") | — | Built |
-| 22 | Guest pays by card or bank | Reserved, receipt, team alert, owner share set aside, **then `confirmIfReady`** | Guest, team | Built; the confirm call fixed in wave 0 |
+| 22 | Guest pays by card (bank debit is off since 2026-12-26, rule 8.3) | Reserved, receipt, team alert, owner share set aside, **then `confirmIfReady`** | Guest, team | Built; the confirm call fixed in wave 0 |
 | 23 | Staff record Zelle, cash or check | Reserved, receipt, account invite | Guest | Built |
 | 24 | Paid, owner's OK and a captain on every boat | Confirmed; `guest.trip_confirmed` | Guest | Built (fires from payment too, since wave 0) |
 | 25 | Captain assigned or changed; the day before | `captain.trip_assigned` with the trip sheet and .ics; `captain.trip_tomorrow` | Captain | **New** |

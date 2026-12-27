@@ -1,6 +1,6 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-12-25). Written from Aidan's answers in
+_Status: **For Luke's sign-off** (updated 2026-12-26). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and has been live since
 2026-12-22, with discount codes (4.4) and Marketing (14.2, 14.6 to 14.8) since 2026-12-23;
 the welcome email (14.6) is off until someone turns it on. Where a rule is still open, the app uses the default
@@ -366,10 +366,16 @@ There are three ways, and all three make the same kind of record: a **trip**.
   locked in and nothing is left to collect (Aidan, 2026-11-12, as Boatsetter does). A
   request to book keeps the schedule above.
 - **8.3** Ways to pay:
-  - through Stripe: card, Apple Pay, Google Pay and US bank debit
+  - through Stripe: card, Apple Pay and Google Pay
   - recorded by staff: Zelle, cash, check or wire, with the day it arrived: a day on the
     team's calendar, never one still to come
   - Affirm and Klarna: off (Aidan, 2026-12-18)
+  - US bank debit: off (Aidan, 2026-12-26). It takes about four business days to clear,
+    so a balance paid that way close to a trip hasn't arrived by the day of the trip.
+    The one bank payment the site took was collected a second time while it cleared
+    (KOS-1054). The rules about a bank payment still clearing (4.5, 6, 8.1 and 10.1)
+    stay as a safety net: for the one still clearing, and in case it's ever switched
+    back on.
 - **8.4** The service fee is part of the price, so it's the same however the guest pays.
   There's no fee waiver for Zelle.
 - **8.5** What's been paid is the payments received minus refunds. The app works it out

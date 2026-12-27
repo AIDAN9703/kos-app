@@ -143,7 +143,7 @@ export const recordCheckoutPayment: UseCase<
         note: joinNotes(
           slotTaken
             ? "The money isn't in yet, and the boat's time is held by something else. Sort out the dates on the trip page."
-            : "The trip's dates are held until the debit clears (usually 4 business days).",
+            : "The trip's dates are held until the debit clears (usually 4 business days). Don't take this money another way while it clears.",
           codeNote
         ),
         figures: "trip",

@@ -53,7 +53,8 @@ export async function createCheckoutSession(
       expires_at: Math.ceil(expiresAtMs / 1000),
       success_url: `${base}/profile/trips/${p.tripId}?paid={CHECKOUT_SESSION_ID}`,
       cancel_url: `${base}/profile/trips/${p.tripId}`,
-      // Card, wallets and US bank debit; Affirm and Klarna off (Luke #13). Unset: the Dashboard default.
+      // Card and wallets only. Bank debit is off in this configuration (rule 8.3: it takes days
+      // to clear), and so are Affirm and Klarna (Luke #13). Unset: the Dashboard default.
       ...(configuration ? { payment_method_configuration: configuration } : {}),
     },
     { idempotencyKey: `checkout-${p.paymentId}` }

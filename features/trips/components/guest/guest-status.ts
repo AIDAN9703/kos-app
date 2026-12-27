@@ -179,8 +179,10 @@ export function guestStatus(trip: Trip, now: Date): { headline: string; body: st
     case "COMPLETED":
       return {
         headline: "Thanks for sailing with KOS Yachts",
-        body:
-          money.balanceCents > 0
+        // A balance a bank payment covers is on its way, not open.
+        body: balanceIsClearing(money)
+          ? "Your bank payment is clearing, which can take a few days."
+          : money.balanceCents > 0
             ? `A balance of ${formatCents(money.balanceCents)} is still open.`
             : "We hope you had a great day on the water.",
       };

@@ -118,7 +118,7 @@ export default function BoatDetails({
   const bookingNotes = [
     boat.minRentalHours ? `${boat.minRentalHours}-hour minimum` : null,
     boat.advanceNoticeHours ? `Book at least ${noticeLabel(boat.advanceNoticeHours)} ahead` : null,
-    "Pay by card or bank account",
+    "Pay by card, Apple Pay or Google Pay",
     boat.cleaningFeeCents
       ? `${formatCents(boat.cleaningFeeCents, { showZeroCents: false })} cleaning fee, already in the price`
       : null,

@@ -106,7 +106,7 @@ export function PayTripPanel({
       ) : null}
       {error ? <p className="text-center text-sm text-destructive">{error}</p> : null}
       <p className="text-center text-xs leading-5 text-slate-500">
-        Card, Apple Pay, Google Pay or bank debit, handled securely by Stripe.
+        Card, Apple Pay or Google Pay, handled securely by Stripe.
       </p>
     </div>
   );
