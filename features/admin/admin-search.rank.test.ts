@@ -12,7 +12,9 @@ import {
   tripAmountMatch,
 } from "./admin-search.rank";
 
-const hit = (h: Partial<AdminSearchHit> & Pick<AdminSearchHit, "kind" | "id" | "title">): AdminSearchHit => ({
+const hit = (
+  h: Partial<AdminSearchHit> & Pick<AdminSearchHit, "kind" | "id" | "title">
+): AdminSearchHit => ({
   url: `/x/${h.id}`,
   match: "text",
   ...h,
@@ -32,12 +34,21 @@ describe("parseAmountCents", () => {
     expect(parseAmountCents(text)).toBe(cents);
   });
 
-  it.each(["KOS-1850", "18,50", "1.2.3", "1850.505", "$", "", "0", "0.00", "maria", "305 555 1212", "3055551212"])(
-    "isn't an amount: %s",
-    (text) => {
-      expect(parseAmountCents(text)).toBeNull();
-    }
-  );
+  it.each([
+    "KOS-1850",
+    "18,50",
+    "1.2.3",
+    "1850.505",
+    "$",
+    "",
+    "0",
+    "0.00",
+    "maria",
+    "305 555 1212",
+    "3055551212",
+  ])("isn't an amount: %s", (text) => {
+    expect(parseAmountCents(text)).toBeNull();
+  });
 });
 
 describe("parseTripNumber", () => {
@@ -73,7 +84,13 @@ describe("searchAmountCents", () => {
 });
 
 describe("tripAmountMatch", () => {
-  const quoted = { totalCents: 370000, paidCents: 0, balanceCents: 370000, depositCents: 185000 };
+  const quoted = {
+    totalCents: 370000,
+    paidCents: 0,
+    balanceCents: 370000,
+    clearingCents: 0,
+    depositCents: 185000,
+  };
 
   it("matches what's owed first, then the deposit before anything is paid, then the total", () => {
     expect(tripAmountMatch(quoted, 370000)).toBe("balance");
@@ -84,9 +101,37 @@ describe("tripAmountMatch", () => {
   });
 
   it("doesn't match a deposit once money has landed, or nothing at all", () => {
-    expect(tripAmountMatch({ ...quoted, paidCents: 50000, balanceCents: 320000 }, 185000)).toBeNull();
+    expect(
+      tripAmountMatch({ ...quoted, paidCents: 50000, balanceCents: 320000 }, 185000)
+    ).toBeNull();
     expect(tripAmountMatch(quoted, 1)).toBeNull();
-    expect(tripAmountMatch({ totalCents: 0, paidCents: 0, balanceCents: 0, depositCents: 0 }, 0)).toBeNull();
+    expect(
+      tripAmountMatch(
+        { totalCents: 0, paidCents: 0, balanceCents: 0, clearingCents: 0, depositCents: 0 },
+        0
+      )
+    ).toBeNull();
+  });
+
+  it("says a balance a bank payment covers is clearing, not owed", () => {
+    const paidDeposit = { ...quoted, paidCents: 185000, balanceCents: 185000 };
+    expect(tripAmountMatch({ ...paidDeposit, clearingCents: 185000 }, 185000)).toBe("clearing");
+    // A payment that covers only part of it: the trip still waits for the balance.
+    expect(tripAmountMatch({ ...paidDeposit, clearingCents: 100000 }, 185000)).toBe("balance");
+  });
+
+  it("leaves the deposit and the total as they are while a payment clears", () => {
+    // A deposit by bank on a quoted trip: the balance is the total, and only part of it is clearing.
+    const depositClearing = { ...quoted, clearingCents: 185000 };
+    expect(tripAmountMatch(depositClearing, 185000)).toBe("deposit");
+    expect(tripAmountMatch(depositClearing, 370000)).toBe("balance");
+    const balanceClearing = {
+      ...quoted,
+      paidCents: 185000,
+      balanceCents: 185000,
+      clearingCents: 185000,
+    };
+    expect(tripAmountMatch(balanceClearing, 370000)).toBe("total");
   });
 });
 

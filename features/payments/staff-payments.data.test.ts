@@ -4,7 +4,8 @@ import { InvalidFields } from "@/shared/lib/errors";
 /**
  * Record a payment's door (recordManualPayment), with the trip's access and
  * the use case stood in: the day it arrived can't be one still to come on the
- * team's calendar, which is the one Financials counts it on.
+ * team's calendar, which is the one Financials counts it on. The "continue
+ * anyway" to the use case's warnings reaches it only when it was given.
  */
 
 const mocks = vi.hoisted(() => ({ runUseCase: vi.fn() }));
@@ -20,13 +21,14 @@ vi.mock("./use-cases", () => ({ recordManualPayment: { name: "recordManualPaymen
 
 const { recordManualPayment } = await import("./staff-payments.data");
 
-const record = (receivedAt: unknown) =>
+const record = (receivedAt: unknown, more: { acknowledgeWarnings?: boolean } = {}) =>
   recordManualPayment({
     tripId: "6f1c2a52-6b0e-4a43-9d38-5a2f6f0f6b11",
     amountCents: 10_000,
     method: "ZELLE",
     receivedAt,
     idempotencyKey: "one-time-key",
+    ...more,
   });
 
 beforeEach(() => {
@@ -59,5 +61,15 @@ describe("recording a payment", () => {
     await expect(record("soon")).rejects.toMatchObject({
       fieldErrors: { receivedAt: ["Pick the day it arrived."] },
     });
+  });
+
+  it("hands the use case the answer to its warnings, and none when none was given", async () => {
+    const at = new Date("2026-11-30T17:00:00Z");
+    await record(at);
+    await record(at, { acknowledgeWarnings: true });
+    const [first, second] = mocks.runUseCase.mock.calls.map(([, input]) => input);
+    // Left out, the use case asks: a form that never sent it can't have said yes.
+    expect(first).not.toHaveProperty("acknowledgeWarnings");
+    expect(second).toMatchObject({ acknowledgeWarnings: true, idempotencyKey: "one-time-key" });
   });
 });

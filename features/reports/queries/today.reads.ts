@@ -13,7 +13,7 @@ import { payLaterSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql"
 import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { BOOKED_STAGES } from "@/shared/domain/values";
-import { isOverdue } from "@/shared/money";
+import { balanceIsClearing, isOverdue } from "@/shared/money";
 import type { DepartureFacts } from "../domain/today";
 
 /**
@@ -111,6 +111,13 @@ export async function departures(
           clearingCents: r.clearingCents ?? 0,
           payLater: r.payLater,
           stage: r.stage,
+        }),
+      // A bank payment on its way covers what's left: the chip says so, not "due".
+      clearing:
+        r.balanceCents !== null &&
+        balanceIsClearing({
+          balanceCents: r.balanceCents,
+          clearingCents: r.clearingCents ?? 0,
         }),
     };
   });

@@ -26,7 +26,6 @@ import { cn } from "@/shared/lib/utils/general-utils";
 import { signedCents } from "@/shared/money/cents";
 import { LOW_MARGIN_WORDS } from "@/shared/money/margin";
 import type { MoneyCardLine } from "@/shared/money/money-card";
-import { balanceIsClearing } from "@/shared/money/schedule";
 import { extendQuoteHoldAction, sendBalanceLinkAction, sendQuoteAction } from "../../trip.actions";
 import { BUSY_KIND_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
@@ -165,11 +164,7 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
     : "Not priced yet";
   const canRecord = v.canRecordPayments && trip.stage !== "LOST";
   const quoting = trip.stage === "REQUESTED" || trip.stage === "QUOTED";
-  // A balance a bank payment is clearing for has no link to send: the guest has paid.
-  const balanceDue =
-    BOOKED_STAGES.includes(trip.stage) &&
-    trip.money.balanceCents > 0 &&
-    !balanceIsClearing(trip.money);
+  const balanceDue = BOOKED_STAGES.includes(trip.stage) && trip.money.balanceCents > 0;
   // The rows' action column (a payment's ⋯, the pencils) only for viewers who get any:
   // a broker's card has none, so its amounts reach the panel's edge.
   const reserve = v.canRefund || v.canSeeEconomics;
@@ -264,8 +259,12 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
           </ul>
         ) : null}
 
-        {/* Only with something to send: the guest's link is copied from the header's ⋯. */}
-        {rights.canSend && (quoting || balanceDue) ? <SendToGuest trip={trip} /> : null}
+        {/* Only with something to send: the guest's link is copied from the header's ⋯.
+            Nothing is sent while a bank payment is clearing: the guest can pay nothing online
+            until it lands, and the send (a quote or the pay link) would be refused. */}
+        {rights.canSend && trip.money.clearingCents === 0 && (quoting || balanceDue) ? (
+          <SendToGuest trip={trip} />
+        ) : null}
       </div>
     </GlassPanel>
   );

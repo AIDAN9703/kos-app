@@ -37,11 +37,11 @@ const clearingBalance: Payment = {
   option: "BALANCE",
 };
 
-/** A Confirmed $2,080.00 trip, its balance due Oct 31, read the day after by an admin. */
-function trip(payments: Payment[]): TripPageVM {
+/** A $2,080.00 trip (Confirmed unless said), its balance due Oct 31, read the day after by an admin. */
+function trip(payments: Payment[], stage: MoneyCardFacts["stage"] = "CONFIRMED"): TripPageVM {
   const facts: MoneyCardFacts = {
     tripId: "t1",
-    stage: "CONFIRMED",
+    stage,
     serviceFeeBps: 399,
     closedAt: null,
     lines: [
@@ -72,10 +72,10 @@ function trip(payments: Payment[]): TripPageVM {
   const card = moneyCard({ facts, today: TODAY, broker: null });
   return {
     tripId: "t1",
-    stage: "CONFIRMED",
+    stage,
     timezone: "America/New_York",
     staff: null,
-    boats: [],
+    boats: [{ tripBoatId: "tb1", removedAt: null }],
     lines: facts.lines,
     offer: null,
     hold: null,
@@ -97,8 +97,8 @@ function trip(payments: Payment[]): TripPageVM {
   } as unknown as TripPageVM;
 }
 
-const words = (payments: Payment[]) =>
-  renderToStaticMarkup(<MoneyCard trip={trip(payments)} />)
+const words = (payments: Payment[], stage?: MoneyCardFacts["stage"]) =>
+  renderToStaticMarkup(<MoneyCard trip={trip(payments, stage)} />)
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, " ");
@@ -119,6 +119,23 @@ describe("the trip page's money card", () => {
     expect(text).not.toContain("Balance due");
     expect(text).not.toContain("Overdue");
     expect(text).not.toContain("pay link");
+  });
+
+  it("offers no pay link while a bank payment covers part of the balance: nothing can be paid online yet", () => {
+    // $500.00 of the $1,040.00 balance is on its way; the rest is collected by hand or once it lands.
+    const text = words([deposit, { ...clearingBalance, amountCents: 50_000 }]);
+    expect(text).toContain("$500.00 clearing · $540.00 to collect");
+    expect(text).not.toContain("pay link");
+  });
+
+  it("offers a Quoted trip's quote again, but not while a bank payment is clearing", () => {
+    expect(words([], "QUOTED")).toContain("Send the quote again");
+    // The deposit by bank debit, submitted and still clearing: the send would be refused.
+    const text = words([{ ...clearingBalance, id: "p1", option: "DEPOSIT" }], "QUOTED");
+    expect(text).toContain("Deposit · bank debit · clearing Not received yet −$1,040.00");
+    expect(text).toContain("Left to pay · $1,040.00 clearing $2,080.00");
+    expect(text).not.toContain("Send the quote again");
+    expect(text).not.toContain("Send to Maria");
   });
 
   it("colors the box gold only while there's money to collect", () => {

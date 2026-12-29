@@ -397,7 +397,7 @@ describe("moneyCard: the guest's side", () => {
     expect(sum(moved)).toBe(find(c.guest, "LEFT").amountCents);
   });
 
-  it("keeps the balance clearing when money recorded by hand leaves less than the bank payment covers", () => {
+  it("keeps the balance clearing when money recorded by hand leaves less than the bank payment covers, and says what goes back", () => {
     // KOS-1054's shape: most of the balance taken by Zelle while the bank payment cleared.
     const c = card(
       kos1042({
@@ -409,11 +409,91 @@ describe("moneyCard: the guest's side", () => {
       }),
       "2026-11-01"
     );
+    // $1,669.04 clearing for the $69.04 left: the other $1,600.00 is the guest's.
     expect(find(c.guest, "LEFT")).toMatchObject({
       label: "Balance clearing",
       amountCents: 6_904,
-      detail: "A bank payment covers it · nothing to collect",
+      detail: "A bank payment covers it · nothing to collect · $1,600.00 to refund if it lands",
     });
+  });
+
+  it("says what goes back before a refund still pending", () => {
+    const c = card(
+      kos1042({
+        payments: [
+          deposit,
+          payment("p3", 160_000, { method: "ZELLE", receivedAt: new Date("2026-10-30T16:00:00Z") }),
+          clearingBalance,
+        ],
+        refunds: [
+          {
+            id: "r1",
+            paymentId: "p1",
+            kind: "REFUND",
+            amountCents: 1_000,
+            status: "PENDING",
+            refundedAt: null,
+            createdAt: new Date("2026-10-31T12:00:00Z"),
+          },
+        ],
+      }),
+      "2026-11-01"
+    );
+    expect(find(c.guest, "LEFT").detail).toBe(
+      "A bank payment covers it · nothing to collect · $1,600.00 to refund if it lands · $10.00 refund pending"
+    );
+  });
+
+  it("says all of a bank payment still clearing goes back when the trip is already paid in full", () => {
+    // The whole balance taken by Zelle while the bank payment for it cleared.
+    const c = card(kos1042({ payments: [deposit, zelleBalance, clearingBalance] }), "2026-11-01");
+    expect(find(c.guest, "LEFT")).toMatchObject({
+      label: "Left to pay",
+      amountCents: 0,
+      detail: "Paid in full · $1,669.04 clearing · $1,669.04 to refund if it lands",
+      moves: null,
+    });
+  });
+
+  it("says a bank payment still clearing goes back too when the trip is already paid past its total", () => {
+    const c = card(
+      kos1042({
+        payments: [
+          deposit,
+          zelleBalance,
+          payment("p4", 5_000, { method: "ZELLE", receivedAt: new Date("2026-10-30T17:00:00Z") }),
+          clearingBalance,
+        ],
+      }),
+      "2026-11-01"
+    );
+    expect(find(c.guest, "LEFT")).toMatchObject({
+      label: "Refund due",
+      amountCents: 5_000,
+      detail: "Paid more than the total · $1,669.04 clearing · $1,669.04 to refund if it lands too",
+    });
+  });
+
+  it("keeps the whole balance due when a bank payment clearing covers part of it, and says what to collect", () => {
+    // The price went up $200.00 after the guest paid the balance by bank debit.
+    const facts = kos1042({
+      payments: [deposit, clearingBalance],
+      lines: [...kos1042().lines, line("ADD_ON", 20_000, { label: "Jet ski" })],
+    });
+    const before = find(card(facts, "2026-10-29").guest, "LEFT");
+    expect(before).toMatchObject({
+      label: "Balance due",
+      amountCents: 186_904,
+      detail: "Sat, Oct 31 · $1,669.04 clearing · $200.00 to collect",
+    });
+    expect(before.moves).toEqual({ what: "DUE", on: "2026-10-31" });
+    const after = find(card(facts, "2026-11-01").guest, "LEFT");
+    expect(after).toMatchObject({
+      label: "Balance due",
+      amountCents: 186_904,
+      detail: "Overdue, was due Sat, Oct 31 · $1,669.04 clearing · $200.00 to collect",
+    });
+    expect(after.moves).toEqual({ what: "OVERDUE", on: "2026-10-31" });
   });
 
   it("notes a refund still pending beside a balance that's clearing", () => {
@@ -439,7 +519,7 @@ describe("moneyCard: the guest's side", () => {
     );
   });
 
-  it("still asks for the rest when the money clearing doesn't cover it", () => {
+  it("leaves a quote's whole total to pay while its deposit clears, with what's clearing beside it", () => {
     const c = card(
       kos1042({
         stage: "QUOTED",

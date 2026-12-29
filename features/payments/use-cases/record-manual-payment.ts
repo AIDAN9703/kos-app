@@ -10,13 +10,19 @@ import {
 } from "@/features/payments/queries/payments.writes";
 import { lockTrip } from "@/features/trips/queries/trips.writes";
 import { reserveIfPaid } from "@/features/trips/use-cases/reserve-if-paid";
+import { moneyNow } from "@/features/trips/use-cases/trip-helpers";
 import type { ReserveOutcome } from "@/features/trips/trip.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { ManualPaymentMethod } from "@/shared/domain/values";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
-import { assertNoHardViolations, InvalidFields, StageError } from "@/shared/lib/errors";
+import {
+  assertNoHardViolations,
+  InvalidFields,
+  StageError,
+  type RuleViolation,
+} from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { assertCents, clearingCents, formatCents } from "@/shared/money";
+import { assertCents, formatCents } from "@/shared/money";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { maybeInviteGuestFlow } from "./maybe-invite-guest.flow";
 import { adminTripUrl } from "@/features/trips/domain/trip-links";
@@ -35,6 +41,12 @@ import { sendReceiptFlow } from "./send-receipt.flow";
  * While a bank payment is clearing on the trip, the guest has already paid:
  * the same money entered again is a refund later (KOS-1054). It's asked once
  * (a warning until `acknowledgeWarnings`), never refused: it may be other money.
+ *
+ * So is an amount above what's left to pay on an open trip, judged under the
+ * trip's lock: the form's figures may be old (the guest paid by card since, or
+ * a colleague just recorded the same money). Both are asked together. A retry
+ * of a request already recorded (the same idempotency key) is never asked: it
+ * records nothing.
  */
 export const recordManualPayment: UseCase<
   {
@@ -61,18 +73,29 @@ export const recordManualPayment: UseCase<
   if (trip.hiddenUntilPaid) {
     throw new StageError(trip.stage, trip.stage, "This trip is still in checkout.");
   }
-  const clearing = clearingCents(await listPaymentsForTrip(ctx.tx, trip.id));
-  if (clearing > 0) {
-    assertNoHardViolations(
-      [
-        {
-          code: "PAYMENT_CLEARING",
-          message: `A bank payment of ${formatCents(clearing)} is still clearing on this trip. Record this only if it's other money: the same money taken twice is a refund once it lands.`,
-          hard: false,
-        },
-      ],
-      input.acknowledgeWarnings ?? false
-    );
+  const closed = trip.stage === "LOST" || trip.stage === "CANCELLED";
+  // A retry of a request already recorded isn't asked: its own payment took the balance down.
+  const recorded = await listPaymentsForTrip(ctx.tx, trip.id);
+  if (!recorded.some((p) => p.idempotencyKey === input.idempotencyKey)) {
+    const { money } = await moneyNow(ctx, trip.id);
+    const over = input.amountCents - money.balanceCents;
+    const warnings: RuleViolation[] = [];
+    if (money.clearingCents > 0) {
+      warnings.push({
+        code: "PAYMENT_CLEARING",
+        message: `A bank payment of ${formatCents(money.clearingCents)} is still clearing on this trip. Record this only if it's other money: the same money taken twice is a refund once it lands.`,
+        hard: false,
+      });
+    }
+    // A closed trip's balance is 0 whatever was paid: its money is raised below instead.
+    if (!closed && money.totalCents > 0 && over > 0) {
+      warnings.push({
+        code: "PAYMENT_OVER_BALANCE",
+        message: `This is ${formatCents(over)} more than what's left to pay on this trip. Record it only if the guest paid that much.`,
+        hard: false,
+      });
+    }
+    assertNoHardViolations(warnings, input.acknowledgeWarnings ?? false);
   }
   const payment = await insertManualPayment(ctx.tx, {
     tripId: trip.id,
@@ -102,7 +125,6 @@ export const recordManualPayment: UseCase<
     data: { paymentId: payment.id },
   });
 
-  const closed = trip.stage === "LOST" || trip.stage === "CANCELLED";
   if (closed) {
     await logEvent(ctx, {
       tripId: trip.id,

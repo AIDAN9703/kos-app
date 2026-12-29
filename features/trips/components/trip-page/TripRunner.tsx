@@ -93,9 +93,7 @@ export function TripRunnerProvider({ children }: { children: ReactNode }) {
               <AlertTriangle className="size-4 text-warning" />
               Before you go on
             </DialogTitle>
-            <DialogDescription>
-              These break a booking rule. You can still go ahead.
-            </DialogDescription>
+            <DialogDescription>Check these first. You can still go ahead.</DialogDescription>
           </DialogHeader>
           <ul className="space-y-2 text-sm">
             {(asking ?? []).map((w) => (

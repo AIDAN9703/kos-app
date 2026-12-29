@@ -37,6 +37,8 @@ export interface DepartureFacts {
   /** What the guest still owes (trip_figures); null until the trip's figures are worked out. */
   balanceCents: number | null;
   overdue: boolean;
+  /** A bank payment still clearing covers the balance (balanceIsClearing). */
+  clearing: boolean;
 }
 
 /** What a chip is about: Upcoming's tabs count a trip by its owner, captain and money chips. */
@@ -81,7 +83,9 @@ export interface DepartureDay {
  * Owner OK or Waiting on owner; Capt. or No captain; the money: Paid, $X
  * overdue, $X due, or Not calculated yet (never $0 for money not worked
  * out). Without `amounts` the money reads Paid, Balance due, Balance overdue
- * or Not calculated yet, and no amount is formatted at all. A KOS fleet boat
+ * or Not calculated yet, and no amount is formatted at all. A balance a bank
+ * payment covers reads Payment clearing either way, as the Trips list says
+ * it, and never as missing: there is nothing to chase. A KOS fleet boat
  * reads "KOS fleet", and "KOS fleet, no OK" (amber) once Needs you asks for
  * it (ownerOkDue): a booked trip whose owner nobody has called yet. The page
  * and Needs you say the same thing.
@@ -89,7 +93,14 @@ export interface DepartureDay {
 export function readinessChips(
   d: Pick<
     DepartureFacts,
-    "stage" | "startsAt" | "ownerIsHouse" | "ownerOk" | "captainName" | "balanceCents" | "overdue"
+    | "stage"
+    | "startsAt"
+    | "ownerIsHouse"
+    | "ownerOk"
+    | "captainName"
+    | "balanceCents"
+    | "overdue"
+    | "clearing"
   >,
   now: Date,
   { amounts }: { amounts: boolean }
@@ -109,7 +120,7 @@ export function readinessChips(
 
 /** The money chip: the balance in whole dollars with `amounts`, in words without. */
 function moneyChip(
-  d: Pick<DepartureFacts, "balanceCents" | "overdue">,
+  d: Pick<DepartureFacts, "balanceCents" | "overdue" | "clearing">,
   amounts: boolean
 ): ReadinessChip {
   const chip = (label: string, missing = false): ReadinessChip => ({
@@ -119,6 +130,8 @@ function moneyChip(
   });
   if (d.balanceCents === null) return chip("Not calculated yet");
   if (d.balanceCents <= 0) return chip("Paid");
+  // The guest has paid and the bank is moving it: not due, and nothing to chase.
+  if (d.clearing) return chip("Payment clearing");
   if (!amounts) return d.overdue ? chip("Balance overdue", true) : chip("Balance due");
   const whole = formatCents(Math.round(d.balanceCents / 100) * 100, { showZeroCents: false });
   return d.overdue ? chip(`${whole} overdue`, true) : chip(`${whole} due`);

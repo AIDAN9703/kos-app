@@ -106,9 +106,9 @@ Added 2026-12-22, in the order Aidan wants to take them:
 Decisions only you (with Luke, where it says) can make. Each has a default or an interim
 build, so nothing is blocked.
 
-- **KOS-1054, from 2026-12-29 (with Luke):** the refund once the bank payment lands, and
-  Luke's call on the fee before it. The steps are in section 3, "Bank debit: switched
-  off".
+- **KOS-1054, from 2026-12-29 (Luke):** Luke does the refund himself once the bank
+  payment lands, and picks the amount first (Aidan, 2026-12-28). The steps are in
+  section 3, "Bank debit: switched off".
 - **Left open by the switch-over (2026-12-22), with Luke:**
   - **Owner statements, before January 1.** They send by themselves on the 1st to the 3rd
     of each month, for the month before (`features/jobs/jobs/monthly-statements.ts`). The
@@ -1019,7 +1019,10 @@ top with no warning, and the guest's page said to pay. The guest paid twice.
 **Done.** US bank debit is off in the site's payment method configuration, live and
 test (Aidan, 2026-12-26). Guests pay by card, Apple Pay or Google Pay; staff still record
 Zelle, cash, check and wire. Nothing else in the app takes money through Stripe. The
-KOS-1054 payment is the only bank debit the site ever took.
+KOS-1054 payment is the only bank debit the site ever took. Read back from Stripe on
+2026-12-28: the configuration still offers card, Apple Pay and Google Pay only, live
+and test; Production and the dev site both use it; and the KOS-1054 payment is the only
+payment still in flight on the account.
 
 **Words still to catch up on the live site.** Until the update waiting on `dev` is live,
 the pay panel still reads "Card, Apple Pay, Google Pay or bank debit" and each boat page
@@ -1044,6 +1047,8 @@ collected twice is closed for the day bank debit is ever back on:
   "Bank payment clearing" in place of a due date and "you can pay it anytime".
 
 **Still to do on KOS-1054:**
+- **Luke does the refund himself** (Aidan, 2026-12-28). Nobody else refunds, records a
+  payment on or changes this trip.
 - Stripe expects the bank payment to land on 2026-12-29, about 7 PM Eastern. Until then:
   no refund, no change to the trip, and collect nothing more. The live screens call
   $99.75 overdue and offer Send the pay link (the send is refused) and Record a payment
@@ -1067,7 +1072,8 @@ collected twice is closed for the day bank debit is ever back on:
   before the 29th that $2,500.00 is going back. If the bank payment fails instead, the
   guest gets an automatic "payment didn't go through" email that says to pay again from
   the trip page. Then nothing is refunded, and the trip shows $99.75 left to pay: the
-  service fee on the balance, which is Luke's call.
+  service fee on the balance, which is Luke's call. (The live email names the failed
+  $2,599.75; on `dev` since 2026-12-29 it asks only for the $99.75 left.)
 
 **If bank debit ever comes back,** build first: a cut-off so it isn't offered close to a
 trip. The warning in Record a payment is built (2026-12-27), and the team's "Bank payment
@@ -1075,7 +1081,58 @@ clearing" email already says not to take the money another way (2026-12-26). Sma
 and also for then: a bank payment that lands is dated the day it was submitted, not the
 day it landed (`chargeFacts` reads the balance transaction's `created`), so the money
 card and Financials show it a few days early. (Worked out from the code and the KOS-1054
-charge in Stripe, not seen land yet.)
+charge in Stripe, not seen land yet.) Also for then: while a bank payment covers only
+part of a balance, the guest can pay nothing online. Since 2026-12-29 the emails say
+what is clearing and what is to pay after it clears, with no Pay button; the reminders
+also say the rest can be paid from the trip page once it lands; and the team can't send a
+pay link meanwhile. Still to decide: let the guest pay the uncovered part online
+meanwhile, or leave it. The team's lists still show such a balance whole, and can call it
+overdue; the trip page's money card says what's clearing and what's to collect. Smaller:
+on a Quoted trip, a first hand payment below the deposit while a bank deposit clears gets
+a receipt that says "We're confirming your date with the boat", though the date isn't
+reserved until the bank payment lands.
+
+**Closed on `dev` on 2026-12-29, after a review of every way money could go uncounted or
+be taken twice** (not live until the waiting update goes out):
+- Record a payment asks before it records an amount above what's left to pay, judged when
+  it's saved. A form left open while the guest paid by card, or two people recording the
+  same Zelle, is caught.
+- Guest emails and texts no longer ask for money a clearing bank payment covers (receipt,
+  confirmation, trip details, refund, price change, reminders). A failed bank payment
+  doesn't ask the guest to pay again when the money came another way meanwhile, and asks
+  only for what's left when part of it did.
+- An online payment that takes a trip past its total: the team's alert says to refund the
+  extra. The money card says how much goes back if a clearing payment lands.
+- The Dashboard chip, To collect's total and search by amount no longer call a balance a
+  bank payment covers money still to collect.
+- Every new pay page is checked: if Stripe offers a method that takes days to clear, the
+  team is told once a day. The switch itself lives in Stripe, where nobody was told.
+
+**Checked and already safe** (both branches): a payment is recorded once however many
+times Stripe reports it; a failed notice is retried; two tabs, a double click, an old pay
+link and a price changed mid-checkout can't take the money twice; money recorded by hand
+closes the guest's open pay page; an overpayment shows as "Refund due".
+
+**Still open, found in that review:**
+- **A missed Stripe notice waits up to an hour.** If Stripe's notice of a card payment
+  doesn't reach the site and the guest closes the tab before coming back, the trip shows
+  unpaid until the 15-minute job reaches it, 46 to 61 minutes after the pay page opened
+  (the job leaves a pay page alone until 15 minutes past its 31-minute expiry), and a pay
+  page the site had already cancelled is never looked at again. In that hour staff could
+  take the money a second way. Fix: the same job also asks Stripe about pay pages older
+  than 2 minutes, and about ones cancelled in the last day.
+- **Closing a pay page in Stripe is tried once.** If Stripe is down at that moment, the
+  old page stays open and payable (`expireSessions` logs and moves on). A payment on it
+  is still recorded, and shows as a refund due. Fix: retry from the same job.
+- **Money taken outside the site.** A Stripe payment link or invoice made in Stripe's
+  dashboard, or a QuickBooks invoice, never reaches a trip by itself. Until staff record
+  it on the trip, the site shows it as owed, reminds the guest and can call it overdue.
+  The rule for the team: any money taken outside the site is recorded on the trip the
+  same day.
+- **The same payment recorded twice by hand** for an amount within the balance (two
+  deposits) isn't asked about. Small: the second one shows on the money card at once.
+- Not checked against Stripe itself: that a new pay page lists a bank debit in the
+  answer the alert reads (`payment_method_types`) when one is on. The KOS-1054 page did.
 
 ### Upgrade the Stripe library (v18 → v23)
 We're on version 18 of Stripe's code library. Stripe releases a new major version roughly

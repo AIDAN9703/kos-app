@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   updateTrip: vi.fn(),
   lockTripBoats: vi.fn(),
   reserveIfPaid: vi.fn(),
+  moneyNow: vi.fn(),
   holdTripDates: vi.fn(),
   releaseTripDates: vi.fn(),
   getTripHold: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock("@/features/trips/queries/trips.writes", () => ({
 }));
 vi.mock("@/features/trips/queries/trip-boats.writes", () => ({ lockTripBoats: m.lockTripBoats }));
 vi.mock("@/features/trips/use-cases/reserve-if-paid", () => ({ reserveIfPaid: m.reserveIfPaid }));
+vi.mock("@/features/trips/use-cases/trip-helpers", () => ({ moneyNow: m.moneyNow }));
 vi.mock("@/features/availability/use-cases/hold-trip-dates", () => ({
   holdTripDates: m.holdTripDates,
 }));
@@ -141,6 +143,7 @@ beforeEach(() => {
   });
   m.settleStripePayment.mockResolvedValue({ changed: true });
   m.reserveIfPaid.mockResolvedValue("reserved");
+  m.moneyNow.mockResolvedValue({ money: { refundDueCents: 0, balanceCents: 104_000 } });
   m.cancelOpenCheckouts.mockResolvedValue([]);
   m.closePayment.mockResolvedValue({ changed: true });
   m.getSpentCode.mockResolvedValue(null);
@@ -220,6 +223,54 @@ describe("recordCheckoutPayment", () => {
     await run();
     expect(m.alertTeam).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "payment_on_closed_trip" })
+    );
+  });
+
+  const OVERPAID =
+    "This trip is now paid more than its total. Refund the extra from the trip page.";
+
+  it("tells the team when the payment takes the trip past its total", async () => {
+    // KOS-1054: staff took the balance by hand while this bank payment was clearing.
+    m.moneyNow.mockResolvedValue({ money: { refundDueCents: 50_000 } });
+    m.reserveIfPaid.mockResolvedValue("unchanged");
+    const { ctx, run } = harness();
+    await recordCheckoutPayment(ctx, { paymentId: "pay1", facts: paid });
+    // The trip's money is read once this payment and the reserve are in.
+    expect(m.moneyNow.mock.invocationCallOrder[0]).toBeGreaterThan(
+      m.reserveIfPaid.mock.invocationCallOrder[0]
+    );
+    expect(m.moneyNow).toHaveBeenCalledWith(ctx, "trip1");
+    await run();
+    const alert = m.alertTeam.mock.calls[0][0];
+    expect(alert).toMatchObject({ kind: "payment_received", note: OVERPAID });
+    // No amounts in a team alert: it says where the figures are.
+    expect(JSON.stringify(alert)).not.toContain("$");
+  });
+
+  it("says nothing of it on a trip paid up to its total", async () => {
+    const { ctx, run } = harness();
+    await recordCheckoutPayment(ctx, { paymentId: "pay1", facts: paid });
+    await run();
+    expect(m.alertTeam.mock.calls[0][0].note).toBeUndefined();
+  });
+
+  it("adds it to the other notes, never in their place", async () => {
+    m.moneyNow.mockResolvedValue({ money: { refundDueCents: 50_000 } });
+    m.reserveIfPaid.mockResolvedValue("slot_taken");
+    m.getSpentCode.mockResolvedValue({
+      code: "HOLIDAY",
+      reason: "ALREADY_USED",
+      tripRef: "KOS-1040",
+    });
+    const { ctx, run } = harness();
+    await recordCheckoutPayment(ctx, { paymentId: "pay1", facts: paid });
+    await run();
+    expect(m.alertTeam.mock.calls[0][0].note).toBe(
+      [
+        "The money is captured, but the dates were taken first. Resolve it on the trip page and refund if needed.",
+        OVERPAID,
+        "This guest already used HOLIDAY on KOS-1040.",
+      ].join(" ")
     );
   });
 

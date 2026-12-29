@@ -86,27 +86,71 @@ export function clearingRow(leftCents: number, clearingCents: number): DraftRow 
     : null;
 }
 
+/**
+ * The sentence that stands in for leftToPaySentence in the same case: "Your
+ * bank payment of $1,040.00 is still clearing, so there's nothing more to pay
+ * now." Null otherwise.
+ */
+function clearingSentence(leftCents: number, clearingCents: number): Inline | null {
+  return balanceIsClearing({ balanceCents: leftCents, clearingCents })
+    ? [
+        "Your bank payment of ",
+        strong(money(clearingCents)),
+        " is still clearing, so there's nothing more to pay now.",
+      ]
+    : null;
+}
+
+/**
+ * What the guest is still asked for: what's left, less a bank payment on its
+ * way for part of it. All of what's left with nothing clearing; 0 when one
+ * covers it.
+ */
+export function stillToPayCents(leftCents: number, clearingCents: number): number {
+  return Math.max(0, leftCents - Math.max(0, clearingCents));
+}
+
+/**
+ * The rows under "Left to pay": the bank payment clearing, when one is, and
+ * the due date unless that payment covers all of what's left (clearingRow).
+ * One that covers only part is followed by what's to pay after it clears,
+ * which is what the due date stands for.
+ */
+export function leftRows(
+  leftCents: number,
+  clearingCents: number,
+  dueDate: LocalDate | null
+): DraftRow[] {
+  const covered = clearingRow(leftCents, clearingCents);
+  if (covered) return [covered];
+  if (leftCents <= 0) return [];
+  const rows: DraftRow[] = [];
+  if (clearingCents > 0) {
+    rows.push(
+      { label: "Bank payment clearing", value: money(clearingCents) },
+      { label: "To pay after it clears", value: money(stillToPayCents(leftCents, clearingCents)) }
+    );
+  }
+  if (dueDate) rows.push({ label: "Due by", value: longDate(dueDate) });
+  return rows;
+}
+
 /** What's been paid and what's left, with the due date when something is (rule 8.6). */
 export function balanceRows(trip: TripEmailData): DraftRow[] {
   const m = trip.money;
-  const rows: DraftRow[] = [
+  return [
     { label: "Total", value: money(m.totalCents) },
     { label: "Paid", value: money(m.paidCents) },
     { label: "Left to pay", value: money(m.balanceCents), strong: m.balanceCents > 0 },
+    ...leftRows(m.balanceCents, m.clearingCents, m.dueDate),
   ];
-  const clearing = clearingRow(m.balanceCents, m.clearingCents);
-  if (clearing) rows.push(clearing);
-  else if (m.balanceCents > 0 && m.dueDate) {
-    rows.push({ label: "Due by", value: longDate(m.dueDate) });
-  }
-  return rows;
 }
 
 /**
  * "The remaining $1,200.00 is due by Friday, October 30. You can pay it anytime
  * from your trip page." Null when nothing is left.
  */
-export function leftToPaySentence(leftCents: number, dueDate: LocalDate | null): Inline | null {
+function leftToPaySentence(leftCents: number, dueDate: LocalDate | null): Inline | null {
   if (leftCents <= 0) return null;
   return dueDate
     ? [
@@ -123,7 +167,32 @@ export function leftToPaySentence(leftCents: number, dueDate: LocalDate | null):
       ];
 }
 
-/** The trip's balance as leftToPaySentence words it. */
+/**
+ * What's left as leftToPaySentence words it, or clearingSentence while a bank
+ * payment that covers it is clearing. One that covers only part: "Your bank
+ * payment of $500.00 is still clearing. The remaining $540.00 is due by
+ * Friday, October 30." with no "pay it anytime", since nothing can be paid
+ * online until it lands. Null when nothing is left.
+ */
+export function leftSentence(
+  leftCents: number,
+  clearingCents: number,
+  dueDate: LocalDate | null
+): Inline | null {
+  const covered = clearingSentence(leftCents, clearingCents);
+  if (covered) return covered;
+  if (clearingCents <= 0 || leftCents <= 0) return leftToPaySentence(leftCents, dueDate);
+  return [
+    "Your bank payment of ",
+    strong(money(clearingCents)),
+    " is still clearing. The remaining ",
+    strong(money(stillToPayCents(leftCents, clearingCents))),
+    ...(dueDate ? [" is due by ", strong(longDate(dueDate)), "."] : [" is due before your trip."]),
+  ];
+}
+
+/** The trip's balance, as leftSentence words it. */
 export function balanceSentence(trip: TripEmailData): Inline | null {
-  return leftToPaySentence(trip.money.balanceCents, trip.money.dueDate);
+  const m = trip.money;
+  return leftSentence(m.balanceCents, m.clearingCents, m.dueDate);
 }

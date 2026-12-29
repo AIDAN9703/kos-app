@@ -264,6 +264,8 @@ vi.mock(
   "@/features/payments/stripe/checkout",
   () =>
     ({
+      /** The fake pay page offers card only, so no slow method is ever raised. */
+      SLOW_PAYMENT_METHODS: {},
       /** Stripe's checkout-<paymentId> idempotency key, modelled: one session per payment row. */
       createCheckoutSession: async (p: {
         paymentId: string;
@@ -277,7 +279,12 @@ vi.mock(
         stubs.stripeCalls.push(`sessions.create ${id}`);
         const existing = stubs.sessions.get(id);
         if (existing) {
-          return { id, url: existing.url!, expiresAt: new Date(existing.expires_at * 1000) };
+          return {
+            id,
+            url: existing.url!,
+            expiresAt: new Date(existing.expires_at * 1000),
+            slowMethods: [],
+          };
         }
         // Stripe's minimum is 30 minutes from when the session is made.
         const expiresAtMs = Math.max(p.expiresAt.getTime(), Date.now() + 31 * 60_000);
@@ -297,7 +304,12 @@ vi.mock(
           expires_at: Math.ceil(expiresAtMs / 1000),
           livemode: false,
         } as unknown as Stripe.Checkout.Session);
-        return { id, url, expiresAt: new Date(Math.ceil(expiresAtMs / 1000) * 1000) };
+        return {
+          id,
+          url,
+          expiresAt: new Date(Math.ceil(expiresAtMs / 1000) * 1000),
+          slowMethods: [],
+        };
       },
       retrieveSessionForFulfill: async (sessionId: string) => {
         stubs.stripeCalls.push(`sessions.retrieve ${sessionId}`);

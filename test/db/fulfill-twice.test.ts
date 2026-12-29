@@ -276,15 +276,17 @@ describe("fulfilling one paid checkout twice", () => {
 /**
  * KOS-1054: while a bank debit clears the guest has paid, and the same money
  * taken again by Zelle is a refund later. Recording it is asked once, never
- * refused: it may be other money.
+ * refused: it may be other money. When the debit then lands on a trip that is
+ * already paid, it's recorded too, and the team's payment alert says to refund
+ * the extra.
  */
 describe("money recorded by hand while a bank debit clears", () => {
-  it("asks first, records nothing until told to, then records it", async () => {
+  it("asks first, records nothing until told to, then records it; the debit landing after tells the team to refund the extra", async () => {
     const staff = await makeStaff();
     const guest = await makeGuest();
     const boat = await makeBoat();
     const trip = await makeQuotedTrip(staff.actor, boat.boatId);
-    const { sessionId } = await openCheckout(trip.tripId, guest.actor, "FULL");
+    const { sessionId, paymentId } = await openCheckout(trip.tripId, guest.actor, "FULL");
     payCheckoutSession(sessionId, { bankDebit: "clearing" });
     await fulfillCheckoutFlow(sessionId, "webhook");
 
@@ -321,5 +323,35 @@ describe("money recorded by hand while a bank debit clears", () => {
       ["BANK_DEBIT", "PROCESSING"],
       ["ZELLE", "SUCCEEDED"],
     ]);
+    // Nothing says "received" for the debit yet: it's still clearing.
+    expect(await messagesKeyed(`team:payment_received:${paymentId}:`)).toEqual([]);
+
+    // Days later the debit clears. Real money is never refused: it's recorded on the trip the
+    // Zelle already reserved, which is now paid twice.
+    payCheckoutSession(sessionId, { bankDebit: "cleared" });
+    expect(await fulfillCheckoutFlow(sessionId, "webhook")).toMatchObject({
+      kind: "recorded",
+      paymentId,
+      reserve: "unchanged",
+    });
+    expect((await paymentsOf(trip.tripId)).map((p) => [p.method, p.state, p.amountCents])).toEqual([
+      ["BANK_DEBIT", "SUCCEEDED", TOTAL_CENTS],
+      ["ZELLE", "SUCCEEDED", TOTAL_CENTS],
+    ]);
+    const facts = await loadOneTripMoneyFacts(db, trip.tripId);
+    expect(tripMoney(facts!, localDate(new Date(), ZONE))).toMatchObject({
+      paidCents: 2 * TOTAL_CENTS,
+      refundDueCents: TOTAL_CENTS,
+    });
+
+    // The team's alert for that landing says so, in the row a retry re-renders and in the email.
+    const OVERPAID =
+      "This trip is now paid more than its total. Refund the extra from the trip page.";
+    const alerts = await messagesKeyed(`team:payment_received:${paymentId}:`);
+    expect(alerts.map((m) => m.toAddress)).toEqual([staff.email]);
+    expect(alerts[0]).toMatchObject({ template: "team.alert", tripId: trip.tripId });
+    expect((alerts[0].data as { payload: { note?: string } }).payload.note).toContain(OVERPAID);
+    const [email] = outside.emails.filter((e) => e.idempotencyKey === alerts[0].id);
+    expect(email?.text).toContain(OVERPAID);
   });
 });

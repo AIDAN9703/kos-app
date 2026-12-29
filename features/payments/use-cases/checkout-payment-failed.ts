@@ -9,6 +9,7 @@ import {
 import { closePayment, lockPayment } from "@/features/payments/queries/payments.writes";
 import type { PaymentRow } from "@/features/payments/payment.types";
 import { lockTrip, updateTrip } from "@/features/trips/queries/trips.writes";
+import { moneyNow } from "@/features/trips/use-cases/trip-helpers";
 import type { TripRow } from "@/features/trips/trip.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
@@ -65,6 +66,14 @@ export async function markCheckoutFailed(
     data: { paymentId: payment.id, paymentIntentId: payment.stripePaymentIntentId },
   });
 
+  // KOS-1054: the same money may have been taken another way while this one cleared.
+  // With nothing left to pay, guest.payment_failed doesn't ask again, and the team is told so.
+  const { money } = await moneyNow(ctx, trip.id);
+  const guestNext =
+    money.balanceCents === 0
+      ? "Nothing is left to pay on this trip, so the guest wasn't asked to pay again."
+      : "The guest was asked to pay again from their trip page.";
+
   ctx.after(() =>
     alertTeam({
       kind: "payment_failed",
@@ -76,8 +85,8 @@ export async function markCheckoutFailed(
       ],
       note:
         trip.stage === "QUOTED"
-          ? "The trip isn't reserved by this payment, and its dates are free again. The guest was asked to pay again from their trip page."
-          : "The guest was asked to pay again from their trip page.",
+          ? `The trip isn't reserved by this payment, and its dates are free again. ${guestNext}`
+          : guestNext,
       figures: "trip",
       link: adminTripUrl(trip.id),
       tripId: trip.id,

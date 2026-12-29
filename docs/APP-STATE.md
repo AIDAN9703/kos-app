@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-12-26** for bank debit switched off (sections 4, 5 and 16),
+_Last checked: **2026-12-29** for the gaps closed after KOS-1054 (sections 5 and 11),
+**2026-12-26** for bank debit switched off (sections 4, 5 and 16),
 **2026-12-25** for regions and for whose clock a time is on (sections 1, 3
 to 12, 14 and 15), **2026-12-23** for discount codes (sections 1, 3, 4, 5, 10, 11 and 13) and
 for marketing email and the Mailing list (sections 1, 4, 8, 9, 10, 11, 12, 14 and 16),
@@ -678,11 +679,33 @@ trips (PORTALS 9.2).
   the one still clearing (KOS-1054, BACKLOG section 3) and in case the method is switched
   back on. One holds the date while it clears. A balance one covers isn't overdue, and
   nobody is reminded or chased for it. The trip page's money card shows the payment as
-  its own greyed line and reads "Balance clearing · nothing to collect" in place of
-  "Balance due"; Record a payment warns and asks before it takes more money on that trip;
-  and a receipt sent meanwhile says the bank payment is clearing in place of a due date.
-  (All of it on `dev`; the live site gets it with the waiting update.) If one fails, the
-  money is owed again and the guest is asked to pay again from the trip page.
+  its own greyed line and reads "Balance clearing · A bank payment covers it · nothing to
+  collect" in place of "Balance due"; Record a payment warns and asks before it takes more
+  money on that trip; and a receipt sent meanwhile says the bank payment is clearing in
+  place of a due date. (All of it on `dev`; the live site gets it with the waiting
+  update.) If one fails, the money is owed again and the guest is asked to pay again from
+  the trip page, unless the money came another way meanwhile (below).
+- **Closed after KOS-1054** (2026-12-29, on `dev`, not live):
+  - Every guest email that states the balance reads the same way while a bank payment
+    clears: the receipt, the confirmation, the trip details, a refund and a price
+    change say it's clearing in place of asking for it, and a price change has no Pay
+    button. When it covers only part, those emails and the balance reminders say what
+    is clearing and what is to pay after it clears, with no Pay button, and the team
+    can't send a pay link until it lands (the guest can pay nothing online meanwhile).
+  - A bank payment that fails after the money came another way doesn't ask the guest
+    to pay again, and the team's alert says so. If only part of it came another way,
+    the guest is asked for what's left, not for the failed amount again.
+  - Record a payment asks before it records an amount above what's left to pay, judged
+    when it's saved, so a stale form or a colleague's entry a moment earlier is caught.
+  - An online payment that takes a trip past its total: the team's alert says to
+    refund the extra. The money card says how much goes back if a clearing payment lands.
+  - The Dashboard's chip says Payment clearing, To collect's total leaves clearing
+    balances out, and search by amount says Balance clearing.
+  - Every new pay page is checked: if Stripe offers a method that takes days to clear
+    (the setting lives in Stripe, not in the code), the team is told once a day.
+  - Still open, in BACKLOG section 3 (five items), chiefly: the wait of up to an hour
+    before a missed Stripe notice is caught, and money taken outside the site, which
+    only staff can record.
 - **Receipts** say what was paid today, what's been paid in total, what's left and when
   it's due (8.6). A guest with no account also gets an invite to see the trip.
 - **Mistakes.** A payment entered by mistake is corrected by an admin with a correction
@@ -1641,8 +1664,8 @@ Financials replaced Report on 2026-11-18):
 - **To collect:** guests' balances, Overdue, Due this week and Later. **Send link** sends
   the guest's trip link to pay what's left (email, and text when they agreed). Copy pay
   link copies it. With no email or texts on file, only Copy pay link. Last, Bank payments
-  clearing: balances a bank payment covers, with nothing to send. If it fails, the balance
-  goes back to its group.
+  clearing: balances a bank payment covers, with nothing to send, and not in the tab's
+  total. If it fails, the balance goes back to its group.
 - **To pay** (admins):
   - **Send by Zelle,** with Mark sent: owners' Zelle pay (late ones first), then guests'
     hand refunds not sent yet. Mark sent takes the day and an optional confirmation

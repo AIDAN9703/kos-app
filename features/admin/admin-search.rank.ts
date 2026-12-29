@@ -1,4 +1,5 @@
 import { parseTripRef } from "@/shared/domain/trip-ref";
+import { balanceIsClearing } from "@/shared/money/schedule";
 import {
   ADMIN_SEARCH_KINDS,
   type AdminSearchHit,
@@ -52,16 +53,29 @@ export function searchAmountCents(query: string, tripNumberFound: boolean): numb
   return parseTripNumber(text) !== null && tripNumberFound ? null : cents;
 }
 
-/** Which of a trip's amounts the query is, in the order staff most likely mean it. */
-export type TripAmountMatch = "balance" | "deposit" | "total";
+/**
+ * Which of a trip's amounts the query is, in the order staff most likely mean
+ * it. `clearing` is a balance of that amount a bank payment on its way
+ * covers (balanceIsClearing): the trip isn't waiting for that money.
+ */
+export type TripAmountMatch = "balance" | "clearing" | "deposit" | "total";
 
 export function tripAmountMatch(
-  money: { totalCents: number; paidCents: number; balanceCents: number; depositCents: number },
+  money: {
+    totalCents: number;
+    paidCents: number;
+    balanceCents: number;
+    clearingCents: number;
+    depositCents: number;
+  },
   cents: number
 ): TripAmountMatch | null {
-  if (money.balanceCents > 0 && money.balanceCents === cents) return "balance";
+  if (money.balanceCents > 0 && money.balanceCents === cents) {
+    return balanceIsClearing(money) ? "clearing" : "balance";
+  }
   // A deposit is what a trip asks for before anything is paid.
-  if (money.paidCents <= 0 && money.depositCents > 0 && money.depositCents === cents) return "deposit";
+  if (money.paidCents <= 0 && money.depositCents > 0 && money.depositCents === cents)
+    return "deposit";
   if (money.totalCents > 0 && money.totalCents === cents) return "total";
   return null;
 }
@@ -82,7 +96,9 @@ export function canonicalPersonId(p: PersonLinks): string | null {
 }
 
 /** One row per person, in the order given: a later row for someone already listed is dropped. */
-export function mergePeople<T extends PersonLinks>(rows: readonly T[]): (T & { personId: string })[] {
+export function mergePeople<T extends PersonLinks>(
+  rows: readonly T[]
+): (T & { personId: string })[] {
   const seen = new Set<string>();
   const out: (T & { personId: string })[] = [];
   for (const row of rows) {
@@ -95,7 +111,10 @@ export function mergePeople<T extends PersonLinks>(rows: readonly T[]): (T & { p
 }
 
 const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
-const words = (text: string) => normalize(text).split(/[\s·,;:@./()-]+/).filter(Boolean);
+const words = (text: string) =>
+  normalize(text)
+    .split(/[\s·,;:@./()-]+/)
+    .filter(Boolean);
 
 /**
  * How well a hit answers the query, higher first:
@@ -135,7 +154,11 @@ export function hitScore(
  * - grouped by kind, best first within a group, at most `perKind` each
  * - groups ordered by their best hit; on a tie, trips, leads, people, owners, boats
  */
-export function rankHits(query: string, hits: readonly AdminSearchHit[], perKind = 5): AdminSearchHit[] {
+export function rankHits(
+  query: string,
+  hits: readonly AdminSearchHit[],
+  perKind = 5
+): AdminSearchHit[] {
   const best = new Map<string, { hit: AdminSearchHit; score: number; order: number }>();
   hits.forEach((hit, order) => {
     const key = `${hit.kind}:${hit.id}`;
@@ -144,7 +167,10 @@ export function rankHits(query: string, hits: readonly AdminSearchHit[], perKind
     if (!known || score > known.score) best.set(key, { hit, score, order: known?.order ?? order });
   });
 
-  const groups = new Map<AdminSearchKind, { hit: AdminSearchHit; score: number; order: number }[]>();
+  const groups = new Map<
+    AdminSearchKind,
+    { hit: AdminSearchHit; score: number; order: number }[]
+  >();
   for (const entry of best.values()) {
     const list = groups.get(entry.hit.kind) ?? [];
     list.push(entry);
@@ -153,17 +179,22 @@ export function rankHits(query: string, hits: readonly AdminSearchHit[], perKind
 
   return [...groups.entries()]
     .map(([kind, list]) => {
-      const sorted = list.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, Math.max(1, perKind));
+      const sorted = list
+        .sort((a, b) => b.score - a.score || a.order - b.order)
+        .slice(0, Math.max(1, perKind));
       return { kind, entries: sorted, top: sorted[0]?.score ?? 0 };
     })
     .sort(
-      (a, b) => b.top - a.top || ADMIN_SEARCH_KINDS.indexOf(a.kind) - ADMIN_SEARCH_KINDS.indexOf(b.kind)
+      (a, b) =>
+        b.top - a.top || ADMIN_SEARCH_KINDS.indexOf(a.kind) - ADMIN_SEARCH_KINDS.indexOf(b.kind)
     )
     .flatMap((group) => group.entries.map((e) => e.hit));
 }
 
 /** Ranked hits as runs of one kind, for the bar's group headings. */
-export function groupHits(hits: readonly AdminSearchHit[]): { kind: AdminSearchKind; hits: AdminSearchHit[] }[] {
+export function groupHits(
+  hits: readonly AdminSearchHit[]
+): { kind: AdminSearchKind; hits: AdminSearchHit[] }[] {
   const out: { kind: AdminSearchKind; hits: AdminSearchHit[] }[] = [];
   for (const hit of hits) {
     const last = out.at(-1);

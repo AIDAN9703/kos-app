@@ -87,7 +87,8 @@ function byCollectUrgency(a: CollectRow, b: CollectRow): number {
  * date, or none), and last the ones a bank payment that covers them is
  * clearing for: there's nothing to chase, so no link to send. Each row's days late or to go count from today where the
  * trip is, the same zone its overdue flag was worked out in, so the two
- * never disagree near midnight.
+ * never disagree near midnight. The total and the trip count are what is
+ * left to collect: the clearing group keeps its own total and is in neither.
  */
 export function groupToCollect(balances: readonly BalanceFact[], now: Date): ToCollect {
   const rows: CollectRow[] = balances
@@ -110,7 +111,11 @@ export function groupToCollect(balances: readonly BalanceFact[], now: Date): ToC
         overdue: b.overdue,
         days,
         clearing,
-        send: !clearing && b.contact && (b.contact.email || b.contact.sms) ? b.contact : null,
+        // No link while any bank payment is clearing: nothing can be paid online until it lands.
+        send:
+          b.clearingCents <= 0 && b.contact && (b.contact.email || b.contact.sms)
+            ? b.contact
+            : null,
       };
     })
     .sort(byCollectUrgency);
@@ -120,10 +125,12 @@ export function groupToCollect(balances: readonly BalanceFact[], now: Date): ToC
     return { key, rows: inGroup, totalCents: sum(inGroup.map((r) => r.balanceCents)) };
   }).filter((g) => g.rows.length > 0);
 
+  // A balance its bank payment covers is on its way in: not money still to collect.
+  const owed = groups.filter((g) => g.key !== "CLEARING");
   return {
     groups,
-    totalCents: sum(rows.map((r) => r.balanceCents)),
-    trips: new Set(rows.map((r) => r.tripId)).size,
+    totalCents: sum(owed.map((g) => g.totalCents)),
+    trips: new Set(owed.flatMap((g) => g.rows.map((r) => r.tripId))).size,
   };
 }
 

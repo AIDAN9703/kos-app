@@ -551,7 +551,8 @@ Signatures are in 11.3. These are the rules:
   - `client_reference_id = trip.id`
   - `metadata` and `payment_intent_data.metadata` = `{ trip_id, payment_id, trip_ref }`
   - `payment_intent_data.description` = "KOS-1042 · {boat} · {date}"
-  - `expires_at` = now + 30 minutes (`RULES.checkoutHoldMinutes`, Stripe's minimum)
+  - `expires_at` = now + 31 minutes (`RULES.checkoutHoldMinutes` plus a minute, so
+    Stripe's 30-minute minimum is met)
   - `success_url` = `/profile/trips/{tripId}?paid={CHECKOUT_SESSION_ID}`,
     `cancel_url` = `/profile/trips/{tripId}`
   - `idempotencyKey` = `checkout-<paymentId>`
@@ -559,6 +560,11 @@ Signatures are in 11.3. These are the rules:
     Stripe payment method configuration: card, Apple Pay and Google Pay. Affirm and
     Klarna are off in it (Luke #13), and US bank debit since 2026-12-26 (rule 8.3). If it
     isn't set, the Dashboard default applies. Quotes and Instant Book use the same configuration.
+  - Which methods the page offers is Stripe's setting, so the code checks the answer:
+    `createCheckoutSession` returns `slowMethods`, the session's `payment_method_types`
+    that take days to clear (`SLOW_PAYMENT_METHODS`, by the name Stripe's settings
+    show). `openNewSession` then alerts the team (`checkout_slow_method`, once a team
+    day, `alertSlowMethods`). It never throws: the checkout opens either way.
 - **`attachCheckoutSession`** (second transaction) stores the session id, its URL and
   `checkout_expires_at`.
 
@@ -589,7 +595,9 @@ What it does:
       method, `stripe_method_type` and `stripe_fee_cents`. Then `reserveIfPaid` runs.
    5. **Real money is never refused.** It is recorded even on a `LOST` or `CANCELLED`
       trip, or when the date was taken. The problem is raised with an event and a team
-      alert.
+      alert. Money that takes an open trip past its total (`refundDueCents > 0`, read
+      with `moneyNow` after it's settled) adds "This trip is now paid more than its
+      total. Refund the extra from the trip page." to the alert (KOS-1054).
 5. **After commit**, only when this call made the change:
    - the receipt (`guest.payment_receipt`, or `guest.payment_clearing`)
    - a team alert
@@ -622,8 +630,11 @@ section 8).
 - **`checkoutPaymentFailed`** (`async_payment_failed`):
   - The payment becomes `FAILED`.
   - If the trip is still `QUOTED`, its `PAYMENT_CLEARING` row is released (deleted).
-  - The team is alerted, and the guest gets `guest.payment_failed` ("pay again from your
-    trip page").
+  - The team is alerted, and the guest gets `guest.payment_failed` (try again from the
+    trip page). With nothing left to pay (`balanceCents` 0 after the failure: the money
+    came another way while it cleared) the guest is told there's nothing more to pay,
+    and the alert ends "the guest wasn't asked to pay again". Both read the balance.
+    With less left than what failed, the guest is asked for what's left.
 - **`expireCheckout`** (`checkout.session.expired`, or the sweeper):
   - The `PENDING` payment becomes `CANCELLED`.
   - A hidden Instant Book trip with nothing paid or in flight is deleted
@@ -671,6 +682,12 @@ no list, report or calendar except as a busy time. Every list query filters
   warning `PAYMENT_CLEARING` until `acknowledgeWarnings`: the guest has already paid, and
   the same money recorded again is a refund once it lands (KOS-1054). The trip page asks
   "Continue anyway" and sends it again. It's never refused: it may be other money.
+- An amount above what's left to pay (`moneyNow` under the trip's lock) on an open trip
+  with a price throws `PAYMENT_OVER_BALANCE` the same way: the form's figures may be old.
+  Both warnings go in one list, so one "Continue anyway" answers both. A request whose
+  `idempotencyKey` is already on one of the trip's payments is asked neither: it records
+  nothing. A `LOST` or `CANCELLED` trip isn't asked (its balance is 0); its money is
+  raised by the closed-trip alert instead.
 
 A mistake is fixed with `correctPayment` (admin):
 - It writes a refund row of kind `CORRECTION`, `SUCCEEDED`, for the full amount.
@@ -2975,6 +2992,7 @@ export interface MoneyCardFacts extends TripMoneyFacts { /* lines, costs, paymen
 export function moneyCard(i: { facts: MoneyCardFacts; today: LocalDate; broker: MoneyCardBroker | null }): MoneyCard;   // what moved is dated on the team's clock
   // broker: the outside broker the trip is assigned to (name, rate, payable day); null when it's KOS's
   // { guest: MoneyCardLine[]; whereItGoes: MoneyCardLine[] (admins; empty when LOST); forBroker: MoneyCardLine | null; lowMargin: boolean }
+  // the last line also says "$X to refund if it lands" when more is clearing than is left, and "$X clearing · $Y to collect" on a booked trip's part-covered balance
   // a PROCESSING payment is a CLEARING line (no part of what's left); a balance it covers (balanceIsClearing) ends the guest section as "Balance clearing", not "Balance due"
 
 // method-words.ts — the one table of each; no screen or event keeps its own
@@ -3521,7 +3539,7 @@ export function markStripeEventIgnored(tx: Tx, e: Stripe.Event, reason: string):
 export function stripeFacts(session: Stripe.Checkout.Session): StripeFacts;                              // stripe/facts.ts (pure)
 export function mapRefundStatus(s: string | null): RefundStatus; export function mapDisputeStatus(s: string): DisputeStatus;
 export function retrieveSessionForFulfill(sessionId: string): Promise<Stripe.Checkout.Session>;          // stripe/checkout.ts
-export function createCheckoutSession(p: PreparedCheckout): Promise<{ id: string; url: string; expiresAt: Date }>;
+export function createCheckoutSession(p: PreparedCheckout): Promise<{ id: string; url: string; expiresAt: Date; slowMethods: string[] }>;   // slowMethods: the SLOW_PAYMENT_METHODS names the page offered
 export function expireSessions(sessionIds: string[]): Promise<void>;                                     // never throws; skips complete
 export function ensureStripeCustomer(c: { customerId: string; email: string | null; name: string; stripeCustomerId: string | null }): Promise<string>;  // stripe/customer.ts
 export function billingPortalUrl(stripeCustomerId: string, returnUrl: string): Promise<string>;         // stripe/customer.ts; for openBillingPortalFlow (11.17)
@@ -3550,7 +3568,7 @@ export const expireCheckout: UseCase<{ sessionId: string } | { paymentId: string
 export function expireStaleCheckoutsFlow(now: Date): Promise<JobResult>;                                 // job expire-checkouts
 export const recordManualPayment: UseCase<{ tripId: string; amountCents: number; method: ManualPaymentMethod; receivedAt: Date;
   reference?: string | null; note?: string | null; idempotencyKey: string; acknowledgeWarnings?: boolean }, { paymentId: string; reserve: ReserveOutcome }>;
-  // warns (PAYMENT_CLEARING) while a bank payment is clearing on the trip
+  // warns (PAYMENT_CLEARING) while a bank payment is clearing on the trip, and (PAYMENT_OVER_BALANCE) above what's left to pay
 export const correctPayment: UseCase<{ paymentId: string; reason: string; idempotencyKey: string }, { refundId: string }>;   // payment:correct; manual methods only
 export const prepareRefund: UseCase<{ paymentId: string; amountCents: number; reason: RefundReason; note?: string | null; creditCents: number;
   notifyGuest: boolean; idempotencyKey: string }, { refundId: string; stripe: { paymentIntentId: string } | null }>;

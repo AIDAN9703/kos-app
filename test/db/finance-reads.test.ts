@@ -451,6 +451,48 @@ describe("balances owed", () => {
     expect(leaving.find((d) => d.tripId === fixture.deposit)).toMatchObject({ overdue: true });
     await refigure(fixture.deposit);
   });
+
+  it("say a departure's balance is clearing while a bank payment that covers it is on its way", async () => {
+    // Booked on the deposit, as fixture.deposit is; then the guest pays the rest by bank debit.
+    const trip = await quotedTrip(windowAt(addDays(first, 18)));
+    await runUseCase(
+      recordManualPayment,
+      {
+        tripId: trip.tripId,
+        amountCents: DEPOSIT_CENTS,
+        method: "ZELLE",
+        receivedAt: new Date(),
+        reference: unique("zelle"),
+        idempotencyKey: unique("pay"),
+      },
+      staff
+    );
+    const { sessionId } = await openCheckout(trip.tripId, (await makeGuest()).actor, "BALANCE");
+    payCheckoutSession(sessionId, { bankDebit: "clearing" });
+    expect(await fulfillCheckoutFlow(sessionId, "webhook")).toMatchObject({
+      kind: "recorded",
+      reserve: "clearing",
+    });
+
+    // Both still owe the same balance: clearing isn't paid. Only this one's is on its way.
+    const balanceCents = TOTAL_CENTS - DEPOSIT_CENTS;
+    const [ordinary] = await tripBoatsOf(fixture.deposit);
+    const [boat] = await tripBoatsOf(trip.tripId);
+    const leaving = await departures(
+      db,
+      ordinary.startsAt,
+      new Date(boat.startsAt.getTime() + 1),
+      new Date()
+    );
+    expect(leaving.find((d) => d.tripId === trip.tripId)).toMatchObject({
+      balanceCents,
+      clearing: true,
+    });
+    expect(leaving.find((d) => d.tripId === fixture.deposit)).toMatchObject({
+      balanceCents,
+      clearing: false,
+    });
+  });
 });
 
 describe("guest numbers", () => {

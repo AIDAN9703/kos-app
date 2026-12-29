@@ -1,7 +1,7 @@
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { CancelReason, PaymentMethod } from "@/shared/domain/values";
 import { withZone } from "@/shared/domain/zone";
-import { tripTotalCents } from "@/shared/money";
+import { payNowOf, tripTotalCents } from "@/shared/money";
 import {
   KOS_CONTACT_PHONE,
   strong,
@@ -9,6 +9,7 @@ import {
   type DraftRow,
   type EmailDraft,
   type Inline,
+  type InlinePart,
 } from "./draft";
 import {
   balanceRows,
@@ -16,12 +17,14 @@ import {
   boatLabel,
   clearingRow,
   hi,
-  leftToPaySentence,
+  leftRows,
+  leftSentence,
   localTime,
   longDate,
   money,
   priceRows,
   shortDate,
+  stillToPayCents,
   tripRows,
 } from "./format";
 import type { RenderedEmail, TemplateData } from "./index";
@@ -92,6 +95,35 @@ const openTrip = (trip: TripEmailData, label = "View your trip"): DraftBlock => 
   label,
   url: trip.tripUrl,
 });
+
+/**
+ * What a balance reminder asks for. While a bank payment is clearing for part
+ * of the balance, that's the rest, said so, and with no Pay button: nothing
+ * can be paid online until the payment lands (tripMoney offers no option).
+ */
+function balanceAsk(trip: TripEmailData): {
+  cents: number;
+  afterClearing: readonly InlinePart[];
+  button: string;
+  smsLink: string;
+} {
+  const m = trip.money;
+  const rest = stillToPayCents(m.balanceCents, m.clearingCents);
+  const part = m.clearingCents > 0 && rest > 0;
+  const canPay = payNowOf(m.options) !== null;
+  return {
+    cents: part ? rest : m.balanceCents,
+    afterClearing: part
+      ? [
+          " That's after your bank payment of ",
+          strong(money(m.clearingCents)),
+          ", which is still clearing. You can pay the rest from your trip page once it lands.",
+        ]
+      : [],
+    button: canPay ? "Pay the balance" : "View your trip",
+    smsLink: canPay ? `Pay here: ${trip.tripUrl}` : `Details: ${trip.tripUrl}`,
+  };
+}
 const nextSteps = (items: string[]): DraftBlock => ({
   kind: "list",
   title: "What happens next",
@@ -115,10 +147,11 @@ function toReserveCents(trip: TripEmailData): number | null {
 /**
  * The button on guest.balance_changed. Only a trip paid in full before the
  * change owes just the difference; otherwise the balance includes what was
- * already left to pay.
+ * already left to pay. No Pay button while nothing can be paid online (a bank
+ * payment clearing).
  */
 function changedPriceButton(trip: TripEmailData, totalBeforeCents: number): string {
-  if (trip.money.balanceCents <= 0) return "View your trip";
+  if (trip.money.balanceCents <= 0 || !payNowOf(trip.money.options)) return "View your trip";
   return trip.money.paidCents >= totalBeforeCents ? "Pay the difference" : "Pay the balance";
 }
 
@@ -175,7 +208,7 @@ function refundRows(trip: TripEmailData, amountCents: number): DraftRow[] {
   if (counted) rows.push({ label: "Paid after refunds", value: money(m.paidCents) });
   if (m.balanceCents > 0) {
     rows.push({ label: "Left to pay", value: money(m.balanceCents) });
-    if (m.dueDate) rows.push({ label: "Due by", value: longDate(m.dueDate) });
+    rows.push(...leftRows(m.balanceCents, m.clearingCents, m.dueDate));
   }
   return rows;
 }
@@ -335,17 +368,16 @@ export const guestTemplates = {
     confirmed = false,
   }: TemplateData["guest.payment_receipt"]): Built => {
     const left = receipt.leftCents;
-    // Money recorded by hand while a bank payment clears: what's left is on its way, not due.
-    const clearing = clearingRow(left, trip.money.clearingCents);
+    // Money recorded by hand while a bank payment clears: what that payment covers is on its
+    // way, not due. All of what's left (clearing), or only part of it (the rest is still asked for).
+    const clearingCents = trip.money.clearingCents;
+    const clearing = clearingRow(left, clearingCents);
+    const rest = stillToPayCents(left, clearingCents);
     const rows = [
       { label: "Paid today", value: money(receipt.paidTodayCents), strong: true },
       { label: "Paid in total", value: money(receipt.paidTotalCents) },
       { label: "Left to pay", value: money(left) },
-      ...(clearing
-        ? [clearing]
-        : left > 0 && receipt.dueDate
-          ? [{ label: "Due by", value: longDate(receipt.dueDate) }]
-          : []),
+      ...leftRows(left, clearingCents, receipt.dueDate),
     ];
     const total = tripTotalCents(receipt.lines);
     // A payment below what reserving needs (a manual one under the deposit) leaves the
@@ -375,13 +407,7 @@ export const guestTemplates = {
                   strong(money(toReserve)),
                   " more to reserve it.",
                 ]
-              : clearing
-                ? [
-                    "Your bank payment of ",
-                    strong(clearing.value),
-                    " is still clearing, so there's nothing more to pay now.",
-                  ]
-                : (leftToPaySentence(left, receipt.dueDate) ?? "Your trip is paid in full.")
+              : (leftSentence(left, clearingCents, receipt.dueDate) ?? "Your trip is paid in full.")
           ),
           { kind: "rows", title: "Your payment", rows, amounts: true },
           { kind: "rows", title: "Price", rows: priceRows(receipt.lines, total), amounts: true },
@@ -407,7 +433,7 @@ export const guestTemplates = {
           : clearing
             ? " Your bank payment is still clearing: nothing more to pay now."
             : left > 0
-              ? ` Left to pay: ${money(left)}${receipt.dueDate ? `, due ${shortDate(receipt.dueDate)}` : ""}.`
+              ? `${rest < left ? ` ${money(clearingCents)} is still clearing. To pay after it clears` : " Left to pay"}: ${money(rest)}${receipt.dueDate ? `, due ${shortDate(receipt.dueDate)}` : ""}.`
               : " You're paid in full."),
     };
   },
@@ -436,26 +462,49 @@ export const guestTemplates = {
     sms: `KOS Yachts: your bank payment of ${money(amountCents)} for ${trip.tripRef} is clearing. It takes a few business days; your date stays held.`,
   }),
 
-  "guest.payment_failed": ({ trip, amountCents }: TemplateData["guest.payment_failed"]): Built => ({
-    email: guestEmail(
-      trip.customerName,
-      `Your payment didn't go through — ${trip.tripRef}`,
-      `Your payment of ${money(amountCents)} didn't go through.`,
-      [
-        paragraph([
-          "Your payment of ",
-          strong(money(amountCents)),
-          " for ",
-          strong(boatLabel(trip)),
-          " didn't go through, so nothing was charged.",
-        ]),
-        paragraph("You can try again, or use another way to pay, from your trip page."),
-        openTrip(trip, "Pay from your trip"),
-        { kind: "list", title: null, items: [NEED_US_SOONER] },
-      ]
-    ),
-    sms: `KOS Yachts: your payment of ${money(amountCents)} for ${trip.tripRef} didn't go through. Try again here: ${trip.tripUrl}`,
-  }),
+  "guest.payment_failed": ({ trip, amountCents }: TemplateData["guest.payment_failed"]): Built => {
+    // KOS-1054: the same money may have been paid another way while this one cleared.
+    // With nothing left to pay, the guest isn't asked to try again (the team alert's own test);
+    // with less left than what failed, they're asked for that, not for the failed amount again.
+    const left = trip.money.balanceCents;
+    const canPay = left > 0;
+    const less = canPay && left < amountCents;
+    return {
+      email: guestEmail(
+        trip.customerName,
+        `Your payment didn't go through — ${trip.tripRef}`,
+        `Your payment of ${money(amountCents)} didn't go through.`,
+        [
+          paragraph([
+            "Your payment of ",
+            strong(money(amountCents)),
+            " for ",
+            strong(boatLabel(trip)),
+            " didn't go through, so nothing was charged.",
+          ]),
+          paragraph(
+            less
+              ? [
+                  strong(money(left)),
+                  " is still left to pay on this trip. You can pay it from your trip page.",
+                ]
+              : canPay
+                ? "You can try again, or use another way to pay, from your trip page."
+                : "There's nothing more to pay on this trip, so you don't need to do anything."
+          ),
+          openTrip(trip, canPay ? "Pay from your trip" : "View your trip"),
+          { kind: "list", title: null, items: [NEED_US_SOONER] },
+        ]
+      ),
+      sms:
+        `KOS Yachts: your payment of ${money(amountCents)} for ${trip.tripRef} didn't go through. ` +
+        (less
+          ? `${money(left)} is left to pay: ${trip.tripUrl}`
+          : canPay
+            ? `Try again here: ${trip.tripUrl}`
+            : "Nothing more is due."),
+    };
+  },
 
   "guest.trip_confirmed": ({ trip }: TemplateData["guest.trip_confirmed"]): Built => ({
     email: guestEmail(
@@ -505,57 +554,70 @@ export const guestTemplates = {
         openTrip(trip, changedPriceButton(trip, totalBeforeCents)),
       ]
     ),
-    sms: `KOS Yachts: your trip ${trip.tripRef} was updated. New total ${money(trip.money.totalCents)}, ${money(trip.money.balanceCents)} left to pay: ${trip.tripUrl}`,
+    // Nothing to pay online (a bank payment clearing): the text names no amount to pay.
+    sms:
+      `KOS Yachts: your trip ${trip.tripRef} was updated. New total ${money(trip.money.totalCents)}` +
+      (payNowOf(trip.money.options)
+        ? `, ${money(trip.money.balanceCents)} left to pay: ${trip.tripUrl}`
+        : `. Details: ${trip.tripUrl}`),
   }),
 
-  "guest.balance_reminder": ({ trip, dueDate }: TemplateData["guest.balance_reminder"]): Built => ({
-    email: guestEmail(
-      trip.customerName,
-      `Your balance is due ${shortDate(dueDate)} — ${trip.tripRef}`,
-      `${money(trip.money.balanceCents)} is due by ${longDate(dueDate)}.`,
-      [
-        paragraph([
-          "A friendly reminder: the remaining ",
-          strong(money(trip.money.balanceCents)),
-          " for your trip on ",
-          strong(boatLabel(trip)),
-          " is due by ",
-          strong(longDate(dueDate)),
-          ".",
-        ]),
-        balanceBox(trip),
-        openTrip(trip, "Pay the balance"),
-      ]
-    ),
-    sms: `KOS Yachts: ${money(trip.money.balanceCents)} for ${trip.tripRef} is due ${shortDate(dueDate)}. Pay here: ${trip.tripUrl}`,
-  }),
+  "guest.balance_reminder": ({ trip, dueDate }: TemplateData["guest.balance_reminder"]): Built => {
+    const ask = balanceAsk(trip);
+    return {
+      email: guestEmail(
+        trip.customerName,
+        `Your balance is due ${shortDate(dueDate)} — ${trip.tripRef}`,
+        `${money(ask.cents)} is due by ${longDate(dueDate)}.`,
+        [
+          paragraph([
+            "A friendly reminder: the remaining ",
+            strong(money(ask.cents)),
+            " for your trip on ",
+            strong(boatLabel(trip)),
+            " is due by ",
+            strong(longDate(dueDate)),
+            ".",
+            ...ask.afterClearing,
+          ]),
+          balanceBox(trip),
+          openTrip(trip, ask.button),
+        ]
+      ),
+      sms: `KOS Yachts: ${money(ask.cents)} for ${trip.tripRef} is due ${shortDate(dueDate)}. ${ask.smsLink}`,
+    };
+  },
 
-  "guest.balance_due": ({ trip, dueDate }: TemplateData["guest.balance_due"]): Built => ({
-    email: guestEmail(
-      trip.customerName,
-      `Your balance is due today — ${trip.tripRef}`,
-      `${money(trip.money.balanceCents)} is due today.`,
-      [
-        paragraph([
-          "The remaining ",
-          strong(money(trip.money.balanceCents)),
-          " for your trip on ",
-          strong(boatLabel(trip)),
-          " is due today, ",
-          strong(longDate(dueDate)),
-          ".",
-        ]),
-        balanceBox(trip),
-        openTrip(trip, "Pay the balance"),
-        {
-          kind: "list",
-          title: null,
-          items: [`Questions about paying? Call or text ${KOS_CONTACT_PHONE}.`],
-        },
-      ]
-    ),
-    sms: `KOS Yachts: ${money(trip.money.balanceCents)} for ${trip.tripRef} is due today. Pay here: ${trip.tripUrl}`,
-  }),
+  "guest.balance_due": ({ trip, dueDate }: TemplateData["guest.balance_due"]): Built => {
+    const ask = balanceAsk(trip);
+    return {
+      email: guestEmail(
+        trip.customerName,
+        `Your balance is due today — ${trip.tripRef}`,
+        `${money(ask.cents)} is due today.`,
+        [
+          paragraph([
+            "The remaining ",
+            strong(money(ask.cents)),
+            " for your trip on ",
+            strong(boatLabel(trip)),
+            " is due today, ",
+            strong(longDate(dueDate)),
+            ".",
+            ...ask.afterClearing,
+          ]),
+          balanceBox(trip),
+          openTrip(trip, ask.button),
+          {
+            kind: "list",
+            title: null,
+            items: [`Questions about paying? Call or text ${KOS_CONTACT_PHONE}.`],
+          },
+        ]
+      ),
+      sms: `KOS Yachts: ${money(ask.cents)} for ${trip.tripRef} is due today. ${ask.smsLink}`,
+    };
+  },
 
   "guest.trip_details": ({ trip, tripBoatId }: TemplateData["guest.trip_details"]): Built => {
     // Never another boat's details under this boat's dedupe key: a boat removed since the

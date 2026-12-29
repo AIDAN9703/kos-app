@@ -25,8 +25,8 @@ import {
  * after it (then "due today"). Each press is its own message
  * (balance_link:<trip>:<event>) and a trip.balance_link_sent event.
  *
- * Needs trip:send. Only a booked trip with something left to pay that isn't
- * already covered by a bank payment still clearing. A channel that can't
+ * Needs trip:send. Only a booked trip with something left to pay and no bank
+ * payment still clearing: nothing can be paid online until that lands. A channel that can't
  * reach the guest is refused (guestChannelProblems): a text to a guest who
  * hasn't agreed to texts would be skipped when it sends.
  */
@@ -38,7 +38,11 @@ export const sendBalanceLink: UseCase<
   const trip = await lockTrip(ctx.tx, input.tripId);
   assertVisible(trip);
   if (!BOOKED_STAGES.includes(trip.stage)) {
-    throw new StageError(trip.stage, trip.stage, "Only a booked trip has a balance to pay: send the quote instead.");
+    throw new StageError(
+      trip.stage,
+      trip.stage,
+      "Only a booked trip has a balance to pay: send the quote instead."
+    );
   }
   const { money, today } = await moneyNow(ctx, trip.id);
   const to = await emailData(ctx, trip.id);
@@ -46,10 +50,15 @@ export const sendBalanceLink: UseCase<
   const v: RuleViolation[] = [];
   if (money.balanceCents <= 0) {
     v.push({ code: "NO_BALANCE", message: "Nothing is left to pay.", hard: true });
-  } else if (money.clearingCents >= money.balanceCents) {
+  } else if (money.clearingCents > 0) {
+    // Nothing can be paid online while a bank payment is clearing (tripMoney offers no
+    // option), so there is no pay link to send, whether it covers the balance or part of it.
     v.push({
       code: "PAYMENT_CLEARING",
-      message: "A bank payment that covers the balance is still clearing.",
+      message:
+        money.clearingCents >= money.balanceCents
+          ? "A bank payment that covers the balance is still clearing."
+          : "A bank payment is still clearing on this trip. The guest can pay the rest online once it lands.",
       hard: true,
     });
   }
@@ -73,7 +82,12 @@ export const sendBalanceLink: UseCase<
   const eventId = await tripEvent(ctx, trip.id, {
     type: EVENT_TYPES.BALANCE_LINK_SENT,
     summary: `Pay link sent to ${firstName(to.customerName)} by ${channels.join(" and ")}: ${formatCents(money.balanceCents)}`,
-    data: { email: input.email, sms: input.sms, balanceCents: money.balanceCents, dueDate: money.dueDate },
+    data: {
+      email: input.email,
+      sms: input.sms,
+      balanceCents: money.balanceCents,
+      dueDate: money.dueDate,
+    },
   });
 
   const due = money.dueDate;
@@ -85,10 +99,18 @@ export const sendBalanceLink: UseCase<
     sms: input.sms,
   };
   if (due !== null && diffDays(due, today) > 0) {
-    queueGuestMessage(ctx, { ...common, template: "guest.balance_reminder", data: { trip: to, dueDate: due } });
+    queueGuestMessage(ctx, {
+      ...common,
+      template: "guest.balance_reminder",
+      data: { trip: to, dueDate: due },
+    });
   } else {
     // Due today, or already late: either way it's due now.
-    queueGuestMessage(ctx, { ...common, template: "guest.balance_due", data: { trip: to, dueDate: today } });
+    queueGuestMessage(ctx, {
+      ...common,
+      template: "guest.balance_due",
+      data: { trip: to, dueDate: today },
+    });
   }
   return { balanceCents: money.balanceCents };
 };

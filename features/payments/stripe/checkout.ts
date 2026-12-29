@@ -9,6 +9,20 @@ const FULFILL_EXPAND = ["payment_intent.latest_charge.balance_transaction"];
 /** Stripe refuses a session that expires sooner than 30 minutes after it is made. */
 const MIN_SESSION_MS = 31 * 60_000;
 
+/**
+ * Methods that take days to clear (rule 8.3), under the names Stripe's settings show: the pay
+ * page is meant to offer none of them.
+ */
+export const SLOW_PAYMENT_METHODS: Readonly<Record<string, string>> = {
+  us_bank_account: "ACH Direct Debit",
+  sepa_debit: "SEPA Direct Debit",
+  acss_debit: "Canadian pre-authorized debit",
+  au_becs_debit: "BECS Direct Debit",
+  bacs_debit: "Bacs Direct Debit",
+  sofort: "Sofort",
+  customer_balance: "Bank transfer",
+};
+
 /** Retrieves the session with expand ["payment_intent.latest_charge.balance_transaction"]. */
 export async function retrieveSessionForFulfill(
   sessionId: string
@@ -24,10 +38,13 @@ export async function retrieveSessionForFulfill(
  * The session's expiry is the prepared one, pushed out just enough for
  * Stripe's 30-minute minimum, since the transaction that prepared it
  * committed a moment ago. The hold's 5-minute grace covers the difference.
+ *
+ * Which methods the page offers is Stripe's setting alone, so the slow ones it
+ * offered (SLOW_PAYMENT_METHODS, by name) come back too, for the caller to raise.
  */
 export async function createCheckoutSession(
   p: PreparedCheckout
-): Promise<{ id: string; url: string; expiresAt: Date }> {
+): Promise<{ id: string; url: string; expiresAt: Date; slowMethods: string[] }> {
   const base = getBaseUrl();
   const metadata = { trip_id: p.tripId, payment_id: p.paymentId, trip_ref: p.tripRef };
   const expiresAtMs = Math.max(p.expiresAt.getTime(), Date.now() + MIN_SESSION_MS);
@@ -60,7 +77,14 @@ export async function createCheckoutSession(
     { idempotencyKey: `checkout-${p.paymentId}` }
   );
   if (!session.url) throw new Error(`Stripe returned checkout session ${session.id} without a URL`);
-  return { id: session.id, url: session.url, expiresAt: new Date(session.expires_at * 1000) };
+  return {
+    id: session.id,
+    url: session.url,
+    expiresAt: new Date(session.expires_at * 1000),
+    slowMethods: (session.payment_method_types ?? []).flatMap((type) =>
+      Object.hasOwn(SLOW_PAYMENT_METHODS, type) ? [SLOW_PAYMENT_METHODS[type]] : []
+    ),
+  };
 }
 
 /** Expires these sessions, skipping ones that are complete or already expired. Never throws. */

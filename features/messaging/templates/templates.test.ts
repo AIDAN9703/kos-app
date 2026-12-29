@@ -293,12 +293,200 @@ describe("what the guest templates must say", () => {
     expect(renderSms("guest.payment_receipt", data)).toBe(
       "KOS Yachts: we received $1,040.00 for KOS-1042. Paid in total: $1,040.00. Your bank payment is still clearing: nothing more to pay now."
     );
-    // A bank payment that doesn't cover what's left changes nothing: the rest is still due.
-    const part = renderEmail("guest.payment_receipt", {
+  });
+
+  it("a receipt while a bank payment covers part of what's left asks only for the rest, with nothing to pay online meanwhile", () => {
+    const sample = SAMPLES["guest.payment_receipt"];
+    const data = {
       ...sample,
-      trip: sampleTrip({ money: { ...sample.trip.money, clearingCents: 50_000 } }),
+      trip: sampleTrip({ money: { ...sample.trip.money, clearingCents: 50_000, options: [] } }),
+    };
+    const { text } = renderEmail("guest.payment_receipt", data);
+    expect(text).toContain(
+      "Your bank payment of $500.00 is still clearing. The remaining $540.00 is due by Friday, October 30."
+    );
+    expect(text).toContain(
+      "Left to pay: $1,040.00\nBank payment clearing: $500.00\nTo pay after it clears: $540.00\nDue by: Friday, October 30"
+    );
+    expect(text).not.toContain("You can pay it anytime");
+    expect(renderSms("guest.payment_receipt", data)).toBe(
+      "KOS Yachts: we received $1,040.00 for KOS-1042. Paid in total: $1,040.00. $500.00 is still clearing. To pay after it clears: $540.00, due Oct 30."
+    );
+    // Nothing clearing: as before.
+    expect(renderSms("guest.payment_receipt", sample)).toBe(
+      "KOS Yachts: we received $1,040.00 for KOS-1042. Paid in total: $1,040.00. Left to pay: $1,040.00, due Oct 30."
+    );
+  });
+
+  it.each(["guest.balance_reminder", "guest.balance_due"] as const)(
+    "%s asks for the whole balance with a Pay button, or for the rest with none while a bank payment clears for part",
+    (name) => {
+      const due = name === "guest.balance_due" ? "is due today" : "is due Oct 30";
+      const whole = renderEmail(name, SAMPLES[name]);
+      expect(whole.text).toContain("he remaining $1,040.00 for your trip on Azimut 60");
+      expect(whole.text).toContain("Pay the balance: https://kos.test/profile/trips/trip-1");
+      expect(whole.text).not.toContain("clearing");
+      expect(renderSms(name, SAMPLES[name])).toBe(
+        `KOS Yachts: $1,040.00 for KOS-1042 ${due}. Pay here: https://kos.test/profile/trips/trip-1`
+      );
+
+      const part = { ...SAMPLES[name], trip: clearingTrip(50_000) };
+      const { text } = renderEmail(name, part);
+      expect(text).toContain("he remaining $540.00 for your trip on Azimut 60");
+      expect(text).toContain(
+        "That's after your bank payment of $500.00, which is still clearing. You can pay the rest from your trip page once it lands."
+      );
+      expect(text).toContain(
+        "Left to pay: $1,040.00\nBank payment clearing: $500.00\nTo pay after it clears: $540.00\nDue by: Friday, October 30"
+      );
+      expect(text).toContain("View your trip: https://kos.test/profile/trips/trip-1");
+      expect(text).not.toContain("Pay the balance");
+      expect(renderSms(name, part)).toBe(
+        `KOS Yachts: $540.00 for KOS-1042 ${due}. Details: https://kos.test/profile/trips/trip-1`
+      );
+    }
+  );
+
+  it("a refund email while a bank payment covers part of what's left says so beside the due date", () => {
+    const sample = SAMPLES["guest.refund_issued"];
+    const { text } = renderEmail("guest.refund_issued", {
+      ...sample,
+      trip: sampleTrip({ money: { ...sampleTrip().money, clearingCents: 50_000, options: [] } }),
     });
-    expect(part.text).toContain("Due by: Friday, October 30");
+    expect(text).toContain(
+      "Left to pay: $1,040.00\nBank payment clearing: $500.00\nTo pay after it clears: $540.00\nDue by: Friday, October 30"
+    );
+  });
+
+  /** KOS-1054: a bank payment on its way, and nothing offered to pay meanwhile. */
+  const clearingTrip = (clearingCents = 104_000) =>
+    sampleTrip({ money: { ...sampleTrip().money, clearingCents, options: [] } });
+
+  it.each([
+    { name: "guest.trip_confirmed", data: { trip: clearingTrip() } },
+    { name: "guest.balance_changed", data: { trip: clearingTrip(), totalBeforeCents: 190_000 } },
+    { name: "guest.trip_details", data: { trip: clearingTrip(), tripBoatId: "tb-1" } },
+  ] as const)("$name doesn't ask again for a balance a clearing bank payment covers", (s) => {
+    const { text } = run(s).email;
+    expect(text).toContain(
+      "Your bank payment of $1,040.00 is still clearing, so there's nothing more to pay now."
+    );
+    expect(text).not.toContain("is due by");
+    expect(text).not.toContain("You can pay it anytime");
+    expect(text).not.toContain("Due by");
+  });
+
+  it("the balance reads as before with no bank payment clearing, and names only the rest when one covers part", () => {
+    const due =
+      "The remaining $1,040.00 is due by Friday, October 30. You can pay it anytime from your trip page.";
+    const { text } = renderEmail("guest.trip_confirmed", SAMPLES["guest.trip_confirmed"]);
+    expect(text).toContain(due);
+    expect(text).toContain("Left to pay: $1,040.00\nDue by: Friday, October 30");
+    expect(text).not.toContain("still clearing");
+    // One that covers only part: the rest is due, and nothing can be paid online until it lands.
+    const part = renderEmail("guest.trip_confirmed", { trip: clearingTrip(50_000) });
+    expect(part.text).toContain(
+      "Your bank payment of $500.00 is still clearing. The remaining $540.00 is due by Friday, October 30."
+    );
+    expect(part.text).toContain(
+      "Left to pay: $1,040.00\nBank payment clearing: $500.00\nTo pay after it clears: $540.00\nDue by: Friday, October 30"
+    );
+    expect(part.text).not.toContain("You can pay it anytime");
+    const noDate = clearingTrip(50_000);
+    expect(
+      renderEmail("guest.trip_confirmed", {
+        trip: { ...noDate, money: { ...noDate.money, dueDate: null } },
+      }).text
+    ).toContain(
+      "Your bank payment of $500.00 is still clearing. The remaining $540.00 is due before your trip."
+    );
+    // More than what's left is clearing: still nothing to ask for.
+    expect(renderEmail("guest.trip_confirmed", { trip: clearingTrip(150_000) }).text).toContain(
+      "Your bank payment of $1,500.00 is still clearing, so there's nothing more to pay now."
+    );
+  });
+
+  it("a price change while a bank payment clears has no Pay button, and its text asks for nothing", () => {
+    const data = { trip: clearingTrip(), totalBeforeCents: 190_000 };
+    const { text } = renderEmail("guest.balance_changed", data);
+    expect(text).toContain("View your trip: https://kos.test/profile/trips/trip-1");
+    expect(text).not.toContain("Pay the balance");
+    expect(renderSms("guest.balance_changed", data)).toBe(
+      "KOS Yachts: your trip KOS-1042 was updated. New total $2,080.00. Details: https://kos.test/profile/trips/trip-1"
+    );
+    // One that covers only part: nothing can be paid online meanwhile either.
+    const part = { trip: clearingTrip(50_000), totalBeforeCents: 190_000 };
+    expect(renderEmail("guest.balance_changed", part).text).not.toMatch(
+      /Pay the (balance|difference)/
+    );
+    expect(renderSms("guest.balance_changed", part)).not.toMatch(/left to pay|\bpay\b/i);
+    // No bank payment clearing: as before.
+    expect(renderSms("guest.balance_changed", SAMPLES["guest.balance_changed"])).toBe(
+      "KOS Yachts: your trip KOS-1042 was updated. New total $2,080.00, $1,040.00 left to pay: https://kos.test/profile/trips/trip-1"
+    );
+  });
+
+  it("a failed payment asks the guest to try again from their trip page", () => {
+    const data = SAMPLES["guest.payment_failed"];
+    const { text } = renderEmail("guest.payment_failed", data);
+    expect(text).toContain(
+      "Your payment of $1,040.00 for Azimut 60 didn't go through, so nothing was charged.\n\n" +
+        "You can try again, or use another way to pay, from your trip page."
+    );
+    expect(text).toContain("Pay from your trip: https://kos.test/profile/trips/trip-1");
+    expect(renderSms("guest.payment_failed", data)).toBe(
+      "KOS Yachts: your payment of $1,040.00 for KOS-1042 didn't go through. Try again here: https://kos.test/profile/trips/trip-1"
+    );
+  });
+
+  it("a failed payment with nothing left to pay asks for nothing", () => {
+    // KOS-1054: the balance was taken another way while the bank payment cleared, and then it failed.
+    const paidUp = sampleTrip({
+      money: {
+        ...sampleTrip().money,
+        receivedCents: 208_000,
+        paidCents: 208_000,
+        balanceCents: 0,
+        status: "PAID",
+        options: [],
+      },
+    });
+    const data = { trip: paidUp, amountCents: 104_000 };
+    const { text } = renderEmail("guest.payment_failed", data);
+    expect(text).toContain(
+      "Your payment of $1,040.00 for Azimut 60 didn't go through, so nothing was charged.\n\n" +
+        "There's nothing more to pay on this trip, so you don't need to do anything."
+    );
+    expect(text).toContain("View your trip: https://kos.test/profile/trips/trip-1");
+    expect(text).not.toMatch(/try again|Pay from your trip/i);
+    expect(renderSms("guest.payment_failed", data)).toBe(
+      "KOS Yachts: your payment of $1,040.00 for KOS-1042 didn't go through. Nothing more is due."
+    );
+    // Less left than what failed (part of it came another way meanwhile): asked for what's left.
+    const partPaid = sampleTrip({
+      money: { ...sampleTrip().money, paidCents: 198_025, balanceCents: 9_975 },
+    });
+    const less = { trip: partPaid, amountCents: 104_000 };
+    expect(renderEmail("guest.payment_failed", less).text).toContain(
+      "Your payment of $1,040.00 for Azimut 60 didn't go through, so nothing was charged.\n\n" +
+        "$99.75 is still left to pay on this trip. You can pay it from your trip page."
+    );
+    expect(renderEmail("guest.payment_failed", less).text).not.toContain("try again");
+    expect(renderEmail("guest.payment_failed", less).text).toContain(
+      "Pay from your trip: https://kos.test/profile/trips/trip-1"
+    );
+    expect(renderSms("guest.payment_failed", less)).toBe(
+      "KOS Yachts: your payment of $1,040.00 for KOS-1042 didn't go through. $99.75 is left to pay: https://kos.test/profile/trips/trip-1"
+    );
+    // Money still owed with nothing offered online just now (a quote that ran out): still asked,
+    // never told there's nothing to do.
+    const owing = {
+      trip: sampleTrip({ money: { ...sampleTrip().money, options: [] } }),
+      amountCents: 104_000,
+    };
+    expect(renderEmail("guest.payment_failed", owing).text).toContain(
+      "You can try again, or use another way to pay, from your trip page."
+    );
   });
 
   it("a receipt paid in full has no due date and no 'we check your date'", () => {
@@ -443,6 +631,16 @@ describe("what the guest templates must say", () => {
       "Your refund\nRefunded today: $500.00\nLeft to pay: $1,040.00"
     );
     expect(pending.email.text).not.toMatch(/Refunded in total|Paid after refunds/);
+  });
+
+  it("the refund names no due date while a bank payment that covers the rest is clearing", () => {
+    const sample = SAMPLES["guest.refund_issued"];
+    const { text } = renderEmail("guest.refund_issued", {
+      ...sample,
+      trip: sampleTrip({ money: { ...sample.trip.money, clearingCents: 154_000, options: [] } }),
+    });
+    expect(text).toContain("Left to pay: $1,540.00\nBank payment clearing: $1,540.00");
+    expect(text).not.toContain("Due by");
   });
 
   it("the refund says how it comes back, and when for a card", () => {

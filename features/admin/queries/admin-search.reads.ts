@@ -256,13 +256,16 @@ export interface TripAmountRow {
   totalCents: number;
   paidCents: number;
   balanceCents: number;
+  /** Bank payments on their way in. */
+  clearingCents: number;
   depositCents: number;
 }
 
 /**
  * The visible trips that can still owe whose balance, deposit or total is
  * this amount, as trip_figures keeps them, most recently changed first.
- * tripAmountMatch says which one each is.
+ * tripAmountMatch says which one each is, and whether a bank payment on its
+ * way covers a balance (clearingCents).
  */
 export async function tripsOfAmount(q: Queryable, cents: number): Promise<TripAmountRow[]> {
   return q
@@ -271,6 +274,7 @@ export async function tripsOfAmount(q: Queryable, cents: number): Promise<TripAm
       totalCents: tripFigures.totalCents,
       paidCents: tripFigures.paidCents,
       balanceCents: tripFigures.balanceCents,
+      clearingCents: tripFigures.clearingCents,
       depositCents: tripFigures.depositCents,
     })
     .from(tripFigures)

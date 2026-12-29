@@ -51,7 +51,7 @@ export async function sendPaymentClearingFlow(i: { paymentId: string }): Promise
   }
 }
 
-/** guest.payment_failed: "pay again from your trip page". */
+/** guest.payment_failed: "pay again from your trip page", or nothing to do when nothing is left to pay. */
 export async function sendPaymentFailedFlow(i: { paymentId: string }): Promise<void> {
   try {
     const payment = await getPayment(db, i.paymentId);

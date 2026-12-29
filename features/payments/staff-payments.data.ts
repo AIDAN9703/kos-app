@@ -54,7 +54,7 @@ const recordManualPaymentSchema = z.object({
   reference: note(200),
   note: note(2000),
   idempotencyKey,
-  /** Said yes to "a bank payment is still clearing" (the use case's warning). */
+  /** Said yes to the use case's warnings: a bank payment still clearing, more than what's left. */
   acknowledgeWarnings: z.boolean().optional(),
 });
 

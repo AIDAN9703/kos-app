@@ -38,6 +38,7 @@ function departure(over: Partial<DepartureFacts> = {}): DepartureFacts {
     captainName: "Luis",
     balanceCents: 0,
     overdue: false,
+    clearing: false,
     ...over,
   };
 }
@@ -110,6 +111,26 @@ describe("readinessChips", () => {
       label: "$501 due",
       missing: false,
     });
+  });
+
+  it("a balance a bank payment covers reads Payment clearing, not due, with or without amounts", () => {
+    const clearing = departure({ balanceCents: 104000, clearing: true });
+    for (const amounts of [AMOUNTS, NO_AMOUNTS]) {
+      expect(readinessChips(clearing, NOW, amounts)[2]).toEqual({
+        kind: "money",
+        label: "Payment clearing",
+        missing: false,
+      });
+    }
+    // Never amber, whatever the due date says: there is nothing to chase.
+    expect(readinessChips({ ...clearing, overdue: true }, NOW, AMOUNTS)[2].missing).toBe(false);
+  });
+
+  it("a paid trip, or one not worked out, reads the same whatever is clearing", () => {
+    const money = (over: Partial<DepartureFacts>) =>
+      readinessChips(departure({ clearing: true, ...over }), NOW, AMOUNTS)[2].label;
+    expect(money({ balanceCents: 0 })).toBe("Paid");
+    expect(money({ balanceCents: null })).toBe("Not calculated yet");
   });
 
   it("money not worked out yet never reads as paid", () => {
@@ -252,6 +273,20 @@ describe("departureDays", () => {
       departureDays(rows, NOW, DAYS, { amounts })[0].rows[0].chips[2].label;
     expect(chip(true)).toBe("$750 overdue");
     expect(chip(false)).toBe("Balance overdue");
+  });
+
+  it("carries a clearing balance to the row's money chip", () => {
+    const [day] = departureDays(
+      [departure({ balanceCents: 104000, clearing: true })],
+      NOW,
+      DAYS,
+      AMOUNTS
+    );
+    expect(day.rows[0].chips[2]).toEqual({
+      kind: "money",
+      label: "Payment clearing",
+      missing: false,
+    });
   });
 
   it("keeps today through the sixth day after, in each trip's zone", () => {

@@ -1206,7 +1206,9 @@ themselves and send shapes with no amount: chip words, counts, trip slots.
    while it's out today, **Owner OK / Waiting on owner / KOS fleet / KOS fleet, no OK**,
    **Capt. Luis / No captain**, and the money: **Paid / $1,200 due / $1,200 overdue / Not
    calculated yet** with money shown, **Paid / Balance due / Balance overdue / Not
-   calculated yet** without. A row opens the trip. Empty: "Nothing sails in the next 30
+   calculated yet** without; a balance a bank payment still clearing covers reads
+   **Payment clearing** either way, quiet, never amber (2026-12-29). A row opens the
+   trip. Empty: "Nothing sails in the next 30
    days." (no tabs); per tab "Nothing sails in the next 7 days.", "Every trip in the next
    30 days has its owner's OK and a captain.", "No balance is overdue."
 2. **Trips** (no money only, row 2's side): Luke's charters per month, counts only. Aside
@@ -1427,6 +1429,19 @@ row, as in the September round 3 layout)
   clearing · A bank payment covers it · nothing to collect**, with no pay link to send
   below. **Record payment** then says a bank payment is clearing, offers no "the
   balance" shortcut, and asks once more before it records (Continue anyway).
+  Since 2026-12-29 the last line also says what happens next: when more is clearing than
+  is left, "· $2,500.00 to refund if it lands" (on Paid in full too, and "to refund if
+  it lands too" on Refund due); when it covers only part of a booked trip's balance,
+  "· $500.00 clearing · $540.00 to collect". Nothing is offered to send while a bank
+  payment is clearing, a quote or the pay link: the guest can pay nothing online until it
+  lands, and Send link anywhere else is refused with "A bank payment is still clearing
+  on this trip. The guest can pay the rest online once it lands."
+- **Record payment asks before it records** in two cases, in one dialog ("Before you go
+  on", "Check these first. You can still go ahead.", Continue anyway): a bank payment is
+  clearing on the trip, or the amount is above what's left to pay ("This is $50.00 more
+  than what's left to pay on this trip. Record it only if the guest paid that much.",
+  2026-12-29). The second is judged when it's saved, so a form left open while the guest
+  paid by card, or while a colleague recorded the same Zelle, is caught. Never refused.
 - Then "Where it goes" (admins), as in 8.1.
 - A code is its own line ("HOLIDAY: 10% off the charter"). Its warnings are in amber, even
   while the card is folded: the charter is under its smallest, it's past its limit, or the
@@ -2014,7 +2029,10 @@ isn't open to you." Admins see all four.
 - Groups: Overdue (red), Due this week, Later, Bank payments clearing, Paid but the dates
   were taken.
 - **Bank payments clearing** holds a balance that a bank payment on its way covers: not
-  overdue, no reminders, no link to send. If the payment fails, it's owed again.
+  overdue, no reminders, no link to send. If the payment fails, it's owed again. Its
+  rows aren't in the tab's total (2026-12-29): that total is what is still to collect.
+  A balance only partly covered stays in its group, and in the total, at its whole
+  amount, with no link to send until the bank payment lands.
 - Rows: trip · guest · due · amount left · last reminder, with **Send link** and **Record
   payment**.
 - Sample: "KOS-1038 · Ben Carter · overdue 2 days · $1,804.22 · reminder sent Nov 3".
@@ -2819,7 +2837,9 @@ and BACKLOG section 1 lists it:
     so two dialogs do the same job (BACKLOG).
 - **Search by amount** runs only for a query written as money ($, a comma or cents), or
   3 or more digits that aren't an existing trip's number. It reads the 400 most recently
-  changed trips from the last 365 days, then payments of exactly that amount.
+  changed trips from the last 365 days, then payments of exactly that amount. A balance
+  of that amount that a bank payment still clearing covers reads "Balance clearing
+  $1,040.00", not "Balance $1,040.00" (2026-12-29).
 - **Settings:** every tab is titled "Settings", in the compact layout, with the tab's
   action on the right. Business rules' subtitle became a note at the bottom.
 

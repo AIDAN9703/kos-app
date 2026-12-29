@@ -2,12 +2,25 @@ import { asc, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
 import { tripLines, trips } from "@/database/schema";
+import { fulfillCheckoutFlow } from "@/features/payments/use-cases/fulfill-checkout.flow";
+import { recordManualPayment } from "@/features/payments/use-cases/record-manual-payment";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import type { StaffActor } from "@/shared/lib/auth/actor";
-import { inTransaction } from "@/shared/lib/use-case";
+import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 import { depositCents, formatCents, tripTotalCents } from "@/shared/money";
-import { makeBoat, makeQuotedTrip, makeStaff, refigure } from "./setup";
+import {
+  DEPOSIT_CENTS,
+  makeBoat,
+  makeGuest,
+  makeQuotedTrip,
+  makeStaff,
+  openCheckout,
+  payCheckoutSession,
+  refigure,
+  TOTAL_CENTS,
+  unique,
+} from "./setup";
 
 /**
  * Search by amount (PORTALS 3.3, wave 5): an amount typed into the admin
@@ -96,5 +109,42 @@ describe("search by amount", () => {
     const byTotal = await searchAdmin(formatCents(total));
     const hit = byTotal.find((h) => h.kind === "trip" && h.id === tripId);
     expect(hit?.match).toBe("amount");
+  });
+
+  it("says a balance is clearing while a bank payment that covers it is on its way", async () => {
+    const { boatId } = await makeBoat();
+    const { tripId } = await makeQuotedTrip(staff, boatId);
+    // Reserved by Zelle on more than the deposit, which leaves a balance no other fixture trip owes.
+    const paid = DEPOSIT_CENTS + (Date.now() % 40_000) + 1;
+    const balance = TOTAL_CENTS - paid;
+    await runUseCase(
+      recordManualPayment,
+      {
+        tripId,
+        amountCents: paid,
+        method: "ZELLE",
+        receivedAt: new Date(),
+        idempotencyKey: unique("zelle"),
+      },
+      staff
+    );
+    // The hit's first words say which of the trip's amounts was typed.
+    const amountWords = async () => {
+      const hits = await searchAdmin(formatCents(balance));
+      const found = hits.find((h) => h.kind === "trip" && h.id === tripId);
+      expect(found).toMatchObject({ match: "amount" });
+      return found?.subtitle?.split(" · ")[0];
+    };
+    expect(await amountWords()).toBe(`Balance ${formatCents(balance)}`);
+
+    // The guest pays the rest by bank debit: submitted, and clearing for a few days.
+    const { sessionId } = await openCheckout(tripId, (await makeGuest()).actor, "BALANCE");
+    payCheckoutSession(sessionId, { bankDebit: "clearing" });
+    expect(await fulfillCheckoutFlow(sessionId, "webhook")).toMatchObject({
+      kind: "recorded",
+      reserve: "clearing",
+    });
+    // Still owed, so still found by its balance, but the trip isn't waiting for this money.
+    expect(await amountWords()).toBe(`Balance clearing ${formatCents(balance)}`);
   });
 });

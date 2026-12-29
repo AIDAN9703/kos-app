@@ -101,7 +101,12 @@ function signal() {
   return { send, sent };
 }
 
-const zelle = (staff: StaffActor, tripId: string, amountCents: number) =>
+const zelle = (
+  staff: StaffActor,
+  tripId: string,
+  amountCents: number,
+  acknowledgeWarnings = false
+) =>
   runUseCase(
     recordManualPayment,
     {
@@ -111,6 +116,7 @@ const zelle = (staff: StaffActor, tripId: string, amountCents: number) =>
       receivedAt: new Date(),
       reference: unique("zelle"),
       idempotencyKey: unique("pay"),
+      acknowledgeWarnings,
     },
     staff
   );
@@ -551,8 +557,8 @@ describe("a trip's figures through its money events", () => {
     const balance = await zelle(staff.actor, tripId, repriced.balanceCents);
     expect(await expectCurrent(tripId)).toMatchObject({ balanceCents: 0, status: "PAID" });
 
-    // A payment recorded by mistake, then taken back.
-    const mistake = await zelle(staff.actor, tripId, 5_000);
+    // A payment recorded by mistake, then taken back. It's above what's left, so it's asked first.
+    const mistake = await zelle(staff.actor, tripId, 5_000, true);
     expect(await expectCurrent(tripId)).toMatchObject({ status: "OVERPAID" });
     await runUseCase(
       correctPayment,

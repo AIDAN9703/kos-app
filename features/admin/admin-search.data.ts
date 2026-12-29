@@ -68,6 +68,8 @@ const ROLE_WORDS: Partial<Record<Role, string>> = {
 
 const AMOUNT_WORDS: Record<TripAmountMatch | "paid", string> = {
   balance: "Balance",
+  // A bank payment on its way covers it: the trip isn't waiting for this money.
+  clearing: "Balance clearing",
   deposit: "Deposit",
   total: "Total",
   paid: "Paid",

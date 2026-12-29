@@ -13,6 +13,7 @@ import {
 import { lockTripBoats } from "@/features/trips/queries/trip-boats.writes";
 import { lockTrip, updateTrip } from "@/features/trips/queries/trips.writes";
 import { reserveIfPaid } from "@/features/trips/use-cases/reserve-if-paid";
+import { moneyNow } from "@/features/trips/use-cases/trip-helpers";
 import type { ReserveOutcome } from "@/features/trips/trip.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { AccessDenied, SlotTakenError } from "@/shared/lib/errors";
@@ -48,6 +49,10 @@ const joinNotes = (...notes: (string | null)[]) => notes.filter(Boolean).join(" 
  *
  * The same for a trip whose code the guest had used up on another by then: it
  * is booked at the price they paid, and a note on it tells staff.
+ *
+ * And for money that takes an open trip past its total (a bank payment landing
+ * after staff took the same money by hand, KOS-1054): the alert says to refund
+ * the extra.
  *
  * Only the call that changes the payment queues the receipt, the alert, the
  * owner split and the refund catch-up, so a second fulfill sends nothing.
@@ -197,6 +202,13 @@ export const recordCheckoutPayment: UseCase<
   // The amount owed changed: no other open checkout may ask for the old one.
   const sessions = await cancelOpenCheckouts(ctx.tx, trip.id);
   if (sessions.length > 0) ctx.after(() => expireCheckoutSessionsFlow(sessions));
+  // Paid past its total, as a bank payment landing after staff took the same money by hand
+  // (KOS-1054). A closed trip's refund due is 0, so its own note stands.
+  const { money } = await moneyNow(ctx, trip.id);
+  const overpaidNote =
+    money.refundDueCents > 0
+      ? "This trip is now paid more than its total. Refund the extra from the trip page."
+      : null;
 
   ctx.after(() => sendReceiptFlow({ paymentId }));
   ctx.after(() =>
@@ -219,6 +231,7 @@ export const recordCheckoutPayment: UseCase<
           : reserve === "slot_taken"
             ? "The money is captured, but the dates were taken first. Resolve it on the trip page and refund if needed."
             : null,
+        overpaidNote,
         codeNote
       ),
       figures: "trip",

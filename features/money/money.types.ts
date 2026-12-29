@@ -49,6 +49,7 @@ export interface CollectGroup {
 export interface ToCollect {
   /** Only the groups with rows, most urgent first. */
   groups: CollectGroup[];
+  /** What is still to collect: the bank-payments-clearing group is in neither figure. */
   totalCents: number;
   trips: number;
 }

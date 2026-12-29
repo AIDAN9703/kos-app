@@ -352,10 +352,12 @@ function leftLine(f: MoneyCardFacts, money: TripMoney, today: LocalDate): MoneyC
   const pendingRefunds = sumCents(
     f.refunds.filter((r) => r.kind === "REFUND" && r.status === "PENDING").map((r) => r.amountCents)
   );
-  const aside = [
-    money.clearingCents > 0 && `${formatCents(money.clearingCents)} clearing`,
-    pendingRefunds > 0 && `${formatCents(pendingRefunds)} refund pending`,
-  ];
+  const clearing = money.clearingCents > 0 && `${formatCents(money.clearingCents)} clearing`;
+  const pending = pendingRefunds > 0 && `${formatCents(pendingRefunds)} refund pending`;
+  const aside = [clearing, pending];
+  // More is clearing than is left to pay: the rest goes back to the guest once the bank delivers it.
+  const overCents = money.clearingCents - money.balanceCents;
+  const toRefund = overCents > 0 && `${formatCents(overCents)} to refund if it lands`;
   const left = (l: Pick<MoneyCardLine, "label" | "amountCents"> & Partial<MoneyCardLine>) =>
     line({ key: "left", kind: "LEFT", strong: true, ...l });
 
@@ -371,14 +373,20 @@ function leftLine(f: MoneyCardFacts, money: TripMoney, today: LocalDate): MoneyC
     return left({
       label: "Refund due",
       amountCents: money.refundDueCents,
-      detail: detailOf(["Paid more than the total", ...aside]),
+      // Already past its total: all of what's clearing goes back too.
+      detail: detailOf([
+        "Paid more than the total",
+        clearing,
+        toRefund && `${toRefund} too`,
+        pending,
+      ]),
     });
   }
   if (money.balanceCents <= 0) {
     return left({
       label: "Left to pay",
       amountCents: 0,
-      detail: detailOf([money.totalCents > 0 && "Paid in full", ...aside]),
+      detail: detailOf([money.totalCents > 0 && "Paid in full", clearing, toRefund, pending]),
     });
   }
   if (balanceIsClearing(money)) {
@@ -386,11 +394,7 @@ function leftLine(f: MoneyCardFacts, money: TripMoney, today: LocalDate): MoneyC
     return left({
       label: "Balance clearing",
       amountCents: money.balanceCents,
-      detail: detailOf([
-        "A bank payment covers it",
-        "nothing to collect",
-        pendingRefunds > 0 && `${formatCents(pendingRefunds)} refund pending`,
-      ]),
+      detail: detailOf(["A bank payment covers it", "nothing to collect", toRefund, pending]),
       moves: { what: "CLEARING", on: null },
     });
   }
@@ -399,14 +403,20 @@ function leftLine(f: MoneyCardFacts, money: TripMoney, today: LocalDate): MoneyC
     const when = f.schedule.payLater
       ? "Pay later"
       : due && (money.overdue ? `Overdue, was due ${dayLabel(due, today)}` : dayLabel(due, today));
+    // The amount stays the whole balance, the figure every list and email uses:
+    // beside the money clearing for part of it, what can be collected now.
+    const toCollect =
+      money.clearingCents > 0 &&
+      `${formatCents(money.balanceCents - money.clearingCents)} to collect`;
     return left({
       label: "Balance due",
       amountCents: money.balanceCents,
-      detail: detailOf([when, ...aside]),
+      detail: detailOf([when, clearing, toCollect, pending]),
       moves: f.schedule.payLater ? null : { what: money.overdue ? "OVERDUE" : "DUE", on: due },
     });
   }
   const deposit = money.options.find((o) => o.option === "DEPOSIT");
+  // A quote says only what's clearing: nothing more is asked for until that payment lands.
   return left({
     label: "Left to pay",
     amountCents: money.balanceCents,

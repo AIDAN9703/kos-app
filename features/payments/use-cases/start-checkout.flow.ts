@@ -6,7 +6,7 @@ import { createCheckoutSession, expireSessions } from "@/features/payments/strip
 import { newPriceWords } from "@/features/trips/domain/pricing";
 import type { TermsAgreed } from "@/features/trips/trip.types";
 import { takeOffSpentCode } from "@/features/trips/use-cases/change-trip-code";
-import { localDate } from "@/shared/domain/local-time";
+import { localDate, teamToday } from "@/shared/domain/local-time";
 import type { CheckoutOption } from "@/shared/domain/values";
 import { systemActor, type GuestActor } from "@/shared/lib/auth/actor";
 import { ConflictError, RuleError, SlotTakenError } from "@/shared/lib/errors";
@@ -107,12 +107,34 @@ async function openNewSession(prep: PreparedCheckout, actor: GuestActor): Promis
     },
     actor
   );
+  await alertSlowMethods(session.slowMethods);
   const payment = await getPayment(db, prep.paymentId);
   if (payment?.state !== "PENDING") {
     // A retry gets the reason: the new price, or "These dates were just taken".
     throw new ConflictError(TRIP_CHANGED);
   }
   return session.url;
+}
+
+/**
+ * Rule 8.3: which methods the pay page offers is a Stripe setting, and nobody is told when one that
+ * takes days to clear is switched back on (KOS-1054). The team hears it once a day. The checkout
+ * goes on either way: this never throws.
+ */
+async function alertSlowMethods(methods: readonly string[]): Promise<void> {
+  try {
+    if (methods.length === 0) return;
+    await alertTeam({
+      kind: "checkout_slow_method",
+      subject: "The pay page offered a slow payment method",
+      heading: "The pay page offered a slow payment method",
+      lines: [],
+      note: `A guest's pay page offered a payment method that takes days to clear (${methods.join(", ")}). These methods are meant to be off. Switch them off in Stripe under Settings, Payments, Payment methods, in the configuration the site uses.`,
+      dedupeKey: `team:checkout_slow_method:${teamToday(new Date())}`,
+    });
+  } catch (error) {
+    console.error("[Checkout] Couldn't tell the team about a slow payment method:", error);
+  }
 }
 
 /** 4.1 step 2: the guest was told "These dates were just taken"; staff hear it once a day per trip. */

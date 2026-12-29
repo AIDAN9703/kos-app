@@ -63,7 +63,7 @@ describe("groupToCollect", () => {
     expect(result.groups[0].totalCents).toBe(1_804_22);
   });
 
-  it("puts a balance its bank payment covers last, with nothing to send", () => {
+  it("puts a balance its bank payment covers last, and sends no link while any bank payment is clearing", () => {
     const contact = { email: true, sms: false };
     const { groups } = groupToCollect(
       [
@@ -73,9 +73,39 @@ describe("groupToCollect", () => {
       NOW
     );
     expect(groups.map((g) => [g.key, g.rows.map((r) => [r.tripId, r.send])])).toEqual([
-      ["THIS_WEEK", [["part", contact]]],
+      ["THIS_WEEK", [["part", null]]],
       ["CLEARING", [["clearing", null]]],
     ]);
+  });
+
+  it("leaves a clearing balance out of the total and the trip count, and in its own group's total", () => {
+    const result = groupToCollect(
+      [
+        balance({ tripId: "late", dueDate: "2026-11-03", overdue: true, balanceCents: 300_00 }),
+        balance({
+          tripId: "part",
+          dueDate: "2026-11-06",
+          balanceCents: 200_00,
+          clearingCents: 40_00,
+        }),
+        balance({ tripId: "clearing", balanceCents: 1_040_00, clearingCents: 1_040_00 }),
+      ],
+      NOW
+    );
+    expect(result.groups.map((g) => [g.key, g.totalCents])).toEqual([
+      ["OVERDUE", 300_00],
+      ["THIS_WEEK", 200_00],
+      ["CLEARING", 1_040_00],
+    ]);
+    expect(result.totalCents).toBe(500_00);
+    expect(result.trips).toBe(2);
+    // Only clearing balances: the list still shows them, with nothing to collect.
+    const only = groupToCollect(
+      [balance({ tripId: "clearing", balanceCents: 1_040_00, clearingCents: 1_040_00 })],
+      NOW
+    );
+    expect(only.groups.map((g) => [g.key, g.totalCents])).toEqual([["CLEARING", 1_040_00]]);
+    expect([only.totalCents, only.trips]).toEqual([0, 0]);
   });
 
   it("counts days late on overdue rows and days to go on the rest", () => {

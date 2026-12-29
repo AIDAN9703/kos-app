@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/shared/lib/auth/actor";
 import type { Ctx } from "@/shared/lib/use-case";
 
@@ -84,7 +84,7 @@ vi.mock("./expire-checkout-sessions.flow", () => ({
 }));
 
 const { startInstantBookFlow } = await import("./start-instant-book.flow");
-const { startCheckoutFlow } = await import("./start-checkout.flow");
+const { openSession, startCheckoutFlow } = await import("./start-checkout.flow");
 const { attachCheckoutSession } = await import("./attach-checkout-session");
 const { expireCheckout } = await import("./expire-checkout");
 const { AccessDenied, SlotTakenError } = await import("@/shared/lib/errors");
@@ -174,6 +174,67 @@ describe("startCheckoutFlow, when the checkout doesn't open", () => {
       expect.stringContaining("Couldn't ask trip trip1's code again"),
       expect.any(AccessDenied)
     );
+    log.mockRestore();
+  });
+});
+
+/**
+ * Rule 8.3: the pay page offers what the Stripe configuration has on. A method that takes days to
+ * clear is off on purpose (KOS-1054); one found on a new session is told to the team, and the
+ * guest's checkout opens all the same.
+ */
+describe("a pay page that offers a slow payment method", () => {
+  const prep = { paymentId: "pay1", tripId: "trip1", reuseUrl: null } as Parameters<
+    typeof openSession
+  >[0];
+  const made = (slowMethods: string[]) => ({
+    id: "cs_1",
+    url: "https://checkout.stripe.com/c/1",
+    expiresAt: new Date(NOW.getTime() + 31 * MIN),
+    slowMethods,
+  });
+
+  beforeEach(() => {
+    m.getPayment.mockResolvedValue({ id: "pay1", tripId: "trip1", state: "PENDING" });
+    // 11:30 PM on Oct 22 for the team, Oct 23 already in UTC.
+    vi.useFakeTimers({ now: new Date("2026-10-23T03:30:00Z"), toFake: ["Date"] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("tells the team once a day, on the team's calendar, and opens the checkout", async () => {
+    m.createCheckoutSession.mockResolvedValue(made(["ACH Direct Debit", "SEPA Direct Debit"]));
+    await expect(openSession(prep, guest)).resolves.toBe("https://checkout.stripe.com/c/1");
+    expect(m.alertTeam).toHaveBeenCalledTimes(1);
+    expect(m.alertTeam).toHaveBeenCalledWith({
+      kind: "checkout_slow_method",
+      subject: "The pay page offered a slow payment method",
+      heading: "The pay page offered a slow payment method",
+      lines: [],
+      note: "A guest's pay page offered a payment method that takes days to clear (ACH Direct Debit, SEPA Direct Debit). These methods are meant to be off. Switch them off in Stripe under Settings, Payments, Payment methods, in the configuration the site uses.",
+      dedupeKey: "team:checkout_slow_method:2026-10-22",
+    });
+    // The session was stored first: the alert never stands between Stripe and our record of it.
+    expect(m.attachSession.mock.invocationCallOrder[0]).toBeLessThan(
+      m.alertTeam.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("says nothing when it offered none", async () => {
+    m.createCheckoutSession.mockResolvedValue(made([]));
+    await expect(openSession(prep, guest)).resolves.toBe("https://checkout.stripe.com/c/1");
+    expect(m.alertTeam).not.toHaveBeenCalled();
+  });
+
+  it("still opens the checkout when the alert can't be sent", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    m.createCheckoutSession.mockResolvedValue(made(["ACH Direct Debit"]));
+    m.alertTeam.mockRejectedValue(new Error("Mail is down"));
+    await expect(openSession(prep, guest)).resolves.toBe("https://checkout.stripe.com/c/1");
+    expect(log).toHaveBeenCalledWith(
+      "[Checkout] Couldn't tell the team about a slow payment method:",
+      expect.any(Error)
+    );
+    expect(m.deleteHiddenTrip).not.toHaveBeenCalled();
     log.mockRestore();
   });
 });

@@ -345,7 +345,16 @@ There are three ways, and all three make the same kind of record: a **trip**.
     balance that a bank payment still clearing covers isn't overdue, and nobody chases it.
     The team's trip page calls it "Balance clearing", with nothing to collect, and
     recording money by hand on that trip asks first: the same money taken twice is a
-    refund later (KOS-1054). If that payment fails, it's owed again.
+    refund later (KOS-1054). Every guest email that states the balance (the receipt, the
+    confirmation, the trip details, a refund, a price change) says the bank payment is
+    clearing in place of asking for it (2026-12-29). When it covers only part, those
+    emails and the balance reminders say what is clearing and what is to pay after it
+    clears, with no Pay button, and the team can't send a pay link: nothing can be paid
+    online until it lands. The Dashboard's chip says Payment clearing, To collect leaves
+    a covered balance out of its total, and a search by its amount says Balance
+    clearing. If that payment fails, it's owed again, unless the money came another way
+    meanwhile: then the guest is told there's nothing more to pay, or is asked only for
+    what's still left.
   - **One trip's deposit or due date** can be changed by admins, super admins and
     Operations (2026-12-22). Operations can't set the deposit below the usual one (the
     Settings deposit), or make the balance due after the trip's first day: that would be
@@ -370,14 +379,22 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **8.3** Ways to pay:
   - through Stripe: card, Apple Pay and Google Pay
   - recorded by staff: Zelle, cash, check or wire, with the day it arrived: a day on the
-    team's calendar, never one still to come
+    team's calendar, never one still to come. An amount above what's left to pay on the
+    trip is asked first and never refused (2026-12-29): the form may be showing old
+    figures, and the same money recorded twice is a refund.
   - Affirm and Klarna: off (Aidan, 2026-12-18)
   - US bank debit: off (Aidan, 2026-12-26). It takes about four business days to clear,
     so a balance paid that way close to a trip hasn't arrived by the day of the trip.
     The one bank payment the site took was collected a second time while it cleared
     (KOS-1054). The rules about a bank payment still clearing (4.5, 6, 8.1 and 10.1)
     stay as a safety net: for the one still clearing, and in case it's ever switched
-    back on.
+    back on. The site checks every new pay page: if Stripe offers a method that takes
+    days to clear again, the team is told once a day (2026-12-29).
+  - An online payment that takes a trip past its total is still recorded (real money is
+    never refused), and the team's alert says to refund the extra (2026-12-29).
+  - Money taken outside the site (a Stripe payment link or invoice, a QuickBooks
+    invoice) reaches a trip only when staff record it there. Until then the site shows
+    it as owed and still asks the guest for it.
 - **8.4** The service fee is part of the price, so it's the same however the guest pays.
   There's no fee waiver for Zelle.
 - **8.5** What's been paid is the payments received minus refunds. The app works it out
@@ -722,7 +739,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
     performance, broker commissions, where bookings come from by GMV, and the balance on
     each upcoming trip's chip. Super admins and Finance also see the company take.
   - Operations see the day's work with no amounts: the upcoming trips (their money chips
-    say Paid, Balance due, Balance overdue or Not calculated yet), a count of trips by
+    say Paid, Payment clearing, Balance due, Balance overdue or Not calculated yet), a count of trips by
     month, and where bookings come from by count. No amount reaches their page.
   - Marketing go straight to Marketing > Calendar.
   - **Hide money** lets someone who sees the money take it off the Dashboard before
