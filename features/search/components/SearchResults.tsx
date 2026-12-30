@@ -1,10 +1,12 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Check, ChevronDown, Loader2 } from "lucide-react";
 
 import BoatListingCard from "@/features/boats/components/BoatListingCard";
 import type { BoatCard } from "@/features/boats/boat.types";
 import { useSearchURL } from "@/features/search/hooks/useSearchURL";
+import { SEARCH_PAGE_SIZE } from "@/features/search/lib/paging";
 import type { Place } from "@/features/search/lib/places";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -13,24 +15,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/shared/components/ui/pagination";
 import { parseStringParam } from "@/shared/lib/utils/search-params-utils";
 import { cn } from "@/shared/lib/utils/general-utils";
 import SearchResultsFallback from "./SearchResultsFallback";
 
 interface SearchResultsProps {
+  /** The boats loaded so far (useBoatPages). */
   boats: BoatCard[];
+  /** How many the search finds in all. */
   totalCount: number;
-  currentPage: number;
-  totalPages: number;
+  /** There are more to load. */
+  hasMore: boolean;
+  loadingMore: boolean;
+  /** The last lot asked for didn't arrive. */
+  failed: boolean;
+  onLoadMore: () => void;
   /** The map is beside the list, so the list has half the room. */
   showMap: boolean;
   /** The region searched (`?region=`), by name. */
@@ -49,29 +48,16 @@ const SORT_OPTIONS = [
   { value: "newest", label: "Newest" },
 ] as const;
 
-/** The pages to link: the first, the last and the ones around this one, with "gap" where pages are skipped. */
-function pageLinks(current: number, total: number): (number | "gap")[] {
-  const shown = new Set([1, total, current - 1, current, current + 1]);
-  const links: (number | "gap")[] = [];
-  let last = 0;
-  for (let page = 1; page <= total; page++) {
-    if (!shown.has(page)) continue;
-    if (page - last > 1) links.push("gap");
-    links.push(page);
-    last = page;
-  }
-  return links;
-}
-
-/** A plain left click, with no key held: anything else is the browser's (a new tab, a new window). */
-const isPlainClick = (event: React.MouseEvent) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+/** How far above the end of the list the next boats are asked for, so they're there on arrival. */
+const LOAD_AHEAD = "800px";
 
 export default function SearchResults({
   boats,
   totalCount,
-  currentPage,
-  totalPages,
+  hasMore,
+  loadingMore,
+  failed,
+  onLoadMore,
   showMap,
   region,
   places,
@@ -83,18 +69,26 @@ export default function SearchResults({
   const sort =
     SORT_OPTIONS.find((option) => option.value === searchParams.get("sort")) ?? SORT_OPTIONS[0];
 
-  /** A page's own address, filters and all: what its link opens in a new tab, and what a crawler follows. */
-  const pageHref = (page: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("page", String(page));
-    return `/boats/search?${params.toString()}`;
-  };
-  /** In this tab the page changes in place, like every other control here. */
-  const goToPage = (page: number) => (event: React.MouseEvent) => {
-    if (!isPlainClick(event)) return;
-    event.preventDefault();
-    updateSearchParams({ page });
-  };
+  // The next boats load as the end of the list comes near: no page numbers.
+  // After a failure the guest asks again with the button, not by scrolling.
+  const end = useRef<HTMLDivElement>(null);
+  const loadMore = useRef(onLoadMore);
+  useEffect(() => {
+    loadMore.current = onLoadMore;
+  });
+  useEffect(() => {
+    const mark = end.current;
+    if (!mark || !hasMore || failed) return;
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMore.current();
+      },
+      { rootMargin: LOAD_AHEAD }
+    );
+    watcher.observe(mark);
+    return () => watcher.disconnect();
+    // Watched again after each lot: when the end is still in view, the next one follows.
+  }, [hasMore, failed, boats.length]);
 
   return (
     <div className="space-y-6">
@@ -107,7 +101,6 @@ export default function SearchResults({
           {totalCount > 0 ? (
             <p className="mt-1 text-sm text-muted-foreground">
               {totalCount} boat{totalCount === 1 ? "" : "s"}
-              {totalPages > 1 ? ` · Page ${currentPage} of ${totalPages}` : ""}
             </p>
           ) : null}
         </div>
@@ -124,7 +117,7 @@ export default function SearchResults({
             {SORT_OPTIONS.map((option) => (
               <DropdownMenuItem
                 key={option.value}
-                onSelect={() => updateSearchParams({ sort: option.value, page: 1 })}
+                onSelect={() => updateSearchParams({ sort: option.value })}
                 className={cn(
                   "cursor-pointer justify-between py-2.5",
                   option.value === sort.value && "font-semibold"
@@ -158,46 +151,32 @@ export default function SearchResults({
         <SearchResultsFallback places={places} />
       )}
 
-      {totalPages > 1 ? (
-        <Pagination className="pt-4">
-          <PaginationContent>
-            {currentPage > 1 ? (
-              <PaginationItem>
-                <PaginationPrevious
-                  href={pageHref(currentPage - 1)}
-                  onClick={goToPage(currentPage - 1)}
-                />
-              </PaginationItem>
-            ) : null}
-
-            {pageLinks(currentPage, totalPages).map((page, index) =>
-              page === "gap" ? (
-                <PaginationItem key={`gap-${index}`}>
-                  <PaginationEllipsis />
-                </PaginationItem>
-              ) : (
-                <PaginationItem key={page}>
-                  <PaginationLink
-                    href={pageHref(page)}
-                    onClick={goToPage(page)}
-                    isActive={page === currentPage}
-                  >
-                    {page}
-                  </PaginationLink>
-                </PaginationItem>
-              )
-            )}
-
-            {currentPage < totalPages ? (
-              <PaginationItem>
-                <PaginationNext
-                  href={pageHref(currentPage + 1)}
-                  onClick={goToPage(currentPage + 1)}
-                />
-              </PaginationItem>
-            ) : null}
-          </PaginationContent>
-        </Pagination>
+      {hasMore ? (
+        <div ref={end} className="flex min-h-11 flex-col items-center justify-center gap-3 pt-4">
+          {loadingMore ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+              Loading more boats
+            </p>
+          ) : (
+            <>
+              {failed ? (
+                <p role="alert" className="text-sm text-muted-foreground">
+                  We couldn&apos;t load more boats.
+                </p>
+              ) : null}
+              {/* For a keyboard, and for when scrolling didn't do it. */}
+              <Button variant="secondary" size="chip" onClick={onLoadMore}>
+                {failed ? "Try again" : "Show more boats"}
+              </Button>
+            </>
+          )}
+        </div>
+      ) : boats.length > SEARCH_PAGE_SIZE ? (
+        // A list longer than its first lot says when it's over; a short one plainly is.
+        <p className="pt-4 text-center text-sm text-muted-foreground">
+          That&apos;s all {totalCount} boats.
+        </p>
       ) : null}
     </div>
   );

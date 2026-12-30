@@ -24,7 +24,7 @@ const SearchURLContext = createContext<SearchURL | null>(null);
 
 /**
  * The search page's filters live in the URL, and every control on the page
- * (filters, chips, sort, pages, the map) changes them through this one
+ * (filters, chips, sort, the map) changes them through this one
  * provider. One transition for all of them, so the results dim the same way
  * whichever control was used.
  */
@@ -37,6 +37,8 @@ export function SearchURLProvider({ children }: { children: ReactNode }) {
   const updateSearchParams = useCallback(
     (params: Record<string, ParamValue>) => {
       const next = new URLSearchParams(searchParams.toString());
+      // An old link's page number: the list loads as it's scrolled now, from the top.
+      next.delete("page");
       for (const [key, value] of Object.entries(params)) {
         if (value === null || value === undefined) next.delete(key);
         else next.set(key, String(value));

@@ -98,7 +98,7 @@ export function removeFilterTag(
   searchParams: URLSearchParams,
   tag: ActiveFilterTag
 ): Record<string, string | null> {
-  const updates: Record<string, string | null> = { page: "1" };
+  const updates: Record<string, string | null> = {};
 
   if (tag.id.startsWith("category-")) {
     const slug = tag.id.replace("category-", "");

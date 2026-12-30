@@ -13,7 +13,7 @@ import {
 } from "@/features/auth/client/email-code";
 import { OtpInput } from "@/features/auth/components/OtpInput";
 import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
-import { updateAccountDetails } from "@/features/profile/account.actions";
+import { addBookingPhone, updateAccountDetails } from "@/features/profile/account.actions";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -32,24 +32,42 @@ import {
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { useIsMobile } from "@/shared/lib/hooks/use-mobile";
+import { phoneRequiredSchema } from "@/shared/lib/validation/common";
+
+/** What a signed-in account still lacks to book: a name the crew can use, a phone to reach them on. */
+export interface MissingDetails {
+  name: boolean;
+  phone: boolean;
+}
+
+/** Said under the phone box: why it's asked for. */
+const PHONE_HINT = "So the crew can reach you about your trip.";
+const PHONE_PROBLEM = "Enter a valid phone number, like 305-555-0100.";
+const phoneIsValid = (typed: string) => phoneRequiredSchema.safeParse(typed.trim()).success;
 
 /**
- * "Your details", asked for when someone who isn't signed in presses the
- * booking page's button: a dialog on desktop, a drawer that comes most of the
- * way up on a phone. They give their name and email, then the 6-digit code we
- * email them, which signs them in or makes their account on the spot
- * (already verified, rule 2.2, and named as typed). `onDone` then carries on with the booking, so
- * they never leave the page. Someone signed in whose email isn't proven yet
- * (`unverifiedEmail`) only types the code, and someone signed in whose
- * account has no name yet (`nameOnly`: it was made by a code on the sign-in
- * page) only gives their name. With `codeOnly` they sign in so the page can
- * check a discount code that is for certain guests; nothing is booked after.
+ * "Your details", asked for when someone presses the booking page's button
+ * and we don't yet know who's booking or how to reach them: a dialog on
+ * desktop, a drawer that comes most of the way up on a phone. Someone who
+ * isn't signed in gives their name, email and phone number, then the 6-digit
+ * code we email them, which signs them in or makes their account on the spot
+ * (already verified, rule 2.2, and named as typed). `onDone` then carries on
+ * with the booking, so they never leave the page. Someone signed in whose
+ * email isn't proven yet (`unverifiedEmail`) types the code, and someone
+ * signed in whose account lacks a name or a phone number (`missing`: an
+ * account made by a code on the sign-in page, or with Google) gives only
+ * that. With `codeOnly` they sign in so the page can check a discount code
+ * that is for certain guests; nothing is booked after.
+ *
+ * The phone number is kept on an account that has none (addBookingPhone) and
+ * reaches the guest's record when they book, where the team and the crew
+ * read it.
  */
 export function AccountDialog({
   open,
   onOpenChange,
   unverifiedEmail,
-  nameOnly,
+  missing,
   instant,
   code,
   codeOnly,
@@ -58,7 +76,8 @@ export function AccountDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   unverifiedEmail: string | null;
-  nameOnly: boolean;
+  /** What the signed-in account lacks; null for a visitor, who is asked for everything. */
+  missing: MissingDetails | null;
   /** Booking and paying now, not sending a request: for the sentence under the title. */
   instant: boolean;
   /** Their discount code: Google leaves the page, and comes back with it. */
@@ -68,18 +87,37 @@ export function AccountDialog({
   onDone: () => void;
 }) {
   const isMobile = useIsMobile();
-  const title = unverifiedEmail ? "Confirm your email" : "Your details";
-  const description = unverifiedEmail
+  /** They proved their email here, before the page's own data caught up. */
+  const [proven, setProven] = useState(false);
+  const confirming = unverifiedEmail !== null && !proven;
+  const lacks = missing !== null && (missing.name || missing.phone) ? missing : null;
+  // A signed-in account is asked only for what it lacks, once its email is proven.
+  const details = lacks && !confirming ? lacks : null;
+  const next = instant ? "take you to pay" : "send your request";
+
+  const title = confirming
+    ? "Confirm your email"
+    : details && !details.name
+      ? "Your phone number"
+      : "Your details";
+  const description = confirming
     ? codeOnly
       ? `One quick check, then we'll try ${code}.`
       : "One quick check before you book."
     : codeOnly
       ? `Tell us who you are and we'll check ${code} for you.`
-      : `Almost there. Tell us who's booking and we'll ${instant ? "take you to pay" : "send your request"}.`;
-  const step = nameOnly ? (
-    <NameStep onDone={onDone} />
+      : details && !details.name
+        ? `One last thing, then we'll ${next}.`
+        : `Almost there. Tell us who's booking and we'll ${next}.`;
+  const step = details ? (
+    <DetailsStep missing={details} onDone={onDone} />
   ) : (
-    <AccountStep unverifiedEmail={unverifiedEmail} code={code} onDone={onDone} />
+    <AccountStep
+      unverifiedEmail={unverifiedEmail}
+      code={code}
+      // With their email proven, what the account still lacks is asked next.
+      onDone={lacks ? () => setProven(true) : onDone}
+    />
   );
 
   if (isMobile) {
@@ -156,24 +194,63 @@ function NameFields({
   );
 }
 
-/** Someone signed in whose account has no name: they give it, and the booking carries on. */
-function NameStep({ onDone }: { onDone: () => void }) {
+/** The phone number box, the same wherever it's asked. */
+function PhoneField({
+  id,
+  value,
+  onChange,
+  className,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  return (
+    <Field label="Phone number" htmlFor={`${id}-phone`} hint={PHONE_HINT} className={className}>
+      <Input
+        id={`${id}-phone`}
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        required
+        aria-describedby={`${id}-phone-message`}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </Field>
+  );
+}
+
+/** Someone signed in whose account lacks a name or a phone number: they give it, and the booking carries on. */
+function DetailsStep({ missing, onDone }: { missing: MissingDetails; onDone: () => void }) {
   const id = useId();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
+    if (missing.phone && !phoneIsValid(phone)) return setError(PHONE_PROBLEM);
     setBusy(true);
     setError(null);
-    const result = await updateAccountDetails({
-      firstName: tidyName(firstName),
-      lastName: tidyName(lastName),
-    });
-    if (!result.success) {
-      setBusy(false);
-      return setError(result.error ?? "We couldn't save that. Please try again.");
+    const saves = [
+      missing.name
+        ? () =>
+            updateAccountDetails({
+              firstName: tidyName(firstName),
+              lastName: tidyName(lastName),
+            })
+        : null,
+      missing.phone ? () => addBookingPhone({ phoneNumber: phone }) : null,
+    ];
+    for (const run of saves) {
+      const result = await run?.();
+      if (result && !result.success) {
+        setBusy(false);
+        return setError(result.error ?? "We couldn't save that. Please try again.");
+      }
     }
     // Stays busy: the dialog closes and the booking carries on.
     onDone();
@@ -188,13 +265,18 @@ function NameStep({ onDone }: { onDone: () => void }) {
       }}
     >
       <div className="grid grid-cols-2 gap-3">
-        <NameFields
-          id={id}
-          firstName={firstName}
-          lastName={lastName}
-          onFirstName={setFirstName}
-          onLastName={setLastName}
-        />
+        {missing.name ? (
+          <NameFields
+            id={id}
+            firstName={firstName}
+            lastName={lastName}
+            onFirstName={setFirstName}
+            onLastName={setLastName}
+          />
+        ) : null}
+        {missing.phone ? (
+          <PhoneField id={id} value={phone} onChange={setPhone} className="col-span-2" />
+        ) : null}
       </div>
       {error ? (
         <p role="alert" className="text-meta text-destructive">
@@ -216,7 +298,7 @@ function pageWithCode(code: string | null): string {
   return `${window.location.pathname}?${query}`;
 }
 
-/** The dialog's two steps: who's booking (or just "email me a code"), then the code. */
+/** The dialog's two steps: who's booking and their phone (or just "email me a code"), then the code. */
 function AccountStep({
   unverifiedEmail,
   code: offerCode,
@@ -231,12 +313,17 @@ function AccountStep({
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState(unverifiedEmail ?? "");
+  const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
+  /** The code was right: only the phone number is left to save. */
+  const [proven, setProven] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function send() {
+    // Checked before the code goes out: once it's confirmed they're signed in.
+    if (!signedIn && !phoneIsValid(phone)) return setError(PHONE_PROBLEM);
     setBusy(true);
     setError(null);
     const problem = await (signedIn ? sendVerifyCode(email) : sendSignInCode(email));
@@ -249,16 +336,27 @@ function AccountStep({
   async function confirm() {
     setBusy(true);
     setError(null);
-    // A new account is made with the name typed here; an existing one keeps its own.
-    const problem = await (signedIn
-      ? verifyEmailWithCode(email, code)
-      : signInWithCode(email, code, {
-          firstName: tidyName(firstName),
-          lastName: tidyName(lastName),
-        }));
-    if (problem) {
-      setBusy(false);
-      return setError(problem);
+    if (!proven) {
+      // A new account is made with the name typed here; an existing one keeps its own.
+      const problem = await (signedIn
+        ? verifyEmailWithCode(email, code)
+        : signInWithCode(email, code, {
+            firstName: tidyName(firstName),
+            lastName: tidyName(lastName),
+          }));
+      if (problem) {
+        setBusy(false);
+        return setError(problem);
+      }
+      setProven(true);
+    }
+    // The phone they typed goes on the account they're now signed in to, when it has none.
+    if (!signedIn) {
+      const saved = await addBookingPhone({ phoneNumber: phone });
+      if (!saved.success) {
+        setBusy(false);
+        return setError(saved.error ?? "We couldn't save your phone number. Please try again.");
+      }
     }
     // Stays busy: the dialog closes and the booking carries on.
     onDone();
@@ -351,6 +449,7 @@ function AccountStep({
             onChange={(event) => setEmail(event.target.value)}
           />
         </Field>
+        <PhoneField id={id} value={phone} onChange={setPhone} className="col-span-2" />
       </div>
       {problem}
       <EmailOffersLine line="agree" newTab />

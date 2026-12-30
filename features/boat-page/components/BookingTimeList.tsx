@@ -23,12 +23,13 @@ const NO_WINDOWS: BusyWindow[] = [];
  * hours, notice, turnaround) come with the booking options, so every time
  * offered is one the server will take.
  */
-function useBoatTimeSlots({
+export function useBoatTimeSlots({
   date,
   options,
   rate,
 }: {
-  date: LocalDate;
+  /** Null until a day is picked: nothing is asked for, and there are no times. */
+  date: LocalDate | null;
   options: BoatBookingOptions;
   rate: BookableRate;
 }) {
@@ -38,7 +39,9 @@ function useBoatTimeSlots({
     staleTime: 30_000,
     // Without it the times still follow the boat's rules (below).
     retry: false,
+    enabled: date !== null,
     queryFn: async () => {
+      if (!date) return [];
       const from = atLocalMinutes(date, 0, options.timezone);
       const to = atLocalMinutes(addDays(date, span), 0, options.timezone);
       const res = await fetch(
@@ -53,11 +56,17 @@ function useBoatTimeSlots({
   // booking page checks the time again before anything is held.
   const windows = busyQuery.data ?? (busyQuery.isError ? NO_WINDOWS : null);
   const slots = useMemo(() => {
-    if (!windows) return [];
+    if (!windows || !date) return [];
     return startTimesFor(date, options, rate, windows, new Date());
   }, [date, options, rate, windows]);
 
-  return { slots, loading: busyQuery.isLoading, error: busyQuery.isError };
+  return {
+    slots,
+    loading: busyQuery.isLoading,
+    error: busyQuery.isError,
+    /** The times are worked out: a start that isn't among them isn't open. */
+    ready: date !== null && windows !== null,
+  };
 }
 
 /** The start times free on a day for the picked length, in half hours, on the boat's clock. */

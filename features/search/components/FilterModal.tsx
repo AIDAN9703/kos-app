@@ -7,6 +7,11 @@ import { Minus, Plus } from "lucide-react";
 import { useSearchURL } from "@/features/search/hooks/useSearchURL";
 import { SEARCH_AMENITIES, searchAmenity } from "@/features/search/lib/amenities";
 import type { CategoryOption } from "@/features/search/lib/categories";
+import {
+  LENGTH_PRESETS,
+  PRICE_PRESETS,
+  type RangePreset,
+} from "@/features/search/lib/quick-filters";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -69,6 +74,13 @@ function filtersFrom(searchParams: URLSearchParams): Filters {
     amenities: parseArrayParam(searchParams.get("features")).filter((id) => searchAmenity(id)),
   };
 }
+
+/** The bar's ready-made ranges as this panel's chips: an open end is the slider's own. */
+const chipsFor = (presets: readonly RangePreset[], full: Range) =>
+  presets.map(({ label, min, max }) => ({
+    label,
+    range: [min ?? full[0], max ?? full[1]] as Range,
+  }));
 
 const isNarrowed = (range: Range, full: Range) => range[0] > full[0] || range[1] < full[1];
 
@@ -340,7 +352,6 @@ export default function FilterModal({ categories, isOpen, onClose }: FilterModal
       passengers: guests > 1 ? guests : null,
       category: types.length > 0 ? types.join(",") : null,
       features: amenities.length > 0 ? amenities.join(",") : null,
-      page: 1,
     });
     onClose();
   }
@@ -356,11 +367,7 @@ export default function FilterModal({ categories, isOpen, onClose }: FilterModal
         step={250}
         prefix="$"
         plusAtMax
-        presets={[
-          { label: "Under $1,000", range: [0, 1000] },
-          { label: "$1,000 to $5,000", range: [1000, 5000] },
-          { label: "$5,000 and up", range: [5000, PRICE_MAX] },
-        ]}
+        presets={chipsFor(PRICE_PRESETS, NO_FILTERS.price)}
       />
 
       <RangeSection
@@ -372,11 +379,7 @@ export default function FilterModal({ categories, isOpen, onClose }: FilterModal
         step={1}
         suffix="ft"
         plusAtMax
-        presets={[
-          { label: "Up to 30 ft", range: [0, 30] },
-          { label: "30 to 60 ft", range: [30, 60] },
-          { label: "60 ft and up", range: [60, LENGTH_MAX] },
-        ]}
+        presets={chipsFor(LENGTH_PRESETS, NO_FILTERS.length)}
       />
 
       <RangeSection

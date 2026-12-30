@@ -19,8 +19,10 @@ import MapPin, { type Pin } from "./MapPin";
 type Box = { ne: { lat: number; lng: number }; sw: { lat: number; lng: number } };
 
 interface SearchMapProps {
-  /** The boats on this page of results that have a spot on the map. */
+  /** The boats loaded so far that have a spot on the map. */
   locations: BoatLocation[];
+  /** The search they answer (searchKey): the map is placed again only when it changes. */
+  search: string;
   /** The area being searched, when there is one: the map opens on it. */
   boundingBox?: Box;
 }
@@ -40,7 +42,7 @@ function pinsFor(locations: BoatLocation[]): Pin[] {
 }
 
 /**
- * The search's map: a pin for each boat on the page (or each dock), and
+ * The search's map: a pin for each boat loaded so far (or each dock), and
  * "Search this area" once it's been moved. It waits for the Maps script the
  * site loads once (GoogleMapsScript); the provider here only reads it.
  */
@@ -53,7 +55,7 @@ export default function SearchMap(props: SearchMapProps) {
   );
 }
 
-function MapWithPins({ locations, boundingBox }: SearchMapProps) {
+function MapWithPins({ locations, search, boundingBox }: SearchMapProps) {
   const map = useMap();
   const { updateSearchParams } = useSearchURL();
   const pins = useMemo(() => pinsFor(locations), [locations]);
@@ -67,8 +69,8 @@ function MapWithPins({ locations, boundingBox }: SearchMapProps) {
   const sentBox = useRef<string | null>(null);
 
   // Place the map: on the area searched, else around the boats found, else on the whole coast.
+  // More boats loading under the same search add their pins and leave the view alone.
   const searched = boundingBox ? boxKey(boundingBox) : null;
-  const found = pins.map((pin) => pin.key).join("|");
   useEffect(() => {
     if (!map) return;
     if (searched !== null && searched === sentBox.current) return;
@@ -85,9 +87,10 @@ function MapWithPins({ locations, boundingBox }: SearchMapProps) {
     placedView.current = null;
     // An area is shown edge to edge; boats get room around them for their pins.
     map.fitBounds(bounds, boundingBox ? 0 : 64);
-    // `searched` and `found` stand for boundingBox and pins: new objects on every render.
+    // `searched` stands for boundingBox, a new object on every render; the pins are read as
+    // they are when the search changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, searched, found]);
+  }, [map, searched, search]);
 
   /** The map came to rest: the first time after being placed is that view; any other is a move. */
   function onIdle({ map: at }: MapEvent) {
@@ -120,7 +123,6 @@ function MapWithPins({ locations, boundingBox }: SearchMapProps) {
       ne_lng: box.ne.lng,
       sw_lat: box.sw.lat,
       sw_lng: box.sw.lng,
-      page: 1,
     });
   }
 

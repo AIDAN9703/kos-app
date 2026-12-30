@@ -47,8 +47,9 @@ import { ReservedBadge } from "./ReservedBadge";
  * same, or the code stopped working, nothing is booked, and the page shows the
  * new price and asks for a second press.
  * Booking needs the terms tick (recorded on the trip). Someone who isn't
- * signed in is asked who they are when they press the button (AccountDialog),
- * and the booking carries on from there, so it never leaves the page.
+ * signed in is asked who they are, and for a phone number, when they press
+ * the button (AccountDialog); someone signed in is asked only for what their
+ * account lacks. The booking carries on from there, so it never leaves the page.
  */
 export function BookTripClient({
   boat,
@@ -62,8 +63,11 @@ export function BookTripClient({
   initialQuote: BoatQuote;
   /** The code this browser remembers, when it may work once we know who they are (getMyOffer). */
   retryCode: string | null;
-  /** Null until the visitor signs in, on this page. `named`: the account says who they are. */
-  user: { email: string; emailVerified: boolean; named: boolean } | null;
+  /**
+   * Null until the visitor signs in, on this page. `named`: the account says who they are.
+   * `hasPhone`: it has a number to reach them on.
+   */
+  user: { email: string; emailVerified: boolean; named: boolean; hasPhone: boolean } | null;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -110,8 +114,8 @@ export function BookTripClient({
       bookButton.current?.focus({ preventScroll: true });
     }
   }, [error, waiting]);
-  // Booking needs a proven email and a name the crew can use.
-  const ready = signedIn || (user?.emailVerified === true && user.named);
+  // Booking needs a proven email, a name the crew can use and a phone number to reach them on.
+  const ready = signedIn || (user?.emailVerified === true && user.named && user.hasPhone);
 
   /** Puts a price on the page, with what it says about the code it was asked with. */
   function show(next: BoatQuote) {
@@ -367,7 +371,7 @@ export function BookTripClient({
           if (!open) setAsking(null);
         }}
         unverifiedEmail={user && !user.emailVerified ? user.email : null}
-        nameOnly={user?.emailVerified === true && !user.named}
+        missing={user ? { name: !user.named, phone: !user.hasPhone } : null}
         instant={instant}
         code={applied?.code ?? codeToRetry(refused)}
         codeOnly={asking === "code"}

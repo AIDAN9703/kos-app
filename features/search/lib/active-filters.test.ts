@@ -6,7 +6,7 @@ describe("the region's chip", () => {
     const params = new URLSearchParams("region=hamptons&passengers=8&page=3");
     const tags = getActiveFilterTags(params, "Hamptons");
     expect(tags.map((tag) => tag.label)).toEqual(["8+ guests", "Hamptons"]);
-    expect(removeFilterTag(params, tags[1])).toEqual({ page: "1", region: null });
+    expect(removeFilterTag(params, tags[1])).toEqual({ region: null });
   });
 
   it("isn't there without a region", () => {

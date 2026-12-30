@@ -4,6 +4,7 @@ import { useState } from "react";
 import { List, Map, SlidersHorizontal, X } from "lucide-react";
 
 import FilterModal from "./FilterModal";
+import QuickRangeFilter from "./QuickRangeFilter";
 import { useSearchURL } from "@/features/search/hooks/useSearchURL";
 import {
   countActiveFilters,
@@ -11,6 +12,7 @@ import {
   removeFilterTag,
 } from "@/features/search/lib/active-filters";
 import type { CategoryOption } from "@/features/search/lib/categories";
+import { LENGTH_PRESETS, PRICE_PRESETS } from "@/features/search/lib/quick-filters";
 import { Button } from "@/shared/components/ui/button";
 
 interface SearchFilterBarProps {
@@ -21,11 +23,14 @@ interface SearchFilterBarProps {
   onMapToggle: (on: boolean) => void;
 }
 
+/** The filters the quick chips show themselves, so they get no chip of their own. */
+const QUICK = ["price", "length"];
+
 /**
- * The bar under the site's top bar: Filters, a chip for each filter that's
- * on (tap one to drop it), and the map switch. One line, always: the chips
- * scroll sideways instead of wrapping, so the bar's height never changes
- * under the map.
+ * The bar under the site's top bar: Filters, the two quick filters (Size and
+ * Budget, one pick each), a chip for each other filter that's on (tap one to
+ * drop it), and the map switch. One line, always: the chips scroll sideways
+ * instead of wrapping, so the bar's height never changes under the map.
  */
 export default function SearchFilterBar({
   categories,
@@ -37,7 +42,9 @@ export default function SearchFilterBar({
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const filterCount = countActiveFilters(searchParams);
-  const tags = getActiveFilterTags(searchParams, region);
+  const all = getActiveFilterTags(searchParams, region);
+  const tags = all.filter((tag) => !QUICK.includes(tag.id));
+  const inWords = (id: string) => all.find((tag) => tag.id === id)?.label ?? null;
 
   return (
     <>
@@ -59,6 +66,26 @@ export default function SearchFilterBar({
           </Button>
 
           <ul className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <li className="shrink-0">
+              <QuickRangeFilter
+                name="Size"
+                any="Any size"
+                presets={LENGTH_PRESETS}
+                minKey="minLength"
+                maxKey="maxLength"
+                custom={inWords("length")}
+              />
+            </li>
+            <li className="shrink-0">
+              <QuickRangeFilter
+                name="Budget"
+                any="Any budget"
+                presets={PRICE_PRESETS}
+                minKey="minPrice"
+                maxKey="maxPrice"
+                custom={inWords("price")}
+              />
+            </li>
             {tags.map((tag) => (
               <li key={tag.id} className="shrink-0">
                 <Button

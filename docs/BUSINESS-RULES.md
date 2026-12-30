@@ -54,6 +54,11 @@ shown, and section 16 lists every one for Luke to confirm or change._
   - An account needs only basic information (Luke's D1): an email, which a code is sent
     to for signing in, or a name, an email and a password at sign-up. The phone is
     optional, and a name can be one letter.
+  - Booking on the website asks for a phone number (Luke, 2026-12-29), so the crew can
+    reach the guest: the booking page takes it with the name and email, and asks an
+    account that has none before the request or the payment goes in. The number fills
+    the guest's customer record when it has none, and never replaces one that's there
+    (2.1). It isn't proven by a text, so signing in by text still needs one that is.
   - Signing in takes each person to their own place (2026-11-06): admins to the admin,
     brokers to the broker portal, owners to the owner portal, captains to their
     dashboard, crew to their Crew trips page, and everyone else to their profile.

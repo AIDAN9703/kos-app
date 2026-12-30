@@ -33,6 +33,9 @@ vi.mock("@/features/availability/queries/imported-events.reads", () => ({
 vi.mock("@/features/customers/use-cases/customer-for-guest", () => ({
   customerForGuest: async () => ({ id: "customer-1", name: "Robin" }),
 }));
+vi.mock("@/features/customers/use-cases/phone-customer-from-account", () => ({
+  phoneCustomerFromAccount: async (_ctx: unknown, input: { customer: unknown }) => input.customer,
+}));
 vi.mock("@/features/customers/use-cases/record-consent", () => ({ recordConsent: vi.fn() }));
 vi.mock("@/features/offers/use-cases/claim-offer", () => ({ claimOffer: m.claimOffer }));
 vi.mock("@/features/pipeline/use-cases/assignee", () => ({ assigneeForNew: async () => null }));

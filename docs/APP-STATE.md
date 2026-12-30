@@ -535,6 +535,19 @@ trips (PORTALS 9.2).
   plus the service fee (4.1). Busy times show with no names. A start time names its zone
   ("10:00 AM EST"), as every time a guest reads does. Boarding details and parking are
   never on it, nor in what the public API gives.
+  - Changing the length (4, 6, 8 hours) keeps what's on the form: the day, the guests and
+    the start time (Luke, 2026-12-29; it used to clear the start). Where the new length
+    can't start then (it would run into a booking, or past the boat's hours), the card
+    says "2:00 PM isn't open for 8 hours. Pick another start time." and the button waits;
+    going back to the first length brings the start back.
+- **The booking page asks for a phone number** (Luke, 2026-12-29, rule 2.2). Its **Your
+  details** pop-up takes a first name, last name, email and phone number from a visitor;
+  a signed-in account is asked only for what it lacks (a name, a phone), as **Your phone
+  number**. A number that isn't one is refused before any code is emailed. It's saved on
+  an account that has none (`addBookingPhone`; an account with a number keeps it), and the
+  booking fills the guest's customer record with it when that has none
+  (`phoneCustomerFromAccount`), which is where the team, the crew and the trip's texts
+  read it. Both Request to book and Instant Book ask.
 - **Instant Book** (on boats that allow it) just means "pay now". The guest picks a time
   and pays the full price: there is no deposit (rule 8.2). The time is held for 35
   minutes while they're in checkout. Paying makes the trip Reserved; the owner is then
@@ -2037,6 +2050,19 @@ Financials replaced Report on 2026-11-18):
 - The marketing site: about 30 public pages, the news blog, and Google reviews as
   testimonials.
 - Boat search with the map and filters, and the boat pages.
+  - **The list loads as it's scrolled** (Luke, 2026-12-29): no page numbers. The first 12
+    boats come with the page and each next 12 load as the end comes near
+    (`GET /api/boats/search`, the page's own filters and order), with their pins added to
+    the map without moving it. "Show more boats" does the same for a keyboard, a lot that
+    fails offers "Try again", and a long list ends "That's all 173 boats." Coming back from
+    a boat's page finds the list as long as it was left, at the same place. An old link's
+    `?page=` shows the list from the top.
+  - **Size and Budget on the filter bar** (Luke, 2026-12-29): two chips beside Filters,
+    one pick each (Up to 40 ft, 40 to 60, 60 to 80, 80 and up; Under $1,500, $1,500 to
+    $3,000, $3,000 to $5,000, $5,000 and up, on the all-in "from" price). The boats change
+    at once; a chip that's on is navy, reads its range, and takes it off with "Any size" or
+    "Any budget". The full Filters panel offers the same ranges
+    (`features/search/lib/quick-filters.ts`).
   - **The places it offers** (the menu, the footer, the home page's tiles and a search with
     no results) are one list, worked out from the live boats: Miami, Fort Lauderdale, Naples
     and West Palm Beach by their area on the map, and every other region that's on and has

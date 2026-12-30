@@ -44,7 +44,7 @@ import {
   formatPhoneNumberE164,
   formatPhoneNumberForDisplay,
 } from "@/shared/lib/utils/general-utils";
-import { passwordSchema } from "@/shared/lib/validation/common";
+import { passwordSchema, phoneRequiredSchema } from "@/shared/lib/validation/common";
 
 /**
  * Profile data layer: the signed-in person's own account, how they hear from
@@ -214,6 +214,28 @@ export async function updateMyAccount(input: Partial<ProfileFormValues>): Promis
       guestActor(me)
     );
   }
+}
+
+/**
+ * The phone number a guest gives to book with (the booking page asks for one,
+ * "Your details"). Saved on an account that has none. An account that already
+ * has a number keeps it: changing a number is the profile's own step, since it
+ * un-proves it and text sign-in goes by it. The guest's customer record takes
+ * the number when they book (phoneCustomerFromAccount).
+ */
+export async function addMyPhone(input: { phoneNumber: string }): Promise<void> {
+  const me = await assertSignedIn();
+  const parsed = phoneRequiredSchema.safeParse(input?.phoneNumber?.trim());
+  if (!parsed.success) {
+    throw new UserFacingError("Enter a valid phone number, like 305-555-0100.");
+  }
+  const current = await profileService.getAccount(me.id);
+  if (!current) throw new UserFacingError("Account not found", 404);
+  if (current.phoneNumber) return;
+  await profileService.updateAccount(me.id, {
+    phoneNumber: formatPhoneNumberE164(parsed.data),
+    phoneVerified: false,
+  });
 }
 
 const contactPreferencesSchema = z

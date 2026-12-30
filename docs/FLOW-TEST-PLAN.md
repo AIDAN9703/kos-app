@@ -43,15 +43,19 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
 - [ ] Private window, signed out: home → search a place → open the boat → pick a length,
       a date, a start time and guests. The total is the charter plus the 3.99% service
       fee.
+      Change the length after picking: the date, the start time and the guests stay.
 - [ ] **Request to book** → the booking page opens straight away, signed out. Tick the
       terms → **Send request** → a **Your details** pop-up (a drawer on a phone) takes a
-      name and email → **Continue** → type the emailed code (it prints in the terminal) →
+      name, email and phone number → **Continue** → type the emailed code (it prints in the terminal) →
       **Confirm**. The request is sent without pressing the button again.
 - [ ] The booking page reads **Request to book**: the boat, your trip, any add-ons, and
       the price card. Tick the terms → **Send request**. You land on the trip page:
       **Request sent**.
 - [ ] Terminal: the guest's "request received" email, the owner's ask with its `/o/…`
       link, and the team alert.
+- [ ] The guest's page in the Directory shows the phone number typed in the pop-up. Signed
+      in with an account that has no phone (one made with Google, say), **Send request**
+      asks for it first, as **Your phone number**.
 - [ ] Yours: the trip is in Trips, **Requested**, with the owner line "Asked … · answer
       by …". The staff trip page shows "Terms accepted" with the date.
 - [ ] Open the owner's link and answer **Yes**. The trip becomes **Quoted**, the date is

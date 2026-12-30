@@ -26,7 +26,7 @@ function dateOf(value: Query[keyof Query]): Date | null {
  * on the boat page (?start=&end=&guests=). Without a time, or for a boat that
  * can't be booked online, it's back to the boat page (asking a question there
  * needs no account, rule 2.2). A visitor who isn't signed in sees the page all
- * the same: its last step takes their name and email and signs them up there
+ * the same: its last step takes their name, email and phone number and signs them up there
  * (proxy.ts lets this one page through).
  *
  * A visitor's code fills itself in: the one in the link (?code=, kept through
@@ -107,6 +107,7 @@ export default async function BookingDetailsPage({
                   email: session.user.email,
                   emailVerified: session.user.emailVerified,
                   named: Boolean(session.user.firstName?.trim()),
+                  hasPhone: Boolean(session.user.phoneNumber?.trim()),
                 }
               : null
           }

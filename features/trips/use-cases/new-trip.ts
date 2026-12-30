@@ -4,6 +4,7 @@ import { findBusyConflicts } from "@/features/availability/queries/busy-time.rea
 import { findImportClashes } from "@/features/availability/queries/imported-events.reads";
 import type { CustomerRow } from "@/features/customers/customer.types";
 import { customerForGuest } from "@/features/customers/use-cases/customer-for-guest";
+import { phoneCustomerFromAccount } from "@/features/customers/use-cases/phone-customer-from-account";
 import { recordConsent } from "@/features/customers/use-cases/record-consent";
 import { claimOffer } from "@/features/offers/use-cases/claim-offer";
 import { assigneeForNew } from "@/features/pipeline/use-cases/assignee";
@@ -66,7 +67,8 @@ export async function boatsForNewTrip(
 
 /**
  * What a guest booking checks and creates, shared by request to book and
- * Instant Book: the guest's customer, the boat's rules in guest mode (every
+ * Instant Book: the guest's customer (with the phone they gave to book, when
+ * it had none), the boat's rules in guest mode (every
  * broken rule is hard), the trip and its one boat, SMS consent when given,
  * the guest's "I agree to the Terms" (recordTermsAccepted), and the lines
  * priced from the boat's rates with the guest's add-ons (only ones the boat
@@ -103,7 +105,11 @@ export async function createGuestTrip(
 }> {
   if (ctx.actor.kind !== "GUEST") throw new AccessDenied("Sign in to book.", 401);
   const userId = ctx.actor.userId;
-  const customer = await customerForGuest(ctx, { userId });
+  // The phone the booking page asked for reaches the record the team and the crew read.
+  const customer = await phoneCustomerFromAccount(ctx, {
+    userId,
+    customer: await customerForGuest(ctx, { userId }),
+  });
   const { facts, regionId } = await boatsForNewTrip(ctx, [input.boat]);
   const boat = facts[0];
   const { startsAt, endsAt, guestCount } = input.boat;

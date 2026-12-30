@@ -193,6 +193,7 @@ const {
 } = await import("./index");
 const { customerForGuest } = await import("./customer-for-guest");
 const { nameCustomerFromAccount } = await import("./name-customer-from-account");
+const { phoneCustomerFromAccount } = await import("./phone-customer-from-account");
 const { setStripeCustomerId } = await import("./set-stripe-customer-id");
 
 const now = new Date("2026-10-22T15:00:00.000Z");
@@ -1853,5 +1854,48 @@ describe("nameCustomerFromAccount", () => {
       nameCustomerFromAccount(ctx({ kind: "GUEST", userId: "u-2" }), said)
     ).rejects.toBeInstanceOf(AccessDenied);
     expect(store.customers[0].name).toBe("jsmith88");
+  });
+});
+
+describe("phoneCustomerFromAccount", () => {
+  const guest = { kind: "GUEST", userId: "u-1" } as const;
+  const account = (phoneNumber: string | null) =>
+    user({ id: "u-1", email: "jane@example.com", phoneNumber });
+
+  it("gives a customer with no phone the one on their account, as it's stored", async () => {
+    const customer = seed({ id: "c-1", email: "jane@example.com", userId: "u-1" });
+    account("(305) 555-0100");
+    const after = await phoneCustomerFromAccount(ctx(guest), { userId: "u-1", customer });
+    expect(after.phone).toBe("+13055550100");
+    expect(store.customers[0].phone).toBe("+13055550100");
+    expect(store.events).toHaveLength(1);
+  });
+
+  it("never replaces a phone the record already has", async () => {
+    const customer = seed({ id: "c-1", phone: "+13055550199", userId: "u-1" });
+    account("+13055550100");
+    const after = await phoneCustomerFromAccount(ctx(guest), { userId: "u-1", customer });
+    expect(after.phone).toBe("+13055550199");
+    expect(store.events).toHaveLength(0);
+  });
+
+  it("changes nothing for an account with no phone, or a record that isn't theirs", async () => {
+    const mine = seed({ id: "c-1", userId: "u-1" });
+    account(null);
+    expect(
+      (await phoneCustomerFromAccount(ctx(guest), { userId: "u-1", customer: mine })).phone
+    ).toBe(null);
+    store.users[0].phoneNumber = "+13055550100";
+    const theirs = seed({ id: "c-2", userId: "u-2" });
+    expect(
+      (await phoneCustomerFromAccount(ctx(guest), { userId: "u-1", customer: theirs })).phone
+    ).toBe(null);
+    await expect(
+      phoneCustomerFromAccount(ctx({ kind: "GUEST", userId: "u-2" }), {
+        userId: "u-1",
+        customer: mine,
+      })
+    ).rejects.toBeInstanceOf(AccessDenied);
+    expect(store.events).toHaveLength(0);
   });
 });

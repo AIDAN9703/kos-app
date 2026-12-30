@@ -30,6 +30,17 @@ export async function updateAccountDetails(
   }
 }
 
+/** The phone a guest gives on the booking page: kept on an account that has none (addMyPhone). */
+export async function addBookingPhone(input: { phoneNumber: string }): Promise<ActionResult> {
+  try {
+    await profile.addMyPhone(input);
+    revalidateProfile();
+    return { success: true, data: null };
+  } catch (error) {
+    return actionError(error, "We couldn't save your phone number. Please try again.");
+  }
+}
+
 /** Texts about trips and marketing email: consent on the person's customer record. */
 export async function updateContactPreferences(
   input: profile.ContactPreferencesInput

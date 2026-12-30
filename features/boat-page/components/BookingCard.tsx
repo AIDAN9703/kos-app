@@ -16,13 +16,14 @@ import { PriceLines } from "@/shared/components/ui/price-lines";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 import { BookingCalendar } from "./BookingCalendar";
-import { BookingTimeList } from "./BookingTimeList";
+import { BookingTimeList, useBoatTimeSlots } from "./BookingTimeList";
 import { GuestsRow, PickerCell, PriceHeader, rateLines } from "./booking-fields";
 
 /**
  * What the guest has picked so far: a length, a day, a start minute and the
  * guests. The card keeps its own; the phone's bar keeps one above its drawer,
- * so closing the drawer doesn't lose the picks.
+ * so closing the drawer doesn't lose the picks. Changing the length keeps the
+ * rest: the day, the guests and the start time.
  */
 export function useBooking(options: BoatBookingOptions) {
   const [rateId, setRateId] = useState(options.rates[0]?.rateId ?? "");
@@ -69,7 +70,15 @@ export function BookingCard({
 
   // A bookable boat has at least one length; the first is picked to start with.
   const rate = options.rates.find((r) => r.rateId === rateId) ?? options.rates[0];
-  const startsAt = date && minute !== null ? atLocalMinutes(date, minute, options.timezone) : null;
+  // The start picked for one length stays picked for another. Where the new
+  // length doesn't fit from it (it would run past closing, or into a booking),
+  // the card says so and asks for another start; the pick itself is kept, so
+  // going back to the first length brings it back.
+  const times = useBoatTimeSlots({ date, options, rate });
+  const startFits =
+    minute === null || !times.ready || times.slots.some((slot) => slot.minute === minute);
+  const startsAt =
+    date && minute !== null && startFits ? atLocalMinutes(date, minute, options.timezone) : null;
 
   // The times depend on the day, so the day is asked for first.
   const picker =
@@ -78,7 +87,7 @@ export function BookingCard({
         date={date}
         options={options}
         rate={rate}
-        selectedMinute={minute}
+        selectedMinute={startFits ? minute : null}
         onSelect={(m) => {
           setMinute(m);
           setOpen(false);
@@ -107,11 +116,7 @@ export function BookingCard({
           label="Length"
           name={lengthName}
           value={rate.rateId}
-          onChange={(id) => {
-            setRateId(id);
-            // A start that fit one length may not fit another.
-            setMinute(null);
-          }}
+          onChange={setRateId}
           options={options.rates.map((r) => ({
             value: r.rateId,
             label: r.label,
@@ -169,6 +174,12 @@ export function BookingCard({
           {picker}
         </PopoverContent>
       </Popover>
+
+      {minute !== null && !startFits ? (
+        <p role="status" className="text-sm text-warning">
+          {clockLabel(minute)} isn&apos;t open for {rate.label}. Pick another start time.
+        </p>
+      ) : null}
 
       <div>
         <Button
