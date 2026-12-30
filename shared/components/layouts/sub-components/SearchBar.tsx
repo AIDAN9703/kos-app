@@ -1,7 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  usePathname,
+  useRouter,
+  useSearchParams,
+  type ReadonlyURLSearchParams,
+} from "next/navigation";
 import { Minus, Plus, Search } from "lucide-react";
 import {
   PlacesAutocomplete,
@@ -43,20 +48,23 @@ const stepper =
 
 /**
  * The search as the results page has it now (its place's name, its group
- * size), and how to open the results for a new one. On the results page a
- * new search keeps the other filters; from anywhere else it starts clean.
+ * size), and how to open the results for a new one.
  */
-function useBoatSearch() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const onResults = usePathname() === RESULTS_PATH;
-
-  const near = (onResults && parseStringParam(searchParams.get("near"))) || "";
-  const guests = (onResults && parseNumberParam(searchParams.get("passengers"))) || 0;
-
+type BoatSearch = {
+  near: string;
+  guests: number;
   /** `place`: a new one, "none" to search everywhere, or "same" to leave it as it is. */
-  function search(place: PickedPlace | "none" | "same", group: number) {
-    const params = new URLSearchParams(onResults ? searchParams.toString() : "");
+  search: (place: PickedPlace | "none" | "same", group: number) => void;
+};
+
+/**
+ * Opens the results for a search. `kept` is the results page's own URL, whose
+ * other filters a new search keeps; with null the search starts clean.
+ */
+function useOpenResults(kept: ReadonlyURLSearchParams | null): BoatSearch["search"] {
+  const router = useRouter();
+  return function search(place, group) {
+    const params = new URLSearchParams(kept?.toString() ?? "");
     if (place !== "same") PLACE_KEYS.forEach((key) => params.delete(key));
     if (typeof place === "object") {
       params.set("near", place.label);
@@ -70,19 +78,46 @@ function useBoatSearch() {
     else params.delete("passengers");
     params.set("page", "1");
     router.push(`${RESULTS_PATH}?${params.toString()}`);
-  }
+  };
+}
 
-  return { near, guests, search };
+/** The search read from the URL: the results page's own, a clean one anywhere else. */
+function useUrlSearch(): BoatSearch {
+  const searchParams = useSearchParams();
+  const onResults = usePathname() === RESULTS_PATH;
+  const search = useOpenResults(onResults ? searchParams : null);
+  return {
+    near: (onResults && parseStringParam(searchParams.get("near"))) || "",
+    guests: (onResults && parseNumberParam(searchParams.get("passengers"))) || 0,
+    search,
+  };
 }
 
 /**
- * The site's one search: a pill in two parts, where and who, then a Search
- * button. It waits for its button, so the group can be set after the place,
- * and searching with nothing filled in opens the whole fleet. On the results
- * page it starts from the search already made.
+ * The site's one search, where the page may be the results: it starts from
+ * the search already made there. It reads the URL, so put it in a Suspense of
+ * its own: without one, the whole boundary around it leaves the page's first
+ * HTML and renders in the browser.
  */
-export default function SearchBar({ size = "hero" }: SearchBarProps) {
-  const current = useBoatSearch();
+export default function SearchBar(props: SearchBarProps) {
+  return <SearchPill {...props} current={useUrlSearch()} />;
+}
+
+/**
+ * The same search on a page that is never the results (the home page). It
+ * doesn't read the URL, so it is in the page's first HTML with the rest.
+ */
+export function NewSearchBar(props: SearchBarProps) {
+  const search = useOpenResults(null);
+  return <SearchPill {...props} current={{ near: "", guests: 0, search }} />;
+}
+
+/**
+ * A pill in two parts, where and who, then a Search button. It waits for its
+ * button, so the group can be set after the place, and searching with nothing
+ * filled in opens the whole fleet.
+ */
+function SearchPill({ size = "hero", current }: SearchBarProps & { current: BoatSearch }) {
   const bar = size === "bar";
   const field = useRef<PlacesAutocompleteHandle>(null);
   /** The place picked since the last search. */

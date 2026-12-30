@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import SearchBar from "@/shared/components/layouts/sub-components/SearchBar";
+import { NewSearchBar } from "@/shared/components/layouts/sub-components/SearchBar";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
@@ -77,7 +77,7 @@ export default function HeroSearchDock() {
             docked && "mx-auto max-w-3xl"
           )}
         >
-          <SearchBar size={docked ? "bar" : "hero"} />
+          <NewSearchBar size={docked ? "bar" : "hero"} />
         </div>
 
         {/* A spacer as wide as the logo, so the docked search stays centred on the page. */}
