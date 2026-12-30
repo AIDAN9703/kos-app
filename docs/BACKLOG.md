@@ -1085,7 +1085,7 @@ charge in Stripe, not seen land yet.) Also for then: while a bank payment covers
 part of a balance, the guest can pay nothing online. Since 2026-12-29 the emails say
 what is clearing and what is to pay after it clears, with no Pay button; the reminders
 also say the rest can be paid from the trip page once it lands; and the team can't send a
-pay link meanwhile (since 2026-12-30 on `dev`, not live yet, no screen offers one: with
+pay link meanwhile (live since 2026-12-30, no screen offers one: with
 nothing more urgent the Trips list reads "Guest · payment clearing", the bell's overdue
 row says what's clearing, To collect shows it too). Still to decide: let the guest pay
 the uncovered part online meanwhile, or leave it. The team's lists still show such a
@@ -1114,7 +1114,7 @@ be taken twice** (live since 2026-12-30):
   bank payment covers money still to collect.
 - Every new pay page is checked: if Stripe offers a method that takes days to clear, the
   team is told once a day. The switch itself lives in Stripe, where nobody was told.
-- 2026-12-30, on `dev`, not live yet: no screen offers a pay link while a bank payment
+- 2026-12-30, live the same day: no screen offers a pay link while a bank payment
   covers part of a balance (the trip page, the Trips list, To collect; a Completed trip
   too), the bell's overdue row says what's clearing, the overdue alert says what to do
   instead, and search by amount says "Payment clearing" for a bank payment that hasn't

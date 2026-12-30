@@ -1437,7 +1437,7 @@ row, as in the September round 3 layout)
   lands, and a pay link sent from anywhere else is refused ("A bank payment is still
   clearing on this trip. The guest can pay the rest online once it lands." when it
   covers part, "A bank payment that covers the balance is still clearing." when it
-  covers all). So nothing offers it (2026-12-30, on `dev`, not live): once the rest is
+  covers all). So nothing offers it (live since 2026-12-30): once the rest is
   overdue the trip page and the Trips list no longer offer "Send Maria the pay link".
   With nothing more urgent to do the Trips list reads "Guest · payment clearing", on a
   Completed trip too (Waiting on: Guest finds it), sorted by its due date after the

@@ -737,7 +737,7 @@ trips (PORTALS 9.2).
     is clearing and what is to pay after it clears, with no Pay button, and the team
     can't send a pay link until it lands (the guest can pay nothing online meanwhile):
     no screen offers one, and with nothing more urgent to do the Trips list reads
-    "Guest · payment clearing", on a Completed trip too (2026-12-30, on `dev`, not live).
+    "Guest · payment clearing", on a Completed trip too (2026-12-30).
   - A bank payment that fails after the money came another way doesn't ask the guest
     to pay again, and the team's alert says so. If only part of it came another way,
     the guest is asked for what's left, not for the failed amount again.
@@ -749,7 +749,7 @@ trips (PORTALS 9.2).
     refund the extra. The money card says how much goes back if a clearing payment lands.
   - The Dashboard's chip says Payment clearing, To collect's total leaves clearing
     balances out, and search by amount says Balance clearing (or Payment clearing for
-    a bank payment of that amount that hasn't landed: 2026-12-30, on `dev`, not live).
+    a bank payment of that amount that hasn't landed, 2026-12-30).
   - Every new pay page is checked: if Stripe offers a method that takes days to clear
     (the setting lives in Stripe, not in the code), the team is told once a day.
   - Still open, in BACKLOG section 3 (five items), chiefly: the wait of up to an hour
@@ -1719,7 +1719,7 @@ Financials replaced Report on 2026-11-18):
   clearing: balances a bank payment covers, with nothing to send, and not in the tab's
   total. If it fails, the balance goes back to its group. A balance only partly covered
   stays in its group with a "$500.00 clearing" chip and no Send link or Copy pay link
-  until it lands (2026-12-30, on `dev`, not live).
+  until it lands (live since 2026-12-30).
 - **To pay** (admins):
   - **Send by Zelle,** with Mark sent: owners' Zelle pay (late ones first), then guests'
     hand refunds not sent yet. Mark sent takes the day and an optional confirmation
