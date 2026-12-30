@@ -43,8 +43,8 @@ is live (APP-STATE 16.8).** What it left open:
 - The rest of step 3 below.
 
 1. **Before the night:** done.
-2. **The night:** done on 2026-12-22. A change with a migration now goes live in two steps
-   (`docs/WORKING-TOGETHER.md`).
+2. **The night:** done on 2026-12-22. Since 2026-12-30 going live is one step,
+   `npm run release`, migrations included (`docs/WORKING-TOGETHER.md`).
 3. **The week after** (section 1 and APP-STATE 16.7). What only production can show, error
    monitoring, each boat to its owner and its region. Then the tidy: the old trial
    database branches go once `dev` no longer stands on them, and the Vercel project's
@@ -1333,7 +1333,7 @@ and the welcome email (off until someone turns it on).
 likes, saves) needs only Meta's standard access, no app review. Idea Studio could then learn
 from what worked.
 
-**Still to do.** Most need a migration, which goes live in two steps (AGENTS.md).
+**Still to do.** Most need a migration, which the release applies by itself and which only adds (AGENTS.md).
 - **The same line in the iPhone app.** Its sign-up doesn't say that offers and news come by
   email, and a login made there is on the list like any other. Add the line
   (`OFFERS_LINES.agree`) before the app goes to anyone outside the team.

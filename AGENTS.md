@@ -1,11 +1,11 @@
 ## KOS Yachts: rules for this repository
 
-- Work on branch `dev`. Never commit to, merge into or push `main`: it is the live site, and a push to it is a production deploy.
+- Work on branch `dev`. `main` is the live site: never commit to it, merge into it or push it by hand. It changes only by a release, `npm run release`, which moves `main` forward to what GitHub has on `dev`. Run one only when Aidan asks for a release in the conversation (`npm run release -- --check` shows what would go live and changes nothing).
 - Before you commit, run `npm run check` (type check, lint, unit tests). All three must pass.
 - Stage files by name. Never `git add -A` or `git add .`. Never force-push. Never push tags. Pull with `--rebase` before you push.
 - This repository is public. Never write a key, password, database address or a customer's details into code, docs, tests or commit messages. Settings live in `.env.local`, which is not in git.
-- A database change is a migration (`docs/SCHEMA.md` section 6). Never edit a migration that has been applied, and never run anything against the production database.
-- A push to `main` deploys by itself, and the production migration runner needs `main` checked out. So a change with a migration goes live in two steps: the migration file first, then, once Aidan has migrated the database, the code that needs it (`docs/WORKING-TOGETHER.md`). Say so before you add a migration.
+- A database change is a migration (`docs/SCHEMA.md` section 6). Never edit a migration that has been applied, and never run anything against the production database: a release applies its migrations there by itself.
+- A release applies pending migrations to the live database a few minutes before the new code is live, so the code that is live has to work on the new tables. A migration therefore only adds (a table, a column, an index, a looser rule). Taking something away or renaming it is a later release, after the code that stopped using it is live (`docs/WORKING-TOGETHER.md`). Say so before you add a migration.
 - For a local production build or start, set `VERCEL_ENV=preview`. Without it the app counts as production: it uses the live Stripe keys, sends real email and texts, and a Resend sync run from it pushes trial contacts into the live Resend lists.
 - Format only the files you changed (`npx prettier --write <file>`). Never format the whole folder.
 - When you change how something works, update the document that describes it. `docs/README.md` lists them.

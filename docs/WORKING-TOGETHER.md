@@ -9,7 +9,7 @@ rebuilt app on branch `dev`. `README.md` has the commands; this file has the hab
 | ------------------- | -------------------------- | ------------------------------------------------------------------------------------------------ |
 | Your own machine    | Your work in progress      | As you edit (`npm run dev`)                                                                      |
 | `dev.kosyachts.com` | What is on `dev` on GitHub | About two minutes after anyone pushes                                                            |
-| `www.kosyachts.com` | The live site              | A pull request from `dev` into `main`, merged by Aidan (since the switch-over night, 2026-12-22) |
+| `www.kosyachts.com` | The live site              | A release: `npm run release`, run by Aidan or by Claude when he asks ("Going live", below)          |
 
 Your machine and the dev site use the same trial database: test trips and test guests,
 Stripe's test mode, and no real email or texts. Nothing you do there reaches a real guest
@@ -32,8 +32,8 @@ trip, use Stripe's test card `4242 4242 4242 4242` with any future date and any 
 
 - **One branch, `dev`.** No other branches on GitHub. Vercel builds only `dev`
   and `main`, on purpose (README, "Two branches").
-- **Never push to `main`.** It is the live site, and a push to it is a production
-  deploy. It changes by a pull request from `dev`, which Aidan merges.
+- **Never push to `main` by hand.** It is the live site, and a push to it is a production
+  deploy. It changes by a release (`npm run release`), which is Aidan's to ask for.
 - **Never force-push.** If your push is refused, the other person pushed first: pull with
   `--rebase`, run the check again, push.
 - **Never push tags** (`git push --tags` or `--mirror`). A tag on your machine is your
@@ -45,26 +45,40 @@ trip, use Stripe's test card `4242 4242 4242 4242` with any future date and any 
   are changing tables. The migration is applied by Aidan: the runner has to rule out
   production first, and the trial settings file can't (README, "Changing the database"). Its code is pushed in the same sitting. A migration
   without its code, or code without its migration, breaks the dev site for both of you.
-- **A change with a migration goes live in two steps.** A push to `main` deploys by
-  itself, and the production migration runner needs `main` checked out. Merged together,
-  the new code would run on a database that doesn't have its columns yet.
-  1. The migration file is a commit of its own on `dev`, with its journal entry and
-     snapshot and nothing else, before the table files and the code. The database is
-     migrated first, from a **local** `main` that has moved to a commit holding the file.
-     Nothing is pushed yet: the runner looks at the branch name on this Mac, not at
-     GitHub. Aidan applies it with `npm run db:migrate:prod`, at a quiet minute (the
-     hourly and 15-minute jobs start at :00, :15, :30 and :45). If it stops with "deadlock
-     detected" or a lock timeout, nothing was changed: run it again. The code that is live
-     must run on the new tables, so a migration only adds.
-  2. Once the database is migrated, `main` is pushed to the code that needs it.
+- **Going live is one step: `npm run release`** (since 2026-12-30). Look at the change on
+  `dev.kosyachts.com` first. The release then:
+  1. shows what goes live: each change on `dev` that `main` doesn't have, and any
+     migration among them;
+  2. waits until GitHub's checks passed and the dev site built for the newest commit, and
+     stops if either failed;
+  3. asks you to type `release` (Claude passes `--yes`, and only when Aidan asked for a
+     release in words);
+  4. moves `main` forward to `dev` on GitHub. No branch is switched and the folder
+     doesn't have to be clean: only what is pushed to `dev` goes live;
+  5. waits for the live build and says when `www.kosyachts.com` has it.
 
-  When several migrations wait, they are applied one at a time with `--through <tag>`, with a
-  look at the live site after each. Make a Neon branch of production first, as the way back.
-  Afterwards local `main` catches up with `git merge --ff-only origin/main`. That is how 0108,
-  0109 and 0110 went live on 2026-12-23, and 0111 to 0114 on 2026-12-30: the live database
-  is at 0114. A row a migration
-  adds can need the new code too: 0114's three regions come switched off, and stay off until
-  the code is live.
+  `npm run release -- --check` does steps 1 and 2 and changes nothing.
+
+- **A migration needs no step of its own.** The live build applies what is pending before
+  the new code serves a page (`build:deploy` in `vercel.json`, `migrate.ts deploy`; only
+  the production build of `main` does, the dev site's build changes nothing). If a
+  migration fails, the build fails and the live site stays on the version before. So for
+  a few minutes the code that is live runs on the new tables, and that makes one rule:
+  **a migration only adds** (a table, a column, an index, a looser rule). Taking
+  something away, renaming it or tightening it is a later release, after the code that
+  stopped using it is live. The release lists such statements under "TAKES AWAY" before
+  it asks. A row a migration adds can need the new code too: 0114's three regions came
+  switched off.
+
+  The way back for the database is Neon's own history, a day long: restore `production`
+  to a minute before the release. Before a release with a big migration, make a Neon
+  branch of production as well, as on 2026-12-30 (`pre-update-20261230`).
+
+  By hand, for the rare case (a migration held back with `--through`, a repair):
+  `npm run db:migrate:prod -- --confirm-prod=<prod host>` from a checkout of `main` that
+  holds the file, at a quiet minute (the timed jobs start at :00, :15, :30 and :45). That
+  is how 0108 to 0110 went live on 2026-12-23 and 0111 to 0114 on 2026-12-30, before the
+  release applied them itself. The live database is at 0114.
 
   **Going back.** Once any trip has a promo code, go back to `df2441f3` and no further:
   the code before it doesn't know a trip can have a discount. Don't undo a migration.

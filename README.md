@@ -12,7 +12,7 @@ Stripe, Resend and Twilio, hosted on Vercel.
 | Branch | What it is                                             | Where it runs                                                                |
 | ------ | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
 | `dev`  | Where all work lands. **All new work goes here.**      | Every push rebuilds the dev site, `dev.kosyachts.com`, on the trial database |
-| `main` | The live site. It changes by a pull request from `dev` | Every push is a production deploy to `www.kosyachts.com`                     |
+| `main` | The live site. It changes by `npm run release`         | Every push is a production deploy to `www.kosyachts.com`                     |
 
 Since the switch-over night of 2026-12-22 both branches are the same app, the rebuilt
 one, on the same database shape (`docs/APP-STATE.md`, section 16). The old app is gone
@@ -86,7 +86,9 @@ The tables are in `database/schema/` and the migrations in `database/migrations/
 `docs/SCHEMA.md` section 6 has the rules for adding one. In short: change the schema,
 generate the migration, read the SQL, apply it to the trial database, then run
 `npm run db:schema-check`. Never edit a migration that has been applied anywhere.
-Production is migrated only by Aidan, with `npm run db:migrate:prod` from `main`.
+Production is migrated by the release itself: the live build applies what is pending
+before the new code is live (`docs/WORKING-TOGETHER.md`, "Going live"), so a migration
+only adds. `npm run db:migrate:prod` from `main` stays for the rare by-hand case.
 
 Applying a migration (`npm run db:migrate:dev`) and `npm run db:figures` check that
 they are not on production before they run, and the trial settings file can't do that

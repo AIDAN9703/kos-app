@@ -106,9 +106,7 @@ export function resolveTarget(o: {
   const prodFlag = o.prodFlag ?? "--prod";
   if (o.prod) {
     if (o.urlEnv !== undefined) {
-      throw new Refusal(
-        `${prodFlag} runs on PROD_DATABASE_URL; --url-env is for other databases.`
-      );
+      throw new Refusal(`${prodFlag} runs on PROD_DATABASE_URL; --url-env is for other databases.`);
     }
     const url = directUrl(o.env, "PROD_DATABASE_URL");
     assertProdConfirmed({
@@ -127,4 +125,28 @@ export function resolveTarget(o: {
     );
   }
   return { label: envName, url: notProdUrl(o.env, envName, prodFlag) };
+}
+
+/**
+ * What a Vercel build does to its database (`migrate.ts deploy`, the first half of
+ * `npm run build:deploy`). Only the production build of the release branch migrates: its
+ * DATABASE_URL is the live database, and the new code is promoted after the build, so the
+ * tables are ready before it serves a page. The dev site's build changes nothing: the
+ * trial database is migrated by hand (`db:migrate:dev`). Outside Vercel's build it is
+ * refused, so nobody runs it from a laptop.
+ */
+export function deployTarget(env: Env): { url: URL } | { skip: string } {
+  if (env.VERCEL !== "1") {
+    throw new Refusal("deploy runs in Vercel's build only. On this machine use dev or prod.");
+  }
+  if (env.VERCEL_ENV !== "production") {
+    return { skip: `Not a production build (${env.VERCEL_ENV || "unknown"}): no database change.` };
+  }
+  const branch = env.VERCEL_GIT_COMMIT_REF;
+  if (branch !== PROD_BRANCH) {
+    throw new Refusal(
+      `Prod is changed from ${PROD_BRANCH} only (this build is ${branch ? `of ${branch}` : "not of a branch"}).`
+    );
+  }
+  return { url: directUrl(env, "DATABASE_URL") };
 }

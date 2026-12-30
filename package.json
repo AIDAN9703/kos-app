@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:deploy": "tsx database/scripts/migrate.ts deploy && next build",
+    "release": "tsx scripts/release.ts",
     "start": "next start",
     "db:generate": "drizzle-kit generate",
     "db:migrate:dev": "tsx database/scripts/migrate.ts dev",

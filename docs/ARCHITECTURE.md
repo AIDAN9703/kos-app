@@ -88,7 +88,10 @@ database/
   migrations/               0000 to the latest + meta (the rebuild's own start at 0084)
   scripts/{migrate.ts, schema-sync.ts, set-super-admin.ts, clear-trial-test-data.ts,
            trip-figures.ts, migrate.rules.ts, target.rules.ts, set-super-admin.rules.ts
-           (+ *.test.ts)}   the switch-over's one-time scripts (rehearsal, fixtures, report,
+           (+ *.test.ts)}   `migrate.ts deploy` is the live build's own run (the
+                            production build of main migrates before the new code is
+                            live; scripts/release.ts at the top level puts dev live);
+                            the switch-over's one-time scripts (rehearsal, fixtures, report,
                             checks, pre-rebuild and pre-drop fixes, after-rebuild,
                             cutover-stripe) were removed after the night of 2026-12-22;
                             they are in git history up to 4c18893d

@@ -1348,7 +1348,9 @@ other database a run without `--through` goes to the end, which the rehearsal us
    `npx tsx database/scripts/migrate.ts --url-env <NAME>` with the branch's connection
    string in `<NAME>`, then `schema-sync drift --url-env <NAME>`, then `npm run test:db`
    with `<NAME>` unset: the tests refuse a database that a second variable names.
-   Only after that does `npm run db:migrate:dev` put it on `dev`.
+   Only after that does `npm run db:migrate:dev` put it on `dev`. Production gets it
+   with the release that carries it: the live build runs `migrate.ts deploy` before the
+   new code is live (`docs/WORKING-TOGETHER.md`, "Going live"), so the file only adds.
 10. **A data migration that changes a money input stamps the trips it touches.** A trip's
     stored figures (`trip_figures`, ARCHITECTURE section 2) are worked out again only
     when `trip.figures_stale_at` is set, and `lockTrip` is what sets it in the app. So a

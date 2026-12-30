@@ -42,6 +42,10 @@ checked in the code, not assumed. Update the date when you check again._
   0114 since 2026-12-30, and `main` and `dev` are the same code as of that release. The
   copy from just before it is the Neon branch `pre-update-20261230` (the one before,
   `pre-marketing-20261223`).
+- **Going live is one command since 2026-12-30:** `npm run release` moves `main` forward
+  to `dev` once the checks passed and the dev site built, and the live build applies any
+  pending migration before the new code is live (`scripts/release.ts`,
+  `migrate.ts deploy`; `docs/WORKING-TOGETHER.md`, "Going live").
 - **The release of 2026-12-30** carried everything built since 2026-12-23: the four
   items below, bank debit off and the fixes after KOS-1054 (section 5), boats that load
   as you scroll, the Size and Budget chips, the rebuilt experience pages, the one sign-in

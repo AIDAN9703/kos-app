@@ -4,6 +4,11 @@
  *
  *   npm run db:migrate:dev                                   DATABASE_URL; never the prod host
  *   npm run db:migrate:prod -- --confirm-prod=<prod host>    PROD_DATABASE_URL, from main
+ *   tsx database/scripts/migrate.ts deploy                   in Vercel's build (build:deploy):
+ *                                                            the production build of main
+ *                                                            migrates the live database
+ *                                                            before the new code is live;
+ *                                                            any other build changes nothing
  *   npx tsx database/scripts/migrate.ts --url-env <NAME>     another env var (rehearsals)
  *
  * `--through <tag>` (any target) stops after that file, e.g. `--through 0087_rebuild-data`
@@ -42,6 +47,7 @@ import { assertDropMeant, pendingThrough } from "./migrate.rules";
 import {
   Refusal,
   assertProdConfirmed,
+  deployTarget,
   directUrl as envUrl,
   sameEndpoint,
 } from "./target.rules";
@@ -55,7 +61,8 @@ type MigrationFile = MigrationMeta & { tag: string; txGroup: string | null };
 type Batch = { txGroup: string | null; files: MigrationFile[] };
 type Target = { label: string; url: URL; host: string; isProd: boolean };
 type Cli = {
-  target: Target;
+  /** `skip`: this build has no database to change (deploy, outside production). */
+  target: Target | { skip: string };
   continueGroup: boolean;
   through: string | undefined;
   includeDrop: boolean;
@@ -103,7 +110,17 @@ function resolveTarget(
   positionals: string[],
   urlEnv: string | undefined,
   typed: string | undefined
-): Target {
+): Target | { skip: string } {
+  // Vercel's build has no PROD_DATABASE_URL to compare with: which database this is comes
+  // from the build's own environment (deployTarget).
+  if (positionals[0] === "deploy") {
+    if (positionals.length > 1 || urlEnv !== undefined || typed !== undefined) {
+      throw new Refusal("deploy takes no target, --url-env or --confirm-prod.");
+    }
+    const deploy = deployTarget(process.env);
+    if ("skip" in deploy) return deploy;
+    return { label: "prod (deploy)", url: deploy.url, host: deploy.url.hostname, isProd: true };
+  }
   if (!process.env.PROD_DATABASE_URL) {
     throw new Refusal("PROD_DATABASE_URL is not set, so the prod host can't be ruled out.");
   }
@@ -263,12 +280,21 @@ function describeError(error: unknown): string {
 
 async function main() {
   const { target, continueGroup, through, includeDrop } = readCli(process.argv.slice(2));
+  if ("skip" in target) {
+    console.log(target.skip);
+    return;
+  }
   const files = readMigrations();
 
   console.log(`Migrating ${target.label} on ${target.host}`);
   const client = new Client(clientConfig(target.url));
   await client.connect();
   try {
+    // One run at a time on a database: two builds of one release would both find the same
+    // file pending. The lock is the session's, so it goes when the connection does.
+    await client.query("SET lock_timeout = '120s'");
+    await client.query("SELECT pg_advisory_lock(hashtext('kos:migrate'))");
+    await client.query("RESET lock_timeout");
     const last = await lastAppliedMillis(client);
     const lastFile = files.find((file) => file.folderMillis === last);
     if (last != null)
