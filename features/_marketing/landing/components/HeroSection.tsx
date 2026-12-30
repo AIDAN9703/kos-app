@@ -1,13 +1,52 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getPlaces } from "@/features/search/places.data";
+import { isProductionDeployment } from "@/shared/lib/config";
 
-/** Where the photo sits in its frame (cqw and cqh are the frame's own width and height). */
+/** Where the island photo sits in its frame (cqw and cqh are the frame's own width and height). */
 const PHOTO_WIDTH = "max(100cqw, 170cqh)";
 const PHOTO_PLACE = {
   width: PHOTO_WIDTH,
   top: `calc(65cqh - 0.3675 * ${PHOTO_WIDTH})`,
 };
+
+/**
+ * The photo. The island one is on trial (Aidan, 2026-12-30): dev shows it, and the live site
+ * keeps the Miami skyline until Luke has seen it on dev. When he says yes, the first branch
+ * and `hero-bg.jpg` go; if no, the second and `hero-island.jpg`.
+ */
+function HeroPhoto() {
+  if (isProductionDeployment()) {
+    return (
+      <Image
+        src="/images/hero-bg.jpg"
+        alt="A motor yacht cruising past the Miami skyline"
+        fill
+        priority
+        sizes="100vw"
+        quality={85}
+        className="-z-20 object-cover object-[center_38%]"
+      />
+    );
+  }
+  // Placed by its yacht, not by its edges: the yacht's middle (49% down the photo) sits
+  // 61.5% down the frame at every screen width, so it stays between the words and the
+  // search bar. The photo is never narrower than 1.7 frame heights, which keeps it covering
+  // the frame on a phone.
+  return (
+    <div className="absolute left-1/2 -z-20 aspect-[4/3] -translate-x-1/2" style={PHOTO_PLACE}>
+      <Image
+        src="/images/hero-island.jpg"
+        alt="A yacht at anchor off a green island, under a clear blue sky"
+        fill
+        priority
+        sizes="(min-width: 1280px) 100vw, 1250px"
+        quality={85}
+        className="object-cover"
+      />
+    </div>
+  );
+}
 
 /** How many places the row under the search offers. */
 const POPULAR_COUNT = 6;
@@ -24,21 +63,7 @@ export default async function HeroSection() {
   return (
     <section className="bg-white px-2.5 sm:px-4" aria-label="Find a boat">
       <div className="relative isolate h-[540px] overflow-hidden rounded-[1.75rem] bg-[#4f8ecb] [container-type:size] sm:h-[640px] sm:rounded-[2.25rem] lg:h-[720px]">
-        {/* The photo is placed by its yacht, not by its edges: the yacht's middle (49% down
-            the photo) sits 61.5% down the frame at every screen width, so it stays between
-            the words and the search bar. The photo is never narrower than 1.7 frame heights,
-            which keeps it covering the frame on a phone. */}
-        <div className="absolute left-1/2 -z-20 aspect-[4/3] -translate-x-1/2" style={PHOTO_PLACE}>
-          <Image
-            src="/images/hero-island.jpg"
-            alt="A yacht at anchor off a green island, under a clear blue sky"
-            fill
-            priority
-            sizes="(min-width: 1280px) 100vw, 1250px"
-            quality={85}
-            className="object-cover"
-          />
-        </div>
+        <HeroPhoto />
         {/* A touch of shade behind the words only; the photo stays bright. */}
         <div
           aria-hidden

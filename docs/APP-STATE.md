@@ -2114,7 +2114,9 @@ Financials replaced Report on 2026-11-18):
   opening its search. Then the Featured Fleet first, so boats come before anything else,
   then "Ways to spend the day" (the experience photos), guests, destinations, brands,
   reviews and the request form. The photo is `public/images/hero-island.jpg`, free to use
-  from Unsplash (photo 8d4853bc65ce).
+  from Unsplash (photo 8d4853bc65ce). It is on trial: the dev site shows it, and the live
+  site keeps the Miami skyline (`hero-bg.jpg`) until Luke has seen the new one on dev
+  (`HeroPhoto` in `HeroSection.tsx`; the losing photo and its branch are deleted then).
 - **The public menu** (2026-12-30): Explore, Contact, Sign in. Contact opens a short list:
   call, email, send a request (the home page's form) and Questions and answers (the FAQ).
   List your boat left the bar: it is in Explore under Owner Services, and in the footer.
