@@ -96,6 +96,7 @@ function trip(over: Partial<TripFlagFacts> = {}): TripFlagFacts {
     holdExpiresAt: null,
     dueDate: null,
     balanceCents: 0,
+    clearingCents: 0,
     updatedAt: at(-D),
     assignee: SOFIA,
     ...over,
@@ -444,6 +445,14 @@ describe("buildNeedsYouRows: trip flags", () => {
       },
     });
     expect(needsYouGroup(r, NOW)).toBe("now");
+    // A bank payment is clearing for part of it: the send would be refused, so the row opens the trip.
+    const [part] = buildNeedsYouRows(
+      facts({ trips: [{ ...overdue, clearingCents: 50_000 }] }),
+      OPTS
+    );
+    expect(part.title).toBe("Balance $1,804.22 overdue 2 days");
+    expect(part.detail).toBe("KOS-1038 · Ben Carter · $500.00 clearing");
+    expect(part.action).toEqual({ do: "open", label: "Open KOS-1038", href: "/admin/trips/t2" });
     // Email only, without text consent.
     const emailOnly = {
       ...overdue,

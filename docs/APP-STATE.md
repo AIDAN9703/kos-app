@@ -1,6 +1,6 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-12-29** for the gaps closed after KOS-1054 (sections 5 and 11),
+_Last checked: **2026-12-30** for the gaps closed after KOS-1054 (sections 5 and 11),
 **2026-12-26** for bank debit switched off (sections 4, 5 and 16),
 **2026-12-25** for regions and for whose clock a time is on (sections 1, 3
 to 12, 14 and 15), **2026-12-23** for discount codes (sections 1, 3, 4, 5, 10, 11 and 13) and
@@ -735,16 +735,21 @@ trips (PORTALS 9.2).
     change say it's clearing in place of asking for it, and a price change has no Pay
     button. When it covers only part, those emails and the balance reminders say what
     is clearing and what is to pay after it clears, with no Pay button, and the team
-    can't send a pay link until it lands (the guest can pay nothing online meanwhile).
+    can't send a pay link until it lands (the guest can pay nothing online meanwhile):
+    no screen offers one, and with nothing more urgent to do the Trips list reads
+    "Guest · payment clearing", on a Completed trip too (2026-12-30, on `dev`, not live).
   - A bank payment that fails after the money came another way doesn't ask the guest
     to pay again, and the team's alert says so. If only part of it came another way,
     the guest is asked for what's left, not for the failed amount again.
   - Record a payment asks before it records an amount above what's left to pay, judged
-    when it's saved, so a stale form or a colleague's entry a moment earlier is caught.
+    when it's saved, so a stale form or a colleague's entry a moment earlier is caught
+    when that leaves less than the amount being recorded (the deposit recorded twice
+    isn't: BACKLOG section 3).
   - An online payment that takes a trip past its total: the team's alert says to
     refund the extra. The money card says how much goes back if a clearing payment lands.
   - The Dashboard's chip says Payment clearing, To collect's total leaves clearing
-    balances out, and search by amount says Balance clearing.
+    balances out, and search by amount says Balance clearing (or Payment clearing for
+    a bank payment of that amount that hasn't landed: 2026-12-30, on `dev`, not live).
   - Every new pay page is checked: if Stripe offers a method that takes days to clear
     (the setting lives in Stripe, not in the code), the team is told once a day.
   - Still open, in BACKLOG section 3 (five items), chiefly: the wait of up to an hour
@@ -788,7 +793,8 @@ trips (PORTALS 9.2).
 - **Send to the guest,** at the bottom: the quote, or the balance link, by email and,
   with consent, text.
 - **Send the balance link** sends the guest's trip link to pay what's left, now. It's
-  also the button on Trips and on Needs you's overdue row.
+  also the gold button on Trips for an overdue balance. Not while a bank payment is
+  clearing (above).
 
 **Refunds** (rule 9.1, super admins only since 2026-11-02; an admin's Cancel and refund sends nothing back)
 - Issued from the trip page: through Stripe, or recorded for Zelle and the like, where
@@ -1559,7 +1565,8 @@ PORTALS 9.1)
   commissions, with Where bookings come from beside them.
 - **Without money** (Operations, or Hide money on): the Trips chart (trips sailing by
   month) and Where bookings come from (counts only) beside Upcoming, and nothing else.
-  The money chips say Balance due or Balance overdue. The money blocks aren't mounted,
+  The money chips say Paid, Payment clearing, Balance due, Balance overdue or Not
+  calculated yet. The money blocks aren't mounted,
   so their doors never run and no amount reaches the page.
 - **Marketing** is sent to Marketing > Calendar.
 - **Hide money** is a cookie on the browser (`kos_hide_money`, only under `/admin`, a
@@ -1572,7 +1579,8 @@ PORTALS 9.1)
 - The jobs: a lead or request to reply to, a missing owner OK (Answer for {owner}),
   since wave 4 an owner's no or no answer, a late yes on a taken date, and short
   notice (Offer another boat, Answer for, or "Call {owner} now"), no captain within 7
-  days, an overdue balance (Send {guest} the balance link), a quote whose hold ends soon
+  days, an overdue balance (Send {guest} the pay link; the row opens the trip while a
+  bank payment is clearing), a quote whose hold ends soon
   (Nudge), Zelle owner pay due (Mark sent), and what failed (messages, Stripe events,
   job runs).
 - Every flag of the old Needs attention list is a row too: paid but not reserved, a
@@ -1709,7 +1717,9 @@ Financials replaced Report on 2026-11-18):
   the guest's trip link to pay what's left (email, and text when they agreed). Copy pay
   link copies it. With no email or texts on file, only Copy pay link. Last, Bank payments
   clearing: balances a bank payment covers, with nothing to send, and not in the tab's
-  total. If it fails, the balance goes back to its group.
+  total. If it fails, the balance goes back to its group. A balance only partly covered
+  stays in its group with a "$500.00 clearing" chip and no Send link or Copy pay link
+  until it lands (2026-12-30, on `dev`, not live).
 - **To pay** (admins):
   - **Send by Zelle,** with Mark sent: owners' Zelle pay (late ones first), then guests'
     hand refunds not sent yet. Mark sent takes the day and an optional confirmation

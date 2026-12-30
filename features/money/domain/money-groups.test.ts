@@ -76,6 +76,11 @@ describe("groupToCollect", () => {
       ["THIS_WEEK", [["part", null]]],
       ["CLEARING", [["clearing", null]]],
     ]);
+    // The row says how much is on its way: with any, there's no link to send or copy.
+    expect(groups.flatMap((g) => g.rows.map((r) => [r.tripId, r.clearingCents]))).toEqual([
+      ["part", 40_00],
+      ["clearing", 100_00],
+    ]);
   });
 
   it("leaves a clearing balance out of the total and the trip count, and in its own group's total", () => {

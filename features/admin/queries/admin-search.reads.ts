@@ -298,6 +298,8 @@ const LANDED: PaymentState[] = ["SUCCEEDED", "PROCESSING"];
 
 export interface PaymentAmountRow {
   tripId: string;
+  /** SUCCEEDED, or PROCESSING while a bank payment clears. */
+  state: PaymentState;
   receivedAt: Date | null;
   createdAt: Date;
 }
@@ -311,6 +313,7 @@ export async function paymentsOfAmount(
   return q
     .select({
       tripId: payments.tripId,
+      state: payments.state,
       receivedAt: payments.receivedAt,
       createdAt: payments.createdAt,
     })

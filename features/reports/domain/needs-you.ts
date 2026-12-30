@@ -213,6 +213,8 @@ export interface TripFlagFacts {
   holdExpiresAt: Date | null;
   dueDate: LocalDate | null;
   balanceCents: number;
+  /** What a bank payment still clearing covers (0 with none): no pay link goes out until it lands. */
+  clearingCents: number;
   updatedAt: Date;
   assignee: Assignee | null;
   /** "suggested $450.00" for an owner pay decision (admins only). */
@@ -621,11 +623,16 @@ function tripFlagRows(t: TripFlagFacts, o: NeedsYouOptions): NeedsYouRow[] {
       const due = t.dueDate ?? localDate(o.now, t.timezone);
       const late = Math.max(1, diffDays(localDate(o.now, t.timezone), due));
       const c = t.contact;
-      const canSend = Boolean(c && (c.email || c.canText));
+      // While a bank payment is clearing the send is refused: the row opens the trip.
+      const clearing = t.clearingCents > 0;
+      const canSend = Boolean(c && (c.email || c.canText)) && !clearing;
       out.push(
         row("BALANCE_OVERDUE", t.tripId, {
           title: `Balance ${formatCents(t.balanceCents)} overdue ${plural(late, "day")}`,
-          detail: `${t.tripRef} · ${t.customerName}`,
+          // Part of it on its way is said on the row: the whole balance isn't what's missing.
+          detail: clearing
+            ? `${t.tripRef} · ${t.customerName} · ${formatCents(t.clearingCents)} clearing`
+            : `${t.tripRef} · ${t.customerName}`,
           href,
           at: startOfLocalDay(due, t.timezone),
           assignee: t.assignee,

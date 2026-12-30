@@ -66,13 +66,18 @@ const ROLE_WORDS: Partial<Record<Role, string>> = {
   crew: "Crew",
 };
 
-const AMOUNT_WORDS: Record<TripAmountMatch | "paid", string> = {
+/** How an amount matched a trip: by its own figures, or by one of its payments. */
+type AmountMatch = TripAmountMatch | "paid" | "paymentClearing";
+
+const AMOUNT_WORDS: Record<AmountMatch, string> = {
   balance: "Balance",
   // A bank payment on its way covers it: the trip isn't waiting for this money.
   clearing: "Balance clearing",
   deposit: "Deposit",
   total: "Total",
   paid: "Paid",
+  // A bank payment of this amount that hasn't landed: not paid yet.
+  paymentClearing: "Payment clearing",
 };
 
 const join = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
@@ -94,15 +99,17 @@ function leadDay(date: LocalDate | null): string | null {
  * payments of that amount. At most PER_KIND, the most recently changed trip
  * first, however old.
  */
-async function tripsByAmount(cents: number): Promise<Map<string, TripAmountMatch | "paid">> {
-  const found = new Map<string, TripAmountMatch | "paid">();
+async function tripsByAmount(cents: number): Promise<Map<string, AmountMatch>> {
+  const found = new Map<string, AmountMatch>();
   for (const trip of await tripsOfAmount(db, cents)) {
     const which = tripAmountMatch(trip, cents);
     if (which) found.set(trip.tripId, which);
     if (found.size >= PER_KIND) return found;
   }
   for (const payment of await paymentsOfAmount(db, cents, PER_KIND)) {
-    if (!found.has(payment.tripId)) found.set(payment.tripId, "paid");
+    if (!found.has(payment.tripId)) {
+      found.set(payment.tripId, payment.state === "PROCESSING" ? "paymentClearing" : "paid");
+    }
     if (found.size >= PER_KIND) break;
   }
   return found;
@@ -112,7 +119,7 @@ function tripHit(
   row: BoardRow,
   now: Date,
   tripNumber: number | null,
-  amount: { cents: number; which: TripAmountMatch | "paid" } | null,
+  amount: { cents: number; which: AmountMatch } | null,
   base = "/admin/trips"
 ): AdminSearchHit {
   const first = row.boats[0];
@@ -168,7 +175,7 @@ export async function searchAdmin(rawQuery: string): Promise<AdminSearchHit[]> {
 
   // One read at a time: they share the pool with the page.
   let tripRows: BoardRow[] = [];
-  let byAmount = new Map<string, TripAmountMatch | "paid">();
+  let byAmount = new Map<string, AmountMatch>();
   let amountCents: number | null = null;
   if (finds.has("trips")) {
     const policy = await getPolicy(db);

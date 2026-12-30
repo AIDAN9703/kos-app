@@ -1375,7 +1375,7 @@ Captain Dan is assigned (so it's Confirmed), and the balance is due Sat Oct 31.
 | Paid, but the dates were taken | **Move or refund** |
 | Reserved, a boat has no captain | **Assign a captain** |
 | Reserved, a boat's captain is on another trip then | **Change the captain** |
-| Balance due within the reminder window, or overdue | **Send Maria the balance link** |
+| Balance overdue (not while a bank payment is clearing) | **Send Maria the pay link** |
 | Cancelled, owner pay not decided | **Decide Bayview's pay** |
 | Confirmed and paid in full | none; the headline reads "Paid" |
 
@@ -1434,14 +1434,24 @@ row, as in the September round 3 layout)
   it lands too" on Refund due); when it covers only part of a booked trip's balance,
   "· $500.00 clearing · $540.00 to collect". Nothing is offered to send while a bank
   payment is clearing, a quote or the pay link: the guest can pay nothing online until it
-  lands, and Send link anywhere else is refused with "A bank payment is still clearing
-  on this trip. The guest can pay the rest online once it lands."
+  lands, and a pay link sent from anywhere else is refused ("A bank payment is still
+  clearing on this trip. The guest can pay the rest online once it lands." when it
+  covers part, "A bank payment that covers the balance is still clearing." when it
+  covers all). So nothing offers it (2026-12-30, on `dev`, not live): once the rest is
+  overdue the trip page and the Trips list no longer offer "Send Maria the pay link".
+  With nothing more urgent to do the Trips list reads "Guest · payment clearing", on a
+  Completed trip too (Waiting on: Guest finds it), sorted by its due date after the
+  urgent rows; the trip page has no gold button, and its money card says what's
+  clearing and what's to collect. The bell's overdue row says what's clearing
+  ("KOS-1038 · Ben Carter · $500.00 clearing").
 - **Record payment asks before it records** in two cases, in one dialog ("Before you go
   on", "Check these first. You can still go ahead.", Continue anyway): a bank payment is
   clearing on the trip, or the amount is above what's left to pay ("This is $50.00 more
   than what's left to pay on this trip. Record it only if the guest paid that much.",
   2026-12-29). The second is judged when it's saved, so a form left open while the guest
-  paid by card, or while a colleague recorded the same Zelle, is caught. Never refused.
+  paid by card, or while a colleague recorded the same Zelle, is caught when that leaves
+  less than the amount being recorded (a repeat within the balance, such as the deposit
+  twice, isn't: BACKLOG section 3). Never refused.
 - Then "Where it goes" (admins), as in 8.1.
 - A code is its own line ("HOLIDAY: 10% off the charter"). Its warnings are in amber, even
   while the card is folded: the charter is under its smallest, it's past its limit, or the
@@ -2032,7 +2042,8 @@ isn't open to you." Admins see all four.
   overdue, no reminders, no link to send. If the payment fails, it's owed again. Its
   rows aren't in the tab's total (2026-12-29): that total is what is still to collect.
   A balance only partly covered stays in its group, and in the total, at its whole
-  amount, with no link to send until the bank payment lands.
+  amount, with a "$500.00 clearing" chip and neither Send link nor Copy pay link until
+  the bank payment lands (2026-12-30).
 - Rows: trip · guest · due · amount left · last reminder, with **Send link** and **Record
   payment**.
 - Sample: "KOS-1038 · Ben Carter · overdue 2 days · $1,804.22 · reminder sent Nov 3".
@@ -2273,7 +2284,7 @@ become cards.
 | 24 | Paid, owner's OK and a captain on every boat | Confirmed; `guest.trip_confirmed` | Guest | Built (fires from payment too, since wave 0) |
 | 25 | Captain assigned or changed; the day before | `captain.trip_assigned` with the trip sheet and .ics; `captain.trip_tomorrow` | Captain | **New** |
 | 26 | Reserved, 48 hours out, not confirmed | Alert (now mostly a missing captain) | Assigned person | Built |
-| 27 | Balance due in 3 days, on the day, overdue | Reminders with the link, none while a bank payment that covers it is clearing; overdue → a Needs you row with **Send the balance link** | Guest; assigned person | Built + **New** (button) |
+| 27 | Balance due in 3 days, on the day, overdue | Reminders with the link, none while a bank payment that covers it is clearing (one that covers part: no Pay button); overdue → a Needs you row that opens the trip, where the gold button is **Send the pay link** (not while a bank payment is clearing) | Guest; assigned person | Built + **New** (button) |
 | 28 | 48 hours before; 1–3 days after | Trip details; thank-you and review | Guest | Built |
 | 28a | An hour after someone makes their own account, while it's switched on (rule 14.6) | Welcome email, with an offer's code if one is picked | New account | Built 2026-12-23 |
 | 29 | Every boat on the trip has ended | Completed | — | Built |
@@ -2839,7 +2850,8 @@ and BACKLOG section 1 lists it:
   3 or more digits that aren't an existing trip's number. It reads the 400 most recently
   changed trips from the last 365 days, then payments of exactly that amount. A balance
   of that amount that a bank payment still clearing covers reads "Balance clearing
-  $1,040.00", not "Balance $1,040.00" (2026-12-29).
+  $1,040.00", not "Balance $1,040.00" (2026-12-29), and a bank payment of that amount
+  that hasn't landed reads "Payment clearing $2,599.75", not "Paid" (2026-12-30).
 - **Settings:** every tab is titled "Settings", in the compact layout, with the tab's
   action on the right. Business rules' subtitle became a note at the bottom.
 

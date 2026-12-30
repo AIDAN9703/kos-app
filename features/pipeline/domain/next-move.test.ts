@@ -119,6 +119,37 @@ describe("nextFor: trouble comes first, whatever the stage", () => {
       boat: null,
     });
     expect(nextFor(trip({ flags: ["BALANCE_OVERDUE"], dueDate: null }), admin)).toMatchObject({ dueAt: null });
+    // A bank payment covers part of it: the send would be refused, so it isn't the next step.
+    expect(
+      nextFor(
+        trip({
+          flags: ["BALANCE_OVERDUE"],
+          balanceCents: 104_000,
+          clearingCents: 50_000,
+          dueDate: "2026-10-31",
+        }),
+        admin
+      )
+    ).toEqual({
+      kind: "wait",
+      party: "guest",
+      label: "Guest · payment clearing",
+      // The rest is still overdue: the chip keeps the due date, and the trip sorts by it.
+      dueAt: new Date("2026-10-31T04:00:00Z"),
+    });
+    // The same after the trip: a Completed trip says it too, never nothing.
+    expect(
+      nextFor(
+        trip({
+          stage: "COMPLETED",
+          flags: ["BALANCE_OVERDUE"],
+          balanceCents: 104_000,
+          clearingCents: 50_000,
+          dueDate: "2026-10-31",
+        }),
+        admin
+      )
+    ).toMatchObject({ kind: "wait", party: "guest", label: "Guest · payment clearing" });
     expect(nextFor(trip({ flags: ["IMPORT_CLASH"] }), admin)).toMatchObject({ verb: "FIX_CLASH", urgent: true });
     expect(nextFor(trip({ flags: ["REFUND_NEEDS_REVIEW"] }), admin)).toMatchObject({
       verb: "REVIEW_REFUND",
@@ -284,8 +315,12 @@ describe("nextFor: Booked", () => {
       urgent: false,
       boat: null,
     });
-    expect(nextFor(trip({ clearingCents: 100, balanceCents: 100 }), admin)).toMatchObject({
+    // Covered in full: nothing is late, so the chip carries no date to sort by.
+    expect(nextFor(trip({ clearingCents: 100, balanceCents: 100 }), admin)).toEqual({
+      kind: "wait",
+      party: "guest",
       label: "Guest · payment clearing",
+      dueAt: null,
     });
     expect(nextFor(trip(), admin)).toEqual({ kind: "ready", label: "Ready" });
   });

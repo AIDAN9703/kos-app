@@ -551,8 +551,9 @@ Signatures are in 11.3. These are the rules:
   - `client_reference_id = trip.id`
   - `metadata` and `payment_intent_data.metadata` = `{ trip_id, payment_id, trip_ref }`
   - `payment_intent_data.description` = "KOS-1042 · {boat} · {date}"
-  - `expires_at` = now + 31 minutes (`RULES.checkoutHoldMinutes` plus a minute, so
-    Stripe's 30-minute minimum is met)
+  - `expires_at` = the later of the prepared expiry (now + `RULES.checkoutHoldMinutes`)
+    and now + 31 minutes (`MIN_SESSION_MS` in `stripe/checkout.ts`: Stripe's 30-minute
+    minimum plus a minute), in practice now + 31 minutes
   - `success_url` = `/profile/trips/{tripId}?paid={CHECKOUT_SESSION_ID}`,
     `cancel_url` = `/profile/trips/{tripId}`
   - `idempotencyKey` = `checkout-<paymentId>`
@@ -686,8 +687,9 @@ no list, report or calendar except as a busy time. Every list query filters
   with a price throws `PAYMENT_OVER_BALANCE` the same way: the form's figures may be old.
   Both warnings go in one list, so one "Continue anyway" answers both. A request whose
   `idempotencyKey` is already on one of the trip's payments is asked neither: it records
-  nothing. A `LOST` or `CANCELLED` trip isn't asked (its balance is 0); its money is
-  raised by the closed-trip alert instead.
+  nothing. A `LOST` or `CANCELLED` trip isn't asked about the amount (its balance is 0),
+  only about a bank payment still clearing; its money is raised by the closed-trip alert
+  instead.
 
 A mistake is fixed with `correctPayment` (admin):
 - It writes a refund row of kind `CORRECTION`, `SUCCEEDED`, for the full amount.
@@ -4166,7 +4168,7 @@ Each door has a matching `*.actions.ts`.
 // features/trips/board.types.ts
 export interface BoardRow { tripId: string; tripRef: string; stage: TripStage; customerName: string; boats: { name: string; startsAt: Date; endsAt: Date }[];
   regionId: RegionId | null; timezone: string; staffUserId: string | null; staffName: string | null; totalCents: number; paidCents: number;
-  balanceCents: number; paymentStatus: PaymentStatus; holdExpiresAt: Date | null; dueDate: LocalDate | null; attention: AttentionFlag[]; updatedAt: Date }
+  balanceCents: number; clearingCents: number; paymentStatus: PaymentStatus; holdExpiresAt: Date | null; dueDate: LocalDate | null; attention: AttentionFlag[]; updatedAt: Date }
 export interface CalendarItem { kind: "TRIP" | "HOLD" | "BLOCK" | "IMPORTED"; id: string; tripId: string | null; tripRef: string | null; boatId: string;
   boatName: string; startsAt: Date; endsAt: Date; stage: TripStage | null; busyKind: BusyKind | null; label: string }
 // features/trips/trip-page.types.ts
@@ -4692,7 +4694,7 @@ Each row ends with the default the build uses.
 | 15 | Owner pay waits after a cancellation (9.3), so held money stays with the owner's Stripe longer | Needs you shows the decision with the suggested amount. |
 | 16 | A hidden Instant Book trip leaking into lists or reports | Every list goes through `listTripIds` or reports reads that filter it. A DB test checks this. |
 | 17 | Money was summed in TypeScript (`loadTripMoneyFacts`), so a list filtered by money (the Trips list's Next, search by amount) loaded candidates | **Closed 2026-11-18.** Each trip's figures are kept in `trip_figures` and reports, To collect, the Trips list's money and search by amount (`tripsOfAmount`) read them in SQL (section 2). The rules stay in `shared/money` only. What keeps the copy right is tested: `shared/lib/money-writes.test.ts` (money tables written only under `lockTrip`, one writer of `trip_figures`, nothing that acts reads it) and the invariant every DB test file ends with (`checkTripFigures` in `test/db/setup.ts`). The daily audit is the net on prod. |
-| 18 | Stripe Checkout's minimum expiry is 30 minutes | An abandoned Instant Book holds the slot for 35 minutes. |
+| 18 | Stripe Checkout's minimum expiry is 30 minutes | An abandoned Instant Book holds the slot for 36 minutes (a 31-minute pay page plus 5 minutes' grace). |
 | 19 | Captain double-booking is checked by the app | Under an advisory lock, plus the report. A database constraint would need the stage on `trip_boat`. Later. |
 | 20 | drizzle-kit prompts in a non-interactive shell | The generate rules in SCHEMA §6. Fallback: re-baseline the snapshot. |
 | 21 | ESLint options don't merge across blocks | Every layer block carries its full ban list (1.5). |

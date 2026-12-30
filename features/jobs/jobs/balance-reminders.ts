@@ -74,7 +74,11 @@ export async function balanceReminders(now: Date): Promise<JobResult> {
               { label: "Was due", value: longDate(notice.dueDate) },
               ...email.boats.map((b) => ({ label: b.name, value: b.localWhen })),
             ],
-            note: "Decide whether to remind the guest, move the due date or cancel.",
+            // With a bank payment clearing for part of it, no pay link can go out until it lands.
+            note:
+              email.money.clearingCents > 0
+                ? "A bank payment is clearing for part of this balance. The guest can pay the rest online once it lands: collect it another way, move the due date or wait."
+                : "Decide whether to remind the guest, move the due date or cancel.",
             figures: "trip",
             link: `${getBaseUrl()}/admin/trips/${tripId}`,
             tripId,

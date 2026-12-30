@@ -1,6 +1,6 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-12-26). Written from Aidan's answers in
+_Status: **For Luke's sign-off** (updated 2026-12-30). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and has been live since
 2026-12-22, with discount codes (4.4) and Marketing (14.2, 14.6 to 14.8) since 2026-12-23;
 the welcome email (14.6) is off until someone turns it on. Where a rule is still open, the app uses the default

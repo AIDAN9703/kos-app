@@ -216,12 +216,12 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
 
   // The trips table. The Waiting-on filter reads every trip's Next; the open
   // lanes sort by it. Done and Closed sort by date, so without the filter only
-  // their page is read. Only open trips wait on an owner or a guest (Done and
-  // Closed can still wait on us: a refund, owner pay), so those two read the
-  // open lanes alone.
+  // their page is read. Only open trips wait on an owner, so that filter reads
+  // the open lanes alone. Done and Closed can still wait on us (a refund, owner
+  // pay) and a Done trip on its guest (a bank payment clearing for part of an
+  // overdue balance), so those two read every lane.
   const tripItems = items.filter((i) => i.kind === "trip");
-  const candidates =
-    waiting && waiting !== "us" ? tripItems.filter((i) => isOpenLane(i.lane)) : tripItems;
+  const candidates = waiting === "owner" ? tripItems.filter((i) => isOpenLane(i.lane)) : tripItems;
   await work(
     waiting
       ? candidates

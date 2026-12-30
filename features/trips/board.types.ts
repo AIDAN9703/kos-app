@@ -16,6 +16,8 @@ export interface BoardRow {
   totalCents: number;
   paidCents: number;
   balanceCents: number;
+  /** What a bank payment still clearing covers (0 with none): not paid yet, and no pay link meanwhile. */
+  clearingCents: number;
   paymentStatus: PaymentStatus;
   holdExpiresAt: Date | null;
   dueDate: LocalDate | null;

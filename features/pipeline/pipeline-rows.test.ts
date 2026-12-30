@@ -29,6 +29,7 @@ const board: BoardRow = {
   totalCents: 333_808,
   paidCents: 333_808,
   balanceCents: 0,
+  clearingCents: 0,
   paymentStatus: "PAID",
   holdExpiresAt: null,
   dueDate: "2026-10-31",

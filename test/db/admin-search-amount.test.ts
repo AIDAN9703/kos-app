@@ -146,5 +146,21 @@ describe("search by amount", () => {
     });
     // Still owed, so still found by its balance, but the trip isn't waiting for this money.
     expect(await amountWords()).toBe(`Balance clearing ${formatCents(balance)}`);
+
+    // Staff then take most of it by Zelle (KOS-1054). The amount is no longer what the trip
+    // owes, only what the bank payment is for, and that payment hasn't landed: not "Paid".
+    await runUseCase(
+      recordManualPayment,
+      {
+        tripId,
+        amountCents: balance - 5_000,
+        method: "ZELLE",
+        receivedAt: new Date(),
+        idempotencyKey: unique("zelle"),
+        acknowledgeWarnings: true,
+      },
+      staff
+    );
+    expect(await amountWords()).toBe(`Payment clearing ${formatCents(balance)}`);
   });
 });

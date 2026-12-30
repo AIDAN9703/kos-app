@@ -332,6 +332,7 @@ export async function getBoardRows(
       totalCents: money.totalCents,
       paidCents: money.paidCents,
       balanceCents: money.balanceCents,
+      clearingCents: money.clearingCents,
       paymentStatus: money.status,
       holdExpiresAt: hold?.expiresAt ?? null,
       dueDate: money.dueDate,

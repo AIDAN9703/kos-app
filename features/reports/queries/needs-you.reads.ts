@@ -151,6 +151,7 @@ async function tripFlags(
       holdExpiresAt: row.holdExpiresAt,
       dueDate: row.dueDate,
       balanceCents: row.balanceCents,
+      clearingCents: row.clearingCents,
       updatedAt: row.updatedAt,
       assignee: row.staffUserId
         ? { userId: row.staffUserId, name: row.staffName?.trim() || "Staff" }

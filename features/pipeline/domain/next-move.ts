@@ -306,6 +306,20 @@ function captainStep(f: TripNextFacts, o: NextOptions): Next | null {
 }
 
 /**
+ * A bank payment is on its way: the guest has the ball, and there's no pay link
+ * to send until it lands. While it covers only part of what's left the chip
+ * keeps the due date, so an overdue rest sorts by it, after the urgent rows.
+ */
+function clearingWait(f: TripNextFacts): Next {
+  const part = f.dueDate !== null && f.clearingCents < f.balanceCents;
+  return wait(
+    "guest",
+    "Guest · payment clearing",
+    part && f.dueDate ? startOfLocalDay(f.dueDate, f.timezone) : null
+  );
+}
+
+/**
  * What the guest still owes on a booked trip, or Ready. Until the due date the
  * guest has the ball: the reminder emails go by themselves (the policy's days
  * before, 3 by default, and on the day). Once it's passed, the balance link
@@ -313,7 +327,7 @@ function captainStep(f: TripNextFacts, o: NextOptions): Next | null {
  * trouble (BALANCE_OVERDUE).
  */
 function guestOwes(f: TripNextFacts, o: NextOptions): Next {
-  if (f.clearingCents > 0) return wait("guest", "Guest · payment clearing");
+  if (f.clearingCents > 0) return clearingWait(f);
   if (f.balanceCents > 0) {
     if (!f.dueDate) return wait("guest", "Guest · balance to pay");
     const dueAt = startOfLocalDay(f.dueDate, f.timezone);
@@ -334,7 +348,10 @@ function tripNext(f: TripNextFacts, o: NextOptions): Next {
   if (has("PAID_NOT_RESERVED")) return act("MOVE_OR_REFUND", "Move or refund", { urgent: true });
   if (has("DISPUTE_OPEN")) return act("SEE_DISPUTE", "See the dispute", { urgent: true });
   if (has("PAYMENT_ON_CLOSED_TRIP")) return act("REFUND", "Refund or reopen", { urgent: true });
-  if (has("BALANCE_OVERDUE")) {
+  // With a bank payment clearing there's no pay link to send (the guest can pay nothing
+  // online until it lands): an overdue rest reads "Guest · payment clearing" below,
+  // after anything more urgent.
+  if (has("BALANCE_OVERDUE") && f.clearingCents <= 0) {
     return act("SEND_BALANCE_LINK", `Send ${first} the pay link`, {
       urgent: true,
       dueAt: f.dueDate ? startOfLocalDay(f.dueDate, f.timezone) : null,
@@ -375,7 +392,8 @@ function tripNext(f: TripNextFacts, o: NextOptions): Next {
     case "CONFIRMED":
       return ownerStep(f, o) ?? ownerPayStep(f, o) ?? captainStep(f, o) ?? guestOwes(f, o);
     case "COMPLETED":
-      return ownerPayStep(f, o) ?? { kind: "none" };
+      // Still overdue here means a bank payment is clearing (else the pay link came first, above).
+      return ownerPayStep(f, o) ?? (has("BALANCE_OVERDUE") ? clearingWait(f) : { kind: "none" });
     case "LOST":
     case "CANCELLED":
       return { kind: "none" };

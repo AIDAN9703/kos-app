@@ -111,6 +111,7 @@ export function groupToCollect(balances: readonly BalanceFact[], now: Date): ToC
         overdue: b.overdue,
         days,
         clearing,
+        clearingCents: Math.max(0, b.clearingCents),
         // No link while any bank payment is clearing: nothing can be paid online until it lands.
         send:
           b.clearingCents <= 0 && b.contact && (b.contact.email || b.contact.sms)

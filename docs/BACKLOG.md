@@ -1,7 +1,8 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-12-27 (the team's
+work; this file is what we've decided to do later. Last updated 2026-12-30 (what was
+closed and what is still open after KOS-1054, section 3; 2026-12-27: the team's
 screens while a bank payment clears, section 3; 2026-12-26: bank debit
 switched off and KOS-1054, section 3; 2026-12-25: what the
 switch-over settled, regions, the overnight fixes; 2026-12-23: discount codes, marketing
@@ -1045,7 +1046,9 @@ collected twice is closed for the day bank debit is ever back on:
 
 **Still to do on KOS-1054:**
 - **Luke does the refund himself** (Aidan, 2026-12-28). Nobody else refunds, records a
-  payment on or changes this trip.
+  payment on or changes this trip. (2026-12-30: whether the bank payment landed and the
+  refund went out wasn't checked from here; the steps below are as written before the
+  29th.)
 - Stripe expects the bank payment to land on 2026-12-29, about 7 PM Eastern. Until then:
   no refund, no change to the trip, and collect nothing more. The live screens call
   $99.75 overdue and offer Send the pay link (the send is refused) and Record a payment
@@ -1082,9 +1085,15 @@ charge in Stripe, not seen land yet.) Also for then: while a bank payment covers
 part of a balance, the guest can pay nothing online. Since 2026-12-29 the emails say
 what is clearing and what is to pay after it clears, with no Pay button; the reminders
 also say the rest can be paid from the trip page once it lands; and the team can't send a
-pay link meanwhile. Still to decide: let the guest pay the uncovered part online
-meanwhile, or leave it. The team's lists still show such a balance whole, and can call it
-overdue; the trip page's money card says what's clearing and what's to collect. Smaller:
+pay link meanwhile (since 2026-12-30 on `dev`, not live yet, no screen offers one: with
+nothing more urgent the Trips list reads "Guest · payment clearing", the bell's overdue
+row says what's clearing, To collect shows it too). Still to decide: let the guest pay
+the uncovered part online meanwhile, or leave it. The team's lists still show such a
+balance whole, and can call it overdue (the overdue alert then says to collect the rest
+another way, move the due date or wait); the trip page's money card says what's clearing
+and what's to collect. Smaller: the Trips list takes the overdue flag from the payments
+as they are and what's clearing from the trip's stored figures, so for a moment after a
+bank payment starts it can still offer the pay link (the send is refused). Also smaller:
 on a Quoted trip, a first hand payment below the deposit while a bank deposit clears gets
 a receipt that says "We're confirming your date with the boat", though the date isn't
 reserved until the bank payment lands.
@@ -1093,7 +1102,8 @@ reserved until the bank payment lands.
 be taken twice** (live since 2026-12-30):
 - Record a payment asks before it records an amount above what's left to pay, judged when
   it's saved. A form left open while the guest paid by card, or two people recording the
-  same Zelle, is caught.
+  same Zelle, is caught when that leaves less than the amount being recorded (the deposit
+  recorded twice isn't: still open, below).
 - Guest emails and texts no longer ask for money a clearing bank payment covers (receipt,
   confirmation, trip details, refund, price change, reminders). A failed bank payment
   doesn't ask the guest to pay again when the money came another way meanwhile, and asks
@@ -1104,6 +1114,11 @@ be taken twice** (live since 2026-12-30):
   bank payment covers money still to collect.
 - Every new pay page is checked: if Stripe offers a method that takes days to clear, the
   team is told once a day. The switch itself lives in Stripe, where nobody was told.
+- 2026-12-30, on `dev`, not live yet: no screen offers a pay link while a bank payment
+  covers part of a balance (the trip page, the Trips list, To collect; a Completed trip
+  too), the bell's overdue row says what's clearing, the overdue alert says what to do
+  instead, and search by amount says "Payment clearing" for a bank payment that hasn't
+  landed, not "Paid".
 
 **Checked and already safe** (both branches): a payment is recorded once however many
 times Stripe reports it; a failed notice is retried; two tabs, a double click, an old pay

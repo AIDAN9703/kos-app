@@ -34,6 +34,8 @@ export interface CollectRow {
   days: number | null;
   /** A bank payment that covers the balance is on its way: nothing to chase. */
   clearing: boolean;
+  /** What a bank payment still clearing covers. With any, the guest can pay nothing online: no link to send or copy. */
+  clearingCents: number;
   /** How Send the balance link can reach the guest; null when it can't (no email, no texts). */
   send: { email: boolean; sms: boolean } | null;
 }

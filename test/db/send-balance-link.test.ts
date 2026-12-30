@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fulfillCheckoutFlow } from "@/features/payments/use-cases/fulfill-checkout.flow";
 import { recordManualPayment } from "@/features/payments/use-cases/record-manual-payment";
 import { reserveWithoutPayment } from "@/features/trips/use-cases/reserve-without-payment";
 import { sendBalanceLink } from "@/features/trips/use-cases/send-balance-link";
@@ -10,10 +11,13 @@ import {
   DEPOSIT_CENTS,
   eventsOf,
   makeBoat,
+  makeGuest,
   makeQuotedTrip,
   makeStaff,
   messagesKeyed,
+  openCheckout,
   outside,
+  payCheckoutSession,
   TOTAL_CENTS,
   tripRow,
   tripWindow,
@@ -53,7 +57,11 @@ describe("Send the balance link", () => {
       staff.actor
     );
     expect(first).toEqual({ balanceCents: TOTAL_CENTS - DEPOSIT_CENTS });
-    await runUseCase(sendBalanceLink, { tripId: trip.tripId, email: true, sms: false }, staff.actor);
+    await runUseCase(
+      sendBalanceLink,
+      { tripId: trip.tripId, email: true, sms: false },
+      staff.actor
+    );
 
     const sent = await messagesKeyed(`balance_link:${trip.tripId}:`);
     expect(sent.map((m) => [m.channel, m.template, m.status, m.toAddress])).toEqual([
@@ -61,7 +69,9 @@ describe("Send the balance link", () => {
       ["EMAIL", "guest.balance_reminder", "SENT", trip.customerEmail],
     ]);
     // Off production a guest's email goes to the test inbox; the row keeps who it was for.
-    expect(outside.emails.filter((e) => e.subject.startsWith("Your balance is due"))).toHaveLength(2);
+    expect(outside.emails.filter((e) => e.subject.startsWith("Your balance is due"))).toHaveLength(
+      2
+    );
     const logged = await eventsOf(trip.tripId, EVENT_TYPES.BALANCE_LINK_SENT);
     expect(logged).toHaveLength(2);
     expect(logged[0].summary).toMatch(/^Pay link sent to Test by email: \$/);
@@ -74,12 +84,46 @@ describe("Send the balance link", () => {
     const trip = await makeQuotedTrip(staff.actor, boat.boatId, { window: tripWindow(3) });
     await payByZelle(staff.actor, trip.tripId, 20_000);
     // Pay later reserves it with most of the price still owed.
-    await runUseCase(reserveWithoutPayment, { tripId: trip.tripId, reason: "Pays at the dock" }, staff.actor);
+    await runUseCase(
+      reserveWithoutPayment,
+      { tripId: trip.tripId, reason: "Pays at the dock" },
+      staff.actor
+    );
     expect((await tripRow(trip.tripId))?.stage).toBe("RESERVED");
 
-    await runUseCase(sendBalanceLink, { tripId: trip.tripId, email: true, sms: false }, staff.actor);
+    await runUseCase(
+      sendBalanceLink,
+      { tripId: trip.tripId, email: true, sms: false },
+      staff.actor
+    );
     const [sent] = await messagesKeyed(`balance_link:${trip.tripId}:`);
     expect(sent.template).toBe("guest.balance_due");
+  });
+
+  it("is refused while the guest's bank payment of the balance is clearing: nothing is sent or logged", async () => {
+    const staff = await makeStaff();
+    const guest = await makeGuest();
+    const boat = await makeBoat();
+    const trip = await makeQuotedTrip(staff.actor, boat.boatId, { window: tripWindow(30) });
+    expect((await payByZelle(staff.actor, trip.tripId, DEPOSIT_CENTS)).reserve).toBe("reserved");
+    // The guest pays the balance by bank debit: submitted, not landed yet (KOS-1054).
+    const { sessionId } = await openCheckout(trip.tripId, guest.actor, "BALANCE");
+    payCheckoutSession(sessionId, { bankDebit: "clearing" });
+    await fulfillCheckoutFlow(sessionId, "webhook");
+
+    await expect(
+      runUseCase(sendBalanceLink, { tripId: trip.tripId, email: true, sms: false }, staff.actor)
+    ).rejects.toMatchObject({
+      violations: [
+        {
+          code: "PAYMENT_CLEARING",
+          message: "A bank payment that covers the balance is still clearing.",
+          hard: true,
+        },
+      ],
+    });
+    expect(await messagesKeyed(`balance_link:${trip.tripId}:`)).toEqual([]);
+    expect(await eventsOf(trip.tripId, EVENT_TYPES.BALANCE_LINK_SENT)).toEqual([]);
   });
 
   it("refuses a trip with nothing to pay, a quote, and no channel", async () => {

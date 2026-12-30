@@ -5,6 +5,7 @@ import { CopyTripLinkButton } from "./CopyTripLinkButton";
 import { dayLabel, FiguresBehind, MoneyChip, MoneyGroup, MoneyRow } from "./MoneyRow";
 import { SendBalanceLinkButton } from "./SendBalanceLinkButton";
 import { plural } from "@/shared/lib/utils/plural";
+import { formatCents } from "@/shared/money/cents";
 
 const GROUPS: Record<CollectGroupKey, { title: string; tone: "bad" | "warn" | "neutral" }> = {
   OVERDUE: { title: "Overdue", tone: "bad" },
@@ -63,15 +64,26 @@ export function ToCollectList({ data }: { data: ToCollectVM }) {
               href={`/admin/trips/${row.tripId}`}
               title={row.guestName}
               sub={row.tripRef}
-              meta={<DueChip row={row} />}
-              amountCents={row.balanceCents}
-              action={
+              meta={
                 <>
-                  {row.send ? (
-                    <SendBalanceLinkButton tripId={row.tripId} channels={row.send} />
+                  <DueChip row={row} />
+                  {/* Part of it is on its way: why there's no link to send or copy. */}
+                  {row.clearingCents > 0 && !row.clearing ? (
+                    <MoneyChip tone="neutral">{formatCents(row.clearingCents)} clearing</MoneyChip>
                   ) : null}
-                  {row.clearing ? null : <CopyTripLinkButton tripId={row.tripId} />}
                 </>
+              }
+              amountCents={row.balanceCents}
+              // Nothing to send or copy while a bank payment is clearing: no action at all.
+              action={
+                row.clearingCents > 0 ? undefined : (
+                  <>
+                    {row.send ? (
+                      <SendBalanceLinkButton tripId={row.tripId} channels={row.send} />
+                    ) : null}
+                    <CopyTripLinkButton tripId={row.tripId} />
+                  </>
+                )
               }
             />
           ))}

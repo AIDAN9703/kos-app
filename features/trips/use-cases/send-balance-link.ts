@@ -23,7 +23,9 @@ import {
  * consent, by text. It's the balance reminder the job sends, sent now:
  * guest.balance_reminder before the due date, guest.balance_due on it and
  * after it (then "due today"). Each press is its own message
- * (balance_link:<trip>:<event>) and a trip.balance_link_sent event.
+ * (balance_link:<trip>:<event>) and a trip.balance_link_sent event. (The job
+ * still writes to a guest whose bank payment covers part of the balance; by
+ * hand nothing goes out until that payment lands.)
  *
  * Needs trip:send. Only a booked trip with something left to pay and no bank
  * payment still clearing: nothing can be paid online until that lands. A channel that can't

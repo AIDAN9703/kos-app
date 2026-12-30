@@ -466,12 +466,35 @@ describe("balanceReminders", () => {
         tripId: "t1",
         dedupeKey: "team:overdue:t1:2026-11-10",
         lines: expect.arrayContaining([{ label: "Clearing", value: null }]),
+        note: "Decide whether to remind the guest, move the due date or cancel.",
         figures: "trip",
       })
     );
     // Team alerts carry no amounts: the trip page shows the balance.
     expect(JSON.stringify(m.alertTeam.mock.calls[0][0])).not.toContain("$");
     expect(result.counts).toMatchObject({ overdueAlerts: 1, sent: 1 });
+  });
+
+  it("says there's no pay link to send when a bank payment is clearing for part of an overdue balance", async () => {
+    addTrip({
+      id: "t1",
+      stage: "RESERVED",
+      boats,
+      dueDate: "2026-11-10",
+      balanceCents: 50_000,
+      clearingCents: 20_000,
+    });
+    work("team:overdue:t1:2026-11-10");
+    await balanceReminders(tenAm("2026-11-11"));
+    expect(m.sendMessage).not.toHaveBeenCalled();
+    expect(m.alertTeam).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "overdue",
+        lines: expect.arrayContaining([{ label: "Clearing", value: "A bank payment is clearing" }]),
+        note: "A bank payment is clearing for part of this balance. The guest can pay the rest online once it lands: collect it another way, move the due date or wait.",
+      })
+    );
+    expect(JSON.stringify(m.alertTeam.mock.calls[0][0])).not.toContain("$");
   });
 
   it("counts an overdue alert already sent as a duplicate, and nobody to alert", async () => {
