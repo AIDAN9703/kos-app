@@ -21,14 +21,10 @@ export async function submitGeneralInquiryAction(raw: unknown): Promise<ActionRe
   }
 }
 
-export async function submitTermCharterInquiryAction(raw: unknown): Promise<ActionResponse<null>> {
+export async function submitExperienceInquiryAction(raw: unknown): Promise<ActionResponse<null>> {
   try {
-    await inquiry.submitTermCharterInquiry(raw);
-    return {
-      success: true,
-      data: null,
-      message: "Thanks. Our term charter team will reply within 24 hours.",
-    };
+    await inquiry.submitExperienceInquiry(raw);
+    return { success: true, data: null, message: RECEIVED };
   } catch (error) {
     return actionError(error, FALLBACK);
   }

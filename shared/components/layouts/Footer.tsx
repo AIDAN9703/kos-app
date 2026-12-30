@@ -27,6 +27,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
       { label: "All experiences", href: "/experiences" },
       { label: "Sandbar days", href: "/experiences/sand-bar" },
       { label: "Watersports", href: "/experiences/watersports" },
+      { label: "Sunset cruises", href: "/experiences/sunset-cruises" },
       { label: "Fishing charters", href: "/experiences/fishing" },
       { label: "Special events", href: "/experiences/special-events" },
       { label: "Term charters", href: "/experiences/term-charters" },

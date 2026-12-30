@@ -12,14 +12,16 @@ import { runUseCase } from "@/shared/lib/use-case";
 import { getClientIp } from "@/shared/lib/utils/rate-limit";
 import { emailSchema, phoneRequiredSchema } from "@/shared/lib/validation/common";
 import {
+  EXPERIENCE_OCCASIONS,
+  experienceInquirySchema,
   requestToBookSchema,
-  termCharterInquirySchema,
+  type ExperienceFormData,
 } from "@/features/inquiries/inquiry.validation";
 import { submitInquiry, type SubmitInquiryInput } from "./use-cases";
 
 /**
- * The website's question forms (rule 5.1): the home page, the term charters
- * page and a question about one boat. An inquiry is a
+ * The website's question forms (rule 5.1): the home page, the experience
+ * pages and a question about one boat. An inquiry is a
  * question, not a booking, so no account is needed. Each one lands as a NEW
  * inquiry, unassigned, with the "we got your question" email and a team alert
  * (submitInquiry). Rate-limited per address and per email, so a form can't be
@@ -28,8 +30,11 @@ import { submitInquiry, type SubmitInquiryInput } from "./use-cases";
 
 const TEN_MINUTES = 10 * 60;
 
+/** A form by name: one of the lead's website forms, or an experience page (not on the lead). */
+type FormName = WebsiteForm | "EXPERIENCE";
+
 /** Five sends per form per address and three per email, every ten minutes, across every server. */
-async function throttle(form: WebsiteForm, email: string): Promise<void> {
+async function throttle(form: FormName, email: string): Promise<void> {
   const ip = await getClientIp();
   const allowed =
     (await takeTry(`inquiry-${form.toLowerCase()}`, ip, { window: TEN_MINUTES, max: 5 })) &&
@@ -40,7 +45,7 @@ async function throttle(form: WebsiteForm, email: string): Promise<void> {
 }
 
 /** The forms act as the website: nobody on staff is behind them. */
-function websiteActor(form: WebsiteForm) {
+function websiteActor(form: FormName) {
   return systemActor(`website form: ${form.toLowerCase()}`);
 }
 
@@ -86,7 +91,7 @@ function contactFrom(
     smsConsent?: boolean;
     offerTextsConsent?: boolean;
   },
-  form: WebsiteForm
+  form: FormName
 ): SubmitInquiryInput["contact"] {
   const source = `website:${form.toLowerCase()}`;
   return {
@@ -121,39 +126,50 @@ export async function submitGeneralInquiry(raw: unknown): Promise<void> {
   );
 }
 
-/** The term charter form's length buckets, as the fewest days. */
+/** The term charters page's length choices, as the fewest days. */
 const TERM_DAYS: Record<string, number | null> = {
-  "3-6 days": 3,
+  "3 to 6 days": 3,
   "1 week": 7,
   "2 weeks": 14,
-  "3+ weeks": 21,
+  "3 weeks or more": 21,
   Flexible: null,
 };
 
-/** The term charters page: several days, usually somewhere specific. */
-export async function submitTermCharterInquiry(raw: unknown): Promise<void> {
-  const v = parseOrThrow(termCharterInquirySchema, raw);
-  await throttle("TERM_CHARTER", v.email);
-  const preferredDate = dateOrNull(v.startDate);
-  const accommodations = v.accommodations?.trim();
+/**
+ * What an experience page's request asks, as the lead holds it. The occasion
+ * names the experience ("Sandbar day"), or the event the guest picked on the
+ * special events page ("Birthday"); any other page's own answer leads the
+ * message. The term charters page keeps its form name on the lead.
+ */
+export function experienceAsk(
+  v: ExperienceFormData
+): Omit<SubmitInquiryInput, "contact" | "source"> {
+  const term = v.experience === "term-charters";
+  const detail = v.detail?.trim() || null;
+  const event = v.experience === "special-events" ? detail : null;
+  const preferredDate = dateOrNull(v.date);
+  return {
+    websiteForm: term ? "TERM_CHARTER" : null,
+    occasion: event ?? EXPERIENCE_OCCASIONS[v.experience],
+    message: messageWith([detail && !event ? `Asked for: ${detail}` : null, v.message], v.budget),
+    preferredDate,
+    dateFlexible: preferredDate === null,
+    durationDays: term && v.duration ? (TERM_DAYS[v.duration] ?? null) : null,
+    destination: term ? v.destination?.trim() || null : null,
+    guestCount: guestCount(v.guests),
+    budgetCents: budgetCents(v.budget),
+  };
+}
+
+/** An experience page's request form: a sandbar day, a sunset cruise, a term charter. */
+export async function submitExperienceInquiry(raw: unknown): Promise<void> {
+  const v = parseOrThrow(experienceInquirySchema, raw);
+  const form = v.experience === "term-charters" ? "TERM_CHARTER" : "EXPERIENCE";
+  await throttle(form, v.email);
   await runUseCase(
     submitInquiry,
-    {
-      contact: contactFrom(v, "TERM_CHARTER"),
-      source: "WEBSITE",
-      websiteForm: "TERM_CHARTER",
-      message: messageWith(
-        [v.message, accommodations ? `Accommodations: ${accommodations}` : null],
-        v.budget
-      ),
-      preferredDate,
-      dateFlexible: preferredDate === null,
-      durationDays: v.duration ? (TERM_DAYS[v.duration] ?? null) : null,
-      destination: v.destination?.trim() || null,
-      guestCount: guestCount(v.guests),
-      budgetCents: budgetCents(v.budget),
-    },
-    websiteActor("TERM_CHARTER")
+    { contact: contactFrom(v, form), source: "WEBSITE", ...experienceAsk(v) },
+    websiteActor(form)
   );
 }
 

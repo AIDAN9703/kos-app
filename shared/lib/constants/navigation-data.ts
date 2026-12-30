@@ -82,6 +82,11 @@ export const navigationData: NavigationData = {
               type: "link",
             },
             {
+              href: "/experiences/sunset-cruises",
+              label: "Sunset Cruises",
+              type: "link",
+            },
+            {
               href: "/experiences/special-events",
               label: "Special Events",
               type: "link",

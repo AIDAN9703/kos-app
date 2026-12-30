@@ -31,7 +31,7 @@ describe("/sitemap.xml", () => {
     expect([...SITEMAP_PAGES, ...LEFT_OUT].sort()).toEqual(publicPages().sort());
   });
 
-  it("adds the listed boats and the published posts, on the public address", async () => {
+  it("adds the experiences, the listed boats and the published posts, on the public address", async () => {
     mocks.getPublicBoatIds.mockResolvedValue(["boat-1"]);
     const publishedAt = new Date("2026-12-01T15:00:00Z");
     mocks.getPublishedBlogPosts.mockResolvedValue([
@@ -40,6 +40,8 @@ describe("/sitemap.xml", () => {
     ]);
     const entries = await sitemap();
     expect(entries).toContainEqual({ url: "https://www.kosyachts.com" });
+    expect(entries).toContainEqual({ url: "https://www.kosyachts.com/experiences/sunset-cruises" });
+    expect(entries.filter((e) => e.url.includes("/experiences/"))).toHaveLength(6);
     expect(entries).toContainEqual({ url: "https://www.kosyachts.com/boats/boat-1" });
     expect(entries).toContainEqual({
       url: "https://www.kosyachts.com/news/winter-in-miami",

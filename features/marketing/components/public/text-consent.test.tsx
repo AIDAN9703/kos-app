@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { EXPERIENCES } from "@/features/_marketing/experiences/experiences";
 import {
+  experienceInquirySchema,
   requestToBookSchema,
-  termCharterInquirySchema,
 } from "@/features/inquiries/inquiry.validation";
 import {
   OFFER_TEXTS_AGREEMENT,
@@ -22,9 +23,11 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/database/client", () => ({ db: {} }));
 vi.mock("@/shared/lib/auth/auth", () => ({ auth: {} }));
 
-const { default: RequestTermCharter } = await import(
-  "@/app/(root)/experiences/term-charters/RequestTermCharter"
+const { default: ExperienceRequestForm } = await import(
+  "@/features/_marketing/experiences/components/ExperienceRequestForm"
 );
+/** The term charters page's form: the one the carriers' registration names. */
+const term = EXPERIENCES.find((e) => e.slug === "term-charters")!;
 const { default: RequestToBook } = await import(
   "@/features/_marketing/landing/components/RequestToBook"
 );
@@ -40,7 +43,11 @@ describe("the words carriers approved", () => {
 
 describe.each([
   ["the home page's form", <RequestToBook key="home" />, requestToBookSchema],
-  ["the term charters form", <RequestTermCharter key="term" />, termCharterInquirySchema],
+  [
+    "the term charters form",
+    <ExperienceRequestForm key="term" slug={term.slug} form={term.form} />,
+    experienceInquirySchema,
+  ],
 ] as const)("%s", (_name, form, schema) => {
   it("shows both boxes, empty, with the terms under them", () => {
     const html = renderToStaticMarkup(form);

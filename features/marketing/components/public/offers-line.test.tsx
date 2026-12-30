@@ -19,9 +19,10 @@ vi.mock("@/shared/lib/auth/auth-client", () => ({
 vi.mock("@/database/client", () => ({ db: {} }));
 vi.mock("@/shared/lib/auth/auth", () => ({ auth: {} }));
 
-const { default: RequestTermCharter } = await import(
-  "@/app/(root)/experiences/term-charters/RequestTermCharter"
+const { default: ExperienceRequestForm } = await import(
+  "@/features/_marketing/experiences/components/ExperienceRequestForm"
 );
+const { EXPERIENCES } = await import("@/features/_marketing/experiences/experiences");
 const { default: RequestToBook } = await import(
   "@/features/_marketing/landing/components/RequestToBook"
 );
@@ -117,7 +118,10 @@ describe("the forms", () => {
   it("say it over the button of each question form, whose terms tick stands already", () => {
     const forms: [string, string][] = [
       [renderToStaticMarkup(<RequestToBook />), `${ALSO}Send request`],
-      [renderToStaticMarkup(<RequestTermCharter />), `${ALSO}Submit Term Charter Request`],
+      ...EXPERIENCES.map(({ slug, form }): [string, string] => [
+        renderToStaticMarkup(<ExperienceRequestForm slug={slug} form={form} />),
+        `${ALSO}Send request`,
+      ]),
       [
         renderToStaticMarkup(<BoatQuestionForm boatId="b" boatName="Sea Glass" />),
         `${ALSO}Send question`,

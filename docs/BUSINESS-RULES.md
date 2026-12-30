@@ -248,7 +248,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Staff | A broker or an admin, after a call, a text or an inquiry | Staff set up the trip, set the price and send the guest the link. The owner is asked with it. |
 
 - **5.1** **An inquiry is a question, not a booking.** Inquiries include:
-  - the website's forms: the home page, the term charters page and a question on a boat's page
+  - the website's forms: the home page, each experience page (a sandbar day, watersports, a
+    sunset cruise, a special event, fishing, a term charter) and a question on a boat's page.
+    An experience page's inquiry says which experience it is for
   - phone calls, Instagram, WhatsApp and email
   - marketplace leads (Boatsetter, GetMyBoat, Bach)
 

@@ -96,6 +96,7 @@ function newInquiryAlert(
       { label: "Phone", value: i.customerPhone },
       { label: "Date", value: i.preferredDate },
       { label: "Guests", value: i.guestCount === null ? null : String(i.guestCount) },
+      { label: "Occasion", value: i.occasion },
       { label: "Boat", value: i.boatName },
       { label: "Message", value: i.message },
     ],

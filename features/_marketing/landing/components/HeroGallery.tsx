@@ -29,7 +29,7 @@ const EXPERIENCES = [
     image: "/images/home/experience-sunset.jpg",
     alt: "A boat heading out across the water under a blazing orange sunset",
     focus: "50% 55%",
-    href: "/experiences",
+    href: "/experiences/sunset-cruises",
   },
   {
     title: "Special events",

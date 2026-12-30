@@ -112,11 +112,16 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
 ### B. A question that becomes a booking (leads)
 
 **B1. Website forms**
-- [ ] Send each form signed out: the home page form, the term charter form
-      (`/experiences/term-charters`), and the question card on a boat that has no
-      bookable rate.
-- [ ] Each one: a thank-you toast, the guest's "we got your message" email and the team
-      alert in the terminal, and a new lead under Trips → New.
+- [ ] Send each form signed out: the home page form, an experience page's form
+      (`/experiences/watersports` with two activities picked, `/experiences/special-events`
+      with an occasion, `/experiences/term-charters` with a length and a destination), and
+      the question card on a boat that has no bookable rate.
+- [ ] Each one: a thank-you (a toast on the home page, "Request sent" in place of an
+      experience page's form), the guest's "we got your message" email and the team alert
+      in the terminal, and a new lead under Trips → New.
+- [ ] An experience page's lead names the experience as its Occasion ("Watersports", the
+      event picked, "Term charter"), in the Leads table and in the team alert; the
+      activities picked open its message ("Asked for: Jet skis, Tubing").
 - [ ] Leave the terms box unticked, or the email empty: the form refuses, with the
       message beside the field.
 

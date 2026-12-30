@@ -11,7 +11,7 @@ import { getImageKitProps } from "@/shared/lib/utils/imagekit";
 import { formatCents } from "@/shared/money";
 import { cn } from "@/shared/lib/utils/general-utils";
 
-type BoatListingCardSize = "sm" | "md" | "lg";
+type BoatListingCardSize = "sm" | "lg";
 
 const SIZE_STYLES: Record<
   BoatListingCardSize,
@@ -49,23 +49,6 @@ const SIZE_STYLES: Record<
     placeholderLogo: 40,
     placeholderText: "text-sm",
     imageSizes: "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw",
-  },
-  md: {
-    imageMb: "mb-3.5",
-    imageRadius: "rounded-xl",
-    meta: "text-sm",
-    title: "text-base",
-    price: "text-base",
-    heart: "h-[18px] w-[18px]",
-    badge: "px-2.5 py-1 text-xs",
-    badgeIcon: "h-3.5 w-3.5",
-    navBtn: "p-2",
-    navIcon: "h-4 w-4",
-    dot: "h-1.5 w-1.5",
-    infoGap: "flex flex-col gap-0.5",
-    placeholderLogo: 48,
-    placeholderText: "text-sm",
-    imageSizes: "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 30vw",
   },
   lg: {
     imageMb: "mb-4",

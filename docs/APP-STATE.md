@@ -400,7 +400,10 @@ reconfirmed (6.4). A Lost trip can be reopened.
 Each opens on its lead face, `/admin/trips/leads/<id>` (brokers:
 `/brokers/trips/leads/<id>`).
 - **Where they come from**
-  - the home, term-charter and boat-question forms (no account needed)
+  - the home page's form, the experience pages' forms and a boat's question form (no
+    account needed). An experience page's lead carries the experience as its occasion
+    ("Sandbar day", "Sunset cruise", "Term charter", or the event picked on the special
+    events page), which shows on the lead, in the Leads table and in the team alert
   - marketplace emails from Boatsetter and GetMyBoat, read by a parser with an AI
     fallback
   - staff, with + → New trip or lead and no boat picked, for phone calls, Instagram,
@@ -525,8 +528,8 @@ trips (PORTALS 9.2).
   - Since 2026-12-23 one line sits by the button wherever someone gives KOS their email.
     Signing in or up (the sign-in panel, `/sign-up`, an owner's invite and the booking
     page's pop-up): "By continuing you agree to our Terms and Privacy Policy, and to
-    offers and news by email. Unsubscribe anytime." The home page's form, the term
-    charter form and a boat page's question form: "You'll also get offers and news by
+    offers and news by email. Unsubscribe anytime." The home page's form, the experience
+    pages' forms and a boat page's question form: "You'll also get offers and news by
     email. Unsubscribe anytime." There's no box to tick (rule 14.2). Texts keep their
     own box (14.1).
   - Signing in takes a guest back to the page they were on (a booking, a trip email's
@@ -2049,6 +2052,19 @@ Financials replaced Report on 2026-11-18):
 
 - The marketing site: about 30 public pages, the news blog, and Google reviews as
   testimonials.
+- **The experience pages, rebuilt 2026-12-29** (Aidan): `/experiences` and one page each for
+  sandbar days, watersports, sunset cruises (new), special events, fishing and term
+  charters, all one design (`features/_marketing/experiences/`, the words in
+  `experiences.ts`). Each has a photo and a statement, what the day is like, how a request
+  works, what every charter includes (the FAQ page's answers), the other experiences, and a
+  request form of its own beside it: name, email, phone, date, guests, budget, notes, plus
+  the page's own question (activities on watersports, the occasion on special events, half
+  or full day on fishing, length and destination on term charters). The form lands as a
+  lead that names the experience (section 3). The pages promise only what every charter
+  includes: no prices, and nothing about one boat's gear. They list no boats, apart from the
+  term charters page's row of boats staff marked for term charters; picking boats per
+  experience (a staff tick on each boat) is for later. The home page's Sunset cruises tile
+  now opens its own page.
 - Boat search with the map and filters, and the boat pages.
   - **The list loads as it's scrolled** (Luke, 2026-12-29): no page numbers. The first 12
     boats come with the page and each next 12 load as the end comes near
