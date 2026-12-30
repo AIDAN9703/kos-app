@@ -594,21 +594,18 @@ build, so nothing is blocked.
 The rebuilt app has been live since 2026-12-22. APP-STATE 16.8 says what ran that night;
 this is what it left.
 
-### The update waiting on `dev`
-Marketing (the welcome email's words, texts, Idea Studio, publishing) and regions with their
-time zones, built 2026-12-24 and 25. It goes live on Aidan's go, in the two steps of
-`docs/WORKING-TOGETHER.md`: migrations 0111 to 0114 one at a time, then the code.
-- **Before:**
-  - Set `PRIVACY_VERSION` and `TERMS_VERSION` to the day it goes live.
-  - Look for Reserved trips still to come that already have every owner's OK and a captain.
-    The first run of `confirm-ready` confirms each one and emails its guest. The read-only
-    check is `before-0114.mts` in `~/kos-cutover-exports`. It also lists the boats with no
-    region by place, and news posts whose date has passed, which go up at once.
-- **After:** in Settings > Regions, switch on the places KOS sells. Then on Boats, No
-  region, tick them, Set region and Put live. The Hamptons boats filed under Connecticut
-  move the same way.
-- **Still off once it's live:** texts (they need a number) and publishing (it needs Buffer's
-  key).
+### The update of 2026-12-30, and what it left
+Everything built from 2026-12-24 to 30 went live on 2026-12-30 (APP-STATE section 1):
+migrations 0111 to 0114 one at a time, then the code. The pre-check
+(`before-0114.mts` in `~/kos-cutover-exports`) found no trip to confirm, no news post to
+put up early and no live boat without a region.
+- **Still to do in the admin:** in Settings > Regions, switch on the places KOS sells.
+  Then on Boats, No region (83 boats, all hidden: 25 in the Bahamas, 12 in the Hamptons,
+  4 in the Dominican Republic, the rest by marina name or with no place written), tick
+  them, Set region and Put live. The Hamptons boats filed under Connecticut move the same
+  way.
+- **Still off:** texts (they need a number) and publishing (it needs Buffer's key).
+- **Keep** the Neon branch `pre-update-20261230` until the first week has passed.
 
 ### Try the screens
 - **The walk-through is `docs/TRIAL-GUIDE.md`:** how to run it, sign in, and what to try
@@ -1093,7 +1090,7 @@ a receipt that says "We're confirming your date with the boat", though the date 
 reserved until the bank payment lands.
 
 **Closed on `dev` on 2026-12-29, after a review of every way money could go uncounted or
-be taken twice** (not live until the waiting update goes out):
+be taken twice** (live since 2026-12-30):
 - Record a payment asks before it records an amount above what's left to pay, judged when
   it's saved. A form left open while the guest paid by card, or two people recording the
   same Zelle, is caught.

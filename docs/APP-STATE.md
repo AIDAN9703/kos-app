@@ -39,27 +39,34 @@ checked in the code, not assumed. Update the date when you check again._
   code is deleted.
 - **It is live.** www.kosyachts.com runs the rebuilt app from `main` on the production
   database, since the switch-over night of 2026-12-22 (section 16.8). The database is at
-  0110 since 2026-12-23. The copy from just before that release is the Neon branch
-  `pre-marketing-20261223`.
+  0114 since 2026-12-30, and `main` and `dev` are the same code as of that release. The
+  copy from just before it is the Neon branch `pre-update-20261230` (the one before,
+  `pre-marketing-20261223`).
+- **The release of 2026-12-30** carried everything built since 2026-12-23: the four
+  items below, bank debit off and the fixes after KOS-1054 (section 5), boats that load
+  as you scroll, the Size and Budget chips, the rebuilt experience pages, the one sign-in
+  with a name and a phone number on every guest account (section 4), prices shown before
+  the service fee (rule 4.1), and "Captain and crew selection included" (rule 4.2a). The
+  pre-check found no trip to confirm and no boat that would leave the site: the 83 boats
+  with no region were hidden already.
 - **Marketing is live since the evening of 2026-12-23:** discount codes (sections 4, 5 and
   11), marketing email for everyone who gives their email (rule 14.2; sections 4, 8, 9 and
   11), and campaigns with a code, a calendar with planned social posts, and results (rules
   14.7 and 14.8; section 11). No campaign has been sent from the live app yet: what to do
   before the first one is in BACKLOG section 7.
 - **The welcome email is live and off** (rule 14.6; sections 8 and 9).
-  Changing its words (section 11) is on `dev` since 2026-12-24 and goes live in two steps:
-  migration 0111 first.
-- **Idea Studio, the KOS Agent's button and publishing through Buffer are built on `dev`**
-  (2026-12-24; rules 14.8 and 14.10; section 11). Migration 0113 goes on the live database
-  before the code.
-- **Texts are built on `dev` and wait for a number** (2026-12-24; rules 14.1 and 14.9;
-  sections 8 and 11). Migration 0112 goes on the live database before the code. The Twilio
-  steps are in BACKLOG, "Texts".
-- **Regions as rows staff add are built, not live** (rule 1.5; sections 7 and 11). Migration
-  0114 goes on the live database before the code. It adds Hamptons, Bahamas and Dominican
-  Republic switched off, and they stay off until the code is live. Then turn on Hamptons and
-  move the Sag Harbor, East Hampton and Montauk boats into it: until that's done they show
-  under Connecticut.
+  Changing its words (section 11) is live since 2026-12-30 (migration 0111).
+- **Idea Studio, the KOS Agent's button and publishing through Buffer are live since
+  2026-12-30** (rules 14.8 and 14.10; section 11; migration 0113). Publishing stays off
+  until Buffer's key is set.
+- **Texts are live since 2026-12-30 and wait for a number** (rules 14.1 and 14.9;
+  sections 8 and 11; migration 0112). Nothing is sent until then. The Twilio steps are in
+  BACKLOG, "Texts".
+- **Regions as rows staff add are live since 2026-12-30** (rule 1.5; sections 7 and 11;
+  migration 0114). Hamptons, Bahamas and Dominican Republic came switched off. Still to
+  do in the admin: turn on the ones KOS sells, give the 83 hidden boats with no region
+  theirs and put them live, and move the Sag Harbor, East Hampton and Montauk boats into
+  Hamptons: until that's done they show under Connecticut (BACKLOG section 1).
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
@@ -631,7 +638,8 @@ trips (PORTALS 9.2).
   everything as it was, an unsubscribe too: anyone can type an address, so joining here
   never lifts one. A bot, or a booking site's address, saves nothing.
 - **The terms a guest agrees to** are kept on the trip with their version
-  (`TERMS_VERSION`, the date `/terms-of-service` shows). It's `2026-12-23` since the terms
+  (`TERMS_VERSION`, the date `/terms-of-service` shows). It's `2026-12-30`, the day the
+  latest words went live; it became `2026-12-23` when the terms
   and the privacy page say that giving KOS an email also means offers and news by email.
   A trip keeps the version it was agreed under. The date has to be the day this goes live
   (BACKLOG section 7).
@@ -721,7 +729,7 @@ trips (PORTALS 9.2).
   place of a due date. (All of it on `dev`; the live site gets it with the waiting
   update.) If one fails, the money is owed again and the guest is asked to pay again from
   the trip page, unless the money came another way meanwhile (below).
-- **Closed after KOS-1054** (2026-12-29, on `dev`, not live):
+- **Closed after KOS-1054** (2026-12-29, live since 2026-12-30):
   - Every guest email that states the balance reads the same way while a bank payment
     clears: the receipt, the confirmation, the trip details, a refund and a price
     change say it's clearing in place of asking for it, and a price change has no Pay

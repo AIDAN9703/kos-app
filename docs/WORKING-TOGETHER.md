@@ -61,7 +61,8 @@ trip, use Stripe's test card `4242 4242 4242 4242` with any future date and any 
   When several migrations wait, they are applied one at a time with `--through <tag>`, with a
   look at the live site after each. Make a Neon branch of production first, as the way back.
   Afterwards local `main` catches up with `git merge --ff-only origin/main`. That is how 0108,
-  0109 and 0110 went live on 2026-12-23: the live database is at 0110. A row a migration
+  0109 and 0110 went live on 2026-12-23, and 0111 to 0114 on 2026-12-30: the live database
+  is at 0114. A row a migration
   adds can need the new code too: 0114's three regions come switched off, and stay off until
   the code is live.
 
