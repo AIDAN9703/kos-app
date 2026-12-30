@@ -1,19 +1,15 @@
 import { PeriodControls } from "@/features/money/components/PeriodControls";
 import {
-  getCashPosition,
   getDashboardBrokers,
   getDashboardPeriod,
   getDashboardPerformance,
   getDashboardSources,
   getDashboardTrips,
-  getOwnerPayouts,
   getUpcomingTrips,
 } from "@/features/reports/dashboard.data";
 import { BrokerCommissionsPanel } from "./BrokerCommissionsPanel";
-import { CashPositionPanel } from "./CashPositionPanel";
 import { dashboardHref } from "./dashboard-href";
 import { HideMoneySwitch } from "./HideMoneySwitch";
-import { OwnerPayoutsPanel } from "./OwnerPayoutsPanel";
 import { PerformancePanel } from "./PerformancePanel";
 import { SourcesPanel } from "./SourcesPanel";
 import { TripsPanel } from "./TripsPanel";
@@ -79,19 +75,4 @@ export async function UpcomingBlock() {
 /** The money-free Trips chart: for Operations, and while money is hidden. */
 export async function TripsBlock({ params }: { params: DashboardParams }) {
   return <TripsPanel data={await getDashboardTrips(params)} />;
-}
-
-/** Whether the link picked a region: the side's figures are every region's, so they say so then. */
-async function regionPicked(params: DashboardParams) {
-  return (await getDashboardPeriod(params)).regionId !== null;
-}
-
-export async function CashBlock({ params }: { params: DashboardParams }) {
-  const [data, allRegions] = await Promise.all([getCashPosition(), regionPicked(params)]);
-  return <CashPositionPanel data={data} allRegions={allRegions} />;
-}
-
-export async function OwnerPayoutsBlock({ params }: { params: DashboardParams }) {
-  const [data, allRegions] = await Promise.all([getOwnerPayouts(), regionPicked(params)]);
-  return <OwnerPayoutsPanel data={data} allRegions={allRegions} />;
 }

@@ -10,7 +10,6 @@ import {
   companyTotals,
   financialsScope,
   fleetLeaders,
-  heldNow,
 } from "@/features/money/queries/financials.reads";
 import { figuresBehind } from "@/features/money/queries/trip-figures.reads";
 import { monthDays, monthOf, monthsEndingWith, teamToday } from "@/shared/domain/local-time";
@@ -29,7 +28,6 @@ import {
   sourceCounts,
   toTripSlots,
   tripsIn,
-  tripsPerDay,
   upcomingCounts,
   type SeriesSlot,
 } from "./domain/dashboard";
@@ -40,9 +38,7 @@ import { aheadTotals } from "./queries/dashboard.reads";
 import { departures, departureWindow } from "./queries/today.reads";
 import type {
   BrokersVM,
-  CashVM,
   DashboardPeriodVM,
-  OwnerPayoutsVM,
   PerformanceVM,
   SourcesVM,
   TripsVM,
@@ -56,11 +52,12 @@ import type {
  * pages never disagree. Each door reads once per request: a page's blocks
  * share one read of the period and regions.
  * - Every door needs every trip (trip:view-all).
- * - The money doors (Performance, Cash position, Owner payouts, Broker
- *   commissions) also need the company's economics (trip:view-all +
- *   trip:view-economics), and Owner payouts payout:view, Broker commissions
- *   commission:view-all. They never read the Hide money cookie: it is a
- *   display preference, and the page doesn't mount them while it's on.
+ * - The money doors (Performance, Broker commissions) also need the
+ *   company's economics (trip:view-all + trip:view-economics), and Broker
+ *   commissions commission:view-all. They never read the Hide money cookie:
+ *   it is a display preference, and the page doesn't mount them while it's
+ *   on. Guest money as it stands (held, on hand, owed to owners) is on
+ *   Money > Financials, not here.
  * - The mixed doors (Upcoming trips, Where bookings come from, Trips) ask
  *   getMoneyView themselves and give a viewer without money, or with money
  *   hidden, shapes with no amount in them.
@@ -72,9 +69,8 @@ const EVERY_TRIP = { trip: ["view-all"] } as const;
 /**
  * What the viewer may see on the Dashboard, read once per request: every
  * trip is needed to be here at all; the economics show the Hide money switch
- * and, unless this browser has it on, the money. Payout and commission views
- * pick their own blocks. For a viewer without the economics the cookie is
- * never read.
+ * and, unless this browser has it on, the money. The commission view picks
+ * its own block. For a viewer without the economics the cookie is never read.
  */
 export const getMoneyView = cache(async (): Promise<MoneyView> => {
   const me = await assertCan(EVERY_TRIP);
@@ -84,7 +80,6 @@ export const getMoneyView = cache(async (): Promise<MoneyView> => {
     allowed,
     hidden,
     shown: allowed && !hidden,
-    payouts: can(me, { payout: ["view"] }),
     commissions: can(me, { commission: ["view-all"] }),
   };
 });
@@ -224,8 +219,7 @@ const upcomingInput = z
 
 /**
  * Booked boats leaving over the next `days` days (30 by default, 60 at most),
- * by day with their readiness, the trips on each day of the span, and the
- * tabs' numbers. Every region; needs every trip (trip:view-all). The money
+ * by day with their readiness, and the tabs' numbers. Every region; needs every trip (trip:view-all). The money
  * chips name the balance only when the viewer sees the money (getMoneyView,
  * decided here, never by the caller); otherwise they say Balance due or
  * Balance overdue. The KOS Agent reads it too: its route never gets the
@@ -249,28 +243,8 @@ const upcoming = cache(async (span: number): Promise<UpcomingVM> => {
     counts: upcomingCounts(days, today),
     days,
     today,
-    perDay: tripsPerDay(days, today, span),
     nextDeparture: nextDepartureLabel(rows, now),
   };
-});
-
-/** Guest money as it stands now, read once per request for Cash position and Owner payouts. */
-const heldNowOnce = cache(() => heldNow(db, new Date()));
-
-/** Luke's ledger as it stands now, every region's: held, sent to owners, on hand, what guests owe, owners owed. */
-export const getCashPosition = cache(async (): Promise<CashVM> => {
-  await assertCan(ECONOMICS);
-  return heldNowOnce();
-});
-
-/**
- * The owners owed as it stands now, every region's, most owed now first:
- * Owner payouts' own door, so a viewer without payout:view loses only this
- * block.
- */
-export const getOwnerPayouts = cache(async (): Promise<OwnerPayoutsVM> => {
-  await assertCan({ ...ECONOMICS, payout: ["view"] });
-  return { owners: (await heldNowOnce()).owners };
 });
 
 const trailingInput = z

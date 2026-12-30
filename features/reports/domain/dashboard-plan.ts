@@ -14,62 +14,38 @@ export interface MoneyView {
   hidden: boolean;
   /** Amounts on the page: allowed and not hidden. */
   shown: boolean;
-  /** Holds payout:view (Owner payouts). */
-  payouts: boolean;
   /** Holds commission:view-all (Broker commissions). */
   commissions: boolean;
 }
 
 /** A block of the Dashboard below the period row; Upcoming trips is always there. */
-export type DashboardBlock =
-  | "cash"
-  | "ownerPayouts"
-  | "trips"
-  | "sources"
-  | "performance"
-  | "brokers";
+export type DashboardBlock = "performance" | "trips" | "sources" | "brokers";
 
 /** The blocks that carry money: never planned unless money is shown. */
-export const MONEY_BLOCKS: ReadonlySet<DashboardBlock> = new Set([
-  "cash",
-  "ownerPayouts",
-  "performance",
-  "brokers",
-]);
+export const MONEY_BLOCKS: ReadonlySet<DashboardBlock> = new Set(["performance", "brokers"]);
 
 export interface DashboardPlan {
   /** Whether the period row carries the Hide money switch. */
   hideMoneySwitch: boolean;
-  /** Row 2's side, beside Upcoming trips, in order; "Right now" when it holds money. */
-  side: { label: "Right now" | undefined; blocks: DashboardBlock[] };
-  /** Row 3, the period's money (Performance and Broker commissions, Sources beside); null without money. */
-  period: { main: DashboardBlock[]; side: DashboardBlock[] } | null;
+  /** The full-width row under the period row, over Upcoming trips: Performance, with money only. */
+  top: DashboardBlock[];
+  /** Beside Upcoming trips, in order. */
+  side: DashboardBlock[];
 }
 
 /**
- * Money shown: Cash position and Owner payouts (payout:view) beside Upcoming
- * as "Right now", then Performance and Broker commissions (commission:view-all)
- * with Where bookings come from beside them. Money not shown (Operations, or
- * the switch on): the money-free Trips chart and Where bookings come from
- * beside Upcoming, and nothing else.
+ * Money shown: Performance across the top, then Upcoming trips with Where
+ * bookings come from and Broker commissions (commission:view-all) beside it.
+ * Money not shown (Operations, or the switch on): no top row, and the
+ * money-free Trips chart and Where bookings come from beside Upcoming.
  */
 export function blocksFor(view: MoneyView): DashboardPlan {
   if (!view.shown) {
-    return {
-      hideMoneySwitch: view.allowed,
-      side: { label: undefined, blocks: ["trips", "sources"] },
-      period: null,
-    };
+    return { hideMoneySwitch: view.allowed, top: [], side: ["trips", "sources"] };
   }
   return {
     hideMoneySwitch: true,
-    side: {
-      label: "Right now",
-      blocks: view.payouts ? ["cash", "ownerPayouts"] : ["cash"],
-    },
-    period: {
-      main: view.commissions ? ["performance", "brokers"] : ["performance"],
-      side: ["sources"],
-    },
+    top: ["performance"],
+    side: view.commissions ? ["sources", "brokers"] : ["sources"],
   };
 }

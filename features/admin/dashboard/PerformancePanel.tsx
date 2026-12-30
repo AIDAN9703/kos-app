@@ -22,8 +22,9 @@ import { ChartKey, MetricChart } from "./PerformanceChart";
 
 /**
  * Performance (PORTALS 9.1): the period's GMV, Expenses, Revenue and trips
- * as four tabs over one column chart of the picked one, then Luke's month
- * block of what guests paid. A bar opens its month or year.
+ * as four tiles over one column chart of the picked one, with Luke's month
+ * block of what guests paid beside the chart (under it on a narrow panel).
+ * A bar opens its month or year.
  */
 export function PerformancePanel({ data }: { data: PerformanceVM }) {
   const [metricKey, setMetricKey] = useState<MetricKey>("gmv");
@@ -72,43 +73,48 @@ export function PerformancePanel({ data }: { data: PerformanceVM }) {
           idOf={(key) => `${ids}-${key}`}
           panelId={`${ids}-chart`}
         />
-        <div
-          role="tabpanel"
-          id={`${ids}-chart`}
-          aria-labelledby={`${ids}-${metric.key}`}
-          className="px-5 pt-4 pb-3"
-        >
-          <MetricChart
-            series={data.series}
-            metric={metric}
-            tooltipMetrics={METRICS}
-            onOpen={open}
-          />
-          <ChartKey
-            period={data.period}
-            series={data.series}
-            hint={metric.key === "expenses" ? <ExpensesHint totals={data.totals} /> : null}
-          />
-          <ChartTable
-            caption={`Performance by ${data.period.kind === "all" ? "year" : "month"} (${periodWords(data.period)})`}
-            columns={["Period", ...METRICS.map((m) => m.label)]}
-            rows={data.series.map((s) => ({
-              key: s.key,
-              cells: [
-                // Out of the tab order: the chart takes Enter on a bar.
-                <Link
-                  key="open"
-                  href={dashboardHref(slotPeriod(s.key), data.regionId)}
-                  tabIndex={-1}
-                >
-                  {s.label}
-                </Link>,
-                ...METRICS.map((m) => metricWords(m, m.of(s))),
-              ],
-            }))}
-          />
+        {/* The chart, with the guests' payments beside it once the panel is 60rem wide. */}
+        <div className="mt-4 grid border-t border-glass-border @[60rem]:grid-cols-[minmax(0,1fr)_22rem]">
+          <div
+            role="tabpanel"
+            id={`${ids}-chart`}
+            aria-labelledby={`${ids}-${metric.key}`}
+            className="min-w-0 px-5 pt-5 pb-4"
+          >
+            <MetricChart
+              series={data.series}
+              metric={metric}
+              tooltipMetrics={METRICS}
+              onOpen={open}
+            />
+            <ChartKey
+              period={data.period}
+              series={data.series}
+              hint={metric.key === "expenses" ? <ExpensesHint totals={data.totals} /> : null}
+            />
+            <ChartTable
+              caption={`Performance by ${data.period.kind === "all" ? "year" : "month"} (${periodWords(data.period)})`}
+              columns={["Period", ...METRICS.map((m) => m.label)]}
+              rows={data.series.map((s) => ({
+                key: s.key,
+                cells: [
+                  // Out of the tab order: the chart takes Enter on a bar.
+                  <Link
+                    key="open"
+                    href={dashboardHref(slotPeriod(s.key), data.regionId)}
+                    tabIndex={-1}
+                  >
+                    {s.label}
+                  </Link>,
+                  ...METRICS.map((m) => metricWords(m, m.of(s))),
+                ],
+              }))}
+            />
+          </div>
+          <div className="min-w-0 border-glass-border @max-[60rem]:border-t @[60rem]:border-l">
+            <GuestPayments data={data} />
+          </div>
         </div>
-        <GuestPayments data={data} />
       </div>
     </GlassPanel>
   );

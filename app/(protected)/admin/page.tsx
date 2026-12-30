@@ -5,8 +5,6 @@ import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { BlockBoundary } from "@/features/admin/dashboard/BlockBoundary";
 import {
   BrokersBlock,
-  CashBlock,
-  OwnerPayoutsBlock,
   PerformanceBlock,
   PeriodBlock,
   SourcesBlock,
@@ -14,7 +12,6 @@ import {
   UpcomingBlock,
 } from "@/features/admin/dashboard/DashboardBlocks";
 import {
-  FiguresSkeleton,
   PanelSkeleton,
   PerformanceSkeleton,
   PeriodSkeleton,
@@ -38,10 +35,10 @@ type SearchParams = Record<string, string | string[] | undefined>;
 const rise =
   "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:fill-mode-both motion-safe:duration-500";
 
-/** The rise's stagger, in the page's order: row 2's side, then row 3's main column and side. */
-const SIDE_DELAYS = ["delay-100", "delay-150"] as const;
-const PERIOD_MAIN_DELAYS = ["delay-200", "delay-300"] as const;
-const PERIOD_SIDE_DELAYS = ["delay-200"] as const;
+/** The rise's stagger, in the page's order: the top row, Upcoming trips, then the blocks beside it. */
+const TOP_DELAYS = ["delay-75"] as const;
+const UPCOMING_DELAY = "delay-150";
+const SIDE_DELAYS = ["delay-200", "delay-300"] as const;
 
 /** One block: loads behind its skeleton, rises in after `delay` once loaded, and fails on its own. */
 function Block({
@@ -71,11 +68,13 @@ function Block({
  * 1. The period row: the period's words with ‹ › steps, Month · Year · All
  *    time and the regions (the same ?period and ?region as Money >
  *    Financials), and Hide money at its end for someone who sees the money.
- * 2. Upcoming trips from today (Luke's Charter Dash, four tabs), and beside
- *    it, with money: Cash position and Owner payouts ("Right now", every
- *    region's); without: the Trips chart and Where bookings come from.
- * 3. With money only: Performance and Broker commissions, Where bookings
- *    come from beside them.
+ * 2. With money only: Performance across the page, the period's four
+ *    figures over their chart with the guests' payments beside it.
+ * 3. Upcoming trips from today (Luke's Charter Dash, four tabs), and beside
+ *    it Where bookings come from, with Broker commissions under it with
+ *    money, or the money-free Trips chart over it without.
+ * Guest money as it stands (held, on hand, owed to owners) is on Money >
+ * Financials, not here.
  * A block the plan leaves out isn't mounted, so its door never runs: with
  * money hidden, or for Operations, no money is read and none reaches the
  * page. One column below xl. Each block loads, and fails, on its own.
@@ -103,24 +102,6 @@ export default async function AdminDashboardPage({
 
   /** Each block the plan can list, mounted only when it does. */
   const block: Record<DashboardBlock, (delay: string) => ReactNode> = {
-    cash: (delay) => (
-      <Block
-        title="Cash position"
-        delay={delay}
-        fallback={<FiguresSkeleton title="Cash position" />}
-      >
-        <CashBlock params={params} />
-      </Block>
-    ),
-    ownerPayouts: (delay) => (
-      <Block
-        title="Owner payouts"
-        delay={delay}
-        fallback={<PanelSkeleton title="Owner payouts" rows={5} />}
-      >
-        <OwnerPayoutsBlock params={params} />
-      </Block>
-    ),
     trips: (delay) => (
       <Block title="Trips" delay={delay} fallback={<TripsSkeleton />}>
         <TripsBlock params={params} />
@@ -159,21 +140,13 @@ export default async function AdminDashboardPage({
           <PeriodBlock params={params} showSwitch={plan.hideMoneySwitch} hidden={view.hidden} />
         </Block>
 
-        <GlassColumns
-          split="7/5"
-          sideLabel={plan.side.label}
-          side={<>{mount(plan.side.blocks, SIDE_DELAYS)}</>}
-        >
-          <Block title="Upcoming trips" delay="delay-75" fallback={<UpcomingSkeleton />}>
+        {mount(plan.top, TOP_DELAYS)}
+
+        <GlassColumns split="7/5" side={<>{mount(plan.side, SIDE_DELAYS)}</>}>
+          <Block title="Upcoming trips" delay={UPCOMING_DELAY} fallback={<UpcomingSkeleton />}>
             <UpcomingBlock />
           </Block>
         </GlassColumns>
-
-        {plan.period ? (
-          <GlassColumns split="7/5" side={<>{mount(plan.period.side, PERIOD_SIDE_DELAYS)}</>}>
-            {mount(plan.period.main, PERIOD_MAIN_DELAYS)}
-          </GlassColumns>
-        ) : null}
       </div>
     </GlassPage>
   );

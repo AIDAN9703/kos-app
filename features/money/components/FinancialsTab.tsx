@@ -443,8 +443,9 @@ function Brokers({ data }: { data: FinancialsVM }) {
 /**
  * Guest money as it stands, whatever the period: what guests still owe, and
  * what KOS holds for trips that haven't ended less what already went to
- * their owners. The Dashboard's Cash position opens it (#right-now). Every
- * region's, so not shown with a region picked.
+ * their owners. The only place these figures are shown (the Dashboard's
+ * Cash position came off 2026-12-27). Every region's, so not shown with a
+ * region picked.
  */
 function RightNow({ data }: { data: FinancialsVM }) {
   const { now } = data;

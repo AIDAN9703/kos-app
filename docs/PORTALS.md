@@ -124,7 +124,7 @@ clock. UI-GUIDE (Text) names the helpers.
 
 | Pill | What it holds | What was merged in or removed |
 |---|---|---|
-| **Dashboard** `/admin` (Today until 2026-11-19) | <ul><li>Upcoming trips from today, with Luke's four tabs: Next 30 days, Next 7 days, Not ready, Balance overdue (9.1)</li><li>With money (admins, super admins, Finance): Cash position and Owner payouts right now, then the period's Performance (GMV, Expenses, Revenue, Trips), broker commissions and where bookings come from, for a month, a year or all time</li><li>Without money (Operations, or Hide money on): a Trips chart and where bookings come from, counts only</li></ul> | <ul><li>Removed: the greeting and its emoji, Total users, Total boats</li><li>`DeskCalendar` moves to the Calendar pill</li><li>`NeedsAttention` became Needs you, which lives in the bell</li><li>2026-11-19: the hero, Needs you, Next 7 days, Business and Recent money gave way to the dashboard</li><li>2026-12-21: rebuilt for the staff roles, with the Hide money switch</li></ul> |
+| **Dashboard** `/admin` (Today until 2026-11-19) | <ul><li>Upcoming trips from today, with Luke's four tabs: Next 30 days, Next 7 days, Not ready, Balance overdue (9.1)</li><li>With money (admins, super admins, Finance): the period's Performance (GMV, Expenses, Revenue, Trips) across the top, then where bookings come from and broker commissions beside Upcoming trips, for a month, a year or all time</li><li>Without money (Operations, or Hide money on): a Trips chart and where bookings come from, counts only</li></ul> | <ul><li>Removed: the greeting and its emoji, Total users, Total boats</li><li>`DeskCalendar` moves to the Calendar pill</li><li>`NeedsAttention` became Needs you, which lives in the bell</li><li>2026-11-19: the hero, Needs you, Next 7 days, Business and Recent money gave way to the dashboard</li><li>2026-12-21: rebuilt for the staff roles, with the Hide money switch</li><li>2026-12-27: Cash position and Owner payouts came off (both are on Money > Financials), and Upcoming's day strip</li></ul> |
 | **Trips** `/admin/trips` | <ul><li>**Every lead and every trip in one list**, from the first message to Done</li><li>The trip page and its lead face</li><li>The composer</li></ul> | <ul><li>**Inquiries is merged in.** A lead is the first stage of this list.</li><li>"Log an inquiry" and "New trip" become one door</li><li>The staff "Owner" column becomes Assigned</li><li>The Trips calendar view moves to Calendar</li></ul> |
 | **Calendar** `/admin/calendar` | <ul><li>A boats × days grid</li><li>**Find a free boat:** date, time, length, guests</li><li>Click an empty cell to start a trip there</li></ul> | <ul><li>The Trips calendar view, `DeskCalendar`, the per-boat calendar page and the showcase heat map: four calendars become one component</li></ul> |
 | **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region (or none), owner, live, needs setup, no nets, insurance due</li><li>Tick boats to give them all one region (Set region), or put the hidden ones on the site (Put live)</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
@@ -1130,18 +1130,22 @@ These are the 12 screens to mock up, plus notes for the rest.
 - **Mock dates:** "today" is Thu Nov 5, 2026 unless a screen says otherwise.
 
 ### 9.1 Admin Dashboard, `/admin`
-**Purpose:** the day's work first (Luke's Charter Dash: the trips coming up, what still
-needs doing, the counts), then how the business is doing in a period for those who see
-the money. Rebuilt 2026-11-19 from Luke's spreadsheet (it was Today: a hero, Needs you,
+**Purpose:** how the business is doing in a period for those who see the money, then
+the day's work (Luke's Charter Dash: the trips coming up, what still needs doing, the
+counts). Rebuilt 2026-11-19 from Luke's spreadsheet (it was Today: a hero, Needs you,
 Next 7 days, Business and Recent money), and again 2026-12-21 for the staff roles (the
 judge's design, `kosi-review-2026-12-09/backend/DASHBOARD-DESIGN-2026-12-21.md`). Needs
 you lives in the bell (it lists every group, with Mine or Everyone), never on the page.
+Tidied 2026-12-27 (Aidan): Cash position and Owner payouts came off the page (guest money
+as it stands and what owners are owed are on Money > Financials, Right now and Owed to
+owners), Upcoming trips lost its day strip, Performance moved to the top across the
+page, and the figure tabs and trip rows became tiles.
 
 **Who sees what** (BUSINESS-RULES 13.12)
 
 | Viewer | Sees |
 |---|---|
-| Super admin, Admin, Finance (every trip + the economics), money on | The period row with Hide money; Upcoming trips beside Right now (Cash position, Owner payouts); then Performance and Broker commissions beside Where bookings come from (Bookings \| GMV) |
+| Super admin, Admin, Finance (every trip + the economics), money on | The period row with Hide money; Performance across the page; then Upcoming trips beside Where bookings come from (Bookings \| GMV) and Broker commissions |
 | The same, with Hide money on | Exactly what Operations see, with the switch showing as on |
 | Operations (every trip, no economics) | The period row (no switch); Upcoming trips (chips in words, no amounts) beside Trips (a count chart) and Where bookings come from (counts only) |
 | Marketing | Sent to Marketing > Calendar (`/admin/marketing/calendar`) |
@@ -1163,11 +1167,10 @@ themselves and send shapes with no amount: chip words, counts, trip slots.
   the same as Money > Financials; the URL is the state:
   `?period=2026-11|2026|all&region=miami`), and, for someone who sees the money, the
   **Hide money** pill at the end. It wraps under itself on a phone.
-- **Row 2, right now:** `GlassColumns split="7/5"`: Upcoming trips in the main column;
-  the side is Cash position and Owner payouts ("Right now") with money, or Trips and Where
-  bookings come from without.
-- **Row 3, the period's (money only):** `GlassColumns split="7/5"`: Performance and
-  Broker commissions in the main column, Where bookings come from in the side.
+- **Row 2, the period's money (money only):** Performance, the page's full width.
+- **Row 3:** `GlassColumns split="7/5"`: Upcoming trips in the main column; the side is
+  Where bookings come from and Broker commissions with money, or Trips and Where bookings
+  come from without.
 - One column below xl, in that order.
 
 **Hide money**
@@ -1180,9 +1183,22 @@ themselves and send shapes with no amount: chip words, counts, trip slots.
   show amounts (the KOS Agent's `/api/admin/assistant` never receives the cookie).
 
 **Blocks**
-1. **Upcoming trips** (everyone, row 2's main column): four figure tabs in Performance's
-   style (label over a big number, the gold rule on the active one, two by two below a
-   44rem panel), each the trips it lists, a two-boat trip once:
+1. **Performance** (money, row 2, the full width): four figure tiles in one row, **GMV ·
+   Expenses · Revenue · Trips**, each its period total (a label over a big number; the
+   active one is lifted with a gold edge; two by two below a 44rem panel). Under them, on
+   the left, one column chart of the active metric (never two axes): a month shows the 12
+   months around it, a year its months, all time one bar per year; the period's bars
+   gold, the rest muted, months booked ahead paler. Hover or focus shows the slot's four
+   figures; a click opens that month or year. Expenses = GMV − KOS net (tax, owners,
+   captains, add-ons, trip costs, commissions, card fees), so GMV = Expenses + Revenue.
+   "Revenue" is KOS net. Super admins and Finance see the company take in the title's
+   aside. Beside the chart (under it below a 60rem panel) Luke's month block, **Guest
+   payments**, as a short ledger with a thin segmented bar over it: **Total**, **Paid**,
+   **Balance**, and set in under the Balance its two parts, **Due on trips ahead** and
+   **Owed on sailed trips**; a link to To collect.
+2. **Upcoming trips** (everyone, row 3's main column; a link to All trips): four figure
+   tiles in Performance's style (four across from a 38rem panel), each the trips it
+   lists, a two-boat trip once:
    - **Next 30 days** (the default): every trip leaving in the 30 days.
    - **Next 7 days**: today and the six days after.
    - **Not ready** (amber above zero): a trip in the 30 days with an amber owner chip
@@ -1192,60 +1208,45 @@ themselves and send shapes with no amount: chip words, counts, trip slots.
    Every amber chip belongs to a trip counted under Not ready or Balance overdue. Every
    tab runs from the team's today: a trip whose own zone is still on the team's yesterday
    (Chicago for an hour after midnight in New York) isn't listed or counted
-   (`fromTeamToday`, since 2026-12-21). Under
-   the tabs the tab's days as a strip (7 columns on Next 7 days, 30 otherwise, the first
-   12 on a phone): a gold bar on each day with trips, weekends faintly marked; hover or
-   focus says "Sat, Nov 22 · 3 trips"; a click or Enter scrolls the list to that day and
-   lights it briefly. Then every boat the tab lists, by day (sticky headers "Today",
-   "Tomorrow", "Sat, Dec 26", with "N trips"), scrolling inside the panel from xl (about
-   640px). On the two window tabs Today is always first ("Nothing sails today." when
-   nothing does). Before the first day of each later Tuesday-to-Monday week a muted line:
-   "Week of Tue, Dec 29" and its trips. A row: the boat's photo (40px, a ship without
-   one); the time out ("10:00 AM–2:00 PM"), the boat and the trip ref; guest · N guests ·
-   "Pickup at Bayside Marina" when set; plain chips, amber only when missing: **Underway**
-   while it's out today, **Owner OK / Waiting on owner / KOS fleet / KOS fleet, no OK**,
-   **Capt. Luis / No captain**, and the money: **Paid / $1,200 due / $1,200 overdue / Not
-   calculated yet** with money shown, **Paid / Balance due / Balance overdue / Not
-   calculated yet** without; a balance a bank payment still clearing covers reads
-   **Payment clearing** either way, quiet, never amber (2026-12-29). A row opens the
-   trip. Empty: "Nothing sails in the next 30
-   days." (no tabs); per tab "Nothing sails in the next 7 days.", "Every trip in the next
-   30 days has its owner's OK and a captain.", "No balance is overdue."
-2. **Trips** (no money only, row 2's side): Luke's charters per month, counts only. Aside
-   "42 trips" (the period's). One column chart: the 12 months around a picked month, a
-   year's months, or a bar per year for all time; the period's bars gold, the rest muted,
-   booked-ahead months paler; the tooltip says the trips only; a click or Enter opens that
-   month or year. The same bars as Performance's Trips tab. "N trips are being
-   recalculated" when figures are behind.
-3. **Where bookings come from** (everyone; row 2's side without money, row 3's with):
-   trips booked in the period (by when they were booked, as Financials) by source, a donut
-   with the total in the middle and a ranked list (count, share, a thin bar). With money,
-   **Bookings | GMV** pills. Without, no pills and no GMV anywhere: the door zeroes the
-   gross before ranking, so even the order of a tie doesn't say which source took more.
-   Direct, Referral, Broker, Website, Boatsetter and GetMyBoat have their own hue; the rest
-   share "Everything else" in the donut but keep their rows. Empty: "No trips booked in
-   December 2026."
-4. **Cash position** (money, row 2's side, aside "Right now", a link to Financials' Right
-   now): Luke's ledger as four figures, two by two: **Held for trips not sailed**,
-   **Already sent to owners**, **Should be on hand**, **Guests still owe** (→ To collect).
-   Every region's, saying so when a region is picked.
-5. **Owner payouts** (money and payout view, row 2's side, a link to Money > To pay): the
-   8 owners owed most now, with what they're owed now and for trips still to sail; each
-   opens the owner. Its own door (`getOwnerPayouts`), so a role without payout view loses
-   only this block. Empty: "No owner is owed anything right now."
-6. **Performance** (money, row 3's main column): four tabs in one row, **GMV · Expenses ·
-   Revenue · Trips**, each its period total; the active one carries the gold. Under them
-   one column chart of the active metric (never two axes): a month shows the 12 months
-   around it, a year its months, all time one bar per year; the period's bars gold, the
-   rest muted, months booked ahead paler. Hover or focus shows the slot's four figures; a
-   click opens that month or year. Expenses = GMV − KOS net (tax, owners, captains,
-   add-ons, trip costs, commissions, card fees), so GMV = Expenses + Revenue. "Revenue"
-   is KOS net. Super admins and Finance see the company take in the title's aside. At the
-   foot Luke's month block: **Total · Paid · Balance · Due on trips ahead · Owed on sailed
-   trips**, with a thin segmented bar, and a link to To collect.
-7. **Broker commissions** (money and commission view-all, row 3's main column): earned
-   on the period's trips, by broker, as ranked bars, "est." while an estimate, paid beside
-   it; a link to Commissions. Empty: "No commissions in November 2026".
+   (`fromTeamToday`, since 2026-12-21). Under the tiles every boat the tab lists, by day
+   (sticky headings "Today", "Tomorrow", "Sat, Dec 26", with "N trips"), scrolling inside
+   the panel from xl (about 600px). There is no chart in this block (the day strip came
+   off 2026-12-27). On the two window tabs Today is always first ("Nothing sails today."
+   when nothing does). Before the first day of each later Tuesday-to-Monday week a muted
+   line: "Week of Tue, Dec 29" and its trips. A boat is a tile: its photo (44px, a ship
+   without one); the time out ("10:00 AM–2:00 PM") and the boat; under them guest · N
+   guests · the trip ref · "Pickup at Bayside Marina" when set; then the chips, on the
+   right from a 46rem panel and under the words below that, quiet when it's there and
+   amber only when missing: **Underway** (gold) while it's out today, **Owner OK /
+   Waiting on owner / KOS fleet / KOS fleet, no OK**, **Capt. Luis / No captain**, and the
+   money: **Paid / $1,200 due / $1,200 overdue / Not calculated yet** with money shown,
+   **Paid / Balance due / Balance overdue / Not calculated yet** without; a balance a
+   bank payment still clearing covers reads **Payment clearing** either way, quiet,
+   never amber (2026-12-29). A tile opens the
+   trip. Empty: "Nothing sails in the next 30 days." (no tabs); per tab "Nothing sails in
+   the next 7 days.", "Every trip in the next 30 days has its owner's OK and a captain.",
+   "No balance is overdue."
+3. **Trips** (no money only, row 3's side, first): Luke's charters per month, counts
+   only. Aside "42 trips" (the period's). One column chart: the 12 months around a picked
+   month, a year's months, or a bar per year for all time; the period's bars gold, the
+   rest muted, booked-ahead months paler; the tooltip says the trips only; a click or
+   Enter opens that month or year. The same bars as Performance's Trips tab. "N trips are
+   being recalculated" when figures are behind.
+4. **Where bookings come from** (everyone, row 3's side): trips booked in the period (by
+   when they were booked, as Financials) by source, a donut with the total in the middle
+   and a ranked list (count, share, a thin bar). With money, **Bookings | GMV** pills.
+   Without, no pills and no GMV anywhere: the door zeroes the gross before ranking, so
+   even the order of a tie doesn't say which source took more. Direct, Referral, Broker,
+   Website, Boatsetter and GetMyBoat have their own hue; the rest share "Everything else"
+   in the donut but keep their rows. Empty: "No trips booked in December 2026."
+5. **Broker commissions** (money and commission view-all, row 3's side, under Where
+   bookings come from): earned on the period's trips, by broker, as ranked bars, "est."
+   while an estimate, paid beside it; a link to Commissions. Empty: "No commissions in
+   November 2026".
+
+Not on the Dashboard (since 2026-12-27): guest money as it stands (held for trips not
+sailed, sent to owners, on hand, what guests owe) and what each owner is owed. They are
+on Money > Financials (Right now, Owed to owners), and Money > To pay pays the owners.
 
 **States**
 - Loading: each block has a skeleton the size of the real one (Upcoming's with its tab
@@ -1254,8 +1255,8 @@ themselves and send shapes with no amount: chip words, counts, trip slots.
   render.
 
 **Mobile:** one column, the period row wrapping (the Hide money pill on its own line),
-Upcoming's tabs two by two, the strip scaled down, the upcoming list at its natural
-height with the chips wrapping under the photo; no sideways scroll.
+the figure tiles two by two, Guest payments under the chart, the upcoming list at its
+natural height with the chips under the words; no sideways scroll.
 
 ### 9.2 Trips, the one place leads and trips live, `/admin/trips`
 **Purpose:** every lead and trip, and who has the ball.

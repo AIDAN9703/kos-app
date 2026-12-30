@@ -572,7 +572,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Change what sets KOS's margin and the rate card: rates and owner nets, markup, cleaning fee, add-on prices (and "Included at no charge"), add-on costs and vendors | | | | | ✓ | ✓ |
 | See how an owner is paid and their payouts; brokers' rates, Zelle and what they're owed | | | ✓ | | ✓ | ✓ |
 | Money > Financials and the accountant's CSV; the KOS Agent | | | ✓ | | ✓ | ✓ |
-| The Dashboard's money: cash position, owner payouts, performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
+| The Dashboard's money: performance, broker commissions, GMV by source, balances on the chips (13.12) | | | ✓ | | ✓ | ✓ |
 | See the company's own income, overhead and take | | | ✓ | | | ✓ |
 | Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | | | | ✓ |
 | Campaigns (email broadcasts), the Mailing list (Marketing > Mailing list: who gets marketing email, adding people, downloading the list, unsubscribing someone) and the Blog. Adding someone KOS already has changes nothing about them, and unsubscribing changes only marketing email, a past guest or lead included; neither ever changes someone's text consent (2026-12-23) | | | | ✓ | ✓ | ✓ |
@@ -760,9 +760,10 @@ There are three ways, and all three make the same kind of record: a **trip**.
 
 - **13.12** **Who sees the Dashboard's money** (2026-12-21). One Dashboard for everyone
   who works every trip (PORTALS 9.1).
-  - Admins, super admins and Finance see its money: cash position, owner payouts,
-    performance, broker commissions, where bookings come from by GMV, and the balance on
-    each upcoming trip's chip. Super admins and Finance also see the company take.
+  - Admins, super admins and Finance see its money: performance, broker commissions,
+    where bookings come from by GMV, and the balance on each upcoming trip's chip. Super
+    admins and Finance also see the company take. (Cash position and owner payouts came
+    off the Dashboard 2026-12-27; they are on Money > Financials.)
   - Operations see the day's work with no amounts: the upcoming trips (their money chips
     say Paid, Payment clearing, Balance due, Balance overdue or Not calculated yet), a count of trips by
     month, and where bookings come from by count. No amount reaches their page.

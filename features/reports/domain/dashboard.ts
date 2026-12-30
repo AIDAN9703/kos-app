@@ -26,9 +26,9 @@ import type { DepartureDay, DepartureRow } from "./today";
 
 /**
  * The dashboard (PORTALS 9.1), folded from the finance reads: the period's
- * totals, the chart's slots, the guests' payments, the trips per day ahead
- * with Upcoming's tabs and week bands, and the money-free shapes (trip
- * counts by slot, bookings by source without GMV). Expenses, the slots' sums and bookings by source are Financials'
+ * totals, the chart's slots, the guests' payments, Upcoming's tabs and week
+ * bands, and the money-free shapes (trip counts by slot, bookings by source
+ * without GMV). Expenses, the slots' sums and bookings by source are Financials'
  * own functions (money/domain/financials.ts), so the two pages agree. Every amount is a sum SQL took over
  * trip_figures; nothing here applies a money rule, it only lays the sums out
  * and takes differences. Pure and client-safe.
@@ -240,56 +240,15 @@ export function paymentsSplit(
 
 // ── Upcoming trips ──────────────────────────────────────────────────────────
 
-/** A day of the upcoming strip. */
-export interface DayCount {
-  date: LocalDate;
-  /** "Sat, Nov 22". */
-  label: string;
-  weekend: boolean;
-  /** Trips leaving that day (a trip with two boats counts once). */
-  trips: number;
-}
-
 /**
  * The departure days from the team's today on: Upcoming runs from today, and
  * Today is always first (PORTALS 9.1). Each departure is dated in its own
  * zone (departureDays), so for an hour a night a zone still on its yesterday
  * (Chicago at half past midnight in New York) dates a trip before the team's
- * today; the Dashboard leaves that day out of its list, its strip and every
- * count.
+ * today; the Dashboard leaves that day out of its list and every count.
  */
 export function fromTeamToday(days: readonly DepartureDay[], today: LocalDate): DepartureDay[] {
   return days.filter((d) => d.date >= today);
-}
-
-/**
- * The `count` days from `today` (the team's), each with the trips leaving
- * on it, zeros included. Each departure is dated in its own zone, so a day
- * just outside them (Athens already on the team's tomorrow) widens the strip
- * by that day, and every listed day has a column. The Dashboard passes only
- * days from today (fromTeamToday).
- */
-export function tripsPerDay(
-  days: readonly DepartureDay[],
-  today: LocalDate,
-  count: number
-): DayCount[] {
-  const tripsOn = new Map(days.map((d) => [d.date, new Set(d.rows.map((r) => r.tripId)).size]));
-  const dated = [today, addDays(today, count - 1), ...days.map((d) => d.date)].sort();
-  const first = dated[0];
-  const last = dated[dated.length - 1];
-  const dates: LocalDate[] = [];
-  for (let date = first; date <= last; date = addDays(date, 1)) dates.push(date);
-  return dates.map((date) => {
-    const noon = middayUtc(date);
-    const weekday = noon.getUTCDay();
-    return {
-      date,
-      label: shortDayWords(date),
-      weekend: weekday === 0 || weekday === 6,
-      trips: tripsOn.get(date) ?? 0,
-    };
-  });
 }
 
 /** Trips leaving across the days (a trip with two boats, or over two days, counts once). */
@@ -308,11 +267,6 @@ export const UPCOMING_TABS: readonly { key: UpcomingTab; label: string }[] = [
   { key: "notReady", label: "Not ready" },
   { key: "overdue", label: "Balance overdue" },
 ];
-
-/** How many days the strip shows on a tab: a week on Next 7 days, the 30 days on the rest. */
-export function stripDays(tab: UpcomingTab): number {
-  return tab === "next7" ? 7 : 30;
-}
 
 /**
  * Whether a boat leaving on `dayDate` is listed under `tab`. The upcoming

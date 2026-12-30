@@ -3,13 +3,12 @@
  * Client-safe: types only.
  */
 
-import type { BrokerRowVM, HeldNowVM, SourceShares } from "@/features/money/money.types";
+import type { BrokerRowVM, SourceShares } from "@/features/money/money.types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { PeriodPick } from "@/shared/domain/period";
 import type { RegionId } from "@/shared/domain/values";
 import type {
   DashboardTotals,
-  DayCount,
   PaymentsSplit,
   SeriesSlot,
   SourceCounts,
@@ -22,7 +21,6 @@ export type { SourceShares } from "@/features/money/money.types";
 export type {
   ChartSlot,
   DashboardTotals,
-  DayCount,
   PaymentsSplit,
   SeriesSlot,
   SourceCount,
@@ -98,16 +96,6 @@ export interface UpcomingVM {
   days: DepartureDay[];
   /** The team's today, which the list calls "Today". */
   today: LocalDate;
-  /** Every day of the span, zeros included, for the strip (widened to any listed day outside it). */
-  perDay: DayCount[];
   /** "Fri 6:00 PM": the next boat to leave, null when none does. */
   nextDeparture: string | null;
-}
-
-/** Guest money as it stands now, every region's. */
-export type CashVM = HeldNowVM;
-
-/** The owners owed as it stands now, every region's, most owed now first (payout:view). */
-export interface OwnerPayoutsVM {
-  owners: HeldNowVM["owners"];
 }

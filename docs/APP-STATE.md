@@ -1553,16 +1553,18 @@ PORTALS 9.1)
   money, a round **Hide money** switch at its end.
 - **Upcoming trips** (Luke's Charter Dash), always, from today: four tabs, each with
   how many trips it lists (Next 30 days, Next 7 days, Not ready, Balance overdue; the
-  last two amber above zero), the tab's days as a strip, then every departure by day,
-  Today first, with a muted "Week of Tue, Dec 29" line before each later
-  Tuesday-to-Monday week. A row: the boat's photo, the time out ("10:00 AM–2:00 PM", with
-  "CST" when the boat's clock isn't the team's), the boat and trip ref; guest, guests and
-  the pickup; chips in words (Underway, the owner's OK or KOS fleet, the captain, and Paid
-  or what's due or overdue).
-- **With money** (admins, super admins and Finance, money not hidden): Cash position and
-  Owner payouts beside Upcoming ("Right now"), then Performance (GMV, Expenses, Revenue,
-  Trips, the chart, the guests' payments split by trips ahead and sailed) and Broker
-  commissions, with Where bookings come from beside them.
+  last two amber above zero), then every departure by day, Today first, with a muted
+  "Week of Tue, Dec 29" line before each later Tuesday-to-Monday week (no chart: the day
+  strip came off 2026-12-27). A boat's tile: its photo, the time out ("10:00 AM–2:00 PM",
+  with "CST" when the boat's clock isn't the team's) and the boat; guest, guests, the
+  trip ref and the pickup; chips in words (Underway, the owner's OK or KOS fleet, the
+  captain, and Paid or what's due or overdue).
+- **With money** (admins, super admins and Finance, money not hidden): Performance
+  across the top (GMV, Expenses, Revenue, Trips, the chart, with the guests' payments
+  split by trips ahead and sailed beside it), then Where bookings come from and Broker
+  commissions beside Upcoming. Cash position and Owner payouts came off the Dashboard
+  2026-12-27 (Aidan): those figures are on Money > Financials (Right now, Owed to
+  owners).
 - **Without money** (Operations, or Hide money on): the Trips chart (trips sailing by
   month) and Where bookings come from (counts only) beside Upcoming, and nothing else.
   The money chips say Paid, Payment clearing, Balance due, Balance overdue or Not

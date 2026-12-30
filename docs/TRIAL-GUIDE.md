@@ -81,7 +81,7 @@ the price editor. There's no page-wide Edit mode any more.
 
 | Page | Worth trying |
 |---|---|
-| **Dashboard** | <ul><li>The header row: Month, Year and All time, the arrows, and a region when there's more than one to pick from. Every block on the left follows it; the right side doesn't.</li><li>Performance, where bookings come from and broker commissions for the period.</li><li>Upcoming trips: hover or tab along the 30-day strip, then click a day with trips: the list scrolls to it and lights it.</li><li>Cash position and Owner payouts, as they stand now, with their links to Financials and To pay.</li></ul> |
+| **Dashboard** | <ul><li>The header row: Month, Year and All time, the arrows, and a region when there's more than one to pick from. Performance, where bookings come from and broker commissions follow it; Upcoming trips always starts today.</li><li>Performance across the top: pick GMV, Expenses, Revenue or Trips for the chart, with Guest payments beside it.</li><li>Upcoming trips: the four tiles (Next 30 days, Next 7 days, Not ready, Balance overdue) switch the list; a boat's tile opens its trip.</li><li>Where bookings come from and broker commissions for the period, beside Upcoming trips.</li></ul> |
 | **Trips** | <ul><li>The lanes and the Next column. Open the Reserved trip: its money card, the owner line, and the timeline, where automatic steps carry an Auto chip.</li><li>A broker's trip has a small Broker tag in Assigned (section 5 makes one).</li><li>Cancel and refund on a test trip with a Zelle part you don't tick as sent. It waits in Money > To pay.</li></ul> |
 | **Calendar** | <ul><li>Boats × days, with region, size and owner filters.</li><li>Find a free boat for a date, a start and a length.</li><li>Drag across a row to block dates.</li></ul> |
 | **Boats** | <ul><li>The list's filters (Live, region or No region, owner, No rate). Tick a few boats and press Set region to give them all one, or Put live to put the hidden ones on the site.</li><li>A boat page: the calendar, rates with Fill nets, booking rules, To go live.</li><li>Change the owner with the Set owner sheet, and upload an insurance policy.</li></ul> |
@@ -583,8 +583,7 @@ by messaging").
   By year, and Export CSV.
 - As a super admin: Company. Add an amount once and one every month, remove the one-off,
   and change or end the monthly one from a month. An admin sees no Company panel.
-- Right now and Owed to owners. The Dashboard's Cash position and Owner payouts show the
-  same figures and link here.
+- Right now and Owed to owners (the Dashboard no longer repeats these figures).
 
 **Keeping the figures current.** Each trip's money is kept worked out in a table for the
 reports, and worked out again after every money change. On the live site a 15-minute job

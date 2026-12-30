@@ -293,8 +293,6 @@ describe("who sees the dashboard", () => {
   const moneyDoors = [
     () => dashboard.getDashboardPerformance({}),
     () => dashboard.getDashboardBrokers({}),
-    () => dashboard.getCashPosition(),
-    () => dashboard.getOwnerPayouts(),
     () => dashboard.setHideMoney({ hide: true }),
   ];
   /** The doors every viewer of the Dashboard opens (every trip). */
@@ -351,7 +349,6 @@ describe("who sees the dashboard", () => {
       expect(sources.money).toBe(true);
       expect(sources.sources).toEqual(financials.sources);
       expect(brokers.rows).toEqual(financials.brokers);
-      if (financials.now) expect(await dashboard.getCashPosition()).toEqual(financials.now);
     }
   });
 
@@ -364,18 +361,11 @@ describe("who sees the dashboard", () => {
         allowed: true,
         hidden: false,
         shown: true,
-        payouts: true,
         commissions: true,
       });
       expect(moneyChipOf(await dashboard.getUpcomingTrips(), trip.tripId)).toMatch(
         /^\$[\d,]+ (due|overdue)$/
       );
-      // Owner payouts is Cash position's owners, behind its own door.
-      const [payouts, cash] = await Promise.all([
-        dashboard.getOwnerPayouts(),
-        dashboard.getCashPosition(),
-      ]);
-      expect(payouts).toEqual({ owners: cash.owners });
       await expect(dashboard.getDashboardBrokers({})).resolves.toMatchObject({
         rows: expect.any(Array),
       });
@@ -392,7 +382,6 @@ describe("who sees the dashboard", () => {
       allowed: true,
       hidden: true,
       shown: false,
-      payouts: true,
       commissions: true,
     });
 
@@ -421,8 +410,8 @@ describe("who sees the dashboard", () => {
     }
 
     // A display preference: the money doors still answer the money permission.
-    await expect(dashboard.getCashPosition()).resolves.toMatchObject({
-      heldCents: expect.any(Number),
+    await expect(dashboard.getDashboardPerformance({})).resolves.toMatchObject({
+      totals: { gmvCents: expect.any(Number) },
     });
 
     // Switched back on: the amounts return.
@@ -452,7 +441,6 @@ describe("who sees the dashboard", () => {
         allowed: false,
         hidden: false,
         shown: false,
-        payouts: false,
         commissions: false,
       });
       const read = await moneyFreeDoors();

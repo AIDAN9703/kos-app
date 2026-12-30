@@ -4,11 +4,12 @@ import { useRovingIndex } from "@/features/admin/hooks/useRovingIndex";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
- * The Dashboard's figure tabs (PORTALS 9.1): a label over a big number,
- * the active tab carrying the gold rule. Two by two, four across once the
- * panel is 44rem wide (it needs an `@container` around it). One tab stop:
- * the arrows, Home and End move along them and pick as they go. Performance
- * and Upcoming trips both draw them.
+ * The Dashboard's figure tabs (PORTALS 9.1): a tile each, a label over a
+ * big number, the active one lifted with a gold edge. Two by two, then four
+ * across once the panel is wide enough for them (`fit`; it needs an
+ * `@container` around it): 44rem for amounts, 38rem for short counts.
+ * One tab stop: the arrows, Home and End move along them and pick as they
+ * go. Performance and Upcoming trips both draw them.
  */
 
 export interface FigureTab<K extends string> {
@@ -20,13 +21,11 @@ export interface FigureTab<K extends string> {
   warn?: boolean;
 }
 
-/** Hairlines between the tabs: two by two, four across once the panel is 44rem wide. */
-const TAB_LINES = [
-  "border-r @max-[44rem]:border-b",
-  "@max-[44rem]:border-b @[44rem]:border-r",
-  "border-r",
-  "",
-] as const;
+/** When the tiles go four across, by what they hold. */
+const ACROSS = {
+  amounts: "@[44rem]:grid-cols-4 @[44rem]:gap-3",
+  counts: "@[38rem]:grid-cols-4 @[44rem]:gap-3",
+} as const;
 
 export function FigureTabs<K extends string>({
   tabs,
@@ -35,6 +34,7 @@ export function FigureTabs<K extends string>({
   idOf,
   panelId,
   label,
+  fit = "amounts",
 }: {
   tabs: readonly FigureTab<K>[];
   active: K;
@@ -43,6 +43,8 @@ export function FigureTabs<K extends string>({
   panelId: string;
   /** The tablist's name: "Figure shown in the chart". */
   label: string;
+  /** What the figures are, for when four fit across: amounts ("$412,300") or short counts ("38"). */
+  fit?: keyof typeof ACROSS;
 }) {
   const roving = useRovingIndex(tabs.length, {
     wrap: true,
@@ -58,7 +60,7 @@ export function FigureTabs<K extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={roving.onKeyDown}
-      className="grid grid-cols-2 border-y border-glass-border @[44rem]:grid-cols-4"
+      className={cn("grid grid-cols-2 gap-2 px-5", ACROSS[fit])}
     >
       {tabs.map((t, i) => {
         const on = t.key === active;
@@ -77,20 +79,13 @@ export function FigureTabs<K extends string>({
               onPick(t.key);
             }}
             className={cn(
-              "group relative flex w-full min-w-0 flex-col items-start gap-1.5 border-glass-border px-5 pt-3.5 pb-4 text-left outline-none transition-colors",
-              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-              TAB_LINES[i % TAB_LINES.length],
-              on ? "bg-glass-inset" : "hover:bg-glass-inset"
+              "group flex w-full min-w-0 flex-col items-start gap-2 rounded-2xl px-4 pt-3.5 pb-4 text-left ring-1 outline-none ring-inset transition-[background-color,box-shadow] duration-200",
+              "focus-visible:ring-2 focus-visible:ring-ring",
+              on
+                ? "bg-glass-strong shadow-[0_10px_24px_-14px_rgb(0_0_0/0.55)] ring-highlight/55"
+                : "bg-glass-inset ring-transparent hover:bg-glass-strong"
             )}
           >
-            {/* The gold rule, over the hairline above. */}
-            <span
-              aria-hidden
-              className={cn(
-                "absolute inset-x-0 -top-px h-0.5 bg-highlight transition-transform duration-300 ease-out",
-                on ? "scale-x-100" : "scale-x-0"
-              )}
-            />
             <span
               className={cn(
                 "text-[13px] font-medium transition-colors",
@@ -99,15 +94,15 @@ export function FigureTabs<K extends string>({
             >
               {t.label}
             </span>
-            {/* Sized to the tab: "$412,300" fits from 24px two by two to 30px on a wide panel. */}
+            {/* Sized to the tile: "$412,300" fits from 24px two by two to 30px on a wide panel. */}
             <span
               className={cn(
-                "text-2xl leading-none font-semibold tracking-tight whitespace-nowrap transition-colors @[44rem]:text-[26px] @[56rem]:text-[30px]",
+                "text-2xl leading-none font-semibold tracking-tight whitespace-nowrap tabular-nums transition-colors @[44rem]:text-[26px] @[56rem]:text-[30px]",
                 t.warn
                   ? "text-warning"
                   : on
                     ? "text-foreground"
-                    : "text-foreground/55 group-hover:text-foreground/80"
+                    : "text-foreground/60 group-hover:text-foreground/85"
               )}
             >
               {t.figure}

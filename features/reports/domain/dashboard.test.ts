@@ -12,11 +12,9 @@ import {
   seriesSlots,
   seriesWindow,
   sourceCounts,
-  stripDays,
   tabDays,
   toTripSlots,
   tripsIn,
-  tripsPerDay,
   tuesdayOf,
   upcomingCounts,
   weekBands,
@@ -273,36 +271,7 @@ const departureRow = (
 });
 const day = (date: string, rows: DepartureRow[]): DepartureDay => ({ date, label: date, rows });
 
-describe("upcoming trips per day", () => {
-  it("gives every day of the span from today, zeros included, a trip with two boats once", () => {
-    const days = [
-      day("2026-11-19", [departureRow("t1")]),
-      day("2026-11-21", [departureRow("t2", "a"), departureRow("t2", "b"), departureRow("t3")]),
-    ];
-    const strip = tripsPerDay(days, "2026-11-19", 4);
-    expect(strip).toEqual([
-      { date: "2026-11-19", label: "Thu, Nov 19", weekend: false, trips: 1 },
-      { date: "2026-11-20", label: "Fri, Nov 20", weekend: false, trips: 0 },
-      { date: "2026-11-21", label: "Sat, Nov 21", weekend: true, trips: 2 },
-      { date: "2026-11-22", label: "Sun, Nov 22", weekend: true, trips: 0 },
-    ]);
-  });
-
-  it("widens the strip to a departure day its zone puts outside the team's span", () => {
-    const later = tripsPerDay([day("2026-11-21", [departureRow("t1")])], "2026-11-19", 2);
-    expect(later.map((d) => [d.date, d.trips])).toEqual([
-      ["2026-11-19", 0],
-      ["2026-11-20", 0],
-      ["2026-11-21", 1],
-    ]);
-    const earlier = tripsPerDay([day("2026-11-18", [departureRow("t1")])], "2026-11-19", 2);
-    expect(earlier.map((d) => [d.date, d.trips])).toEqual([
-      ["2026-11-18", 1],
-      ["2026-11-19", 0],
-      ["2026-11-20", 0],
-    ]);
-  });
-
+describe("upcoming trips", () => {
   it("counts each trip once across the days", () => {
     expect(
       tripsIn([
@@ -352,10 +321,6 @@ describe("Upcoming's tabs", () => {
       "Not ready",
       "Balance overdue",
     ]);
-    expect(stripDays("next7")).toBe(7);
-    expect(stripDays("next30")).toBe(30);
-    expect(stripDays("notReady")).toBe(30);
-    expect(stripDays("overdue")).toBe(30);
   });
 
   it("list every row on Next 30 days, and today and the six days after on Next 7 days", () => {

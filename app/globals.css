@@ -552,18 +552,8 @@ html:has([data-owner-theme]) {
   }
 }
 
-/* A chart's bar growing from its baseline on load: up (bar-grow) or rightward
-   (bar-grow-x). Stagger with animation-delay. @utility, so motion-safe: works. */
-@keyframes bar-grow {
-  from {
-    transform: scaleY(0);
-  }
-
-  to {
-    transform: scaleY(1);
-  }
-}
-
+/* A chart's bar growing rightward from its start on load (bar-grow-x). Stagger
+   with animation-delay. @utility, so motion-safe: works. */
 @keyframes bar-grow-x {
   from {
     transform: scaleX(0);
@@ -572,11 +562,6 @@ html:has([data-owner-theme]) {
   to {
     transform: scaleX(1);
   }
-}
-
-@utility animate-bar-grow {
-  transform-origin: bottom;
-  animation: bar-grow 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 @utility animate-bar-grow-x {
