@@ -111,9 +111,7 @@ export function StartListing({
                 password: "",
               }}
               onSubmit={signUpWithEmail}
-              embeddedCallbackUrl={callbackUrl}
-              variant="embedded"
-              hideHeading
+              callbackUrl={callbackUrl}
               onSwitchToSignIn={() => setAccount({ ...account, mode: "sign-in" })}
             />
           ) : (
@@ -123,9 +121,7 @@ export function StartListing({
               schema={signInSchema}
               defaultValues={{ email: "", password: "" }}
               onSubmit={signInWithEmail}
-              embeddedCallbackUrl={callbackUrl}
-              variant="embedded"
-              hideHeading
+              callbackUrl={callbackUrl}
               onSwitchToSignUp={() => setAccount({ ...account, mode: "sign-up" })}
             />
           )}

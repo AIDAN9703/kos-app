@@ -24,7 +24,7 @@ import {
 import { Switch } from "@/shared/components/ui/switch";
 import { RATE_UNITS, type RateUnit } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { allInFromCents, formatCents, guestPriceFromNet } from "@/shared/money";
+import { formatCents, fromPriceCents, guestPriceFromNet } from "@/shared/money";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { MoneyInput } from "@/shared/components/ui/money-input";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
@@ -151,7 +151,7 @@ export function RatesEditGrid({
     return fromNet(r.net);
   };
 
-  const fromPrice = allInFromCents({
+  const fromPrice = fromPriceCents({
     rates: rows.flatMap((r) => {
       const cents = r.isActive ? guestCents(r) : null;
       return cents !== null && cents >= 0
@@ -168,7 +168,6 @@ export function RatesEditGrid({
         : [];
     }),
     cleaningFeeCents: editor.cleaningFeeCents,
-    serviceFeeBps: editor.serviceFeeBps,
   });
 
   const dirty = JSON.stringify(rows) !== JSON.stringify(initial);
@@ -419,7 +418,7 @@ export function RatesEditGrid({
         </Button>
         <p className="text-xs text-muted-foreground">
           {fromPrice !== null
-            ? `Guests see "from ${formatCents(fromPrice, { showZeroCents: false })}", with cleaning and the service fee.`
+            ? `Guests see "from ${formatCents(fromPrice, { showZeroCents: false })}", with cleaning. The service fee is added at checkout.`
             : "Guests see no price until a rate is on."}
         </p>
       </div>

@@ -144,7 +144,7 @@ export type QuotedOffer =
   | { ok: true; code: string; savesCents: Cents; note: string | null }
   | ({ ok: false; code: string } & OfferProblem);
 
-/** The slim line on the boat search, a boat page, sign-up and the booking page. */
+/** The slim line on the boat search, a boat page and the booking page. */
 export interface OfferSiteLine {
   code: string;
   /** False: the visitor's code is over or can't be used, and `text` says why. */

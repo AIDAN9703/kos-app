@@ -47,8 +47,8 @@ import { ReservedBadge } from "./ReservedBadge";
  * same, or the code stopped working, nothing is booked, and the page shows the
  * new price and asks for a second press.
  * Booking needs the terms tick (recorded on the trip). Someone who isn't
- * signed in is asked who they are, and for a phone number, when they press
- * the button (AccountDialog); someone signed in is asked only for what their
+ * signed in signs in when they press the button, then gives their name and a
+ * phone number (AccountDialog); someone signed in is asked only for what their
  * account lacks. The booking carries on from there, so it never leaves the page.
  */
 export function BookTripClient({
@@ -64,10 +64,10 @@ export function BookTripClient({
   /** The code this browser remembers, when it may work once we know who they are (getMyOffer). */
   retryCode: string | null;
   /**
-   * Null until the visitor signs in, on this page. `named`: the account says who they are.
-   * `hasPhone`: it has a number to reach them on.
+   * Null for a visitor, who signs in on this page. `hasDetails`: the account has a name
+   * and a phone number to reach them on (missingDetails).
    */
-  user: { email: string; emailVerified: boolean; named: boolean; hasPhone: boolean } | null;
+  user: { emailVerified: boolean; hasDetails: boolean } | null;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -80,7 +80,7 @@ export function BookTripClient({
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The "Your details" dialog is open: to book, or only so a code can be checked. */
+  /** The sign-in dialog is open: to book, or only so a code can be checked. */
   const [asking, setAsking] = useState<"book" | "code" | null>(null);
   /** They signed in (or proved their email) in that dialog, before the page's own data caught up. */
   const [signedIn, setSignedIn] = useState(false);
@@ -115,7 +115,7 @@ export function BookTripClient({
     }
   }, [error, waiting]);
   // Booking needs a proven email, a name the crew can use and a phone number to reach them on.
-  const ready = signedIn || (user?.emailVerified === true && user.named && user.hasPhone);
+  const ready = signedIn || (user?.emailVerified === true && user.hasDetails);
 
   /** Puts a price on the page, with what it says about the code it was asked with. */
   function show(next: BoatQuote) {
@@ -297,7 +297,7 @@ export function BookTripClient({
                     amount: formatCents(line.amountCents),
                     hint: line.kind === "SERVICE_FEE" ? SERVICE_FEE_NOTE : undefined,
                   })),
-                  { name: "Captain and crew", amount: "Included", included: true },
+                  { name: "Captain and crew selection", amount: "Included", included: true },
                 ]}
                 total={formatCents(quote.totalCents)}
                 updating={pricing}
@@ -370,8 +370,6 @@ export function BookTripClient({
         onOpenChange={(open) => {
           if (!open) setAsking(null);
         }}
-        unverifiedEmail={user && !user.emailVerified ? user.email : null}
-        missing={user ? { name: !user.named, phone: !user.hasPhone } : null}
         instant={instant}
         code={applied?.code ?? codeToRetry(refused)}
         codeOnly={asking === "code"}

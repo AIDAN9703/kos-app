@@ -57,7 +57,6 @@ export async function getBoatRatesEditor(boatId: string): Promise<BoatRatesEdito
     ownerIsHouse: facts.ownerIsHouse,
     cleaningFeeCents: facts.cleaningFeeCents,
     priceRoundingCents: policy.priceRoundingCents,
-    serviceFeeBps: policy.serviceFeeBps,
     economics,
     // The editor saves every net at once, so it opens only for someone who sees them.
     canEditRates: can(me, EDIT_MARGIN),

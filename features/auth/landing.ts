@@ -1,3 +1,4 @@
+import { missingDetails, type AccountDetails } from "@/shared/lib/auth/account-details";
 import { rolesCan, type Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import {
@@ -6,7 +7,7 @@ import {
   adminHomeFor,
   areasFor,
 } from "@/shared/lib/constants/navigation-data";
-import { explicitCallback } from "./client/safe-redirect";
+import { explicitCallback, withCallback } from "./client/safe-redirect";
 
 /**
  * Where signing in takes each person. Pure, and no "use client":
@@ -59,12 +60,31 @@ export function landingFor(user: LandingUser): Landing {
   return { href: first === "admin" && user.roles ? staffHomeHref(user.roles) : href, label };
 }
 
+/** Where a guest gives the name and phone number their account lacks, once, before going on. */
+const COMPLETE_ACCOUNT_PATH = "/complete-account";
+
 /**
- * Just signed in, or signed in already on a sign-in page: the page they
- * asked to come back to (explicitCallback: same site, not "/", not a sign-in
- * page), else their own area.
+ * Whether signing in stops at "Complete your account" first: a guest whose
+ * account lacks a name or a phone number (missingDetails). People who work
+ * with KOS (staff, brokers, owners, captains, crew) are set up by the team
+ * and go straight on.
  */
-export function afterSignInPath(user: LandingUser, callbackUrl?: string | null): string {
+export function mustCompleteAccount(user: LandingUser & AccountDetails): boolean {
+  return areasFor(user).length === 0 && missingDetails(user) !== null;
+}
+
+/**
+ * Just signed in, or signed in already on a sign-in page: a guest whose
+ * account lacks a name or a phone number gives them first
+ * (mustCompleteAccount), keeping the page asked for. Everyone else goes to
+ * the page they asked to come back to (explicitCallback: same site, not "/",
+ * not a sign-in page), else their own area.
+ */
+export function afterSignInPath(
+  user: LandingUser & AccountDetails,
+  callbackUrl?: string | null
+): string {
+  if (mustCompleteAccount(user)) return withCallback(COMPLETE_ACCOUNT_PATH, callbackUrl);
   return explicitCallback(callbackUrl) ?? landingFor(user).href;
 }
 

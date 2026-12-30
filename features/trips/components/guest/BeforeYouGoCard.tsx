@@ -15,7 +15,9 @@ export function BeforeYouGoCard({ trip, className }: { trip: MyTripVM; className
   return (
     <ProfileCard title="Before you go" className={className}>
       <ul className="flex flex-col gap-4">
-        <Item label="Captain included">A licensed captain runs every KOS Yachts charter.</Item>
+        <Item label="Captain and crew selection included">
+          Before you board, we send a list of licensed captains and crew for your charter.
+        </Item>
         {fuel ? <Item label="Fuel">Fuel is included.</Item> : null}
         <Item label="Gratuity">{trip.gratuityNote}</Item>
         {rules.map((boat) => (

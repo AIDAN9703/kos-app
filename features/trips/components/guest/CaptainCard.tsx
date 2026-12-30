@@ -31,7 +31,7 @@ export function CaptainCard({ boats }: { boats: MyTripVM["boats"] }) {
               <p className="text-body font-semibold">
                 {boat.captain
                   ? `Captain ${boat.captain.firstName}`.trim()
-                  : "Captain to be assigned"}
+                  : "Captain to be confirmed"}
               </p>
               {boat.captain?.yearsExperience ? (
                 <p className="text-meta text-muted-foreground">
@@ -47,7 +47,7 @@ export function CaptainCard({ boats }: { boats: MyTripVM["boats"] }) {
       <p className="mt-4 text-body text-muted-foreground">
         {anyAssigned
           ? "Every KOS Yachts charter has a licensed captain on board. Reach your captain through the team in Messages."
-          : "We'll assign your licensed captain before the trip. Their name shows here."}
+          : "Your licensed captain is confirmed before the trip. Their name shows here."}
       </p>
     </div>
   );

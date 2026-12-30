@@ -57,7 +57,7 @@ export const EXPERIENCES: Experience[] = [
       },
       {
         title: "On board",
-        text: "The boat, its crew, ice and water come with every charter. Ask us about floats, paddleboards and catering.",
+        text: "The boat, captain and crew selection, ice and water come with every charter. Ask us about floats, paddleboards and catering.",
       },
     ],
     form: {
@@ -260,7 +260,7 @@ export const CHARTER_FACTS = [
   {
     question: "What is included?",
     answer:
-      "Every charter includes the boat, its crew, ice and water. The price is either all in, or plus gratuity paid to the crew directly. Each boat's page says which.",
+      "Every charter includes the boat, captain and crew selection, ice and water. The price is either all in, or plus gratuity paid to the crew directly. Each boat's page says which.",
   },
   {
     question: "How many people can come?",

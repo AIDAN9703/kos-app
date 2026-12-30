@@ -14,6 +14,7 @@ import type { CustomerRow } from "../customer.types";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
 import { joinListRecord } from "./join-list-record";
+import { loginDetailsFromCustomer } from "./login-details-from-customer";
 
 /**
  * A linked customer's email follows their login's once it's confirmed
@@ -27,8 +28,11 @@ import { joinListRecord } from "./join-list-record";
  * has it, nothing is copied or merged: a note goes on this customer's
  * timeline for staff, once per address (every sign-in runs this).
  */
-async function followLoginEmail(ctx: Ctx, mine: CustomerRow): Promise<void> {
-  const user = mine.userId ? await customerReads.getUserContact(ctx.tx, mine.userId) : null;
+async function followLoginEmail(
+  ctx: Ctx,
+  mine: CustomerRow,
+  user: customerReads.UserContact | null
+): Promise<void> {
   const email = loginEmailToFollow(user);
   if (!user || !email || normalizeEmail(mine.email) === email) return;
 
@@ -92,8 +96,10 @@ async function followLoginEmail(ctx: Ctx, mine: CustomerRow): Promise<void> {
  * belongs to another user, and never makes a broker their own client (their
  * broker link is cleared). Idempotent: a user who already has a customer gets
  * it back with `linked: false`, its email following their confirmed login
- * email (followLoginEmail). Called from the Better Auth hooks (SYSTEM) and
- * from assertMyTrip (the guest, for themselves only).
+ * email (followLoginEmail). Either way a login with no name or phone takes
+ * the record's (loginDetailsFromCustomer), so a guest the team already knows
+ * isn't asked for them. Called from the Better Auth hooks (SYSTEM) and from
+ * assertMyTrip (the guest, for themselves only).
  */
 export const linkCustomerToUser: UseCase<
   { userId: string },
@@ -106,7 +112,9 @@ export const linkCustomerToUser: UseCase<
 
   const existing = await customerReads.findCustomerByUser(ctx.tx, input.userId);
   if (existing) {
-    await followLoginEmail(ctx, existing);
+    const login = await customerReads.getUserContact(ctx.tx, input.userId);
+    await followLoginEmail(ctx, existing, login);
+    if (login) await loginDetailsFromCustomer(ctx, login, existing);
     return { customerId: existing.id, linked: false };
   }
 
@@ -145,6 +153,7 @@ export const linkCustomerToUser: UseCase<
       before: { userId: null },
       after: { userId: user.id },
     });
+    await loginDetailsFromCustomer(ctx, user, customer);
     if (unlink) {
       await logEvent(ctx, {
         customerId: customer.id,

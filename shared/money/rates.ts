@@ -1,7 +1,6 @@
 import type { RateUnit } from "@/shared/domain/values";
 import { assertCents } from "./cents";
-import { serviceFeeCents } from "./lines";
-import type { Bps, Cents, RateFact } from "./types";
+import type { Cents, RateFact } from "./types";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -155,16 +154,15 @@ export function suggestedOwnerPayCents(i: {
 }
 
 /**
- * The all-in "from" price (rule 4.1): the cheapest active, priced rate
- * (pricedRates) + the cleaning fee + the service fee on both.
+ * The "from" price a guest is shown (rule 4.1): the cheapest active, priced
+ * rate (pricedRates) + the cleaning fee. The service fee is not in it: it is
+ * its own line once the guest picks a time.
  */
-export function allInFromCents(i: {
+export function fromPriceCents(i: {
   rates: readonly RateFact[];
   cleaningFeeCents: Cents | null;
-  serviceFeeBps: Bps;
 }): Cents | null {
   const prices = pricedRates(i.rates).map((r) => assertCents(r.guestPriceCents));
   if (prices.length === 0) return null;
-  const base = assertCents(Math.min(...prices) + assertCents(i.cleaningFeeCents ?? 0), "base");
-  return assertCents(base + serviceFeeCents(base, i.serviceFeeBps), "result");
+  return assertCents(Math.min(...prices) + assertCents(i.cleaningFeeCents ?? 0), "from price");
 }

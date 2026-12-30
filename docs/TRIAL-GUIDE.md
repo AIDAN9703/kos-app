@@ -333,11 +333,12 @@ login with a password gets "Reset your password" instead.
 - **Manage → Reactivate** (or **⋯ → Reactivate**) undoes it.
 - Each prints the super admins' email: "Access change: … deactivated", then "… reactivated".
 
-**11. Sign up as Al Wu.** In the private window, type `http://localhost:3000/sign-up`
-(nothing links to it). First name `Al`, Last name `Wu`, a spare address, Phone left
-empty (it says optional), a password → **Create account**. The "Confirm your email"
-step shows, and its code prints as `[auth] email confirmation code for …`. **Later**
-takes you to your profile.
+**11. Sign up as Al Wu.** In the private window, open the sign-in page. A spare address
+→ **Email me a code**, then type the code the terminal prints → **Continue**. **Complete
+your account** shows:
+First name `Al`, Last name `Wu`, a phone number → **Continue** takes you to your
+profile. Leaving the phone empty, or typing `123`, is refused. (The old
+`/sign-up` address opens the sign-in page.)
 
 **12. The code limit.** Signed out, on the sign-in page: a spare address → **Email me a
 code**, then **Send a new code** twice. The next **Send a new code** says "Too many

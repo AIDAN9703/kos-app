@@ -13,8 +13,9 @@ import { OtpInput } from "./OtpInput";
 
 /**
  * Sign in with a code by email: type the email, get a 6-digit code, type it.
- * A new email gets an account on the spot, already verified, so it can book
- * and pay straight away (Risk 25: booking needs an account).
+ * A new email gets an account on the spot, already verified, so once it has
+ * a name and a phone number (CompleteAccountForm) it can book and pay (Risk
+ * 25: booking needs an account).
  */
 export function EmailCodeSignIn({
   defaultEmail = "",

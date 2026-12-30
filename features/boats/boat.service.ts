@@ -29,7 +29,6 @@ import {
   regions,
 } from "@/database/schema";
 import { type ResolvedBoatAddOn } from "@/features/add-ons/add-on.types";
-import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { makeOrModelLike, resolveMakeAndModel } from "@/features/boat-catalog/boat-catalog.service";
 import {
   PUBLIC_BOAT_FIELDS,
@@ -55,7 +54,7 @@ import type { RegionId } from "@/shared/domain/values";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
 import { InvalidFields, pgErrorCode, UserFacingError } from "@/shared/lib/errors";
 import { inTransaction } from "@/shared/lib/use-case";
-import { allInFromCents, type RateFact } from "@/shared/money";
+import { fromPriceCents, type RateFact } from "@/shared/money";
 import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
@@ -64,9 +63,9 @@ import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
  * which checks the viewer and picks one of these. Public reads only ever see
  * active boats, public columns and active rates without owner nets.
  *
- * Prices come from boat_rate (integer cents). The "from" price is all-in:
- * the cheapest active rate + the cleaning fee + the service fee on both
- * (rule 4.1, allInFromCents).
+ * Prices come from boat_rate (integer cents). The "from" price is the
+ * cheapest active rate + the cleaning fee, before the service fee
+ * (rule 4.1, fromPriceCents).
  *
  * Booking columns (region, live, Instant Book, passenger limit after
  * creation, markup, cleaning fee, hours, notice, turnaround, insurance) and
@@ -111,22 +110,16 @@ type ActiveRate = RateFact & { boatId: string; label: string | null };
 
 /**
  * The cheapest active, priced rate's guest price for the boat, in cents (SQL,
- * for filters and sorting). A rate of 0 is no rate (SCHEMA 10), as in allInFromCents.
+ * for filters and sorting). A rate of 0 is no rate (SCHEMA 10), as in fromPriceCents.
  */
 const cheapestRateSql = sql<
   number | null
 >`(select min(${boatRates.guestPriceCents}) from ${boatRates} where ${boatRates.boatId} = ${boats.id} and ${boatRates.isActive} and ${boatRates.guestPriceCents} > 0)`;
 
-/**
- * The all-in "from" price in SQL, as allInFromCents works it out: base =
- * cheapest rate + cleaning fee, plus the service fee on it rounded half up
- * (floor((base × (10000 + bps) + 5000) / 10000) on integers).
- */
-export function fromPriceSql(serviceFeeBps: number): SQL<number | null> {
-  return sql<
-    number | null
-  >`((${cheapestRateSql} + coalesce(${boats.cleaningFeeCents}, 0)) * ${10000 + serviceFeeBps} + 5000) / 10000`;
-}
+/** The "from" price in SQL, as fromPriceCents works it out: the cheapest rate + the cleaning fee. */
+export const fromPriceSql = sql<
+  number | null
+>`(${cheapestRateSql} + coalesce(${boats.cleaningFeeCents}, 0))`;
 
 class BoatService {
   // ========================================
@@ -184,11 +177,6 @@ class BoatService {
         asc(boatRates.unit),
         asc(boatRates.quantity)
       );
-  }
-
-  /** The service fee the "from" prices include (the policy's, rule 4.1). */
-  async serviceFeeBps(): Promise<number> {
-    return (await getPolicy(db)).serviceFeeBps;
   }
 
   /** The version in the boat's feed links (bumped to retire them); null when there's no such boat. */
@@ -349,11 +337,10 @@ class BoatService {
       .leftJoin(boatModels, eq(boatModels.id, boats.modelId))
       .where(eq(boats.active, true));
     const rates = await this.getActiveRates(rows.map((row) => row.id));
-    const serviceFeeBps = await this.serviceFeeBps();
     return rows
       .map(({ name, displayTitle, reviewedAt, createdAt, cleaningFeeCents, ...boat }) => {
         const priced = rates.filter((r) => r.boatId === boat.id && r.guestPriceCents > 0);
-        const cents = allInFromCents({ rates: priced, cleaningFeeCents, serviceFeeBps });
+        const cents = fromPriceCents({ rates: priced, cleaningFeeCents });
         const [cheapest] = priced.sort((a, b) => a.guestPriceCents - b.guestPriceCents);
         return {
           ...boat,
@@ -631,13 +618,10 @@ class BoatService {
   // INTERNAL
   // ========================================
 
-  /** Each card's all-in "from" price and its lowest hourly price. */
+  /** Each card's "from" price and its lowest hourly price. */
   private async withPrices(rows: CardRow[]): Promise<BoatCard[]> {
     if (rows.length === 0) return [];
-    const [rates, serviceFeeBps] = [
-      await this.getActiveRates(rows.map((r) => r.id)),
-      await this.serviceFeeBps(),
-    ];
+    const rates = await this.getActiveRates(rows.map((r) => r.id));
     const byBoat = new Map<string, ActiveRate[]>();
     for (const rate of rates) byBoat.set(rate.boatId, [...(byBoat.get(rate.boatId) ?? []), rate]);
     return rows.map(({ cleaningFeeCents, ...card }) => {
@@ -648,7 +632,7 @@ class BoatService {
       return {
         ...card,
         locationLabel: placeLabel(card.locationLabel),
-        fromCents: allInFromCents({ rates: boatRatesList, cleaningFeeCents, serviceFeeBps }),
+        fromCents: fromPriceCents({ rates: boatRatesList, cleaningFeeCents }),
         startingHourlyRate: hourly.length > 0 ? Math.round(Math.min(...hourly)) / 100 : 0,
       };
     });

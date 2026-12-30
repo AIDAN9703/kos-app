@@ -2197,24 +2197,39 @@ Brokers never see economics or owner pay. Views drop those fields without
 
   Someone with several goes to the first: admin, then broker, then owner, then captain,
   then crew.
+- **A guest gives a name and a phone number first.** `afterSignInPath` sends a guest
+  whose account lacks either (`mustCompleteAccount`: no area of their own, and
+  `missingDetails` in `shared/lib/auth/account-details.ts`) to `/complete-account`,
+  keeping the callback. `app/complete-account/page.tsx` shows `CompleteAccountForm`,
+  which saves only what's missing (`completeAccountDetails` → `finishMyDetails` in
+  `profile.data.ts`) and goes back through `/after-sign-in`. `missingDetails` is the one
+  rule: the booking page and the save read it too. There is no gate elsewhere, so a
+  session that predates the rule is asked at its next sign-in or booking.
 - **A page they asked for wins.** `afterSignInPath(user, callbackUrl)` keeps the
   `?callbackUrl=` that `explicitCallback` (`features/auth/client/safe-redirect.ts`)
   accepts, else it's `landingFor`. `explicitCallback` takes `safeRedirectPath`'s
   same-site path, then refuses "/", anything off the site once decoded, and the sign-in
   pages (`/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/after-sign-in`,
+  `/complete-account`,
   matched by whole path segment, decoded, in any case). So the booking page, trip
   emails, a page the proxy sent to sign-in, the owner invite and List your boat come
   back where they were, and the header's Sign in, which has no callback, lands in the
   area. The home page stays the home page.
+- **One set of ways in.** `SignInWays` (`features/auth/components`) is the email code,
+  the text code, Google and the password form, and takes `onSignedIn`. The sign-in page's
+  card (`SignInPanel`) moves on to `/after-sign-in`; the booking page's pop-up
+  (`AccountDialog`) stays where it is and lets the browser's session move it from step
+  to step (sign in, confirm the email, the missing details), then carries on with the
+  booking. `/sign-up` is gone; `next.config.ts` redirects it to `/sign-in`.
 - **Every way in finishes at `/after-sign-in`** (`afterSignInHref(callbackUrl)`): an
   email or text code, a password, Google (its `callbackURL`; `errorCallbackURL` is
-  `/sign-in` keeping the callback), a password sign-up and its Later, and a new password
-  from a set-up or reset link. `app/after-sign-in/page.tsx` sits outside the (auth)
+  `/sign-in` keeping the callback), List your boat's password sign-up and its Later, and
+  a new password from a set-up or reset link. `app/after-sign-in/page.tsx` sits outside the (auth)
   group, is noindex and is left out of the sitemap with `/403`. It only reads the
   session: with one, it redirects to `afterSignInPath`; with none, to `/sign-in` keeping
   the callback. `signIn.email` still gets no `callbackURL` (Better Auth would answer with
   a redirect of its own).
-- **Signed in already.** The (auth) layout (sign in, sign up, forgot password) sends a
+- **Signed in already.** The (auth) layout (sign in, forgot password) sends a
   signed-in visitor to `afterSignInPath` with the request's own `?callbackUrl=`
   (`currentRequestParam` in `shared/lib/utils/auth-utils.ts`). It must give the same
   answer as `/after-sign-in`: a text code is checked in a server action that sets the
@@ -2301,8 +2316,8 @@ Brokers never see economics or owner pay. Views drop those fields without
   in `features/auth/deactivated.ts`, no "use client"). It's the admin plugin's
   `bannedUserMessage`; the code stays `BANNED_USER`. Each web form maps the code, never
   the server's text: an email code (`email-code.ts`), a password (`email-auth.ts`),
-  Google (`googleErrorMessage` in `features/auth/client/google-error.ts`, shared by
-  `SignInPanel` and `AuthForm`, from `?error=BANNED_USER`; `error_description` is never
+  Google (`googleErrorMessage` in `features/auth/client/google-error.ts`, shown by
+  `SignInPanel`, from `?error=BANNED_USER`; `error_description` is never
   shown), a text code (`phone-account.flow.ts` passes `BANNED_USER` through) and the
   reset form's sign-in. Codes still go to every address and number, and sign-up and
   Forgot password still answer the same, so only whoever reads that inbox or phone
@@ -2331,9 +2346,10 @@ Brokers never see economics or owner pay. Views drop those fields without
     When the database can't be read, this server's own count stands in.
   - No window is longer than an hour: Better Auth deletes `rate_limit` rows older than its
     longest rule (`/sign-up/email`).
-- **Sign-up** (`signUpSchema`, shared by `/sign-up`, the owner invite and List your
+- **Sign-up** (`signUpSchema`, shared by the owner invite and List your
   boat): first and last name, 1 to 50 characters each, trimmed; email; password; a phone
-  only if they give one (empty, or a valid number). The iPhone app's
+  only if they give one (empty, or a valid number). `accountDetailsSchema` beside it is
+  Complete your account's: the same name rule and a phone that must be a number. The iPhone app's
   `profileUpdateSchema` is a separate schema. Nothing about marketing is asked or
   recorded: `EmailOffersLine` by the button says that offers and news come by email (rule
   14.2, since 2026-12-23). The iPhone app doesn't show the line yet (BACKLOG section 7).
@@ -2343,7 +2359,7 @@ Brokers never see economics or owner pay. Views drop those fields without
   `features/profile/profile.nav.test.ts`, `app/(root)/(misc)/403/page.test.ts`,
   `app/no-index-pages.test.ts`, `features/auth/client/email-auth.test.ts` (Google's
   `callbackURL`), the browser's hand-offs to `/after-sign-in`
-  (`features/auth/hooks/useAuth.test.ts`, `components/SignInPanel.test.ts`,
+  (`features/auth/hooks/useAuth.test.ts`, `components/SignInWays.test.ts`,
   `components/ResetPasswordForm.test.ts`), `features/users/sign-in-state.test.ts`,
   `features/auth/deactivated.test.ts`, `phone-account.flow.test.ts`, `templates.test.ts`,
   `shared/lib/auth/code-limit.test.ts`, `email-proof.test.ts` (the per-address limit, in
@@ -2429,9 +2445,9 @@ Brokers never see economics or owner pay. Views drop those fields without
   - **The code email says what it's for** (`auth.sign_in_code` with `purpose`): sign in,
     "Your code to confirm your email", and the email change's two (below). Codes of the
     password-reset kind, whose endpoints are off, aren't sent.
-  - **The sign-up form** (`AuthForm`, after `signUpWithEmail`) shows the code step,
-    "Confirm your email", with a quiet Later. It doesn't refresh the page before moving
-    on, since the sign-up page sends a signed-in visitor on (Signing in, above). An owner
+  - **The sign-up form** (`AuthForm`, after `signUpWithEmail`; List your boat) shows the
+    code step, "Confirm your email", with a quiet Later. It doesn't refresh the page
+    before moving on. An owner
     invite's sign-up has its own form (`InviteCreateAccount`) and no code step: accepting
     the invite with that email confirms it.
   - Don't use emailOTP's `overrideDefaultEmailVerification`: it gives Better Auth a
@@ -2924,7 +2940,7 @@ export function tripLength(startsAt: Date, endsAt: Date): { hours: number; whole
 export function charterFromRates(rates: readonly RateFact[], startsAt: Date, endsAt: Date):
   { rateId: string; quantity: number; unitCents: Cents; ownerNetPerUnitCents: Cents | null } | null;
 export function suggestedOwnerPayCents(i: { isHouse: boolean; charter: ReturnType<typeof charterFromRates> }): Cents | null;
-export function allInFromCents(i: { rates: readonly RateFact[]; cleaningFeeCents: Cents | null; serviceFeeBps: Bps }): Cents | null;
+export function fromPriceCents(i: { rates: readonly RateFact[]; cleaningFeeCents: Cents | null }): Cents | null;   // the first price a guest sees: before the service fee (rule 4.1)
 
 // paid.ts
 export function receivedCents(f: Pick<TripMoneyFacts, "payments" | "refunds">): Cents;   // SUCCEEDED payments − SUCCEEDED CORRECTIONs

@@ -76,9 +76,7 @@ export function InviteSignIn({ token, maskedEmail }: { token: string; maskedEmai
           schema={signInSchema}
           defaultValues={{ email: "", password: "" }}
           onSubmit={signInWithEmail}
-          embeddedCallbackUrl={back}
-          variant="embedded"
-          hideHeading
+          callbackUrl={back}
           hideGoogle
         />
       )}

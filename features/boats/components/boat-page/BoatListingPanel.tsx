@@ -80,8 +80,11 @@ const ITEMS_SHOWN = 4;
 const textOrNull = (text: string): string | null => text.trim() || null;
 const join = (parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(" · ");
 
-/** Every boat comes with its captain and crew, so Includes always says so. */
-const CREW_INCLUDED = "Captain and crew included";
+/**
+ * Every charter includes the guest's selection of captain and crew, so Includes always says so.
+ * The words are the public site's: never "captain and crew included" (Coast Guard wording, Aidan 2026-12-30).
+ */
+const CREW_INCLUDED = "Captain and crew selection included";
 
 const CHARTER: {
   key: "dayCharter" | "termCharter" | "fuelIncluded";

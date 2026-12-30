@@ -93,6 +93,8 @@ export interface UserContact {
   email: string;
   emailVerified: boolean;
   name: string;
+  firstName: string | null;
+  lastName: string | null;
   phoneNumber: string | null;
   phoneVerified: boolean;
 }
@@ -104,6 +106,8 @@ export async function getUserContact(q: Queryable, userId: string): Promise<User
       email: users.email,
       emailVerified: users.emailVerified,
       name: users.name,
+      firstName: users.firstName,
+      lastName: users.lastName,
       phoneNumber: users.phoneNumber,
       phoneVerified: users.phoneVerified,
     })

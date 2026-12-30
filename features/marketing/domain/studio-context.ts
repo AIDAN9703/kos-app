@@ -201,7 +201,7 @@ export function postsToTell(
 // ----------------------------------------------------------------------------
 
 const fromPrice = ({ cents, lasts }: NonNullable<MarketingBoat["from"]>) =>
-  `from ${formatCents(cents, { showZeroCents: false })} for ${lasts}, service fee included`;
+  `from ${formatCents(cents, { showZeroCents: false })} for ${lasts}`;
 
 function boatLines(
   boat: MarketingBoat,

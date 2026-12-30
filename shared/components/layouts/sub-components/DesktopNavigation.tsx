@@ -35,10 +35,15 @@ const DesktopNavigation: React.FC<DesktopNavigationProps> = ({ navigationData })
                   <NavigationMenuContent className="right-0 left-auto">
                     {/* Same structural language as the rest of the site:
                         rounded-2xl surface, small-caps column labels, hairline
-                        dividers between columns, quiet hover rows. */}
+                        dividers between columns, quiet hover rows. A menu of
+                        sections is the wide panel; a plain list (Contact) is a
+                        narrow one. */}
                     <div
-                      style={{ width: 780, maxWidth: "95vw" }}
-                      className="grid grid-cols-4 rounded-2xl border border-border/60 bg-white p-6 shadow-xl"
+                      style={item.sections ? { width: 780, maxWidth: "95vw" } : undefined}
+                      className={cn(
+                        "rounded-2xl border border-border/60 bg-white shadow-xl",
+                        item.sections ? "grid grid-cols-4 p-6" : "w-64 p-2"
+                      )}
                     >
                       {item.sections?.map((section, sectionIndex) => (
                         <div
@@ -75,7 +80,7 @@ const DesktopNavigation: React.FC<DesktopNavigationProps> = ({ navigationData })
                         <Link
                           key={subItem.href}
                           href={subItem.href}
-                          className="-mx-2 block whitespace-nowrap rounded-lg px-2 py-1.5 text-sm text-slate-600 transition-colors hover:bg-muted/60 hover:text-primary"
+                          className="block rounded-lg px-3 py-2.5 text-sm font-medium whitespace-nowrap text-primary transition-colors hover:bg-muted/60"
                         >
                           {subItem.label}
                         </Link>

@@ -45,9 +45,10 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 10).
       fee.
       Change the length after picking: the date, the start time and the guests stay.
 - [ ] **Request to book** → the booking page opens straight away, signed out. Tick the
-      terms → **Send request** → a **Your details** pop-up (a drawer on a phone) takes a
-      name, email and phone number → **Continue** → type the emailed code (it prints in the terminal) →
-      **Confirm**. The request is sent without pressing the button again.
+      terms → **Send request** → a sign-in pop-up (a drawer on a phone) → your email →
+      **Email me a code** → type the emailed code (it prints in the terminal) → **Your details**
+      asks a first name, last name and phone number → **Continue**. The request is sent
+      without pressing the button again.
 - [ ] The booking page reads **Request to book**: the boat, your trip, any add-ons, and
       the price card. Tick the terms → **Send request**. You land on the trip page:
       **Request sent**.

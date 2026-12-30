@@ -66,10 +66,10 @@ const GROUPS: { anchor: string; title: string; faqs: Faq[] }[] = [
       {
         question: "What do your yachts and boats include?",
         answer:
-          "All of our packages include the vessel, crew, ice and water. Every package is either all in (the price on the site is all inclusive) or plus gratuity (gratuity is additional and is paid to the crew directly). Please read the description of each boat.",
+          "All of our packages include the vessel, captain and crew selection, ice and water. Every package is either all in (the price on the site is all inclusive) or plus gratuity (gratuity is additional and is paid to the crew directly). Please read the description of each boat.",
       },
       {
-        question: "Is a captain included?",
+        question: "Is captain selection included?",
         answer:
           "In accordance with Coast Guard regulations, our team will provide a list of possible crew for your charter prior to onboarding. All our captains are licensed and experienced professionals.",
       },

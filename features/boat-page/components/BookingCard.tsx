@@ -35,7 +35,7 @@ export function useBooking(options: BoatBookingOptions) {
 
 /**
  * The boat page's booking card: a length, a day, a start time and the
- * guests, priced all in (rule 4.1). Day and time are the boat's own (its
+ * guests, with the price before the service fee (rule 4.1). Day and time are the boat's own (its
  * region's clock), whatever zone the viewer is in, and the picked time names
  * it ("10:00 AM EST"). The button opens the
  * booking page (/bookings/[boatId]/details) with the picked time; that page
@@ -120,7 +120,7 @@ export function BookingCard({
           options={options.rates.map((r) => ({
             value: r.rateId,
             label: r.label,
-            hint: formatCents(r.allInCents, { showZeroCents: false }),
+            hint: formatCents(r.priceCents, { showZeroCents: false }),
           }))}
         />
       ) : null}
@@ -213,7 +213,7 @@ export function BookingCard({
       {startsAt ? (
         <PriceLines
           lines={rateLines(rate, options.cleaningFeeCents)}
-          total={formatCents(rate.allInCents)}
+          total={formatCents(rate.priceCents + rate.serviceFeeCents)}
         />
       ) : null}
     </div>

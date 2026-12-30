@@ -51,14 +51,20 @@ shown, and section 16 lists every one for Luke to confirm or change._
     in with their email to see the trip and pay.
   - When staff record a payment (Zelle, cash, check), the guest doesn't have to sign
     in. They get an invite to see the trip in their account.
-  - An account needs only basic information (Luke's D1): an email, which a code is sent
-    to for signing in, or a name, an email and a password at sign-up. The phone is
-    optional, and a name can be one letter.
-  - Booking on the website asks for a phone number (Luke, 2026-12-29), so the crew can
-    reach the guest: the booking page takes it with the name and email, and asks an
-    account that has none before the request or the payment goes in. The number fills
-    the guest's customer record when it has none, and never replaces one that's there
-    (2.1). It isn't proven by a text, so signing in by text still needs one that is.
+  - **Every guest account has a first name, a last name and a phone number** (Luke,
+    2026-12-30, replacing D1's "the phone is optional"): KOS texts guests about their
+    trip, so the number is on file from the start, not only at booking. A guest signs
+    in any way they like (a code by email or text, Google, a password), then gives
+    whatever their account lacks, once, before going anywhere else. An account made
+    before this rule is asked at its next sign-in or booking. A name can be one letter.
+  - A guest the team already has a name and phone for isn't asked again: their login
+    takes them from their customer record the first time it's linked (by a proven
+    email).
+  - The number fills the guest's customer record when it has none, and never replaces
+    one that's there (2.1). It isn't proven by a text, so signing in by text still
+    needs one that is.
+  - People who work with KOS (staff, brokers, owners, captains, crew) are set up by the
+    team and aren't asked.
   - Signing in takes each person to their own place (2026-11-06): admins to the admin,
     brokers to the broker portal, owners to the owner portal, captains to their
     dashboard, crew to their Crew trips page, and everyone else to their profile.
@@ -171,9 +177,14 @@ Every trip's price is a list of lines:
 | Discount | An admin (Admin or Super admin) can add one. Operations and brokers can't, and price at the rate card or above (brokers since 2026-11-03, Operations since 2026-12-21). Discount codes: an admin makes them; anyone who may price a trip may use an existing one on it, since a code isn't a hand discount. It comes off the charter only (4.4). |
 | Sales tax | None, until the accountant says otherwise ⚖️. |
 
-- **4.1** The guest sees the **full price**, service fee included, from the first price
-  they're shown: the boat page, the trip page and checkout. Some states and the EU
-  require mandatory fees to be in the advertised price ⚖️.
+- **4.1** **The price a guest is first shown leaves the service fee out** (Aidan,
+  2026-12-30): a boat card, a map pin, the search filters, a boat page's "from" price and
+  its lengths show the charter plus cleaning, so the numbers are round ("From $1,200",
+  not "$1,247.88"). The boat page says "Plus service fee" under it. Once a time is
+  picked, the fee is its own line with the total, as it is on the booking page, the trip
+  page, checkout and every receipt. Until 2026-12-30 the fee was inside the first price.
+  Some states and the EU require mandatory fees to be in the advertised price, which is
+  why it used to be ⚖️: ask the lawyer.
 - **4.2** **The fee's name.** Call it a **Service fee**, not a "credit card processing
   fee". It's charged however the guest pays, so a card-fee name would describe it
   wrongly. And a fee that looks like a card surcharge falls under the surcharge rules:
@@ -183,6 +194,13 @@ Every trip's price is a list of lines:
 
   A service fee that's the same for every payment method avoids all of that. The lawyer
   should confirm the name and the wording ⚖️.
+- **4.2a** **Never "captain and crew included".** The site says **"Captain and crew
+  selection included"** (Aidan, 2026-12-30): the guest selects the captain and crew from
+  a list KOS sends before boarding, and KOS doesn't assign one. The Coast Guard's rules
+  turn on that wording ⚖️. It holds on the boat page, the booking page's price lines, the
+  trip page, the FAQ, the experience pages and in what Idea Studio may write
+  (`BRAND_FACTS`). A guest's trip page says a captain is "confirmed", not "assigned".
+  Staff screens still assign captains: that is KOS's own record of who runs the boat.
 - **4.3** **Gratuity isn't part of the price.** It's up to the guest, usually 10–20%,
   and they give it to the crew directly, usually by Zelle or Venmo after the trip. The
   app doesn't charge it. The trip page and the trip-details email say it isn't included.

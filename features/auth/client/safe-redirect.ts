@@ -22,8 +22,9 @@ export function safeRedirectPath(url: string | null | undefined, fallback = "/")
 }
 
 /**
- * The sign-in pages and /after-sign-in: never a page to come back to, or the
- * (auth) layout and /after-sign-in would send someone round in a loop.
+ * The sign-in pages, /after-sign-in and the step after it: never a page to
+ * come back to, or the (auth) layout and /after-sign-in would send someone
+ * round in a loop. /sign-up is an old address that now opens /sign-in.
  */
 const SIGN_IN_PAGES = [
   "/sign-in",
@@ -31,6 +32,7 @@ const SIGN_IN_PAGES = [
   "/forgot-password",
   "/reset-password",
   "/after-sign-in",
+  "/complete-account",
 ];
 
 /**

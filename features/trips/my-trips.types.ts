@@ -138,10 +138,10 @@ export interface BookableRate {
   hours: number | null;
   days: number | null;
   charterCents: number;
-  /** The one service fee on charter + cleaning (rule 4.1). */
+  /** Charter + cleaning: the price shown for the length, before the service fee (rule 4.1). */
+  priceCents: number;
+  /** The one service fee on charter + cleaning, its own line under the price. */
   serviceFeeCents: number;
-  /** Charter + cleaning + the service fee on both: what the guest pays for it. */
-  allInCents: number;
   /**
    * The guest can pay for this length now: the boat takes Instant Book and
    * the owner's pay for it is set. Otherwise it's a request (rule 5.4).

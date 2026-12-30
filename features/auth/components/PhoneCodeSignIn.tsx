@@ -24,8 +24,9 @@ interface PhoneCodeSignInProps {
 
 /**
  * Sign in with a code by text: a known, verified number signs in; a new one
- * finishes with a name and an email. That email isn't proven yet, so booking
- * asks for the emailed code first (VerifyEmailStep).
+ * gives a name and an email, which the account can't be made without, so it
+ * has nothing left to give after (missingDetails). That email isn't proven
+ * yet, so booking asks for the emailed code first (VerifyEmailStep).
  */
 export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
   const { refetch } = useSession();

@@ -2,9 +2,10 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * The sign-in card: a code by email or text finishes at /after-sign-in with
- * the page asked for, and the password form is handed that page to finish
- * with (useAuth). Each way's own screen is a stand-in here.
+ * The one set of ways in (SignInWays) and the sign-in page's card around it
+ * (SignInPanel): every way hands on to whoever shows it, and the card
+ * finishes at /after-sign-in with the page asked for. Each way's own screen
+ * is a stand-in here.
  */
 
 const state = vi.hoisted(() => ({ method: null as string | null }));
@@ -26,13 +27,14 @@ vi.mock("./PhoneCodeSignIn", () => ({ PhoneCodeSignIn: () => null }));
 vi.mock("./AuthForm", () => ({ default: () => null }));
 
 const { SignInPanel } = await import("./SignInPanel");
+const { SignInWays } = await import("./SignInWays");
 const { EmailCodeSignIn } = await import("./EmailCodeSignIn");
 const { PhoneCodeSignIn } = await import("./PhoneCodeSignIn");
 const { default: AuthForm } = await import("./AuthForm");
 
 const BOOKING = "/bookings/b1/details?start=2026-12-01T10%3A00&guests=6";
 
-/** The first element of this type on the card. */
+/** The first element of this type in what was drawn. */
 function find(node: ReactNode, type: unknown): ReactElement<Record<string, unknown>> | null {
   if (Array.isArray(node)) {
     for (const child of node) {
@@ -46,40 +48,42 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
   return find(node.props.children as ReactNode, type);
 }
 
-/** Signs in on the card's current screen; where the browser went. */
-function finishOn(screen: unknown, callbackUrl?: string): unknown[][] {
-  router.push.mockClear();
-  const element = find(SignInPanel({ callbackUrl }), screen);
-  expect(element).not.toBeNull();
-  (element!.props.onSuccess as () => void)();
-  return router.push.mock.calls;
-}
-
 beforeEach(() => {
   state.method = null;
 });
 
-describe("SignInPanel", () => {
-  it("a code by email finishes at /after-sign-in, with the page asked for or none", () => {
-    expect(finishOn(EmailCodeSignIn)).toEqual([["/after-sign-in"]]);
-    expect(finishOn(EmailCodeSignIn, BOOKING)).toEqual([
-      [`/after-sign-in?callbackUrl=${encodeURIComponent(BOOKING)}`],
-    ]);
+describe("SignInWays", () => {
+  it("opens on the email code, with an email from the link filled in", () => {
+    const ways = SignInWays({ onSignedIn: () => undefined, defaultEmail: "guest@example.com" });
+    expect(find(ways, EmailCodeSignIn)?.props.defaultEmail).toBe("guest@example.com");
+    expect(find(ways, PhoneCodeSignIn)).toBeNull();
+    expect(find(ways, AuthForm)).toBeNull();
   });
 
-  it("so does a code by text", () => {
+  it("every way in hands on to whoever shows it", () => {
+    const onSignedIn = vi.fn();
+    expect(find(SignInWays({ onSignedIn }), EmailCodeSignIn)?.props.onSuccess).toBe(onSignedIn);
     state.method = "phone";
-    expect(finishOn(PhoneCodeSignIn)).toEqual([["/after-sign-in"]]);
-    expect(finishOn(PhoneCodeSignIn, BOOKING)).toEqual([
+    expect(find(SignInWays({ onSignedIn }), PhoneCodeSignIn)?.props.onSuccess).toBe(onSignedIn);
+    state.method = "password";
+    expect(find(SignInWays({ onSignedIn }), AuthForm)?.props.onSignedIn).toBe(onSignedIn);
+  });
+});
+
+describe("SignInPanel", () => {
+  /** Signs in on the card; where the browser went. */
+  function finish(callbackUrl?: string): unknown[][] {
+    router.push.mockClear();
+    const ways = find(SignInPanel({ callbackUrl }), SignInWays);
+    expect(ways?.props.callbackUrl).toBe(callbackUrl);
+    (ways!.props.onSignedIn as () => void)();
+    return router.push.mock.calls;
+  }
+
+  it("finishes at /after-sign-in, with the page asked for or none", () => {
+    expect(finish()).toEqual([["/after-sign-in"]]);
+    expect(finish(BOOKING)).toEqual([
       [`/after-sign-in?callbackUrl=${encodeURIComponent(BOOKING)}`],
     ]);
-  });
-
-  it("the password form is handed the page asked for, and nothing when there's none", () => {
-    state.method = "password";
-    expect(find(SignInPanel({ callbackUrl: BOOKING }), AuthForm)?.props).toMatchObject({
-      embeddedCallbackUrl: BOOKING,
-    });
-    expect(find(SignInPanel({}), AuthForm)?.props.embeddedCallbackUrl).toBeUndefined();
   });
 });

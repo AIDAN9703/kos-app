@@ -26,7 +26,7 @@ import { EDIT_MARGIN, EDIT_RATES, SEE_ECONOMICS } from "@/shared/lib/auth/money-
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { cachedFetch, isUuid } from "@/shared/lib/utils/general-utils";
-import { allInFromCents } from "@/shared/money";
+import { fromPriceCents } from "@/shared/money";
 
 /**
  * Boats data layer: the only way pages, API routes and server actions read or
@@ -56,14 +56,13 @@ export const getPublicBoat = cache(async (id: string): Promise<PublicBoat | null
   if (!isUuid(id)) return null;
   const boat = await boatService.getActiveBoat(id);
   if (!boat) return null;
-  const [rates, boatAddOns, serviceFeeBps] = [
+  const [rates, boatAddOns] = [
     await boatService.getActiveRates([id]),
     await boatService.getOfferedAddOns(id),
-    await boatService.serviceFeeBps(),
   ];
   return {
     ...boat,
-    fromCents: allInFromCents({ rates, cleaningFeeCents: boat.cleaningFeeCents, serviceFeeBps }),
+    fromCents: fromPriceCents({ rates, cleaningFeeCents: boat.cleaningFeeCents }),
     boatAddOns,
   };
 });

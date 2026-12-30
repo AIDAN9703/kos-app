@@ -21,7 +21,7 @@ const isBoatCategory = (value: string): value is BoatCategory =>
 export class SearchQueryBuilder {
   private conditions: SQL[] = [];
   private orderBy: SQL[] = [];
-  /** The all-in "from" price in cents (rule 4.1), for the price filter and sorting. */
+  /** The "from" price in cents (rule 4.1), for the price filter and sorting. */
   private readonly fromPrice: SQL<number | null>;
 
   constructor(fromPrice: SQL<number | null>) {
@@ -75,8 +75,8 @@ export class SearchQueryBuilder {
   }
 
   /**
-   * Price range filters (dollars) on the all-in "from" price: the cheapest
-   * active rate, the cleaning fee and the service fee. Boats without a rate
+   * Price range filters (dollars) on the "from" price: the cheapest active
+   * rate and the cleaning fee, before the service fee. Boats without a rate
    * have no price and drop out of a price filter.
    */
   addPriceFilter(searchParams: SearchParamsType): this {

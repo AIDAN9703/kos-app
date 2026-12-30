@@ -24,11 +24,11 @@ function signedIn(flags: Partial<AppSession["user"]> = {}): AppSession {
     user: {
       id: "u1",
       email: "someone@example.com",
-      name: "Someone",
-      firstName: null,
-      lastName: null,
+      name: "Some One",
+      firstName: "Some",
+      lastName: "One",
       profileImage: null,
-      phoneNumber: null,
+      phoneNumber: "+13055550100",
       phoneVerified: false,
       emailVerified: true,
       roles: ["customer"],
@@ -69,6 +69,18 @@ describe("/after-sign-in", () => {
     await expect(visit({ callbackUrl: ["/profile/trips/KOS-1", "/admin"] })).rejects.toThrow(
       redirectTo("/profile/trips/KOS-1")
     );
+  });
+
+  it("sends a guest whose account lacks a name or a phone number to give them first", async () => {
+    state.session = signedIn({ phoneNumber: null });
+    await expect(visit()).rejects.toThrow(/^REDIRECT \/complete-account$/);
+    const trip = "/profile/trips/KOS-1";
+    await expect(visit({ callbackUrl: trip })).rejects.toThrow(
+      redirectTo(`/complete-account?callbackUrl=${encodeURIComponent(trip)}`)
+    );
+    // People who work with KOS are set up by the team.
+    state.session = signedIn({ phoneNumber: null, isCaptain: true });
+    await expect(visit({ callbackUrl: trip })).rejects.toThrow(redirectTo(trip));
   });
 
   it("never loops on itself or a sign-in page, and never leaves the site", async () => {

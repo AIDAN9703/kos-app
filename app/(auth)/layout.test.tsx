@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSession } from "@/shared/lib/utils/auth-utils";
 
 /**
- * The (auth) layout: a signed-in visitor on sign in, sign up or forgot
+ * The (auth) layout: a signed-in visitor on sign in or forgot
  * password goes where /after-sign-in would send them, from this request's
  * own ?callbackUrl=. It must be the same answer: a text code is a server
  * action that sets the session cookie, so Next renders this layout again in
@@ -51,11 +51,11 @@ function signedIn(flags: Partial<AppSession["user"]> = {}): AppSession {
     user: {
       id: "u1",
       email: "someone@example.com",
-      name: "Someone",
-      firstName: null,
-      lastName: null,
+      name: "Some One",
+      firstName: "Some",
+      lastName: "One",
       profileImage: null,
-      phoneNumber: null,
+      phoneNumber: "+13055550100",
       phoneVerified: false,
       emailVerified: true,
       roles: ["customer"],

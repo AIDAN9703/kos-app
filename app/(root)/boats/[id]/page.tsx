@@ -35,7 +35,7 @@ interface BoatPageProps {
 /**
  * The boat as the page shows it, and what a guest can book on it: read once
  * for the page and its metadata (both reads are cached per request). The
- * "from" price is the cheapest length a guest can really book, all in.
+ * "from" price is the cheapest length a guest can really book, before the service fee.
  */
 async function loadBoat(id: string) {
   const [boat, options] = await Promise.all([getPublicBoat(id), getBoatBookingOptions(id)]);
@@ -57,7 +57,7 @@ export async function generateMetadata({ params }: BoatPageProps): Promise<Metad
   const kind = BOAT_KIND[boat.category].toLowerCase();
   const price =
     booking?.fromCents != null
-      ? `From ${formatCents(booking.fromCents, { showZeroCents: false })}, service fee included.`
+      ? `From ${formatCents(booking.fromCents, { showZeroCents: false })}.`
       : "";
   const description = [
     `Charter the ${title}, a ${boat.lengthFt} ft ${kind}${boat.locationLabel ? ` in ${boat.locationLabel}` : ""}.`,

@@ -4,8 +4,9 @@ import Link from "next/link";
 
 /**
  * The sign-in pages' frame: the collage behind, the logo home in the corner,
- * the card centred. Shared by the (auth) group (sign in, sign up, forgot
- * password) and the (password-link) group (the set-up and reset link).
+ * the card centred. Shared by the (auth) group (sign in, forgot password),
+ * /complete-account and the (password-link) group (the set-up and reset
+ * link).
  */
 export function AuthFrame({ children }: { children: ReactNode }) {
   return (

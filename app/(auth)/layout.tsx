@@ -6,9 +6,10 @@ import { afterSignInPath } from "@/features/auth/landing";
 import { currentRequestParam, getSession } from "@/shared/lib/utils/auth-utils";
 
 /**
- * Sign in, sign up and forgot password. Someone already signed in goes where
- * signing in would take them: the page they asked for (?callbackUrl=), else
- * their own area, the same answer as /after-sign-in. It has to be the same:
+ * Sign in and forgot password. Someone already signed in goes where signing
+ * in would take them: a guest whose account lacks a name or a phone number to
+ * /complete-account, everyone else to the page they asked for
+ * (?callbackUrl=), else their own area, the same answer as /after-sign-in. It has to be the same:
  * a text code is checked in a server action that sets the session cookie, so
  * Next renders this layout again in that action's answer, and this redirect
  * runs alongside the panel's own move to /after-sign-in.

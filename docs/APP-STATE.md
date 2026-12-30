@@ -522,11 +522,25 @@ trips (PORTALS 9.2).
 - **Booking needs an account** (rule 2.2). Guests sign in with an emailed code, a texted
   code, Google, or a password. An email that isn't verified yet is verified by code
   before booking or paying, typed while signed in; there's no "confirm my email" link.
-  - A code by email makes the account for a new email. The password sign-up
-    (`/sign-up`, reached by its address) asks a first and last name (one letter is
-    enough), an email and a password; the phone is optional.
+  - **One way in, everywhere** (2026-12-30). The sign-in page and the booking page's
+    pop-up show the same steps (`SignInWays`): a code by email first, then a code by
+    text, Google and a password. A code by email makes the account for a new email. A
+    new number gives a name and an email after its code; that email is confirmed by its
+    own code before booking. There is no separate sign-up page: `/sign-up` opens
+    `/sign-in`.
+  - **Every guest account has a name and a phone number** (Luke, 2026-12-30; rule 2.2,
+    `missingDetails`). Right after any sign-in, a guest whose account lacks either is
+    sent to **Complete your account** (`/complete-account`) and gives just what's
+    missing, once, before going on to the page they asked for. An account made earlier
+    without a phone is asked at its next sign-in. The phone is the one they typed, not
+    proven by a text unless they signed in by text. People who work with KOS (staff,
+    brokers, owners, captains, crew) are set up by the team and aren't asked.
+  - **A guest the team already knows isn't asked again.** When a login is linked to its
+    guest record (by a proven email), a login with no name or phone takes the ones the
+    team typed on the record (`loginDetailsFromCustomer`). It fills blanks only, and the
+    guest's timeline says so.
   - Since 2026-12-23 one line sits by the button wherever someone gives KOS their email.
-    Signing in or up (the sign-in panel, `/sign-up`, an owner's invite and the booking
+    Signing in or up (the sign-in steps, an owner's invite and the booking
     page's pop-up): "By continuing you agree to our Terms and Privacy Policy, and to
     offers and news by email. Unsubscribe anytime." The home page's form, the experience
     pages' forms and a boat page's question form: "You'll also get offers and news by
@@ -534,8 +548,12 @@ trips (PORTALS 9.2).
     own box (14.1).
   - Signing in takes a guest back to the page they were on (a booking, a trip email's
     link), else to their profile (section 10).
-- **The boat page** shows the all-in "from" price: the cheapest rate, plus cleaning,
-  plus the service fee (4.1). Busy times show with no names. A start time names its zone
+- **The boat page** shows the "from" price before the service fee: the cheapest rate plus
+  cleaning, with "Plus service fee" under it (4.1, changed 2026-12-30; boat cards, map
+  pins and the search filters use the same price). Each length shows its price the same
+  way, and once a time is picked the lines list the service fee and the total. The
+  highlights and the price lines say "Captain and crew selection included" (4.2a). Busy
+  times show with no names. A start time names its zone
   ("10:00 AM EST"), as every time a guest reads does. Boarding details and parking are
   never on it, nor in what the public API gives.
   - Changing the length (4, 6, 8 hours) keeps what's on the form: the day, the guests and
@@ -543,12 +561,14 @@ trips (PORTALS 9.2).
     can't start then (it would run into a booking, or past the boat's hours), the card
     says "2:00 PM isn't open for 8 hours. Pick another start time." and the button waits;
     going back to the first length brings the start back.
-- **The booking page asks for a phone number** (Luke, 2026-12-29, rule 2.2). Its **Your
-  details** pop-up takes a first name, last name, email and phone number from a visitor;
-  a signed-in account is asked only for what it lacks (a name, a phone), as **Your phone
-  number**. A number that isn't one is refused before any code is emailed. It's saved on
-  an account that has none (`addBookingPhone`; an account with a number keeps it), and the
-  booking fills the guest's customer record with it when that has none
+- **The booking page signs a visitor in without leaving it** (rule 2.2; rebuilt
+  2026-12-30). Pressing the button opens a pop-up (`AccountDialog`) with the site's one
+  set of sign-in steps. Once signed in, an account that lacks a name or a phone number
+  gives them there (**Your details**, the same form as Complete your account), and one
+  whose email isn't confirmed types its code. Then the booking carries on. Someone
+  already signed in is asked only for what their account lacks. The details are saved
+  on the account (`finishMyDetails`; an account with a number keeps it), and the guest's
+  customer record takes the name and, when it has none, the phone
   (`phoneCustomerFromAccount`), which is where the team, the crew and the trip's texts
   read it. Both Request to book and Instant Book ask.
 - **Instant Book** (on boats that allow it) just means "pay now". The guest picks a time
@@ -1121,7 +1141,7 @@ review queue (3.4).
     `[alert] Nobody to alert`: a broker's new trip is one, since it never goes back to
     them. (Production falls back to the company inbox.)
   - Texts go out only with `ALLOW_REAL_SMS=1`, texted sign-in codes included. Without
-    it, the sign-in page says text codes are off and to sign in by email.
+    it Code by text says text codes are off.
 
 **In-app messages on trips (since 2026-11-07).** Each trip's guest and the KOS team (its
 admins, and the broker it's assigned to) write to each other on the trip, and the trip's
@@ -2065,6 +2085,17 @@ Financials replaced Report on 2026-11-18):
   term charters page's row of boats staff marked for term charters; picking boats per
   experience (a staff tick on each boat) is for later. The home page's Sunset cruises tile
   now opens its own page.
+- **The home page** (2026-12-30): the photo with the headline and the search, and under
+  the search a row of popular places (the first six of the places list below), each
+  opening its search. Then the Featured Fleet first, so boats come before anything else,
+  then "Ways to spend the day" (the experience photos), guests, destinations, brands,
+  reviews and the request form. The photo is `public/images/hero-island.jpg`, free to use
+  from Unsplash (photo 8d4853bc65ce).
+- **The public menu** (2026-12-30): Explore, Contact, Sign in. Contact opens a short list:
+  call, email, send a request (the home page's form) and Questions and answers (the FAQ).
+  List your boat left the bar: it is in Explore under Owner Services, and in the footer.
+- **A boat card's Instant Book** is a white tag with a gold bolt on the photo's top left
+  corner (2026-12-30; it was a green pill on a row of its own).
 - Boat search with the map and filters, and the boat pages.
   - **The list loads as it's scrolled** (Luke, 2026-12-29): no page numbers. The first 12
     boats come with the page and each next 12 load as the end comes near
@@ -2075,7 +2106,7 @@ Financials replaced Report on 2026-11-18):
     `?page=` shows the list from the top.
   - **Size and Budget on the filter bar** (Luke, 2026-12-29): two chips beside Filters,
     one pick each (Up to 40 ft, 40 to 60, 60 to 80, 80 and up; Under $1,500, $1,500 to
-    $3,000, $3,000 to $5,000, $5,000 and up, on the all-in "from" price). The boats change
+    $3,000, $3,000 to $5,000, $5,000 and up, on the "from" price, 4.1). The boats change
     at once; a chip that's on is navy, reads its range, and takes it off with "Any size" or
     "Any budget". The full Filters panel offers the same ranges
     (`features/search/lib/quick-filters.ts`).

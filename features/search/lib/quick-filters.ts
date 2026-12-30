@@ -19,7 +19,7 @@ export const LENGTH_PRESETS: RangePreset[] = [
   { label: "80 ft and up", min: 80, max: null },
 ];
 
-/** The all-in "from" price, in dollars (`?minPrice=&maxPrice=`). */
+/** The "from" price, in dollars (`?minPrice=&maxPrice=`). */
 export const PRICE_PRESETS: RangePreset[] = [
   { label: "Under $1,500", min: null, max: 1500 },
   { label: "$1,500 to $3,000", min: 1500, max: 3000 },

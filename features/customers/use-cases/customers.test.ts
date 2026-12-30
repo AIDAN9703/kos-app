@@ -137,6 +137,9 @@ vi.mock("@/features/customers/queries/customers.writes", () => ({
     const row = store.customers.find((c) => c.id === id)!;
     Object.assign(row, patch);
   },
+  fillLoginDetails: async (_tx: unknown, userId: string, patch: Partial<UserContact>) => {
+    Object.assign(store.users.find((u) => u.id === userId)!, patch);
+  },
   deleteCustomer: async (_tx: unknown, id: string) => {
     store.customers = store.customers.filter((c) => c.id !== id);
   },
@@ -251,6 +254,8 @@ const user = (u: Partial<UserContact> & Pick<UserContact, "id" | "email">): User
   const row = {
     emailVerified: true,
     name: "Maria Lopez",
+    firstName: "Maria",
+    lastName: "Lopez",
     phoneNumber: null,
     phoneVerified: false,
     ...u,
@@ -741,6 +746,57 @@ describe("linkCustomerToUser", () => {
     expect(store.events).toHaveLength(1);
   });
 
+  it("a new login takes the name and phone the team typed on the record, and only blanks", async () => {
+    const login = user({
+      id: "u-1",
+      email: "maria@example.com",
+      name: "maria",
+      firstName: null,
+      lastName: null,
+    });
+    seed({
+      id: "c-maria",
+      email: "maria@example.com",
+      name: "Maria de la Cruz",
+      phone: "+13055551234",
+    });
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(login).toMatchObject({
+      firstName: "Maria",
+      lastName: "de la Cruz",
+      name: "Maria de la Cruz",
+      phoneNumber: "+13055551234",
+      phoneVerified: false,
+    });
+    expect(store.events.at(-1)).toMatchObject({
+      type: "user.details_changed",
+      customerId: "c-maria",
+      subjectUserId: "u-1",
+      summary: "Their login took its name and phone from this guest record",
+    });
+
+    // Signing in again changes nothing, and a name or number the login has is never replaced.
+    const events = store.events.length;
+    login.phoneNumber = "+13055559999";
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(login.phoneNumber).toBe("+13055559999");
+    expect(store.events).toHaveLength(events);
+  });
+
+  it("a record named only after the email gives the login no name", async () => {
+    const login = user({
+      id: "u-1",
+      email: "jsmith88@example.com",
+      name: "jsmith88",
+      firstName: null,
+      lastName: null,
+    });
+    seed({ id: "c-j", email: "jsmith88@example.com", name: "jsmith88", userId: "u-1" });
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(login).toMatchObject({ firstName: null, lastName: null, phoneNumber: null });
+    expect(store.events).toHaveLength(0);
+  });
+
   it("does nothing for an unverified email", async () => {
     user({ id: "u-1", email: "maria@example.com", emailVerified: false });
     const maria = seed({ id: "c-maria", email: "maria@example.com" });
@@ -945,7 +1001,7 @@ describe("linkCustomerToUser: the email follows a confirmed login email", () => 
   });
 
   it("makes one of them when the address was only on the mailing list", async () => {
-    user({ id: "u-1", email: "sam@example.com" });
+    user({ id: "u-1", email: "sam@example.com", phoneNumber: "+13055550199" });
     const sam = seed({
       id: "c-sam",
       email: "old@example.com",

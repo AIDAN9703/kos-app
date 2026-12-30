@@ -32,9 +32,11 @@ export default function HeroSearchDock() {
   // Pull-up is PX, not vh: the dock's own height is px-sized, so a vh margin
   // desyncs under browser zoom (zooming out shrinks px content but not vh)
   // and the sections below climb up onto the hero. The bar itself takes 60px
-  // (68px from sm) of the pull-up, and HeroGallery's top margin makes up the rest.
+  // (68px from sm) of the pull-up, and the home page's top margin on the
+  // featured boats makes up the rest. That rest is also the room the hero's
+  // row of popular places sits in, under the pill.
   return (
-    <div ref={ref} className="sticky top-[-1px] z-40 -mt-[132px] sm:-mt-[164px]">
+    <div ref={ref} className="sticky top-[-1px] z-40 -mt-[148px] sm:-mt-[180px]">
       {/* The white bar behind the docked search. */}
       <div
         aria-hidden

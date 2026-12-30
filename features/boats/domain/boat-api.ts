@@ -78,7 +78,7 @@ export function toApiBoatList(input: {
 
 /**
  * One boat, as its public page shows it. Rates come from the booking form's
- * options (each length priced all in), and only when the page would offer
+ * options (each length priced before the service fee), and only when the page would offer
  * them: a boat that can't be booked online shows a question form instead.
  */
 export function toApiBoat(
@@ -117,7 +117,7 @@ export function toApiBoat(
       label: r.label,
       unit: r.unit,
       quantity: r.quantity,
-      priceCents: r.allInCents,
+      priceCents: r.priceCents,
     })),
     cleaningFeeCents: boat.cleaningFeeCents,
     minRentalHours: boat.minRentalHours,

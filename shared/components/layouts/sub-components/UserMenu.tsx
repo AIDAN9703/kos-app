@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { HelpCircle, LogOut, Settings } from "lucide-react";
+import { HelpCircle, LogOut } from "lucide-react";
 import { UnreadCount } from "@/features/chat/components/ChatRoot";
 import { Avatar, AvatarImage } from "@/shared/components/ui/avatar";
 import { Button } from "@/shared/components/ui/button";
@@ -106,7 +106,6 @@ export default function UserMenu({ user, navigationData }: UserMenuProps) {
           {areasFor(user).map((key) => (
             <MenuLink key={key} {...AREA_LINKS[key]} />
           ))}
-          <MenuLink href="/profile/settings" icon={Settings} label="Account settings" />
           <MenuLink href="/faq" icon={HelpCircle} label="Help Center" />
 
           <DropdownMenuSeparator className="bg-slate-200" />

@@ -256,7 +256,7 @@ describe("runPrompt", () => {
       "- Chicago: May to September",
       "- Miami: All year",
       "- Bahamas: November to April",
-      "B1 | Boat 1 | Yacht | Azimut 55 | 55 ft | up to 12 guests | Miami Beach | Miami | from $1,250 for 4 hours, service fee included | sound system, water toys",
+      "B1 | Boat 1 | Yacht | Azimut 55 | 55 ft | up to 12 guests | Miami Beach | Miami | from $1,250 for 4 hours | sound system, water toys",
       "B2 | Boat 2 | Yacht | 55 ft | up to 12 guests | Miami Beach | Miami",
       "HOLIDAY | 10% off the charter | last day Mon, Jan 4 | 1 booking",
       "2026-12-01 | subject: Winter is open | headline: Winter | offer: HOLIDAY | 43% opened, 8% clicked | body: Hi {{first_name}}, Come out.",
@@ -413,9 +413,7 @@ describe("captionPrompt", () => {
     expect(prompt).toContain('Caption so far: "Ask Dana on &lt;b&gt;"');
     const lines = prompt.split("\n");
     const at = lines.indexOf("Boats:");
-    expect(lines[at + 1]).toMatch(
-      /^B1 \| Boat 1 \| .* from \$1,250 for 4 hours, service fee included/
-    );
+    expect(lines[at + 1]).toMatch(/^B1 \| Boat 1 \| .* from \$1,250 for 4 hours/);
     expect(lines.slice(at + 2, at + 4)).toEqual([
       "Features: Bluetooth sound, Paddle boards",
       "Description: She turns heads.",

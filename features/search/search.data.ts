@@ -15,8 +15,8 @@ import type { SearchParamsType, SearchResults } from "@/shared/lib/types/types";
 
 /**
  * Search data layer: public boat search. Only active boats, as listing cards
- * and map pins; never a full boat row. Prices are the all-in "from" price
- * (rule 4.1): the cheapest rate, the cleaning fee and the service fee.
+ * and map pins; never a full boat row. Prices are the "from" price
+ * (rule 4.1): the cheapest rate and the cleaning fee, before the service fee.
  */
 
 export const searchBoats = cache(
@@ -29,10 +29,8 @@ export const searchBoats = cache(
     limit?: number;
     page?: number;
   }): Promise<SearchResults> => {
-    // Filters and sorting use the all-in "from" price guests see (rule 4.1).
-    const query = SearchQueryBuilder.forSearch(searchParams, {
-      fromPrice: fromPriceSql(await boatService.serviceFeeBps()),
-    });
+    // Filters and sorting use the "from" price guests see (rule 4.1).
+    const query = SearchQueryBuilder.forSearch(searchParams, { fromPrice: fromPriceSql });
     const { cards, totalCount } = await boatService.searchActiveCards({
       where: query.buildConditions(),
       orderBy: query.getOrderBy(),
@@ -56,10 +54,7 @@ export const searchBoats = cache(
  */
 export async function listLiveBoats(raw: unknown): Promise<ApiBoatList> {
   const input = parseOrThrow(liveBoatsQuerySchema, raw);
-  const [regions, serviceFeeBps] = await Promise.all([
-    listRegions(db),
-    boatService.serviceFeeBps(),
-  ]);
+  const regions = await listRegions(db);
   const offered = apiRegions(regions);
   if (input.region && !offered.some((r) => r.id === input.region)) {
     const message = `Pick a region: ${offered.map((r) => r.id).join(", ")}.`;
@@ -67,7 +62,7 @@ export async function listLiveBoats(raw: unknown): Promise<ApiBoatList> {
   }
   const query = SearchQueryBuilder.forSearch(
     { region: input.region, passengers: input.guests?.toString() },
-    { fromPrice: fromPriceSql(serviceFeeBps) }
+    { fromPrice: fromPriceSql }
   );
   const { cards, totalCount } = await boatService.searchActiveCards({
     where: query.buildConditions(),

@@ -5,7 +5,7 @@
 
 export const BRAND_FACTS = `KOS Yachts is a yacht charter company. Guests choose a boat, a day and a time, and book on kosyachts.com.
 Approved facts, the only ones you may state about the company:
-- Every charter is crewed, with a licensed captain.
+- Every charter includes captain and crew selection. Never write that a captain or crew is included, provided or assigned.
 - The team replies to requests within 24 hours.
 - Accounts: Instagram kosyachts, TikTok @kosyachts, YouTube @Kosyachts.
 Kinds of charter: day charters, term charters, fishing, water sports, sand bar, special events.

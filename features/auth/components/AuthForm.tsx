@@ -27,9 +27,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { continueWithGoogle } from "@/features/auth/client/email-auth";
-import { googleErrorMessage } from "@/features/auth/client/google-error";
 import { withCallback } from "@/features/auth/client/safe-redirect";
-import { authClient } from "@/shared/lib/auth/auth-client";
+import { authClient, useSession } from "@/shared/lib/auth/auth-client";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
 import { authInputClass, authMenuButtonClass, authPrimaryButtonClass } from "./auth-ui";
@@ -61,16 +60,14 @@ interface Props<T extends FieldValues> {
     data?: { redirectUrl?: string; message: string };
   }>;
   type: "SIGN_IN" | "SIGN_UP";
-  /** Used when the form is embedded (e.g. booking flow modal) so callback returns to this URL */
-  embeddedCallbackUrl?: string;
-  /** Hide the card header when the dialog already has a title */
-  hideHeading?: boolean;
-  /** Lighter chrome for use inside a Dialog */
-  variant?: "page" | "embedded";
-  /** Switch sign-in ↔ sign-up without leaving the page (booking modal) */
+  /** The page to come back to once signed in; without one, the ?callbackUrl= in the address. */
+  callbackUrl?: string;
+  /** Signed in: carry on here instead of moving on to /after-sign-in (the booking page). */
+  onSignedIn?: () => void;
+  /** Switch between signing in and signing up, in place. With neither, the footer is left out. */
   onSwitchToSignUp?: () => void;
   onSwitchToSignIn?: () => void;
-  /** Leave out the Google button, the offers line and the footer (SignInPanel shows its own). */
+  /** Leave out the Google button, the offers line and the footer (SignInWays shows its own). */
   hideGoogle?: boolean;
 }
 
@@ -85,14 +82,18 @@ function LastUsedPill() {
   );
 }
 
+/**
+ * The password form, inside a card or a page that has its own title: sign in
+ * (the sign-in card, an owner invite, List your boat) or sign up (List your
+ * boat). A sign-up ends on the code step that confirms the email.
+ */
 const AuthForm = <T extends FieldValues>({
   type,
   schema,
   defaultValues,
   onSubmit,
-  embeddedCallbackUrl,
-  hideHeading = false,
-  variant = "page",
+  callbackUrl: givenCallbackUrl,
+  onSignedIn,
   onSwitchToSignUp,
   onSwitchToSignIn,
   hideGoogle = false,
@@ -100,11 +101,12 @@ const AuthForm = <T extends FieldValues>({
   const searchParams = useSearchParams();
   const isSignIn = type === "SIGN_IN";
   const { isSubmitting, handleAuth, finish } = useAuth<T>();
+  const { refetch } = useSession();
   // Signed up (and signed in) with this email, not confirmed yet: offer the code step.
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
 
   // The page to come back to; with none, signing in ends in the person's own area.
-  const callbackUrl = embeddedCallbackUrl ?? searchParams.get("callbackUrl") ?? undefined;
+  const callbackUrl = givenCallbackUrl ?? searchParams.get("callbackUrl") ?? undefined;
   const prefilledEmail = searchParams.get("email") ?? "";
   const prefilledPhone = searchParams.get("phone") ?? "";
 
@@ -127,8 +129,12 @@ const AuthForm = <T extends FieldValues>({
       ? "You have successfully signed in."
       : "You have successfully signed up.";
     const result = await handleAuth(data, onSubmit, callbackUrl, successMessage, {
-      stay: askToConfirm,
+      stay: askToConfirm || onSignedIn !== undefined,
     });
+    if (result.success && onSignedIn && !askToConfirm) {
+      await refetch();
+      return onSignedIn();
+    }
     const email = (data as { email?: unknown }).email;
     if (askToConfirm && result.success) {
       if (typeof email === "string") setConfirmEmail(email.trim().toLowerCase());
@@ -136,57 +142,31 @@ const AuthForm = <T extends FieldValues>({
     }
   };
 
-  const isEmbedded = variant === "embedded";
   // From a cookie only the browser can read; null during the server render.
   const lastMethod = useSyncExternalStore(
     noSubscription,
     () => authClient.getLastUsedLoginMethod(),
     () => null
   );
-  const googleError = isEmbedded ? null : googleErrorMessage(searchParams.get("error"));
-  const frameClass = isEmbedded
-    ? "w-full"
-    : "bg-white rounded-xl border border-gray-200 p-6 sm:p-8 shadow-sm";
 
   if (confirmEmail) {
     // Signed in already; the code confirms the email. It moves on itself, so it doesn't refresh
-    // this page first (the sign-up page sends a signed-in visitor on to their own area).
+    // this page first.
     return (
-      <div className={frameClass}>
+      <div className="w-full">
         <VerifyEmailStep
           email={confirmEmail}
           reason="confirm"
           refresh={false}
           onVerified={() => finish(callbackUrl, "Your email is confirmed.")}
           onLater={() => finish(callbackUrl, "Account created.")}
-          className={isEmbedded ? undefined : "bg-transparent p-0"}
         />
       </div>
     );
   }
 
   return (
-    <div className={frameClass}>
-      {/* Header */}
-      {!hideHeading && (
-        <div className={isEmbedded ? "mb-4 text-center" : "mb-6 sm:mb-7 text-center"}>
-          <h1 className="text-lg sm:text-xl font-semibold text-primary">
-            {isSignIn ? "Sign In" : "Create Account"}
-          </h1>
-          <p className="text-gray-500 mt-1 text-sm">
-            {isSignIn
-              ? "Welcome back! Please enter your details."
-              : "Get started with your free account."}
-          </p>
-        </div>
-      )}
-
-      {googleError && (
-        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {googleError}
-        </p>
-      )}
-
+    <div className="w-full">
       {/* Form */}
       <Form {...form}>
         <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
@@ -197,13 +177,7 @@ const AuthForm = <T extends FieldValues>({
               name={field as Path<T>}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel
-                    className={
-                      isEmbedded
-                        ? "text-sm font-semibold text-foreground"
-                        : "ml-1 text-sm font-medium text-gray-700"
-                    }
-                  >
+                  <FormLabel className="text-sm font-semibold text-foreground">
                     {FIELD_NAMES[field.name as keyof typeof FIELD_NAMES]}
                     {field.name === "phoneNumber" ? (
                       <span className="ml-1 font-normal text-muted-foreground">optional</span>
@@ -215,7 +189,7 @@ const AuthForm = <T extends FieldValues>({
                         required
                         autoComplete={isSignIn ? "current-password" : "new-password"}
                         {...field}
-                        className={isEmbedded ? authInputClass : "h-10 text-sm"}
+                        className={authInputClass}
                         placeholder="Enter your password"
                       />
                     ) : (
@@ -223,7 +197,7 @@ const AuthForm = <T extends FieldValues>({
                         required={field.name !== "phoneNumber"}
                         type={FIELD_TYPES[field.name as keyof typeof FIELD_TYPES]}
                         {...field}
-                        className={isEmbedded ? authInputClass : "h-10 text-sm"}
+                        className={authInputClass}
                         placeholder={`Enter your ${((FIELD_NAMES[field.name as keyof typeof FIELD_NAMES] ?? field.name) || "").toLowerCase()}`}
                       />
                     )}
@@ -251,11 +225,7 @@ const AuthForm = <T extends FieldValues>({
           <Button
             type="submit"
             disabled={isSubmitting}
-            className={
-              isEmbedded
-                ? `${authPrimaryButtonClass} mt-1`
-                : "mt-2 h-11 w-full text-sm font-medium transition-transform active:scale-[0.98] sm:h-10"
-            }
+            className={`${authPrimaryButtonClass} mt-1`}
           >
             {isSubmitting ? (
               <div className="flex items-center gap-2">
@@ -276,7 +246,7 @@ const AuthForm = <T extends FieldValues>({
 
       {/* Divider */}
       {hideGoogle ? null : (
-        <div className={`flex items-center gap-3 ${isEmbedded ? "my-4" : "my-5"}`}>
+        <div className="my-4 flex items-center gap-3">
           <div className="h-px flex-1 bg-gray-200" />
           <span className="text-xs uppercase tracking-wide text-gray-400">or</span>
           <div className="h-px flex-1 bg-gray-200" />
@@ -289,11 +259,7 @@ const AuthForm = <T extends FieldValues>({
           <button
             type="button"
             onClick={() => continueWithGoogle(callbackUrl)}
-            className={
-              isEmbedded
-                ? `${authMenuButtonClass} gap-2.5`
-                : "flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-gray-200 text-sm transition-all hover:border-gray-300 hover:bg-gray-50 active:scale-[0.98] sm:h-10"
-            }
+            className={`${authMenuButtonClass} gap-2.5`}
           >
             <Image
               src="/icons/google.svg"
@@ -302,46 +268,36 @@ const AuthForm = <T extends FieldValues>({
               height={18}
               className="sm:h-4 sm:w-4"
             />
-            <span
-              className={isEmbedded ? "font-medium text-foreground" : "font-medium text-gray-600"}
-            >
-              Continue with Google
-            </span>
+            <span className="font-medium text-foreground">Continue with Google</span>
             {lastMethod === "google" && <LastUsedPill />}
           </button>
         </div>
       )}
 
       {/* Footer */}
-      {hideGoogle ? null : (
-        <p className="text-sm text-gray-500 mt-6 text-center">
-          {isSignIn ? "Don't have an account? " : "Already have an account? "}
-          {isSignIn && onSwitchToSignUp ? (
-            <button
-              type="button"
-              onClick={onSwitchToSignUp}
-              className="font-medium text-primary hover:underline"
-            >
-              Sign up
-            </button>
-          ) : !isSignIn && onSwitchToSignIn ? (
-            <button
-              type="button"
-              onClick={onSwitchToSignIn}
-              className="font-medium text-primary hover:underline"
-            >
-              Sign in
-            </button>
-          ) : (
-            <Link
-              href={withCallback(isSignIn ? "/sign-up" : "/sign-in", callbackUrl)}
-              className="font-medium text-primary hover:underline"
-            >
-              {isSignIn ? "Sign up" : "Sign in"}
-            </Link>
-          )}
+      {isSignIn && onSwitchToSignUp ? (
+        <p className="mt-6 text-center text-sm text-gray-500">
+          Don&apos;t have an account?{" "}
+          <button
+            type="button"
+            onClick={onSwitchToSignUp}
+            className="font-medium text-primary hover:underline"
+          >
+            Sign up
+          </button>
         </p>
-      )}
+      ) : !isSignIn && onSwitchToSignIn ? (
+        <p className="mt-6 text-center text-sm text-gray-500">
+          Already have an account?{" "}
+          <button
+            type="button"
+            onClick={onSwitchToSignIn}
+            className="font-medium text-primary hover:underline"
+          >
+            Sign in
+          </button>
+        </p>
+      ) : null}
     </div>
   );
 };

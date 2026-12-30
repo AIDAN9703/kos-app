@@ -178,9 +178,9 @@ describe("every public place an email is asked for", () => {
   ];
   /** The ones without the line in their own file, and why. */
   const WITHOUT: Record<string, string> = {
-    "features/auth/components/EmailCodeSignIn.tsx": "SignInPanel shows it, around this step",
+    "features/auth/components/EmailCodeSignIn.tsx": "SignInWays shows it, around this step",
     "features/auth/components/PhoneCodeSignIn.tsx":
-      "SignInPanel and InviteAccept show it, around this step",
+      "SignInWays and InviteAccept show it, around this step",
     "features/auth/components/ForgotPasswordForm.tsx": "finds an account they already have",
     "features/auth/components/ResetPasswordForm.tsx": "finds an account they already have",
   };
@@ -206,7 +206,8 @@ describe("every public place an email is asked for", () => {
     for (const path of around) {
       expect(readFileSync(path, "utf8"), path).toContain("<EmailOffersLine");
     }
-    expect(asks).toContain("features/trips/components/book/AccountDialog.tsx");
+    // The sign-in page and the booking page both show the one set of steps.
+    expect(around).toContain("features/auth/components/SignInWays.tsx");
     expect(asks).toContain("features/marketing/components/public/NewsSignup.tsx");
   });
 });

@@ -101,11 +101,12 @@ One live boat, as its page shows it. A boat that isn't live (or doesn't exist) i
 }
 ```
 
-- `rates` are the booking form's lengths, each priced all in, exactly as the boat
-  page offers them. They're empty when `bookOnline` is false: the page shows a
+- `rates` are the booking form's lengths, each priced before the service fee (charter
+  plus cleaning, BUSINESS-RULES 4.1), exactly as the boat page offers them. `fromCents`
+  is the same kind of price. They're empty when `bookOnline` is false: the page shows a
   question form instead (no region, insurance lapsed, or no rate).
-- `included.crew` is the page's "Captain & crew included" pill: always true, since
-  every boat comes with its captain and crew.
+- `included.crew` is the page's "Captain and crew selection included" line: always
+  true. The app must use those words, never "captain and crew included" (4.2a).
 - `webUrl` is built from `NEXT_PUBLIC_BASE_URL` (`getBaseUrl`), so a dev server links
   to itself.
 

@@ -212,8 +212,8 @@ async function liveBoatFacts(boatId: string): Promise<BoatRuleFacts | null> {
 }
 
 /**
- * The boat page's booking options: each length the boat books for, priced
- * all in (charter, cleaning and the service fee, rule 4.1), with the rules
+ * The boat page's booking options: each length the boat books for, with its
+ * price (charter and cleaning) and the service fee on it (rule 4.1), and the rules
  * the time picker follows (zone, operating hours, notice, minimum hours,
  * turnaround). Null when the boat isn't taking bookings.
  *
@@ -254,8 +254,8 @@ export const getBoatBookingOptions = cache(
         hours,
         days,
         charterCents,
+        priceCents: base,
         serviceFeeCents: feeCents,
-        allInCents: base + feeCents,
         // As checkBoatWindow decides it: Instant Book needs the owner's pay for the length.
         instant: facts.instantBook && (facts.ownerIsHouse || charter.ownerNetPerUnitCents !== null),
       });
@@ -272,7 +272,7 @@ export const getBoatBookingOptions = cache(
       operatingEndMinute: facts.operatingEndMinute,
       cleaningFeeCents,
       rates: bookable,
-      fromCents: bookable.length > 0 ? Math.min(...bookable.map((r) => r.allInCents)) : null,
+      fromCents: bookable.length > 0 ? Math.min(...bookable.map((r) => r.priceCents)) : null,
     };
   }
 );

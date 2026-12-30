@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { isClientModule, modulesReachedFrom } from "@/test/module-graph";
 import { toSessionUser } from "@/shared/lib/auth/session-user";
-import { afterSignInPath, landingFor, staffHomeHref, wrongDoorPath } from "./landing";
+import {
+  afterSignInPath,
+  landingFor,
+  mustCompleteAccount,
+  staffHomeHref,
+  wrongDoorPath,
+} from "./landing";
 
 /** Where signing in takes each person: the plan's table, two-role logins, and the callback rule. */
 
@@ -12,14 +18,21 @@ type Flags = {
   isOwner: boolean;
   isCaptain: boolean;
   isCrew: boolean;
+  firstName: string | null;
+  lastName: string | null;
+  phoneNumber: string | null;
 };
 
+/** A guest whose account has a name and a phone number. */
 const NOBODY: Flags = {
   isStaff: false,
   isBroker: false,
   isOwner: false,
   isCaptain: false,
   isCrew: false,
+  firstName: "Maria",
+  lastName: "Lopez",
+  phoneNumber: "+13055550100",
 };
 const who = (flags: Partial<Flags>): Flags => ({ ...NOBODY, ...flags });
 
@@ -148,6 +161,47 @@ describe("afterSignInPath", () => {
   it("matches the sign-in pages by whole path segment only", () => {
     expect(afterSignInPath(guest, "/sign-in-help")).toBe("/sign-in-help");
     expect(afterSignInPath(guest, "/news/how-to-sign-in")).toBe("/news/how-to-sign-in");
+  });
+});
+
+describe("a guest whose account lacks a name or a phone number", () => {
+  const booking = "/bookings/b1/details?start=2026-12-01T10%3A00&guests=6";
+  const noPhone = who({ phoneNumber: null });
+  const noName = who({ firstName: null, lastName: null });
+  const noLastName = who({ lastName: " " });
+
+  it("gives them first, keeping the page asked for", () => {
+    for (const lacking of [noPhone, noName, noLastName]) {
+      expect(mustCompleteAccount(lacking)).toBe(true);
+      expect(afterSignInPath(lacking, null)).toBe("/complete-account");
+      expect(afterSignInPath(lacking, booking)).toBe(
+        `/complete-account?callbackUrl=${encodeURIComponent(booking)}`
+      );
+    }
+    // Never a loop: the step is no page to come back to.
+    expect(afterSignInPath(noPhone, "/complete-account?callbackUrl=%2Fprofile")).toBe(
+      "/complete-account"
+    );
+  });
+
+  it("goes straight on once they have both", () => {
+    expect(mustCompleteAccount(guest)).toBe(false);
+    expect(afterSignInPath(guest, null)).toBe("/profile");
+    expect(afterSignInPath(guest, booking)).toBe(booking);
+  });
+
+  it("is never asked of people who work with KOS: the team sets them up", () => {
+    for (const flags of [
+      { isStaff: true },
+      { isBroker: true },
+      { isOwner: true },
+      { isCaptain: true },
+      { isCrew: true },
+    ]) {
+      const works = who({ ...flags, firstName: null, lastName: null, phoneNumber: null });
+      expect(mustCompleteAccount(works), JSON.stringify(flags)).toBe(false);
+      expect(afterSignInPath(works, booking)).toBe(booking);
+    }
   });
 });
 

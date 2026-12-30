@@ -19,6 +19,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { CONTACT_EMAIL, PHONE_DISPLAY, PHONE_HREF } from "@/features/_marketing/services/contact";
 import { ADMIN_PAGE_ACCESS } from "@/features/admin/page-access";
 import { TOWN_LINKS, type Place } from "@/features/search/lib/places";
 import type { PermissionRequest } from "@/shared/lib/auth/permissions";
@@ -107,6 +108,11 @@ export const navigationData: NavigationData = {
           title: "Owner Services",
           items: [
             {
+              href: "/list-your-boat",
+              label: "List Your Boat",
+              type: "link",
+            },
+            {
               href: "/services/charter-management",
               label: "Charter Management",
               type: "link",
@@ -165,7 +171,17 @@ export const navigationData: NavigationData = {
         },
       ],
     },
-    { href: "/list-your-boat", label: "List your boat", type: "link" },
+    {
+      href: "/faq#contact",
+      label: "Contact",
+      type: "dropdown",
+      items: [
+        { href: PHONE_HREF, label: `Call ${PHONE_DISPLAY}`, type: "link" },
+        { href: `mailto:${CONTACT_EMAIL}`, label: CONTACT_EMAIL, type: "link" },
+        { href: "/#request-to-book", label: "Send a request", type: "link" },
+        { href: "/faq", label: "Questions and answers", type: "link" },
+      ],
+    },
   ],
 
   user: [

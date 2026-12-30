@@ -92,8 +92,8 @@ export default function BoatDetails({
     HOW_TO_BOOK[booking],
     {
       icon: Anchor,
-      title: "Captain and crew included",
-      body: "They run the boat, so everyone aboard gets to enjoy the day.",
+      title: "Captain and crew selection included",
+      body: "Your captain and crew run the boat, so everyone aboard gets to enjoy the day.",
     },
     ...(boat.fuelIncluded
       ? [{ icon: Fuel, title: "Fuel included", body: "No fuel charge on top of the price." }]

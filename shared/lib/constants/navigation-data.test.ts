@@ -474,7 +474,22 @@ describe("menuWithPlaces", () => {
     const others = (m: typeof menu) =>
       m.flatMap((item) => item.sections ?? []).filter((section) => section.title !== "Locations");
     expect(others(menu)).toEqual(others(navigationData.main));
-    expect(labels(menu)).toEqual(["Explore", "List your boat"]);
+    expect(labels(menu)).toEqual(["Explore", "Contact"]);
+  });
+
+  it("Contact lists the ways to reach us, and List your boat sits under Owner Services", () => {
+    const menu = menuWithPlaces(places);
+    const contact = menu.find((item) => item.label === "Contact");
+    expect(contact?.items?.map((item) => item.href)).toEqual([
+      "tel:+13055218877",
+      "mailto:contact@kosyachts.com",
+      "/#request-to-book",
+      "/faq",
+    ]);
+    const owners = menu
+      .flatMap((item) => item.sections ?? [])
+      .find((section) => section.title === "Owner Services");
+    expect(owners?.items[0]).toMatchObject({ href: "/list-your-boat" });
   });
 
   it("keeps the towns when there are no places to go by", () => {

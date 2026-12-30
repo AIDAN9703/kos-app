@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/database/client";
-import { customers } from "@/database/schema";
+import { customers, users } from "@/database/schema";
 import { AccessDenied } from "@/shared/lib/errors";
 import type { CustomerRow, NewCustomer } from "../customer.types";
 import { phoneDigitsMatch } from "./customers.reads";
@@ -73,6 +73,26 @@ export async function updateCustomer(
       ...(resendSyncedAt ? { resendSyncedAt } : {}),
     })
     .where(eq(customers.id, id));
+}
+
+/**
+ * Fills a login's blank name or phone from its customer record
+ * (loginDetailsFromCustomer). The caller has checked they are blank.
+ */
+export async function fillLoginDetails(
+  tx: Tx,
+  userId: string,
+  patch: Partial<
+    Pick<
+      typeof users.$inferInsert,
+      "firstName" | "lastName" | "name" | "phoneNumber" | "phoneVerified"
+    >
+  >
+): Promise<void> {
+  await tx
+    .update(users)
+    .set({ ...patch, updatedAt: sql`now()` })
+    .where(eq(users.id, userId));
 }
 
 /** No yes to offers by text. */

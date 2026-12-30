@@ -4,7 +4,7 @@
  * margin or owner-net fields, and only fleet managers see owner nets.
  *
  * Prices are integer cents from boat_rate (rule 3), and the "from" price is
- * all-in: the cheapest rate, the cleaning fee and the service fee (rule 4.1).
+ * the cheapest rate and the cleaning fee, before the service fee (rule 4.1).
  */
 
 import type { boats } from "@/database/schema";
@@ -81,7 +81,7 @@ export type PublicBoat = Pick<BoatRow, (typeof PUBLIC_BOAT_FIELDS)[number]> &
     /** Where the boat is kept (its pin on the map); null when none is set. */
     latitude: number | null;
     longitude: number | null;
-    /** The all-in "from" price (rule 4.1); null without a rate. */
+    /** The "from" price (rule 4.1); null without a rate. */
     fromCents: number | null;
     boatAddOns: PublicBoatAddOn[];
   };
@@ -100,7 +100,7 @@ export type BoatCard = Pick<
   | "instantBook"
 > & {
   regionId: RegionId | null;
-  /** The all-in "from" price (rule 4.1), in cents; null when the boat has no rate. */
+  /** The "from" price (rule 4.1), in cents; null when the boat has no rate. */
   fromCents: number | null;
   /** The lowest guest price per hour, in dollars (0 without an hourly rate). Kept for the home page reel. */
   startingHourlyRate: number;
@@ -135,7 +135,7 @@ export interface BoatLocation {
   latitude: number;
   longitude: number;
   category: string;
-  /** The all-in "from" price, in dollars (0 without a rate). */
+  /** The "from" price, in dollars (0 without a rate). */
   price: number;
   imageUrl?: string;
   // For grouped markers

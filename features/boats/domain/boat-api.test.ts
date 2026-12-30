@@ -64,7 +64,7 @@ function boat(patch: Partial<PublicBoat> = {}): PublicBoat {
     timezone: "America/New_York",
     latitude: 25.77,
     longitude: -80.14,
-    fromCents: 363_965,
+    fromCents: 325_000,
     boatAddOns: [],
     ...patch,
   };
@@ -80,8 +80,8 @@ function rate(patch: Partial<BookableRate> = {}): BookableRate {
     hours: 4,
     days: null,
     charterCents: 300_000,
-    serviceFeeCents: 38_965,
-    allInCents: 363_965,
+    priceCents: 325_000,
+    serviceFeeCents: 12_968,
     instant: true,
     ...patch,
   };
@@ -98,8 +98,8 @@ function options(patch: Partial<BoatBookingOptions> = {}): BoatBookingOptions {
     operatingStartMinute: 480,
     operatingEndMinute: 1200,
     cleaningFeeCents: 25_000,
-    rates: [rate(), rate({ rateId: "r2", quantity: 8, label: "8 hours", allInCents: 571_945 })],
-    fromCents: 363_965,
+    rates: [rate(), rate({ rateId: "r2", quantity: 8, label: "8 hours", priceCents: 550_000 })],
+    fromCents: 325_000,
     ...patch,
   };
 }
@@ -174,17 +174,17 @@ describe("toApiBoat", () => {
       guests: 13,
       lengthFt: 70,
       included: { crew: true, fuel: true, features: ["Flybridge", "Sound system"] },
-      fromCents: 363_965,
+      fromCents: 325_000,
       webUrl: "https://www.kosyachts.com/boats/5d2a3c1e-7b9f-4e6a-8c1d-2f3e4a5b6c7d",
     });
   });
 
-  it("prices each length all in, from the booking form's options", () => {
+  it("prices each length before the service fee, from the booking form's options", () => {
     const result = toApiBoat(boat(), options(), NAMES, SITE);
     expect(result.bookOnline).toBe(true);
     expect(result.rates).toEqual([
-      { id: "r1", label: "4 hours", unit: "HOUR", quantity: 4, priceCents: 363_965 },
-      { id: "r2", label: "8 hours", unit: "HOUR", quantity: 8, priceCents: 571_945 },
+      { id: "r1", label: "4 hours", unit: "HOUR", quantity: 4, priceCents: 325_000 },
+      { id: "r2", label: "8 hours", unit: "HOUR", quantity: 8, priceCents: 550_000 },
     ]);
   });
 
@@ -194,7 +194,7 @@ describe("toApiBoat", () => {
       expect(result.bookOnline).toBe(false);
       expect(result.rates).toEqual([]);
       // The "from" price still shows, as on the boat page.
-      expect(result.fromCents).toBe(363_965);
+      expect(result.fromCents).toBe(325_000);
     }
   });
 

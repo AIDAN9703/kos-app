@@ -7,23 +7,28 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       {
-        protocol: 'https',
-        hostname: 'lh3.googleusercontent.com',
+        protocol: "https",
+        hostname: "lh3.googleusercontent.com",
       },
       {
-        protocol: 'https',
-        hostname: 'ik.imagekit.io',
+        protocol: "https",
+        hostname: "ik.imagekit.io",
       },
     ],
     qualities: [75, 80, 85, 90],
   },
   async redirects() {
-    // The page lists from before app/sitemap.ts held every page: Google may still ask for them.
-    return ["/sitemap-0.xml", "/server-sitemap-boats.xml"].map((source) => ({
-      source,
-      destination: "/sitemap.xml",
-      permanent: true,
-    }));
+    return [
+      // The page lists from before app/sitemap.ts held every page: Google may still ask for them.
+      ...["/sitemap-0.xml", "/server-sitemap-boats.xml"].map((source) => ({
+        source,
+        destination: "/sitemap.xml",
+        permanent: true,
+      })),
+      // The old password sign-up page: the sign-in card makes accounts now. The query
+      // (?callbackUrl=) rides along.
+      { source: "/sign-up", destination: "/sign-in", permanent: true },
+    ];
   },
   async headers() {
     return [

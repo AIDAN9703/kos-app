@@ -131,7 +131,7 @@ async function findMyOfferLine(): Promise<{
 }
 
 /**
- * The slim line on the boat search, a boat page, sign-up and the booking page, or null for none.
+ * The slim line on the boat search, a boat page and the booking page, or null for none.
  * The visitor's own code comes first, with why when it doesn't work; then the newest offer that is
  * shown on the website and works for them.
  *

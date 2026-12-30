@@ -5,12 +5,14 @@ import { APIError } from "better-auth/api";
 import { z } from "zod";
 
 import { db } from "@/database/client";
+import { accountDetailsSchema, type AccountDetailsInput } from "@/features/auth/auth.validation";
 import { profileUpdateSchema, type ProfileFormValues } from "@/features/profile/profile.validation";
 import { findCustomerByUser, getCustomer } from "@/features/customers/queries/customers.reads";
 import {
   findOrCreateCustomer,
   linkCustomerToUser,
   nameCustomerFromAccount,
+  phoneCustomerFromAccount,
   recordConsent,
 } from "@/features/customers/use-cases";
 import {
@@ -29,6 +31,7 @@ import type {
   ContactPreferences,
 } from "@/features/profile/profile.types";
 import { openBillingPortalFlow } from "@/features/profile/use-cases";
+import { missingDetails } from "@/shared/lib/auth/account-details";
 import { guestActor } from "@/shared/lib/auth/actor";
 import { auth } from "@/shared/lib/auth/auth";
 import { displayName, type SessionUser } from "@/shared/lib/auth/session-user";
@@ -44,7 +47,7 @@ import {
   formatPhoneNumberE164,
   formatPhoneNumberForDisplay,
 } from "@/shared/lib/utils/general-utils";
-import { passwordSchema, phoneRequiredSchema } from "@/shared/lib/validation/common";
+import { passwordSchema } from "@/shared/lib/validation/common";
 
 /**
  * Profile data layer: the signed-in person's own account, how they hear from
@@ -217,25 +220,34 @@ export async function updateMyAccount(input: Partial<ProfileFormValues>): Promis
 }
 
 /**
- * The phone number a guest gives to book with (the booking page asks for one,
- * "Your details"). Saved on an account that has none. An account that already
- * has a number keeps it: changing a number is the profile's own step, since it
- * un-proves it and text sign-in goes by it. The guest's customer record takes
- * the number when they book (phoneCustomerFromAccount).
+ * "Complete your account" and the booking page's "Your details": the name and
+ * phone number the account still lacks (missingDetails), and only those. What
+ * the account already has is left alone: changing a number is the profile's
+ * own step, since it un-proves it and text sign-in goes by it. The guest's
+ * customer record takes the name while its own is a stand-in (updateMyAccount)
+ * and the number while it has none (phoneCustomerFromAccount), so the team has
+ * both before the first trip.
  */
-export async function addMyPhone(input: { phoneNumber: string }): Promise<void> {
+export async function finishMyDetails(input: AccountDetailsInput): Promise<void> {
   const me = await assertSignedIn();
-  const parsed = phoneRequiredSchema.safeParse(input?.phoneNumber?.trim());
-  if (!parsed.success) {
-    throw new UserFacingError("Enter a valid phone number, like 305-555-0100.");
-  }
   const current = await profileService.getAccount(me.id);
   if (!current) throw new UserFacingError("Account not found", 404);
-  if (current.phoneNumber) return;
-  await profileService.updateAccount(me.id, {
-    phoneNumber: formatPhoneNumberE164(parsed.data),
-    phoneVerified: false,
-  });
+  const missing = missingDetails(current);
+  if (!missing) return;
+
+  const parsed = accountDetailsSchema
+    .pick({
+      ...(missing.name ? { firstName: true as const, lastName: true as const } : {}),
+      ...(missing.phone ? { phoneNumber: true as const } : {}),
+    })
+    .safeParse(input ?? {});
+  if (!parsed.success) throw invalidFieldsFrom(parsed.error);
+  await updateMyAccount(parsed.data);
+
+  const customer = missing.phone ? await findCustomerByUser(db, me.id) : null;
+  if (customer) {
+    await runUseCase(phoneCustomerFromAccount, { userId: me.id, customer }, guestActor(me));
+  }
 }
 
 const contactPreferencesSchema = z

@@ -6,11 +6,11 @@ export const metadata = { title: "Sign in" };
 type Param = string | string[] | undefined;
 
 /**
- * Sign in, or sign up: a code by email first (a new email gets an account),
- * then Google, a code by text, or a password. ?callbackUrl= is where the
- * person was going (the proxy sets it; with none, signing in ends in their
- * own area), ?email= fills the email, and ?error= is Better Auth's after a
- * failed Google sign-in.
+ * Sign in, or sign up: a code by email first, then a code by text, Google,
+ * or a password. ?callbackUrl= is where the person was going (the proxy sets
+ * it; with none, signing in ends in their own area), ?email= fills the email,
+ * and ?error= is Better Auth's after a failed Google sign-in. A guest whose
+ * account lacks a name or a phone number gives them next (/complete-account).
  */
 export default async function SignInPage({
   searchParams,

@@ -143,6 +143,19 @@ export default function BoatListingCard({
           </div>
         )}
 
+        {/* Instant Book: a quiet white tag on the photo's corner, a gold bolt beside the words. */}
+        {boat.instantBook && (
+          <span
+            className={cn(
+              "absolute top-3 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-white/95 font-semibold tracking-tight text-primary shadow-sm",
+              styles.badge
+            )}
+          >
+            <Zap className={cn(styles.badgeIcon, "fill-gold text-gold")} aria-hidden />
+            Instant Book
+          </span>
+        )}
+
         {isHovered && images.length > 1 && (
           <>
             <button
@@ -248,21 +261,6 @@ export default function BoatListingCard({
             </p>
           )}
         </div>
-
-        {/* Row 3: instant book */}
-        {boat.instantBook && (
-          <div className="flex items-center justify-end gap-2">
-            <span
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500 font-semibold text-white",
-                styles.badge
-              )}
-            >
-              <Zap className={cn(styles.badgeIcon, "fill-current")} />
-              Instant Book
-            </span>
-          </div>
-        )}
       </div>
     </Link>
   );

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import type { AccountDetailsInput } from "@/features/auth/auth.validation";
 import type { ProfileFormValues } from "@/features/profile/profile.validation";
 import * as profile from "@/features/profile/profile.data";
 import type { ActionResult } from "@/features/profile/profile.types";
@@ -30,14 +31,14 @@ export async function updateAccountDetails(
   }
 }
 
-/** The phone a guest gives on the booking page: kept on an account that has none (addMyPhone). */
-export async function addBookingPhone(input: { phoneNumber: string }): Promise<ActionResult> {
+/** The name and phone number an account still lacks, given once (finishMyDetails). */
+export async function completeAccountDetails(input: AccountDetailsInput): Promise<ActionResult> {
   try {
-    await profile.addMyPhone(input);
+    await profile.finishMyDetails(input);
     revalidateProfile();
     return { success: true, data: null };
   } catch (error) {
-    return actionError(error, "We couldn't save your phone number. Please try again.");
+    return actionError(error, "We couldn't save that. Please try again.");
   }
 }
 

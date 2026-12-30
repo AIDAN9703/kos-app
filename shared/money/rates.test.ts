@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  allInFromCents,
+  fromPriceCents,
   charterFromRates,
   guestPriceFromNet,
   suggestedNetFromPrice,
@@ -230,35 +230,27 @@ describe("suggestedOwnerPayCents", () => {
   });
 });
 
-describe("allInFromCents", () => {
+describe("fromPriceCents", () => {
   const rates = [
     rate({ id: "h4", unit: "HOUR", quantity: 4, guestPriceCents: 120_000 }),
     rate({ id: "h2", unit: "HOUR", quantity: 2, guestPriceCents: 80_000 }),
     rate({ id: "h1", unit: "HOUR", quantity: 1, guestPriceCents: 10_000, isActive: false }),
   ];
 
-  it("is the cheapest active rate plus cleaning, with the fee on both", () => {
-    // (80_000 + 15_000) × 1.0399 = 98_790.5 → 98_791
-    expect(allInFromCents({ rates, cleaningFeeCents: 15_000, serviceFeeBps: 399 })).toBe(98_791);
-    expect(allInFromCents({ rates, cleaningFeeCents: null, serviceFeeBps: 399 })).toBe(83_192);
-    expect(allInFromCents({ rates, cleaningFeeCents: null, serviceFeeBps: 0 })).toBe(80_000);
+  it("is the cheapest active rate plus cleaning, without the service fee", () => {
+    expect(fromPriceCents({ rates, cleaningFeeCents: 15_000 })).toBe(95_000);
+    expect(fromPriceCents({ rates, cleaningFeeCents: null })).toBe(80_000);
   });
 
   it("leaves out rates of 0", () => {
     const withZero = [...rates, rate({ id: "h3", unit: "HOUR", quantity: 3, guestPriceCents: 0 })];
-    expect(allInFromCents({ rates: withZero, cleaningFeeCents: null, serviceFeeBps: 0 })).toBe(
-      80_000
-    );
-    expect(
-      allInFromCents({ rates: [withZero[3]], cleaningFeeCents: 15_000, serviceFeeBps: 399 })
-    ).toBeNull();
+    expect(fromPriceCents({ rates: withZero, cleaningFeeCents: null })).toBe(80_000);
+    expect(fromPriceCents({ rates: [withZero[3]], cleaningFeeCents: 15_000 })).toBeNull();
   });
 
   it("is null without an active rate", () => {
-    expect(
-      allInFromCents({ rates: [rates[2]], cleaningFeeCents: 15_000, serviceFeeBps: 399 })
-    ).toBeNull();
-    expect(allInFromCents({ rates: [], cleaningFeeCents: null, serviceFeeBps: 399 })).toBeNull();
+    expect(fromPriceCents({ rates: [rates[2]], cleaningFeeCents: 15_000 })).toBeNull();
+    expect(fromPriceCents({ rates: [], cleaningFeeCents: null })).toBeNull();
   });
 });
 
@@ -276,7 +268,9 @@ describe("suggestedNetFromPrice (PORTALS 9.8)", () => {
       for (const markup of [0, 10, 15, 20, 33, 50]) {
         const net = suggestedNetFromPrice(price, markup, 500);
         expect(net % 500).toBe(0);
-        expect(guestPriceFromNet(net, markup, 500)).toBeLessThanOrEqual(Math.ceil(price / 500) * 500);
+        expect(guestPriceFromNet(net, markup, 500)).toBeLessThanOrEqual(
+          Math.ceil(price / 500) * 500
+        );
         expect(net * (100 + markup)).toBeLessThanOrEqual(price * 100);
       }
     }

@@ -4,8 +4,8 @@
  * pages already show. Each shape lists its fields one by one
  * (domain/boat-api.ts), so a new boat column never reaches the app by itself.
  *
- * Money is integer cents in USD. "From" prices and rate prices are all-in:
- * charter, cleaning and the service fee (rule 4.1).
+ * Money is integer cents in USD. "From" prices and rate prices are the
+ * charter and cleaning, before the service fee (rule 4.1).
  */
 
 import type { RateUnit, RegionId } from "@/shared/domain/values";
@@ -32,7 +32,7 @@ export interface ApiBoatCard {
   guests: number;
   lengthFt: number;
   instantBook: boolean;
-  /** The all-in "from" price; null when the boat has no rate yet. */
+  /** The "from" price, before the service fee; null when the boat has no rate yet. */
   fromCents: number | null;
 }
 
@@ -47,7 +47,7 @@ export interface ApiBoatList {
   regions: ApiRegion[];
 }
 
-/** One length the guest can book, priced all in. */
+/** One length the guest can book, priced before the service fee. */
 export interface ApiBoatRate {
   id: string;
   /** "4 hours", "1 day", or the rate's own label. */

@@ -15,8 +15,8 @@ import { BoatQuestionForm } from "./BoatQuestionForm";
 import { BookingCard, useBooking } from "./BookingCard";
 
 /**
- * Booking on a phone: a bar at the bottom of the screen with the all-in
- * "from" price and one button, which opens the booking card in a drawer (or,
+ * Booking on a phone: a bar at the bottom of the screen with the "from"
+ * price and one button, which opens the booking card in a drawer (or,
  * for a boat that can't be booked online yet, the question form).
  */
 export function MobileBookingBar({
@@ -47,11 +47,11 @@ export function MobileBookingBar({
 /** The bar for a boat that can be booked: it keeps the guest's picks while the drawer is closed. */
 function BookableBar({ options, boatName }: { options: BoatBookingOptions; boatName: string }) {
   const booking = useBooking(options);
-  const from = Math.min(...options.rates.map((rate) => rate.allInCents));
+  const from = Math.min(...options.rates.map((rate) => rate.priceCents));
   return (
     <Bar
       price={`From ${formatCents(from, { showZeroCents: false })}`}
-      note="Service fee included"
+      note="Plus service fee"
       action={options.rates.every((rate) => rate.instant) ? "Reserve" : "Check dates"}
       title="Book your charter"
       boatName={boatName}

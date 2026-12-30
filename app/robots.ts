@@ -22,7 +22,6 @@ export default function robots(): MetadataRoute.Robots {
         "/o/",
         "/api/",
         "/sign-in",
-        "/sign-up",
       ],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,

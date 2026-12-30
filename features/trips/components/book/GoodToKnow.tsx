@@ -20,8 +20,8 @@ export function GoodToKnow({ instant }: { instant: boolean }) {
       <ul className="space-y-4">
         <Note
           icon={Anchor}
-          title="Captain and crew included"
-          body="A licensed captain runs the boat on every KOS Yachts charter."
+          title="Captain and crew selection included"
+          body="Before you board, we send a list of licensed captains and crew for your charter."
         />
         <Note
           icon={HandCoins}

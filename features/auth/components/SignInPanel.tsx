@@ -1,29 +1,16 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 
-import { signInSchema } from "@/features/auth/auth.validation";
-import { EmailOffersLine } from "@/features/marketing/components/public/EmailOffersLine";
-import { authClient } from "@/shared/lib/auth/auth-client";
-import { continueWithGoogle, signInWithEmail } from "../client/email-auth";
 import { googleErrorMessage } from "../client/google-error";
 import { afterSignInHref } from "../client/safe-redirect";
-import AuthForm from "./AuthForm";
-import { authMenuButtonClass } from "./auth-ui";
-import { EmailCodeSignIn } from "./EmailCodeSignIn";
-import { PhoneCodeSignIn } from "./PhoneCodeSignIn";
-
-type Method = "code" | "phone" | "password";
-
-const noSubscription = () => () => {};
+import { SignInWays } from "./SignInWays";
 
 /**
- * Every way in, on one card: a code by email first (it signs up a new email
- * too), then Google, a code by text, or a password. Every one finishes at
- * /after-sign-in, which sends the person back to `callbackUrl` (same site
- * only), or with none to their own area.
+ * The sign-in page's card: every way in (SignInWays), each finishing at
+ * /after-sign-in. That sends a guest whose account lacks a name or a phone
+ * number to give them first (/complete-account), and everyone on to
+ * `callbackUrl` (same site only), or with none to their own area.
  */
 export function SignInPanel({
   callbackUrl,
@@ -36,106 +23,28 @@ export function SignInPanel({
   googleError?: string | null;
 }) {
   const router = useRouter();
-  const [method, setMethod] = useState<Method>("code");
-  // From a cookie only the browser can read; null during the server render.
-  const lastMethod = useSyncExternalStore(
-    noSubscription,
-    () => authClient.getLastUsedLoginMethod(),
-    () => null
-  );
   const googleMessage = googleErrorMessage(googleError ?? null);
-
-  const done = () => {
-    router.push(afterSignInHref(callbackUrl));
-    router.refresh();
-  };
 
   return (
     <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
-      <div className="mb-6 text-center">
-        <h1 className="text-xl font-semibold text-primary">Sign in or create an account</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          We&apos;ll email you a code. No password needed.
-        </p>
-      </div>
+      <h1 className="mb-1 text-center text-xl font-semibold text-primary">
+        Sign in or create an account
+      </h1>
 
       {googleMessage ? (
-        <p className="mb-4 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p className="my-4 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {googleMessage}
         </p>
       ) : null}
 
-      {method === "code" ? (
-        <EmailCodeSignIn defaultEmail={defaultEmail} onSuccess={done} />
-      ) : method === "phone" ? (
-        <PhoneCodeSignIn onSuccess={done} />
-      ) : (
-        <AuthForm
-          type="SIGN_IN"
-          schema={signInSchema}
-          defaultValues={{ email: defaultEmail ?? "", password: "" }}
-          onSubmit={signInWithEmail}
-          embeddedCallbackUrl={callbackUrl}
-          variant="embedded"
-          hideHeading
-          hideGoogle
-        />
-      )}
-
-      {/* Between the main button and the other ways in, most of which can make an account too. */}
-      <EmailOffersLine line="agree" className="mt-4" />
-
-      <div className="my-5 flex items-center gap-3">
-        <div className="h-px flex-1 bg-slate-200" />
-        <span className="text-xs uppercase tracking-wide text-slate-400">or</span>
-        <div className="h-px flex-1 bg-slate-200" />
-      </div>
-
-      <div className="space-y-2.5">
-        <button
-          type="button"
-          onClick={() => continueWithGoogle(callbackUrl)}
-          className={`${authMenuButtonClass} gap-2.5`}
-        >
-          <Image src="/icons/google.svg" alt="" width={18} height={18} className="shrink-0" />
-          Continue with Google
-          {lastMethod === "google" ? <LastUsed /> : null}
-        </button>
-        <div className="grid grid-cols-2 gap-2.5">
-          {method !== "code" ? (
-            <button type="button" className={authMenuButtonClass} onClick={() => setMethod("code")}>
-              Code by email
-            </button>
-          ) : null}
-          {method !== "phone" ? (
-            <button
-              type="button"
-              className={authMenuButtonClass}
-              onClick={() => setMethod("phone")}
-            >
-              Code by text
-            </button>
-          ) : null}
-          {method !== "password" ? (
-            <button
-              type="button"
-              className={authMenuButtonClass}
-              onClick={() => setMethod("password")}
-            >
-              Password
-              {lastMethod === "email" ? <LastUsed /> : null}
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <SignInWays
+        callbackUrl={callbackUrl}
+        defaultEmail={defaultEmail}
+        onSignedIn={() => {
+          router.push(afterSignInHref(callbackUrl));
+          router.refresh();
+        }}
+      />
     </div>
-  );
-}
-
-function LastUsed() {
-  return (
-    <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
-      Last used
-    </span>
   );
 }

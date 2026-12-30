@@ -9,6 +9,7 @@ import { BookingNavbar } from "@/features/trips/components/book/BookingNavbar";
 import { BookTripClient } from "@/features/trips/components/book/BookTripClient";
 import { TripSummary } from "@/features/trips/components/book/TripSummary";
 import { rateEndsAt } from "@/features/trips/domain/booking-time";
+import { missingDetails } from "@/shared/lib/auth/account-details";
 import { getSession } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Book your charter" };
@@ -104,10 +105,8 @@ export default async function BookingDetailsPage({
           user={
             session
               ? {
-                  email: session.user.email,
                   emailVerified: session.user.emailVerified,
-                  named: Boolean(session.user.firstName?.trim()),
-                  hasPhone: Boolean(session.user.phoneNumber?.trim()),
+                  hasDetails: missingDetails(session.user) === null,
                 }
               : null
           }

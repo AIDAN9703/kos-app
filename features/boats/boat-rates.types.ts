@@ -25,7 +25,6 @@ export interface BoatRatesEditorVM {
   /** What guests pay for cleaning (part of the guest's price, so shown to anyone here). */
   cleaningFeeCents: number | null;
   priceRoundingCents: number;
-  serviceFeeBps: number;
   /** The viewer sees owner nets, the margin and each rate's margin (trip:view-economics). */
   economics: boolean;
   /** The viewer may change the rates, the margin and the cleaning fee (boat:edit-rates). */

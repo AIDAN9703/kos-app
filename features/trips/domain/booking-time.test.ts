@@ -23,8 +23,8 @@ const fourHours: BookableRate = {
   hours: 4,
   days: null,
   charterCents: 100_000,
+  priceCents: 100_000,
   serviceFeeCents: 3_990,
-  allInCents: 103_990,
   instant: true,
 };
 const oneDay: BookableRate = {
@@ -49,7 +49,7 @@ function options(patch: Partial<BoatBookingOptions> = {}): BoatBookingOptions {
     operatingEndMinute: 18 * 60,
     cleaningFeeCents: 0,
     rates: [fourHours, oneDay],
-    fromCents: 103_990,
+    fromCents: 100_000,
     ...patch,
   };
 }

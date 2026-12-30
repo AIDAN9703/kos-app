@@ -11,15 +11,15 @@ import { SERVICE_FEE_NOTE } from "@/shared/money/lines";
 
 const cellName = "block text-xs leading-4 font-semibold text-foreground";
 
-/** The price of the picked length, all in (rule 4.1). */
+/** The price of the picked length, before the service fee (rule 4.1). */
 export function PriceHeader({ rate }: { rate: BookableRate }) {
   return (
     <p className="text-foreground">
       <span className="text-[26px] leading-8 font-semibold tracking-tight">
-        {formatCents(rate.allInCents, { showZeroCents: false })}
+        {formatCents(rate.priceCents, { showZeroCents: false })}
       </span>
       <span className="text-base text-muted-foreground"> for {rate.label}</span>
-      <span className="block text-sm text-muted-foreground">Service fee included</span>
+      <span className="block text-sm text-muted-foreground">Plus service fee</span>
     </p>
   );
 }
@@ -113,7 +113,7 @@ export function GuestsRow({
 export function rateLines(rate: BookableRate, cleaningFeeCents: number): PriceLine[] {
   return [
     { name: `Charter, ${rate.label}`, amount: formatCents(rate.charterCents) },
-    { name: "Captain and crew", amount: "Included", included: true },
+    { name: "Captain and crew selection", amount: "Included", included: true },
     ...(cleaningFeeCents > 0
       ? [{ name: "Cleaning fee", amount: formatCents(cleaningFeeCents) }]
       : []),
