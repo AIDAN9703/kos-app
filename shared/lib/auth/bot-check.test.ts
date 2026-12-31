@@ -25,6 +25,15 @@ describe("sentByBot", () => {
     expect(await sentByBot()).toBe(false);
   });
 
+  it("says so in the log when Vercel let the request past by a bypass", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const logged = vi.spyOn(console, "info").mockImplementation(() => {});
+    checkBotId.mockResolvedValueOnce({ isBot: false, bypassed: true });
+    expect(await sentByBot()).toBe(false);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+
   it("lets the request go on when BotID can't answer", async () => {
     vi.stubEnv("VERCEL", "1");
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});

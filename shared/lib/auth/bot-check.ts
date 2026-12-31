@@ -9,7 +9,8 @@ import { checkBotId } from "botid/server";
  * every real visitor is refused.
  *
  * BotID only answers on Vercel (the live site and dev.kosyachts.com), so
- * anywhere else nothing is checked. When it can't answer (an outage, a
+ * anywhere else nothing is checked. It doesn't judge a request that came by
+ * one of Vercel's own bypasses. When it can't answer (an outage, a
  * setting switched off in Vercel), the request goes on: the limits per
  * address and per caller still stand, and sign-in never closes because the
  * check broke.
@@ -17,7 +18,12 @@ import { checkBotId } from "botid/server";
 export async function sentByBot(): Promise<boolean> {
   if (!process.env.VERCEL) return false;
   try {
-    return (await checkBotId()).isBot;
+    const verdict = await checkBotId();
+    // Vercel's own way past its firewall (the dev site's test bypass, a bypass
+    // rule): BotID doesn't judge those, and the log says so when one is used.
+    if (verdict.bypassed)
+      console.info("[bot-check] not judged: the request came by a Vercel bypass");
+    return verdict.isBot;
   } catch (error) {
     console.error("[bot-check] BotID gave no answer, so the request goes on:", error);
     return false;
