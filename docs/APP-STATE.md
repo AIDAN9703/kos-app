@@ -1422,6 +1422,10 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 - **A deactivated person** is told "This account has been deactivated. If you think
   that's a mistake, contact us at contact@kosyachts.com.", by an email code, a text
   code, a password or Google. Their codes are still sent.
+- **Bots (2026-12-30):** a sign-in code is emailed only when a real browser on our pages
+  asks for it (Vercel's bot check, which the guest never sees). A program asking for
+  codes for a list of addresses is refused and nothing is sent. The iPhone app is sent a
+  code only for an address that already has an account.
 - **Limits:** 3 email codes per address in 10 minutes, and 20 from one network. A code
   to confirm an email counts only when it's sent (asked for signed in as that address).
   Text codes: 3 per number and 10 from one network. Text sign-in has "Send a new code".

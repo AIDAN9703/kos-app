@@ -20,6 +20,10 @@ vi.mock("@/shared/lib/use-case", async (importOriginal) => ({
   },
 }));
 
+// The bot check (Vercel BotID): each test says what it answers.
+const bot = vi.hoisted(() => ({ flagged: false }));
+vi.mock("./bot-check", () => ({ sentByBot: async () => bot.flagged }));
+
 const { auth: app } = await import("./auth");
 
 const ORIGIN = "http://localhost:3000";
@@ -61,6 +65,7 @@ function setUp() {
   };
   sendNow.mockClear();
   linked.length = 0;
+  bot.flagged = false;
   const auth = betterAuth({
     baseURL: ORIGIN,
     secret: SECRET,
@@ -76,17 +81,18 @@ function setUp() {
     // stays off, as it is outside production.
     rateLimit: { enabled: false, storage: "database" },
     emailVerification: app.options.emailVerification,
+    trustedOrigins: app.options.trustedOrigins,
     disabledPaths: app.options.disabledPaths,
     hooks: app.options.hooks,
     databaseHooks: { user: { update: app.options.databaseHooks.user.update } },
     plugins: [emailOTP(appEmailCodes.options)],
   });
 
-  const post = (path: string, body: unknown, cookie = "") =>
+  const post = (path: string, body: unknown, cookie = "", origin = ORIGIN) =>
     auth.handler(
       new Request(`${ORIGIN}/api/auth${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: ORIGIN, cookie },
+        headers: { "content-type": "application/json", origin, cookie },
         body: JSON.stringify(body),
       })
     );
@@ -152,6 +158,10 @@ function setUp() {
     /** Asks for an emailed code with this body, as the sign-in page or the profile does. */
     askForCode(body: unknown, cookie = ""): Promise<Response> {
       return post("/email-otp/send-verification-otp", body, cookie);
+    },
+    /** Asks for an emailed code as the iPhone app does: with its own Origin. */
+    askForCodeFromApp(body: unknown): Promise<Response> {
+      return post("/email-otp/send-verification-otp", body, "", "kosyachts://");
     },
     /** Asks for a code to confirm `email`; the status, and the code if one went out. */
     async askForConfirmCode(
@@ -583,6 +593,58 @@ describe("the profile's email change is by codes typed in the account", () => {
     }
     expect(t.row("pat.new@example.com")).toBeUndefined();
     expect(t.row("pat@example.com")).toMatchObject({ emailVerified: true, phoneVerified: true });
+    expect(t.sent()).toEqual([]);
+  });
+});
+
+describe("who may ask for an emailed code", () => {
+  const signInCode = (email: unknown) => ({ email, type: "sign-in" });
+
+  it("a program, not a browser on our pages, is refused: 403 NOT_A_BROWSER, nothing sent or counted", async () => {
+    const t = setUp();
+    bot.flagged = true;
+    const refused = await t.askForCode(signInCode("maria@example.com"));
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: "NOT_A_BROWSER" });
+    expect(t.sent()).toEqual([]);
+    expect(t.store.rateLimit).toEqual([]);
+
+    bot.flagged = false;
+    expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(200);
+    expect(t.codeTo("maria@example.com", "sign-in")).toMatch(/^\d{6}$/);
+  });
+
+  it("a confirm-email code is refused the same way", async () => {
+    const t = setUp();
+    const cookie = await t.signUp("pat@example.com");
+    bot.flagged = true;
+    expect(await t.askForConfirmCode("pat@example.com", cookie)).toEqual({ status: 403 });
+  });
+
+  it("the iPhone app, which carries no proof, is sent a code only for an address with a login", async () => {
+    const t = setUp();
+    await t.signUp("pat@example.com");
+    // The app is never asked for the browser's proof.
+    bot.flagged = true;
+
+    const known = await t.askForCodeFromApp(signInCode("Pat@Example.com"));
+    expect(known.status).toBe(200);
+    expect(await known.json()).toEqual({ success: true });
+    expect(t.codeTo("pat@example.com", "sign-in")).toMatch(/^\d{6}$/);
+    sendNow.mockClear();
+
+    // A stranger's address: the same answer, no email, nothing counted against it.
+    const stranger = await t.askForCodeFromApp(signInCode("stranger@example.com"));
+    expect(stranger.status).toBe(200);
+    expect(await stranger.json()).toEqual({ success: true });
+    expect(t.sent()).toEqual([]);
+    expect(t.store.rateLimit).toHaveLength(1);
+    expect(t.row("stranger@example.com")).toBeUndefined();
+  });
+
+  it("the app's door leaves what isn't an address to Better Auth's own answer", async () => {
+    const t = setUp();
+    expect((await t.askForCodeFromApp(signInCode("not an address"))).status).toBe(400);
     expect(t.sent()).toEqual([]);
   });
 });

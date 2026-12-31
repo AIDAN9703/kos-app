@@ -1176,8 +1176,25 @@ variables.
   2026-12-25 (`shared/lib/auth/try-limit.ts`).
 - **SMS countries:** restrict texted codes to the countries we serve. That stops SMS
   fraud running up the Twilio bill.
-- **A real captcha** (Cloudflare Turnstile) on sign-up and the inquiry forms. (The
-  sign-in page's untrue "protected by reCAPTCHA" line is gone.)
+- **Bots asking for sign-in codes (2026-12-30).** From 2026-12-26 programs asked for
+  about 100 sign-in codes a day for strangers' addresses, and the bounces and spam
+  complaints count against KOS's email. A code is now sent only to a browser that
+  passes Vercel's bot check (ARCHITECTURE section 9). Still to do:
+  - **A stopgap rule in Vercel's firewall** has refused the bot since 2026-12-30:
+    "Block the sign-in code bot" denies a code request that says it comes from Chrome 131
+    on Windows, the one signature behind 114 of a day's 122 requests. It stops working
+    the day the bot changes that. Remove it (Vercel > Firewall > Rules) once the bot check
+    is live and Resend's numbers have stayed down for a week.
+  - **Watch Resend for a week after it's live:** sign-in codes a day should fall back
+    to a few dozen at most. If they don't, switch the check to Deep Analysis in Vercel
+    (Firewall > Rules, $1 per 1,000 checks, no release needed).
+  - **The website's question forms and the news sign-up** aren't behind the check. They
+    weren't being used by the bots (3 questions in two weeks). Add them if that changes.
+  - **The iPhone app** is sent a code only for an address with an account, until it has
+    a proof of its own (MOBILE.md, phase 2).
+  - **Accounts that never confirmed an email:** about 170 were made in December through
+    the old sign-up page, and about 120 in October, most of them likely by bots. None
+    has a trip but two. Decide whether to delete them.
 - **Content Security Policy** header.
 
 ## 5. Accounts and staff (Better Auth)

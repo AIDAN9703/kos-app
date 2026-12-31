@@ -19,6 +19,7 @@ import * as z from "zod/v4";
 import { db } from "@/database/client";
 import { users, sessions, accounts, authVerifications, rateLimits } from "@/database/schema";
 import { DEACTIVATED_MESSAGE } from "@/features/auth/deactivated";
+import { NOT_A_BROWSER_CODE, NOT_A_BROWSER_MESSAGE } from "@/features/auth/not-a-browser";
 import { loginMarksOf } from "@/features/auth/queries/login-marks.reads";
 import { markFirstSignIn } from "@/features/auth/queries/sessions.writes";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
@@ -31,7 +32,9 @@ import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 import { systemActor } from "./actor";
 import { authSecret } from "./auth-secret";
+import { sentByBot } from "./bot-check";
 import { CODES_PER_ADDRESS, codeSendKey, takeSend } from "./code-limit";
+import { CODE_SEND_PATH } from "./code-send";
 import { ac, roles, DEFAULT_ROLE, parseRoles, PORTAL_ROLES } from "./permissions";
 import { phoneBookingPlugin } from "./phone-booking-plugin";
 import { displayName, toSessionUser } from "./session-user";
@@ -573,8 +576,45 @@ export function redirectsToMobileApp(request: { body?: unknown; query?: unknown 
   );
 }
 
-/** Sends an emailed code: to sign in, or to confirm the signed-in account's email. */
-const CODE_SEND_PATH = "/email-otp/send-verification-otp";
+/** Whether a request carries the iPhone app's Origin (its scheme, read as redirectsToMobileApp reads one). */
+export function fromMobileApp(headers: Headers | undefined): boolean {
+  const origin = headers?.get("origin") ?? "";
+  const colon = origin.indexOf(":");
+  return colon > 0 && origin.slice(0, colon).toLowerCase() === MOBILE_APP_SCHEME;
+}
+
+/**
+ * Who may ask for an emailed code over HTTP (CODE_SEND_PATH), before anything
+ * is counted or sent. Programs ask for codes for lists of strangers'
+ * addresses, each from its own connection, so no count per caller or per
+ * address stops them, and the emails bounce or are marked as spam.
+ * - A browser on our pages carries BotID's proof (instrumentation-client.ts).
+ *   A request without it, or one BotID calls a bot, is refused: 403
+ *   NOT_A_BROWSER, and nothing is sent or counted.
+ * - The iPhone app can't carry that proof, and anything can send its Origin.
+ *   So through that door only an address that already has a login is sent a
+ *   code; any other gets the same answer and no email (true: answered, send
+ *   nothing). A new guest signs up on the website until the app has a proof
+ *   of its own (docs/MOBILE.md).
+ * A call from the server itself (auth.api, no request) isn't checked.
+ */
+async function answeredWithoutSending(
+  ctx: HookContext & { path?: string; body?: unknown; headers?: Headers; request?: Request }
+): Promise<boolean> {
+  if (ctx.path !== CODE_SEND_PATH || !ctx.request) return false;
+  if (!fromMobileApp(ctx.headers)) {
+    if (!(await sentByBot())) return false;
+    console.info("[auth] a code was asked for by a program, not a browser; nothing sent");
+    throw new APIError("FORBIDDEN", { code: NOT_A_BROWSER_CODE, message: NOT_A_BROWSER_MESSAGE });
+  }
+  const email = (ctx.body as { email?: unknown } | undefined)?.email;
+  // Not an address: Better Auth's own answer.
+  if (typeof email !== "string" || !z.email().safeParse(email.trim()).success) return false;
+  const known = await ctx.context.internalAdapter.findUserByEmail(email.trim().toLowerCase());
+  return !known;
+}
+
+/** The emailed codes that count toward an address's limit: to sign in, or to confirm the signed-in account's email. */
 const COUNTED_CODES: unknown[] = ["sign-in", "email-verification"];
 
 /**
@@ -615,6 +655,8 @@ async function limitCodesPerAddress(
  * Runs before every auth endpoint.
  * - No request may ask to be sent to the iPhone app's address afterwards
  *   (redirectsToMobileApp).
+ * - An emailed code is asked for by a browser on our pages, or by the iPhone
+ *   app for an address that has a login (answeredWithoutSending).
  * - Emailed codes are limited per address (limitCodesPerAddress), before
  *   the confirm-email check below returns.
  * - An email is confirmed only by a code typed while signed in as that
@@ -631,6 +673,7 @@ const beforeAuthHook = createAuthMiddleware(async (ctx) => {
       message: "Invalid redirect URL",
     });
   }
+  if (await answeredWithoutSending(ctx)) return ctx.json({ success: true });
   await limitCodesPerAddress(ctx);
   if (await confirmByCodeOnly(ctx)) return;
   if (ctx.path === EMAIL_CHANGE_REQUEST_PATH && (await approveEmailChangeFirst(ctx))) {

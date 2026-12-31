@@ -1,4 +1,5 @@
 import { DEACTIVATED_CODE, DEACTIVATED_MESSAGE } from "./deactivated";
+import { NOT_A_BROWSER_CODE, NOT_A_BROWSER_MESSAGE } from "./not-a-browser";
 
 /**
  * What to tell the person for a Better Auth error, by its code, never its
@@ -40,6 +41,8 @@ export function codeErrorMessage(error: AuthError, fallback: string): string {
       return "That email doesn't look right.";
     case DEACTIVATED_CODE:
       return DEACTIVATED_MESSAGE;
+    case NOT_A_BROWSER_CODE:
+      return NOT_A_BROWSER_MESSAGE;
     default:
       return error.message || fallback;
   }

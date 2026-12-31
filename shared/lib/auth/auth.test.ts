@@ -20,6 +20,7 @@ vi.mock("@/shared/lib/use-case", () => ({
 const {
   auth,
   confirmedFromOutside,
+  fromMobileApp,
   markFirstSignInHook,
   oldEmailLinkTarget,
   provenEmail,
@@ -315,6 +316,17 @@ describe("the iPhone app's origin (docs/MOBILE.md)", () => {
     expect(redirectsToMobileApp({ query: { callbackURL: "kosyachts://x" } })).toBe(true);
     expect(redirectsToMobileApp({ body: { errorCallbackURL: "kosyachts://x" } })).toBe(true);
     expect(redirectsToMobileApp({ body: { newUserCallbackURL: "kosyachts://x" } })).toBe(true);
+  });
+
+  it("knows the app's requests by their Origin, read as its scheme", () => {
+    for (const origin of ["kosyachts://", "KOSYACHTS://", "kosyachts:"]) {
+      expect(fromMobileApp(new Headers({ origin }))).toBe(true);
+    }
+    for (const origin of ["https://kosyachts.com", "https://www.kosyachts.com", "kosyachts"]) {
+      expect(fromMobileApp(new Headers({ origin }))).toBe(false);
+    }
+    expect(fromMobileApp(new Headers())).toBe(false);
+    expect(fromMobileApp(undefined)).toBe(false);
   });
 
   it("leaves the website's own redirects alone", () => {

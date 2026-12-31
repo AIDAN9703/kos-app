@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   // node-ical relies on Node built-ins and doesn't survive the server bundler
   // (manifests as "BigInt is not a function"). Load it at runtime instead.
   serverExternalPackages: ["node-ical"],
+  // Whether this build is Vercel's ("1") or one made on a computer (""): the
+  // browser's bot check starts only on Vercel (instrumentation-client.ts).
+  env: { NEXT_PUBLIC_ON_VERCEL: process.env.VERCEL ?? "" },
   images: {
     remotePatterns: [
       {

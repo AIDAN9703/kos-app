@@ -29,13 +29,32 @@ function emailChangeErrorMessage(error: AuthError, fallback: string): string {
   return codeErrorMessage(error, fallback);
 }
 
+const NO_CODE_SENT = "We couldn't send a code. Please try again.";
+
+/**
+ * Asks for an emailed code. The request carries the bot check's proof
+ * (instrumentation-client.ts); when that can't be made (its script was
+ * blocked or the connection dropped) the request fails before it leaves, and
+ * the form says so instead of waiting.
+ */
+async function askForCode(
+  email: string,
+  type: "sign-in" | "email-verification"
+): Promise<string | null> {
+  try {
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email: email.trim().toLowerCase(),
+      type,
+    });
+    return error ? codeErrorMessage(error, NO_CODE_SENT) : null;
+  } catch {
+    return NO_CODE_SENT;
+  }
+}
+
 /** Emails a sign-in code. Sent even for a new email: signing in makes the account. */
 export async function sendSignInCode(email: string): Promise<string | null> {
-  const { error } = await authClient.emailOtp.sendVerificationOtp({
-    email: email.trim().toLowerCase(),
-    type: "sign-in",
-  });
-  return error ? codeErrorMessage(error, "We couldn't send a code. Please try again.") : null;
+  return askForCode(email, "sign-in");
 }
 
 /**
@@ -53,11 +72,7 @@ export async function signInWithCode(email: string, code: string): Promise<strin
 
 /** Emails a code that proves the signed-in account's email. */
 export async function sendVerifyCode(email: string): Promise<string | null> {
-  const { error } = await authClient.emailOtp.sendVerificationOtp({
-    email: email.trim().toLowerCase(),
-    type: "email-verification",
-  });
-  return error ? codeErrorMessage(error, "We couldn't send a code. Please try again.") : null;
+  return askForCode(email, "email-verification");
 }
 
 /** Marks the email verified with the code from it. */

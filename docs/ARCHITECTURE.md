@@ -2329,6 +2329,36 @@ Brokers never see economics or owner pay. Views drop those fields without
   learns the account is deactivated. Deactivating also deletes the login's set-up and
   reset links (`userService.setDeactivated`), which would still set a password. The
   iPhone app keeps its own words.
+- **Who may ask for an emailed code** (2026-12-30; `answeredWithoutSending`, first in
+  `beforeAuthHook` after the redirect check, so a refusal counts nothing). From
+  2026-12-26 programs asked for sign-in codes for lists of strangers' addresses, about
+  100 a day, each from its own connection and once per address, so no count per caller
+  or per address stopped them; the emails bounced or were marked as spam.
+  - **A browser on our pages** carries Vercel BotID's proof: `instrumentation-client.ts`
+    starts it (`initBotId`, package `botid`) for
+    `POST /api/auth/email-otp/send-verification-otp` (`shared/lib/auth/code-send.ts`),
+    and `sentByBot` (`shared/lib/auth/bot-check.ts`) reads BotID's answer on the server.
+    A request without the proof, or one BotID calls a bot, is refused: 403
+    `NOT_A_BROWSER`, worded by the forms (`features/auth/not-a-browser.ts`,
+    `codeErrorMessage`).
+  - **Only on Vercel** (the live site and dev.kosyachts.com). The server checks nothing
+    without `VERCEL`, and the browser starts nothing without `NEXT_PUBLIC_ON_VERCEL`
+    (set from `VERCEL` at build, `next.config.ts`): BotID's script is served by Vercel,
+    so a production build run on a computer would wait for a script that isn't there.
+  - **When BotID can't answer** (an outage, or OIDC switched off in the Vercel project)
+    the request goes on and the error is logged: sign-in never closes because the check
+    broke. When the browser can't make the proof (the script was blocked), the request
+    fails before it leaves and the form says no code was sent (`askForCode`).
+  - **The level** (Basic, or Deep Analysis at $1 per 1,000 checks on Pro) is the Vercel
+    project's setting (Firewall > Rules); the code names none, so switching it needs no
+    release.
+  - **The iPhone app** can't carry the proof, and anything can send its Origin
+    (`fromMobileApp`). Through that door only an address that already has a login is sent
+    a code; any other gets the same `{ success: true }` and no email (MOBILE.md, phase 2).
+  - **Not behind it:** the website's question forms and the news sign-up (their own
+    limits and the news form's hidden field), and a code by text.
+  - Tests: `shared/lib/auth/bot-check.test.ts`, and "who may ask for an emailed code" in
+    `email-proof.test.ts`.
 - **Code limits** (`shared/lib/auth/code-limit.ts`):
   - **Email codes:** 3 per address per 10 minutes, sign-in and confirm-email codes
     alike (`limitCodesPerAddress`, at the top of `beforeAuthHook`, before

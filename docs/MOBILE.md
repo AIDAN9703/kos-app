@@ -199,8 +199,15 @@ below still hold for how each piece works.
 
 **Built as a trial (2026-10-31):** sign in or join, the profile, and editing it.
 
-- **Sign-in in the app:** an email code (a new email makes the account, as on the site),
-  or a password. Same accounts as kosyachts.com.
+- **Sign-in in the app:** an email code, or a password. Same accounts as kosyachts.com.
+- **A code only for an address that has an account (2026-12-30).** The website's code
+  requests carry Vercel's bot check, which a native app can't, and anything can send the
+  app's Origin. So a request with `Origin: kosyachts://` is sent a code only when the
+  address already has a login; any other gets the same answer and no email
+  (`answeredWithoutSending` in `auth.ts`; ARCHITECTURE section 9). A new guest joins on
+  the website first. Before the app is public it needs a proof of its own (Apple's App
+  Attest, Play Integrity on Android), and then a new email can make the account in the
+  app again.
 - **The app's client:** Better Auth's `expoClient` (`@better-auth/expo/client`) with
   `expo-secure-store`, so the session lives in the iPhone's keychain. Every call carries
   `Origin: kosyachts://`.
