@@ -1179,12 +1179,14 @@ variables.
 - **Bots asking for sign-in codes (2026-12-30).** From 2026-12-26 programs asked for
   about 100 sign-in codes a day for strangers' addresses, and the bounces and spam
   complaints count against KOS's email. A code is now sent only to a browser that
-  passes Vercel's bot check (ARCHITECTURE section 9). Still to do:
+  passes Vercel's bot check (ARCHITECTURE section 9), live since 2026-12-30 (a47d3f1b).
+  Tested on the live site that night: a program asking without the browser's proof got
+  403 and no email, and a browser on the site got its code. Still to do:
   - **A stopgap rule in Vercel's firewall** has refused the bot since 2026-12-30:
     "Block the sign-in code bot" denies a code request that says it comes from Chrome 131
     on Windows, the one signature behind 114 of a day's 122 requests. It stops working
     the day the bot changes that. Remove it (Vercel > Firewall > Rules) once the bot check
-    is live and Resend's numbers have stayed down for a week.
+    is live and Resend's numbers have stayed down for a week (so, after 2027-01-06).
   - **Watch Resend for a week after it's live:** sign-in codes a day should fall back
     to a few dozen at most. If they don't, switch the check to Deep Analysis in Vercel
     (Firewall > Rules, $1 per 1,000 checks, no release needed).
